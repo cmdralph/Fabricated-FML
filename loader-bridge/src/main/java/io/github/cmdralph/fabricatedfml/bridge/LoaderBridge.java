@@ -84,6 +84,20 @@ public final class LoaderBridge {
 				.orElseThrow(() -> new IllegalStateException(modId + " has no " + path));
 	}
 
+	/** The jar a mod was installed as. */
+	public Path jar(String modId) {
+		return FabricLoader.getInstance().getModContainer(modId).orElseThrow().getOrigin().getPaths().get(0);
+	}
+
+	/** The mixin configs of every installed mod, with the mod each belongs to. */
+	public Map<String, String> mixinConfigs() {
+		Map<String, String> configs = new TreeMap<>();
+		for (ModContainerImpl mod : loader.getModsInternal()) {
+			for (String config : mod.getMetadata().getMixinConfigs(loader.getEnvironmentType())) configs.put(config, mod.getMetadata().getId());
+		}
+		return configs;
+	}
+
 	/** The game's classes as they are before any transformation. They can't be loaded yet. */
 	public ClassBytesSource gameClasses() {
 		return roots(FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getRootPaths());
@@ -153,14 +167,12 @@ public final class LoaderBridge {
 	public void add(List<Addition> additions) throws ReflectiveOperationException {
 		List<ModContainerImpl> added = new ArrayList<>();
 		Set<String> ids = new HashSet<>(installed().keySet());
-		Set<String> configs = new HashSet<>();
-		EnvType side = loader.getEnvironmentType();
-		for (ModContainerImpl mod : loader.getModsInternal()) configs.addAll(mod.getMetadata().getMixinConfigs(side));
+		Set<String> configs = new HashSet<>(mixinConfigs().keySet());
 		for (Addition addition : additions) {
 			ModContainerImpl mod = container(addition);
 			LoaderModMetadata metadata = mod.getMetadata();
 			if (!ids.add(metadata.getId())) throw new IllegalStateException("There already is a mod " + metadata.getId());
-			for (String config : metadata.getMixinConfigs(side)) {
+			for (String config : metadata.getMixinConfigs(loader.getEnvironmentType())) {
 				if (!configs.add(config)) throw new IllegalStateException("Two mods have a mixin config " + config);
 			}
 			added.add(mod);
@@ -181,6 +193,7 @@ public final class LoaderBridge {
 
 		for (ModContainerImpl mod : added) {
 			byId.put(mod.getMetadata().getId(), mod);
+			for (String provided : mod.getMetadata().getProvides()) byId.putIfAbsent(provided, mod);
 			for (Path path : mod.getCodeSourcePaths()) FabricLauncherBase.getLauncher().addToClassPath(path);
 		}
 		mods.addAll(added);
