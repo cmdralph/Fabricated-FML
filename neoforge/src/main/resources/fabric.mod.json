@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "fabricated-fml",
+  "version": "${version}",
+  "name": "Fabricated-FML",
+  "description": "Runs NeoForge mods on Fabric.",
+  "authors": ["Ralph Turner"],
+  "contact": {
+    "sources": "https://github.com/cmdralph/Fabricated-FML",
+    "issues": "https://github.com/cmdralph/Fabricated-FML/issues"
+  },
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "languageAdapters": {
+    "fabricated-fml": "io.github.cmdralph.fabricatedfml.bridge.EntryAdapter"
+  },
+  "depends": {
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabricloader": ">=${loader_min}",
+    "fabric-api": "*"
+  }
+}

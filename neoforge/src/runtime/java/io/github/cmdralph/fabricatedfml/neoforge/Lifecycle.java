@@ -3,7 +3,7 @@ package io.github.cmdralph.fabricatedfml.neoforge;
 import net.fabricmc.api.ModInitializer;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.internal.CommonModLoader;
-import net.neoforged.neoforge.registries.FrozenSnapshot;
+import net.neoforged.neoforge.registries.RegistryHooks;
 import net.neoforged.neoforge.server.LanguageHook;
 
 /**
@@ -30,7 +30,7 @@ public final class Lifecycle extends CommonModLoader implements ModInitializer {
 
 	/** The second half on a dedicated server. */
 	public static void finishServer() {
-		FrozenSnapshot.take();
+		RegistryHooks.takeFrozenSnapshot();
 		load(() -> { });
 	}
 }

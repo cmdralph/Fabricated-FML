@@ -1,7 +1,7 @@
 package io.github.cmdralph.fabricatedfml.neoforge;
 
 import net.neoforged.neoforge.client.loading.ClientModLoader;
-import net.neoforged.neoforge.registries.FrozenSnapshot;
+import net.neoforged.neoforge.registries.RegistryHooks;
 
 /** Apart from {@link Lifecycle}, since a dedicated server has none of these classes. */
 public final class ClientLifecycle {
@@ -13,7 +13,7 @@ public final class ClientLifecycle {
 	}
 
 	public static void finish() {
-		FrozenSnapshot.take();
+		RegistryHooks.takeFrozenSnapshot();
 		ClientModLoader.finish();
 	}
 }

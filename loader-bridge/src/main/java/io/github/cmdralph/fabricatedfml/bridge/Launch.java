@@ -135,7 +135,7 @@ final class Launch {
 	}
 
 	/** Drops what can't work, and what needs it, until all that is left can. */
-	private Outcome settle(List<ModJar> mods) throws IOException, JsonException {
+	private Outcome settle(List<ModJar> mods) throws IOException, JsonException, ReflectiveOperationException {
 		Map<Candidate, ModJar> byCandidate = new HashMap<>();
 		for (ModJar mod : mods) byCandidate.put(mod.candidate(), mod);
 		Resolution resolution = Resolver.resolve(List.copyOf(byCandidate.keySet()), environment);
@@ -180,7 +180,8 @@ final class Launch {
 		}
 	}
 
-	private List<Translated> translate(List<ModJar> mods, List<Path> libraries, Set<String> ids) throws IOException, JsonException {
+	private List<Translated> translate(List<ModJar> mods, List<Path> libraries, Set<String> ids)
+			throws IOException, JsonException, ReflectiveOperationException {
 		List<Path> all = new ArrayList<>(mods.stream().map(ModJar::path).toList());
 		all.addAll(libraries);
 		try (OpenJars jars = new OpenJars(all); OpenJars platformJar = new OpenJars(List.of(runtime)); LoaderBridge.Libraries classPath = loader.libraries()) {

@@ -64,9 +64,10 @@ class PlatformTablesTest {
 
 	@Test
 	void namesEachClassInAMixinForItsSide() throws JsonException {
-		Map<String, byte[]> files = PlatformTables.mixins(new ClassShapes(Map.of("g/Both", "p/Base", "g/Screen$Row", "p/Base"), Set.of()), Set.of("g/Both.class"));
+		Map<String, byte[]> files = PlatformTables.mixins(new ClassShapes(Map.of("g/Both", "p/Base", "g/Screen$Row", "p/Base"), Set.of()),
+				Set.of("g/Built"), Set.of("g/Both.class", "g/Built.class"));
 		Map<String, Object> config = Json.parseObject(new String(files.get(PlatformTables.CONFIG), StandardCharsets.UTF_8));
-		assertEquals(List.of("g_Both"), config.get("mixins"));
+		assertEquals(List.of("g_Both", "g_Built"), config.get("mixins"));
 		assertEquals(List.of("g_Screen_Row"), config.get("client"));
 		ClassNode mixin = new ClassNode();
 		new ClassReader(files.get("io/github/cmdralph/fabricatedfml/neoforge/shapes/g_Screen_Row.class")).accept(mixin, 0);
@@ -76,8 +77,9 @@ class PlatformTablesTest {
 
 	@Test
 	void takesMembersFromTheListing() throws JsonException {
-		assertEquals(Map.of("g/A", List.of("run(I)V", "count:I")), PlatformTables.additions(
-				"{\"classes\": [{\"target\": \"g/A\", \"methods\": [\"g/A#run(I)V\"], \"fields\": [\"g/A#count:I\"]}]}"));
+		assertEquals(Map.of("g/A", List.of("<init>(J)V", "run(I)V", "count:I")), PlatformTables.additions(
+				"{\"classes\": [{\"target\": \"g/A\", \"constructors\": [\"g/A#<init>(J)V\"], "
+						+ "\"methods\": [\"g/A#run(I)V\"], \"fields\": [\"g/A#count:I\"]}]}"));
 		assertThrows(JsonException.class, () -> PlatformTables.additions("{}"));
 		assertThrows(JsonException.class, () -> PlatformTables.additions("{\"classes\": [{\"target\": \"g/A\"}]}"));
 	}

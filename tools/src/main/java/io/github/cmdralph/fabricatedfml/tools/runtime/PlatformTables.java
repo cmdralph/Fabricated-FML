@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,8 +30,8 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
- * it changes and the classes it unseals; {@code data/additions.json}, the members its mixins add; and in {@code classes/}
- * the empty mixins that name the classes to reshape, with their config.
+ * it changes and the classes it unseals; {@code data/additions.json}, the members it adds; and in {@code classes/} the
+ * empty mixins that name the classes to reshape, with their config.
  *
  * <p>Arguments: the output folder, the listing of added members, the game's server jar, its patched jar, the platform's
  * jars separated by commas, then the game's jars.
@@ -59,8 +58,13 @@ public final class PlatformTables {
 		Found found = shapes(game, Jars.classes(patched).or(platform));
 		write(out.resolve("data/shapes.json"), found.shapes().write().getBytes(StandardCharsets.UTF_8));
 		String members = Files.readString(Path.of(args[1]));
-		write(out.resolve("data/additions.json"), Json.write(new TreeMap<>(additions(members)), true).getBytes(StandardCharsets.UTF_8));
-		for (Map.Entry<String, byte[]> file : mixins(found.shapes(), server.keySet()).entrySet()) write(out.resolve("classes").resolve(file.getKey()), file.getValue());
+		Map<String, List<String>> additions = additions(members);
+		write(out.resolve("data/additions.json"), Json.write(new TreeMap<>(additions), true).getBytes(StandardCharsets.UTF_8));
+		Set<String> constructed = new TreeSet<>();
+		additions.forEach((target, added) -> {
+			if (added.stream().anyMatch(member -> member.startsWith("<init>"))) constructed.add(target);
+		});
+		for (Map.Entry<String, byte[]> file : mixins(found.shapes(), constructed, server.keySet()).entrySet()) write(out.resolve("classes").resolve(file.getKey()), file.getValue());
 		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, not possible: "
 				+ found.unfit());
 	}
@@ -110,7 +114,7 @@ public final class PlatformTables {
 		for (Object one : classes) {
 			if (!(one instanceof Map<?, ?> target)) throw new JsonException("A class of the listing is not an object");
 			List<String> members = new ArrayList<>();
-			for (String kind : List.of("methods", "fields")) {
+			for (String kind : List.of("constructors", "methods", "fields")) {
 				if (!(target.get(kind) instanceof List<?> list)) throw new JsonException("A class of the listing has no " + kind);
 				list.forEach(member -> members.add(String.valueOf(member).substring(String.valueOf(member).indexOf('#') + 1)));
 			}
@@ -119,17 +123,23 @@ public final class PlatformTables {
 		return additions;
 	}
 
-	/** One empty mixin for each class to reshape, and their config. */
-	static Map<String, byte[]> mixins(ClassShapes shapes, Set<String> server) {
-		Set<String> targets = new LinkedHashSet<>(new TreeSet<>(shapes.superclasses().keySet()));
-		targets.addAll(new TreeSet<>(shapes.unsealed()));
+	/**
+	 * One empty mixin for each class to reshape, and their config.
+	 *
+	 * @param constructed the classes that get constructors
+	 * @param server      the files of the dedicated server's classes
+	 */
+	static Map<String, byte[]> mixins(ClassShapes shapes, Set<String> constructed, Set<String> server) {
+		Set<String> targets = new TreeSet<>(shapes.superclasses().keySet());
+		targets.addAll(shapes.unsealed());
+		targets.addAll(constructed);
 		Map<String, byte[]> files = new TreeMap<>();
 		List<String> common = new ArrayList<>();
 		List<String> client = new ArrayList<>();
 		for (String target : targets) {
 			String simple = target.replace('/', '_').replace('$', '_');
 			ClassNode mixin = new ClassNode();
-			boolean isInterface = shapes.unsealed().contains(target) && !shapes.superclasses().containsKey(target);
+			boolean isInterface = shapes.unsealed().contains(target) && !shapes.superclasses().containsKey(target) && !constructed.contains(target);
 			mixin.visit(Opcodes.V21, Opcodes.ACC_ABSTRACT | (isInterface ? Opcodes.ACC_INTERFACE : Opcodes.ACC_SUPER), PACKAGE + simple, null, "java/lang/Object", null);
 			AnnotationNode annotation = new AnnotationNode("Lorg/spongepowered/asm/mixin/Mixin;");
 			annotation.values = new ArrayList<>(List.of("value", List.of(Type.getObjectType(target))));

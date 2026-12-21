@@ -17,7 +17,7 @@ import net.neoforged.fml.FMLVersion;
 import net.neoforged.fml.IBindingsProvider;
 import net.neoforged.fml.jarcontents.JarContents;
 import net.neoforged.fml.loading.moddiscovery.ModFile;
-import net.neoforged.fml.loading.moddiscovery.locators.MinecraftModInfo;
+import net.neoforged.fml.loading.moddiscovery.locators.MinecraftFile;
 import net.neoforged.fml.loading.moddiscovery.readers.JarModsDotTomlModFileReader;
 import net.neoforged.fml.loading.modscan.BackgroundScanHandler;
 import net.neoforged.neoforgespi.ILaunchContext;
@@ -52,8 +52,7 @@ public final class FMLLoader implements AutoCloseable {
 		FMLPaths.loadAbsolutePaths(state.gameDir());
 		FMLConfig.load();
 		List<ModFile> files = new ArrayList<>();
-		files.add((ModFile) IModFile.create(JarContents.empty(Path.of("minecraft-" + state.minecraft() + ".jar")),
-				new MinecraftModInfo(state.minecraft())::buildMinecraftModInfo));
+		files.add((ModFile) MinecraftFile.create(state.minecraft()));
 		files.add(read(state.runtime()));
 		for (Path mod : state.mods()) files.add(read(mod));
 		loadingModList = ModSorter.sort(files, new ArrayList<>());

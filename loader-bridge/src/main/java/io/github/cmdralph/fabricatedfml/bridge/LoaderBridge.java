@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
+import net.fabricmc.loader.impl.game.GameProvider;
 import net.fabricmc.loader.impl.ModContainerImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
@@ -122,12 +124,22 @@ public final class LoaderBridge {
 		};
 	}
 
-	/** The classes of the game's libraries and of Loader's own: the launch class path, without opening it to anyone. */
-	public Libraries libraries() {
-		return new Libraries(FabricLauncherBase.getLauncher().getClassPath());
+	/**
+	 * The classes of the game's libraries and of Loader's own, without opening them to anyone. A client has them all on
+	 * its launch class path; those a server brings along are with the game provider until the game starts.
+	 */
+	public Libraries libraries() throws ReflectiveOperationException {
+		Set<Path> jars = new LinkedHashSet<>(FabricLauncherBase.getLauncher().getClassPath());
+		GameProvider provider = loader.getGameProvider();
+		for (String name : List.of("logJars", "miscGameLibraries")) {
+			Field field = provider.getClass().getDeclaredField(name);
+			field.setAccessible(true);
+			for (Object jar : (Collection<?>) field.get(provider)) jars.add((Path) jar);
+		}
+		return new Libraries(jars);
 	}
 
-	/** Reads classes out of the jars of the launch class path. */
+	/** Reads classes out of jars. */
 	public static final class Libraries implements ClassBytesSource, AutoCloseable {
 		private final List<ZipFile> jars = new ArrayList<>();
 

@@ -3,6 +3,11 @@
 def game = project.name
 def pin = rootProject.pins.versions[game]
 def fml = pin.libraries.loader
+// Written by scripts/build.sh: Loom needs the class tweaker before this build has run anything.
+def generated = file("${rootDir}/.cache/generated/${game}")
+if (!file("${generated}/.stamp").exists()) {
+    throw new GradleException("Nothing is generated for ${game} yet: build with scripts/build.sh ${game}")
+}
 
 repositories {
     maven { url = 'https://maven.fabricmc.net/' }
@@ -15,6 +20,8 @@ repositories {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
 tasks.withType(JavaCompile).configureEach { options.release = pin.java as int }
+
+loom.accessWidenerPath = file("${generated}/resources/fabricated-fml/runtime.classtweaker")
 
 sourceSets {
     main {
@@ -61,4 +68,36 @@ dependencies {
     runtimeCompileOnly "org.apache.maven:maven-artifact:${maven_artifact_version}"
 
     tools project(':tools')
+}
+
+processResources {
+    def values = [version: version, minecraft: game, java: pin.java, platform: pin.platform_version, fml: fml, loader_min: pin.loader_min]
+    inputs.properties(values)
+    filesMatching(['fabric.mod.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) }
+    from("${generated}/tables/data") { into 'fabricated-fml' }
+}
+
+// NeoForge's published classes with ours, as neoforge/runtime.rules says.
+def runtimeJar = tasks.register('runtimeLibrary', JavaExec) {
+    def out = layout.buildDirectory.file('runtime/runtime.jar')
+    def rules = file("${rootDir}/neoforge/runtime.rules")
+    def folders = files(sourceSets.runtime.output, "${generated}/resources", "${generated}/members/classes", "${generated}/tables/classes")
+    def config = file("${generated}/members/fabricated-fml-members.mixins.json")
+    def jars = configurations.pieces
+    dependsOn sourceSets.runtime.classesTaskName
+    inputs.files(rules, folders, config, jars)
+    outputs.file(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.RuntimeJar'
+    argumentProviders.add({
+        [out.get().asFile.path, rules.path, (folders.files + config).join(',')] + jars.files*.path
+    } as CommandLineArgumentProvider)
+}
+
+jar {
+    archiveBaseName = "fabricated-fml-${game}"
+    from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
+    from(runtimeJar) { into 'META-INF/fabricated-fml' }
+    from("${rootDir}/LICENSE", "${rootDir}/NOTICE")
 }

@@ -8,6 +8,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.WritableRegistry;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.registries.BaseMappedRegistry;
+import net.neoforged.neoforge.registries.RegistryHooks;
 
 /**
  * Who freezes the registries. On NeoForge its mod loading does, on Fabric the registry API does, once all mods are through.
@@ -22,7 +23,7 @@ public final class Registration {
 	}
 
 	public static void unfreeze(BaseMappedRegistry<?> registry, boolean clearTags) {
-		if (!open) registry.unfreeze(clearTags);
+		if (!open) RegistryHooks.unfreeze(registry, clearTags);
 	}
 
 	public static <T> Registry<T> freeze(WritableRegistry<T> registry) {
