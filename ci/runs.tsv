@@ -6,7 +6,8 @@
 # world: the run whose world a client opens.
 # commands: console commands a server gets once it is up, separated by " ; ".
 # default: yes for a run that "ci/smoke.py <version>" makes without naming it.
-run	versions	side	on	launches	mods	world	commands	default
+# until: a line at which a client is stopped, as passed: for a client without the harness, which would run for ever.
+run	versions	side	on	launches	mods	world	commands	default	until
 server	*	server	fabric	1	fabric-api			yes
 client	*	client	fabric	1	fabric-api harness	server		yes
 self-test	*	server	fabric	1				no
