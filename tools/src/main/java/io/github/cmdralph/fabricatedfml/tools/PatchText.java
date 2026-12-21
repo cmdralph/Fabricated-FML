@@ -1,0 +1,229 @@
+package io.github.cmdralph.fabricatedfml.tools;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.objectweb.asm.Type;
+
+/**
+ * What a source patch writes entirely itself: the declarations whose every line it adds. A diff may put a block of added
+ * lines one or more lines up or down when the lines at its edge repeat, so every such position counts.
+ */
+final class PatchText {
+	private static final Pattern ANNOTATION = Pattern.compile("@(?!interface\\b)[\\w.$]+(\\s*\\((?:[^()]|\\([^()]*\\))*\\))?");
+	private static final Pattern NOT_A_DECLARATION = Pattern.compile(".*(?:[=(.?:!&|+-]|\\b(?:return|new|throw|else|case|yield))\\s*$|.*=.*",
+			Pattern.DOTALL);
+	private static final Pattern TYPE_VARIABLE = Pattern.compile("[A-Z][0-9]?");
+
+	/** The blocks of added lines, without comments and the insides of literals. */
+	private final List<String> blocks;
+
+	private PatchText(List<String> blocks) {
+		this.blocks = blocks;
+	}
+
+	static PatchText parse(String diff) {
+		List<String> blocks = new ArrayList<>();
+		List<String> lines = new ArrayList<>();
+		List<Boolean> added = new ArrayList<>();
+		boolean inHunk = false;
+		for (String line : diff.split("\\R")) {
+			if (line.startsWith("@@")) {
+				hunk(lines, added, blocks);
+				inHunk = true;
+			} else if (inHunk && !line.startsWith("-") && !line.startsWith("\\")) {
+				lines.add(line.isEmpty() ? "" : line.substring(1));
+				added.add(line.startsWith("+"));
+			}
+		}
+		hunk(lines, added, blocks);
+		return new PatchText(blocks);
+	}
+
+	/** Reads one hunk's lines as they are after the patch, and clears them. */
+	private static void hunk(List<String> lines, List<Boolean> added, List<String> blocks) {
+		int end = 0;
+		for (int start = 0; start < lines.size(); start = end + 1) {
+			end = start;
+			while (end < lines.size() && added.get(end)) end++;
+			if (end == start) continue;
+			block(lines, start, end, blocks);
+			// A diff may take the closing brace of added code for the one vanilla had, and add that one further up instead.
+			if (end < lines.size() && lines.get(end).strip().equals("}") && lines.subList(start, end).contains(lines.get(end))) {
+				block(lines, start, end + 1, blocks);
+			}
+			for (int up = 1; start - up >= 0 && !added.get(start - up) && lines.get(start - up).equals(lines.get(end - up)); up++) {
+				block(lines, start - up, end - up, blocks);
+			}
+			for (int down = 1; end + down <= lines.size() && !added.get(end + down - 1)
+					&& lines.get(end + down - 1).equals(lines.get(start + down - 1)); down++) {
+				block(lines, start + down, end + down, blocks);
+			}
+		}
+		lines.clear();
+		added.clear();
+	}
+
+	private static void block(List<String> lines, int start, int end, List<String> blocks) {
+		blocks.add(code(String.join("\n", lines.subList(start, end))));
+	}
+
+	/** The source with comments blanked and literals emptied, so that brackets in them don't count. */
+	private static String code(String source) {
+		StringBuilder out = new StringBuilder(source.length());
+		boolean comment = false;
+		for (String line : source.split("\n", -1)) {
+			// The middle of a comment that opened above the block.
+			if (!comment && (line.strip().startsWith("* ") || line.strip().equals("*") || line.strip().equals("*/"))) line = "";
+			for (int i = 0; i < line.length(); i++) {
+				char c = line.charAt(i);
+				if (comment) {
+					if (line.startsWith("*/", i)) {
+						comment = false;
+						i++;
+					}
+				} else if (line.startsWith("//", i)) {
+					break;
+				} else if (line.startsWith("/*", i)) {
+					comment = true;
+					i++;
+				} else if (c == '"' || c == '\'') {
+					out.append(c);
+					for (i++; i < line.length() && line.charAt(i) != c; i++) {
+						if (line.charAt(i) == '\\') i++;
+					}
+					out.append(c);
+				} else {
+					out.append(c);
+				}
+			}
+			out.append('\n');
+		}
+		return out.toString();
+	}
+
+	/** Whether the patch writes this method, its declaration and all its body. */
+	boolean writesMethod(String name, String desc) {
+		Pattern pattern = Pattern.compile("(?<![\\w.$])" + Pattern.quote(name) + "\\s*\\(");
+		Type[] parameters = Type.getArgumentTypes(desc);
+		for (String block : blocks) {
+			Matcher matcher = pattern.matcher(block);
+			while (matcher.find()) {
+				if (!declaration(block, matcher.start())) continue;
+				int close = matching(block, matcher.end() - 1, '(', ')');
+				if (close < 0 || !same(block.substring(matcher.end(), close), parameters)) continue;
+				int next = close + 1;
+				while (next < block.length() && block.charAt(next) != '{' && block.charAt(next) != ';' && block.charAt(next) != '}') next++;
+				if (next >= block.length() || block.charAt(next) == '}') continue;
+				if (block.charAt(next) == ';' || matching(block, next, '{', '}') >= 0) return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether the patch writes this field's declaration. */
+	boolean writesField(String name) {
+		Pattern pattern = Pattern.compile("(?<![\\w.$])" + Pattern.quote(name) + "(?![\\w$])\\s*(?:\\[\\s*]\\s*)?([=;,])");
+		for (String block : blocks) {
+			Matcher matcher = pattern.matcher(block);
+			while (matcher.find()) {
+				if (declaration(block, matcher.start()) && statementEnds(block, matcher.start(1))) return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether the patch writes this class, from its declaration to its closing brace. */
+	boolean writesClass(String simpleName) {
+		Pattern pattern = Pattern.compile("\\b(?:class|interface|record|enum)\\s+" + Pattern.quote(simpleName) + "(?![\\w$])");
+		for (String block : blocks) {
+			Matcher matcher = pattern.matcher(block);
+			while (matcher.find()) {
+				int brace = block.indexOf('{', matcher.end());
+				if (brace >= 0 && matching(block, brace, '{', '}') >= 0) return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether an added line gives this name a value. */
+	boolean assigns(String name) {
+		Pattern pattern = Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "\\s*=(?!=)");
+		return blocks.stream().anyMatch(block -> pattern.matcher(block).find());
+	}
+
+	/** Whether what stands before a name, back to the last statement or brace, reads as the start of its declaration. */
+	private static boolean declaration(String block, int name) {
+		int start = name;
+		while (start > 0 && ";{}".indexOf(block.charAt(start - 1)) < 0) start--;
+		String header = ANNOTATION.matcher(block.substring(start, name)).replaceAll(" ").strip();
+		return !header.isEmpty() && !NOT_A_DECLARATION.matcher(header).matches();
+	}
+
+	private static boolean statementEnds(String block, int from) {
+		int depth = 0;
+		for (int i = from; i < block.length(); i++) {
+			char c = block.charAt(i);
+			if (c == '(' || c == '{' || c == '[') depth++;
+			else if (c == ')' || c == '}' || c == ']') depth--;
+			else if (c == ';' && depth == 0) return true;
+		}
+		return false;
+	}
+
+	private static int matching(String text, int open, char left, char right) {
+		int depth = 0;
+		for (int i = open; i < text.length(); i++) {
+			if (text.charAt(i) == left) depth++;
+			else if (text.charAt(i) == right && --depth == 0) return i;
+		}
+		return -1;
+	}
+
+	/** Whether a source parameter list names the types of a descriptor. */
+	private static boolean same(String source, Type[] parameters) {
+		List<String> written = new ArrayList<>();
+		int depth = 0;
+		int start = 0;
+		String text = ANNOTATION.matcher(source).replaceAll(" ");
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c == '<') depth++;
+			else if (c == '>') depth--;
+			else if (c == ',' && depth == 0) {
+				written.add(text.substring(start, i));
+				start = i + 1;
+			}
+		}
+		if (!text.substring(start).isBlank()) written.add(text.substring(start));
+		if (written.size() != parameters.length) return false;
+		for (int i = 0; i < parameters.length; i++) {
+			if (!same(written.get(i), parameters[i])) return false;
+		}
+		return true;
+	}
+
+	private static boolean same(String parameter, Type type) {
+		String declared = parameter.strip().replaceFirst("^final\\s+", "");
+		for (String previous = ""; !previous.equals(declared); ) {
+			previous = declared;
+			declared = declared.replaceAll("<[^<>]*>", "");
+		}
+		declared = declared.replace("...", "[] ").strip();
+		int name = declared.length();
+		while (name > 0 && Character.isJavaIdentifierPart(declared.charAt(name - 1))) name--;
+		declared = declared.substring(0, name).replaceAll("\\s", "");
+		String base = declared.replace("[]", "");
+		base = base.substring(base.lastIndexOf('.') + 1);
+		int dimensions = (declared.length() - declared.replace("[]", "").length()) / 2;
+		int actual = type.getSort() == Type.ARRAY ? type.getDimensions() : 0;
+		Type element = type.getSort() == Type.ARRAY ? type.getElementType() : type;
+		// A type variable stands for whatever its bound erases to.
+		if (TYPE_VARIABLE.matcher(base).matches() && element.getSort() == Type.OBJECT) return dimensions <= actual;
+		String simple = element.getClassName();
+		simple = simple.substring(Math.max(simple.lastIndexOf('.'), simple.lastIndexOf('$')) + 1);
+		return dimensions == actual && base.equals(simple);
+	}
+}

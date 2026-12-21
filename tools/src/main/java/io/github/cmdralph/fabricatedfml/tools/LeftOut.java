@@ -1,0 +1,36 @@
+package io.github.cmdralph.fabricatedfml.tools;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** A member or class of the platform's that is not taken, and why. */
+record LeftOut(String key, Reason reason, String detail) {
+	enum Reason {
+		CONSTRUCTOR("a mixin can't add a constructor"),
+		ENUM_CONSTANT("a mixin can't add an enum constant"),
+		INTERFACE_FIELD("an interface mixin can't add a field"),
+		ABSTRACT_IN_CONCRETE_CLASS("abstract, in a class vanilla makes objects of"),
+		RETYPED_FIELD("vanilla has a field of this name with another type"),
+		NOT_WHOLLY_ADDED("the patch doesn't write its whole declaration and body"),
+		VANILLA_CODE("it repeats vanilla code"),
+		FINAL_IN_SUPERCLASS("vanilla declares it final in a superclass"),
+		ASSERTION("it uses an assert, which needs vanilla's class to be set up for it"),
+		SERIALIZABLE_LAMBDA("it makes a serializable lambda, which needs a method the class lacks"),
+		WOULD_NOT_VERIFY("it would not verify without the platform's other changes"),
+		NEEDS_INITIALISER("its first value is computed in a way a mixin can't be given");
+
+		final String text;
+
+		Reason(String text) {
+			this.text = text;
+		}
+	}
+
+	Map<String, Object> json() {
+		Map<String, Object> json = new LinkedHashMap<>();
+		json.put("key", key);
+		json.put("reason", reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
+		json.put("detail", detail == null ? reason.text : reason.text + ": " + detail);
+		return json;
+	}
+}
