@@ -1,0 +1,210 @@
+package io.github.cmdralph.fabricatedfml.bridge;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import net.fabricmc.api.EnvType;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.LanguageAdapter;
+import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.impl.FabricLoaderImpl;
+import net.fabricmc.loader.impl.ModContainerImpl;
+import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
+import net.fabricmc.loader.impl.launch.FabricLauncherBase;
+import net.fabricmc.loader.impl.metadata.DependencyOverrides;
+import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
+import net.fabricmc.loader.impl.metadata.ModMetadataParser;
+import net.fabricmc.loader.impl.metadata.VersionOverrides;
+
+/**
+ * Everything that touches Fabric Loader's internals.
+ *
+ * <p>It works while Loader creates its language adapters: mods are resolved and on the class path, but entrypoints,
+ * class tweakers and mixin configs are still to be read from {@code FabricLoaderImpl.mods}. Loader iterates that list at
+ * the time, so {@link #add} puts a new one in its place.
+ */
+public final class LoaderBridge {
+	/** A mod for Loader to load: its {@code fabric.mod.json}, and its jars, the first one's files winning. */
+	public record Addition(String metadata, List<Path> jars) {
+		public Addition {
+			jars = List.copyOf(jars);
+		}
+	}
+
+	private final FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
+
+	public boolean isClient() {
+		return loader.getEnvironmentType() == EnvType.CLIENT;
+	}
+
+	public Path gameDir() {
+		return loader.getGameDir();
+	}
+
+	public Path configDir() {
+		return loader.getConfigDir();
+	}
+
+	/** Where Loader looks for mods. */
+	public Path modsDir() {
+		String set = System.getProperty("fabric.modsFolder");
+		return set == null ? gameDir().resolve("mods") : Path.of(set);
+	}
+
+	/** The versions of the mods Loader has resolved, by id and by every id they provide. */
+	public Map<String, String> installed() {
+		Map<String, String> versions = new TreeMap<>();
+		for (ModContainer mod : loader.getAllMods()) {
+			String version = mod.getMetadata().getVersion().getFriendlyString();
+			versions.put(mod.getMetadata().getId(), version);
+			for (String provided : mod.getMetadata().getProvides()) versions.putIfAbsent(provided, version);
+		}
+		return versions;
+	}
+
+	/** A file inside a loaded mod. */
+	public Path file(String modId, String path) {
+		return FabricLoader.getInstance().getModContainer(modId).flatMap(mod -> mod.findPath(path))
+				.orElseThrow(() -> new IllegalStateException(modId + " has no " + path));
+	}
+
+	/** The game's classes as they are before any transformation. They can't be loaded yet. */
+	public ClassBytesSource gameClasses() {
+		return roots(FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getRootPaths());
+	}
+
+	/** The classes of every installed Fabric mod. */
+	public ClassBytesSource modClasses() {
+		List<Path> roots = new ArrayList<>();
+		for (ModContainer mod : loader.getAllMods()) {
+			if (!mod.getMetadata().getId().equals("minecraft") && !mod.getMetadata().getType().equals("builtin")) roots.addAll(mod.getRootPaths());
+		}
+		return roots(roots);
+	}
+
+	private static ClassBytesSource roots(List<Path> roots) {
+		return name -> {
+			for (Path root : roots) {
+				Path file = root.resolve(name + ".class");
+				if (Files.isRegularFile(file)) return Files.readAllBytes(file);
+			}
+			return null;
+		};
+	}
+
+	/** The classes of the game's libraries and of Loader's own: the launch class path, without opening it to anyone. */
+	public Libraries libraries() {
+		return new Libraries(FabricLauncherBase.getLauncher().getClassPath());
+	}
+
+	/** Reads classes out of the jars of the launch class path. */
+	public static final class Libraries implements ClassBytesSource, AutoCloseable {
+		private final List<ZipFile> jars = new ArrayList<>();
+
+		private Libraries(Collection<Path> classPath) {
+			for (Path path : classPath) {
+				if (!Files.isRegularFile(path)) continue;
+				try {
+					jars.add(new ZipFile(path.toFile()));
+				} catch (IOException e) {
+					// Not a jar: the game's own class loader finds no class in it either.
+				}
+			}
+		}
+
+		@Override
+		public synchronized byte[] read(String internalName) throws IOException {
+			for (ZipFile jar : jars) {
+				ZipEntry entry = jar.getEntry(internalName + ".class");
+				if (entry != null) return jar.getInputStream(entry).readAllBytes();
+			}
+			return null;
+		}
+
+		@Override
+		public void close() {
+			for (ZipFile jar : jars) {
+				try {
+					jar.close();
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			}
+		}
+	}
+
+	/** Hands mods to Loader, which reads their entrypoints, class tweakers and mixin configs as it does for its own. */
+	public void add(List<Addition> additions) throws ReflectiveOperationException {
+		List<ModContainerImpl> added = new ArrayList<>();
+		Set<String> ids = new HashSet<>(installed().keySet());
+		Set<String> configs = new HashSet<>();
+		EnvType side = loader.getEnvironmentType();
+		for (ModContainerImpl mod : loader.getModsInternal()) configs.addAll(mod.getMetadata().getMixinConfigs(side));
+		for (Addition addition : additions) {
+			ModContainerImpl mod = container(addition);
+			LoaderModMetadata metadata = mod.getMetadata();
+			if (!ids.add(metadata.getId())) throw new IllegalStateException("There already is a mod " + metadata.getId());
+			for (String config : metadata.getMixinConfigs(side)) {
+				if (!configs.add(config)) throw new IllegalStateException("Two mods have a mixin config " + config);
+			}
+			added.add(mod);
+		}
+
+		Field modsField = FabricLoaderImpl.class.getDeclaredField("mods");
+		Field mapField = FabricLoaderImpl.class.getDeclaredField("modMap");
+		Field adaptersField = FabricLoaderImpl.class.getDeclaredField("adapterMap");
+		modsField.setAccessible(true);
+		mapField.setAccessible(true);
+		adaptersField.setAccessible(true);
+		@SuppressWarnings("unchecked")
+		List<ModContainerImpl> mods = new ArrayList<>((List<ModContainerImpl>) modsField.get(loader));
+		@SuppressWarnings("unchecked")
+		Map<String, ModContainerImpl> byId = (Map<String, ModContainerImpl>) mapField.get(loader);
+		@SuppressWarnings("unchecked")
+		Map<String, LanguageAdapter> adapters = (Map<String, LanguageAdapter>) adaptersField.get(loader);
+
+		for (ModContainerImpl mod : added) {
+			byId.put(mod.getMetadata().getId(), mod);
+			for (Path path : mod.getCodeSourcePaths()) FabricLauncherBase.getLauncher().addToClassPath(path);
+		}
+		mods.addAll(added);
+		modsField.set(loader, mods);
+		for (ModContainerImpl mod : added) {
+			// Loader's loop over the old list never reaches these.
+			for (Map.Entry<String, String> adapter : mod.getMetadata().getLanguageAdapterDefinitions().entrySet()) {
+				if (adapters.containsKey(adapter.getKey())) throw new IllegalStateException("There already is a language adapter " + adapter.getKey());
+				Class<?> type = Class.forName(adapter.getValue(), true, FabricLauncherBase.getLauncher().getTargetClassLoader());
+				adapters.put(adapter.getKey(), (LanguageAdapter) type.getDeclaredConstructor().newInstance());
+			}
+		}
+	}
+
+	private ModContainerImpl container(Addition addition) throws ReflectiveOperationException {
+		LoaderModMetadata metadata;
+		try {
+			metadata = ModMetadataParser.parseMetadata(new ByteArrayInputStream(addition.metadata().getBytes(StandardCharsets.UTF_8)),
+					addition.jars().get(0).toString(), List.of(), new VersionOverrides(), new DependencyOverrides(configDir()), false);
+		} catch (Exception e) {
+			throw new IllegalStateException("Fabric Loader refused the metadata made for " + addition.jars(), e);
+		}
+		Method create = ModCandidateImpl.class.getDeclaredMethod("createPlain", List.class, LoaderModMetadata.class, boolean.class, Collection.class);
+		create.setAccessible(true);
+		return new ModContainerImpl((ModCandidateImpl) create.invoke(null, addition.jars(), metadata, false, List.of()));
+	}
+}

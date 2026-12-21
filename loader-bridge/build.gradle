@@ -1,0 +1,26 @@
+// The only module that touches Fabric Loader's internals.
+plugins {
+    id 'java-library'
+}
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
+dependencies {
+    api project(':core')
+    compileOnly "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+    compileOnly "org.ow2.asm:asm:${asm_version}"
+    compileOnly "org.ow2.asm:asm-tree:${asm_version}"
+
+    testImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+    testImplementation "org.ow2.asm:asm:${asm_version}"
+    testImplementation "org.ow2.asm:asm-tree:${asm_version}"
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

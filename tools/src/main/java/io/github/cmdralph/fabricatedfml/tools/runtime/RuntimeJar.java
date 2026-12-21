@@ -1,0 +1,102 @@
+package io.github.cmdralph.fabricatedfml.tools.runtime;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
+import io.github.cmdralph.fabricatedfml.tools.Jars;
+
+/**
+ * Puts the runtime library together: our own classes, then the platform's jars as they are published, less what only its
+ * own launcher uses. Calls that need the platform's class loading go to ours instead.
+ *
+ * <p>Arguments: the output, the file of rules, the folders of our classes and resources separated by commas, then the jars.
+ */
+public final class RuntimeJar {
+	private static final String SERVICES = "META-INF/services/";
+
+	private RuntimeJar() {
+	}
+
+	public static void main(String[] args) throws IOException {
+		Rules rules = Rules.parse(Files.readAllLines(Path.of(args[1])));
+		Map<String, byte[]> ours = new TreeMap<>();
+		for (String folder : args[2].split(",")) ours.putAll(folder(Path.of(folder)));
+		List<Map<String, byte[]>> jars = new ArrayList<>();
+		for (int i = 3; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
+		Path out = Path.of(args[0]);
+		Files.createDirectories(out.toAbsolutePath().getParent());
+		DeterministicJarWriter.write(out, merge(ours, jars, rules));
+	}
+
+	private static Map<String, byte[]> folder(Path root) throws IOException {
+		Map<String, byte[]> files = new TreeMap<>();
+		if (!Files.isDirectory(root)) return files;
+		try (Stream<Path> paths = Files.walk(root)) {
+			for (Path path : paths.filter(Files::isRegularFile).toList()) {
+				files.put(root.relativize(path).toString().replace('\\', '/'), Files.readAllBytes(path));
+			}
+		}
+		return files;
+	}
+
+	static Map<String, byte[]> merge(Map<String, byte[]> ours, List<Map<String, byte[]>> jars, Rules rules) {
+		Map<String, byte[]> result = new TreeMap<>(ours);
+		Map<String, TreeSet<String>> services = new TreeMap<>();
+		for (Map<String, byte[]> jar : jars) {
+			jar.forEach((name, data) -> {
+				if (rules.drops(name)) return;
+				if (name.startsWith(SERVICES)) {
+					new String(data, StandardCharsets.UTF_8).lines().map(line -> line.replaceAll("#.*", "").trim()).filter(line -> !line.isEmpty())
+							.forEach(line -> services.computeIfAbsent(name, key -> new TreeSet<>()).add(line));
+				} else if (!result.containsKey(name)) {
+					result.put(name, name.endsWith(".class") ? redirect(data, rules) : data);
+				} else if (!ours.containsKey(name)) {
+					throw new IllegalStateException("Two of the platform's jars have " + name);
+				}
+			});
+		}
+		services.forEach((name, lines) -> result.put(name, (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8)));
+		rules.requireAllUsed();
+		return result;
+	}
+
+	private static byte[] redirect(byte[] data, Rules rules) {
+		ClassReader reader = new ClassReader(data);
+		boolean[] changed = {false};
+		ClassWriter writer = new ClassWriter(reader, 0);
+		reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+			@Override
+			public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+				return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+					@Override
+					public void visitMethodInsn(int opcode, String owner, String called, String desc, boolean isInterface) {
+						Rules.Redirect redirect = opcode == Opcodes.INVOKESPECIAL ? null : rules.redirect(owner, called, desc);
+						if (redirect == null) {
+							super.visitMethodInsn(opcode, owner, called, desc, isInterface);
+							return;
+						}
+						changed[0] = true;
+						String to = opcode == Opcodes.INVOKESTATIC ? desc : "(L" + owner + ";" + desc.substring(1);
+						super.visitMethodInsn(Opcodes.INVOKESTATIC, redirect.owner(), redirect.name(), to, false);
+					}
+				};
+			}
+		}, 0);
+		return changed[0] ? writer.toByteArray() : data;
+	}
+}
