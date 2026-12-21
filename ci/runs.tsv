@@ -13,3 +13,8 @@ client	*	client	fabric	1	fabric-api harness	server		yes
 self-test	*	server	fabric	1				no
 reference	*	server	platform	1				no
 reference-client	*	client	platform	1		reference		no
+testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		list ; list ; list ; list ; list	no
+testmod-client	26.1.2,26.2,26.3,26.4.1	client	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	testmod		no
+broken	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar file:testmods/{mc}/build/libs/ffmlbroken_*.jar		list ; list ; list ; list ; list	no
+testmod-reference	26.1.2,26.2,26.3,26.4.1	server	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar		list ; list ; list ; list ; list	no
+testmod-reference-client	26.1.2,26.2,26.3,26.4.1	client	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar	testmod-reference		no	\[ffmltest\] DONE CLIENT

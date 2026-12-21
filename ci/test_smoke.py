@@ -1,4 +1,4 @@
-"""Tests of the smoke runner's launches."""
+"""Tests of the smoke runner's launches, and of what the test mod's runs have to show."""
 import argparse
 import os
 import sys
@@ -7,10 +7,13 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_log  # noqa: E402
 import smoke  # noqa: E402
 
 # A client that prints a line and then runs until it is stopped.
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
+SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "slide")
+CLIENT_CHECKS = SERVER_CHECKS[:-1]
 
 
 class LaunchTest(unittest.TestCase):
@@ -36,6 +39,60 @@ class LaunchTest(unittest.TestCase):
 
     def test_a_client_that_dies_before_the_line_keeps_its_status(self):
         self.assertEqual("exit 3", self.status("raise SystemExit(3)", until="all done"))
+
+
+class TestModChecksTest(unittest.TestCase):
+    """The rows of ci/checks.tsv for the test mod, on logs made as a good run would write them."""
+
+    def check(self, name, change=lambda files: None):
+        run = next(r for r in check_log.table("runs.tsv") if r["run"] == name)
+        lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in SERVER_CHECKS]
+        if run["side"] == "client":
+            lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
+            lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
+        lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"']
+        files = {"out": lines, "status": ["exit 0"], "report": [
+            "Translated: 0", "[DISABLED] ffmlbroken_link: calls net.minecraft.SharedConstants.ffmlMissingMethod()",
+            "[DISABLED] ffmlbroken_mixin: ffmlNoSuchMethod is not in MinecraftServer",
+            "[DISABLED] ffmlbroken_dep: needs notinstalled [2,)"]}
+        change(files)
+        with tempfile.TemporaryDirectory() as folder:
+            for file, content in files.items():
+                for number in (1, 2):
+                    with open(os.path.join(folder, "%s-%d.txt" % (file, number)), "w") as f:
+                        f.write("\n".join(content) + "\n")
+            checks = [c for c in check_log.table("checks.tsv") if c["file"] != "shot"]
+            return check_log.check("26.3", run, folder, checks)
+
+    def test_a_good_run_of_each_kind_passes(self):
+        for name in ("testmod", "testmod-client", "broken", "testmod-reference", "testmod-reference-client"):
+            self.assertEqual([], self.check(name), name)
+
+    def test_a_missing_pass_line_fails(self):
+        def drop(files):
+            files["out"] = [line for line in files["out"] if not line.endswith("PASS slide SERVER")]
+        self.assertEqual(["ffml-slide-server", "ffml-again-server"], self.check("testmod", drop))
+
+    def test_a_missing_client_line_fails(self):
+        def drop(files):
+            files["out"] = [line for line in files["out"] if not line.endswith("PASS event CLIENT")]
+        self.assertEqual(["ffml-event-client", "ffml-again-client"], self.check("testmod-client", drop))
+
+    def test_a_wrong_result_fails(self):
+        def add(files):
+            files["out"].append("[ffmltest] FAIL slide: it did not slide (SERVER)")
+        self.assertEqual(["ffml-no-fail"], self.check("broken", add))
+
+    def test_a_disabled_mod_that_ran_or_has_another_reason_fails(self):
+        def ran(files):
+            files["out"].append("[ffmlbroken_dep] LOADED")
+            files["report"][-1] = "[DISABLED] ffmlbroken_dep: unreadable"
+        self.assertEqual(["broken-dep", "broken-not-run"], self.check("broken", ran))
+
+    def test_a_retranslation_fails(self):
+        def translate(files):
+            files["report"][0] = "Translated: 1"
+        self.assertEqual(["ffml-cached"], self.check("testmod", translate))
 
 
 if __name__ == "__main__":

@@ -7,11 +7,34 @@
 id	versions	side	runs	file	pattern	description
 started	*	server	*	out	Done \([0-9.,]+s\)! For help	the server finished starting
 stopped	*	server	*	status	^exit 0$	the server stopped cleanly when told to
-fabric	*	*	* !reference !reference-client	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
-joined	*	client	* !reference-client	out	HARNESS joined a world	the client joined a singleplayer world
-stayed	*	client	* !reference-client	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
+fabric	*	*	* !reference !reference-client !testmod-reference !testmod-reference-client	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
+joined	*	client	* !reference-client !testmod-reference-client	out	HARNESS joined a world	the client joined a singleplayer world
+stayed	*	client	* !reference-client !testmod-reference-client	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
 client-exit	*	client	*	status	^exit 0$	the client quit cleanly
-drawn	*	client	* !reference-client	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
+drawn	*	client	* !reference-client !testmod-reference-client	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
 no-crash	*	*	*	crash	!.	no crash report was written
 no-exception	*	*	*	out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard
 self-test	*	server	self-test	out	this line is never logged, so the run has to fail	a failing check fails the run
+ffml-registry-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS registry SERVER\b	the block and the items are in the registries under their ids (server)
+ffml-mixin-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS mixin SERVER\b	the mixin ran and read its shadowed field (server)
+ffml-access-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS access SERVER\b	the access transformer opened a private field and method (server)
+ffml-event-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS event SERVER\b	EntityJoinLevelEvent came for the item of the mod (server)
+ffml-friction-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS friction SERVER\b	Minecraft asked the block for its friction (server)
+ffml-slide-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS slide SERVER\b	the friction changed how far an item slid (server)
+ffml-registry-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids (client)
+ffml-mixin-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field (client)
+ffml-access-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
+ffml-event-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
+ffml-friction-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
+ffml-no-fail	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
+ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
+ffml-again-server	*	*	testmod testmod-client	out#2	#6 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-client	*	client	testmod-client	out#2	#5 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
+ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
+ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly
+ffml-cached	*	*	testmod testmod-client	report#2	\bTranslated: 0\b	the second launch translated nothing
+broken-link	*	server	broken	report	\[DISABLED\] ffmlbroken_link\b.*\bffmlMissingMethod\b	the mod calling a missing method is disabled for it
+broken-mixin	*	server	broken	report	\[DISABLED\] ffmlbroken_mixin\b.*\bffmlNoSuchMethod\b	the mod whose mixin misses its target is disabled for it
+broken-dep	*	server	broken	report	\[DISABLED\] ffmlbroken_dep\b.*\bnotinstalled\b	the mod requiring an absent mod is disabled for it
+broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no disabled mod ran
