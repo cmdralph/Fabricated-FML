@@ -29,4 +29,7 @@ if (unknown) {
 
 selected.each { version ->
     include "harness:${version}"
+    if (versions[version].platform == 'neoforge') {
+        include "neoforge:${version}"
+    }
 }
