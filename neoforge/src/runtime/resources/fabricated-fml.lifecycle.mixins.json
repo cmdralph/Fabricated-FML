@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.lifecycle",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BlockStateBaseMixin",
+    "MinecraftServerMixin"
+  ],
+  "client": [
+    "MinecraftMixin",
+    "IntegratedServerMixin"
+  ],
+  "server": [
+    "MainMixin",
+    "DedicatedServerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

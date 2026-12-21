@@ -1,0 +1,33 @@
+# What tools/RuntimeJar changes in the platform's published jars. See tools/runtime/Rules for the format.
+
+# Fabric Loader starts the game and has its own Mixin service; these would never run, or take over from it.
+drop net/neoforged/fml/startup/
+keep net/neoforged/fml/startup/FatalErrorReporting.class
+keep net/neoforged/fml/startup/FatalStartupException.class
+drop net/neoforged/fml/loading/mixin/
+drop net/neoforged/fml/loading/EarlyServiceDiscovery.class
+drop net/neoforged/fml/loading/EarlyServiceDiscovery$1.class
+drop net/neoforged/fml/loading/FMLLoader$DiscoveryResult.class
+drop net/neoforged/fml/loading/FMLLoader$LaunchContextAdapter.class
+drop net/neoforged/neoforge/junit/
+drop META-INF/services/org.spongepowered.asm.service.IGlobalPropertyService
+drop META-INF/services/net.neoforged.fml.startup.JUnitGameBootstrapper
+drop META-INF/services/net.neoforged.neoforgespi.locating.IDependencyLocator
+drop META-INF/services/net.neoforged.neoforgespi.locating.IModFileReader
+drop META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat
+
+# Build input, or handed to Fabric Loader in another form.
+drop META-INF/accesstransformer.cfg
+drop META-INF/accesstransformergenerated.cfg
+drop META-INF/injected-interfaces.json
+drop META-INF/jarjar/
+drop META-INF/MANIFEST.MF
+
+# Fabric Loader has no module layers.
+redirect java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional; io/github/cmdralph/fabricatedfml/neoforge/Layers.findModule
+redirect java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class; io/github/cmdralph/fabricatedfml/neoforge/Layers.forName
+
+# Fabric freezes the registries, after every mod.
+redirect net/neoforged/neoforge/registries/BaseMappedRegistry.unfreeze(Z)V io/github/cmdralph/fabricatedfml/neoforge/Registration.unfreeze
+redirect net/minecraft/core/WritableRegistry.freeze()Lnet/minecraft/core/Registry; io/github/cmdralph/fabricatedfml/neoforge/Registration.freeze
+redirect net/minecraft/core/MappedRegistry.freeze()Lnet/minecraft/core/Registry; io/github/cmdralph/fabricatedfml/neoforge/Registration.freeze

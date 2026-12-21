@@ -11,4 +11,5 @@ Fabricated (GPL-3.0), https://github.com/cmdralph/Fabricated
     archive/SafeArchive, bytecode/ClassBytesSource, bytecode/ClassIndex, cache/TranslationCache, json/Json,
     json/JsonException; the tests AtomicFilesTest, SafeArchiveTest, TranslationCacheTest, JsonTest and testutil/TestJars
   They are now in core/src/{main,test}/java/io/github/cmdralph/fabricatedfml/core/, with the same names.
+  Loosely adapted from it: core/config/FabricatedConfig (now config/Config) and report/Report.
   gradlew, gradlew.bat and gradle/wrapper are the Gradle wrapper (Apache-2.0).

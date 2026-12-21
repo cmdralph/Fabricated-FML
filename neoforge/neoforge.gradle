@@ -1,0 +1,64 @@
+// One Minecraft version's build of the mod: the shared modules, and the NeoForge runtime library it hands to Fabric Loader
+// when a NeoForge mod is installed.
+def game = project.name
+def pin = rootProject.pins.versions[game]
+def fml = pin.libraries.loader
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven {
+        url = 'https://maven.neoforged.net/releases'
+        content { includeGroupByRegex 'net\\.neoforged.*' }
+    }
+    mavenCentral()
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
+tasks.withType(JavaCompile).configureEach { options.release = pin.java as int }
+
+sourceSets {
+    main {
+        java.srcDirs = []
+        resources.srcDirs = ["${rootDir}/neoforge/src/main/resources"]
+    }
+    runtime {
+        java.srcDirs = ["${rootDir}/neoforge/src/runtime/java", 'src/runtime/java']
+        resources.srcDirs = ["${rootDir}/neoforge/src/runtime/resources", 'src/runtime/resources']
+        compileClasspath += main.compileClasspath
+    }
+}
+
+configurations {
+    // What the runtime library is made of, taken from NeoForge's Maven as it is.
+    pieces { transitive = false }
+    // The shared modules' classes, which go into the jar itself.
+    shaded { transitive = false }
+    tools
+    runtimeCompileOnly.extendsFrom pieces
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${game}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}"
+
+    pieces "net.neoforged:neoforge:${pin.platform_version}:universal"
+    pieces "net.neoforged.fancymodloader:loader:${fml}"
+    pieces "net.neoforged:bus:${pin.libraries.bus}"
+    pieces "net.neoforged:mergetool:${pin.libraries.mergetool}:api"
+    pieces "net.neoforged:JarJarSelector:${pin.libraries.jarjar}"
+    pieces "net.neoforged:JarJarMetadata:${pin.libraries.jarjar}"
+    pieces "net.jodah:typetools:${pin.libraries.typetools}"
+
+    shaded project(':core')
+    shaded project(':loader-bridge')
+    runtimeCompileOnly project(':core')
+    runtimeCompileOnly project(':loader-bridge')
+    include "com.electronwill.night-config:core:${nightconfig_version}"
+    include "com.electronwill.night-config:toml:${nightconfig_version}"
+    include "org.apache.maven:maven-artifact:${maven_artifact_version}"
+    runtimeCompileOnly "com.electronwill.night-config:toml:${nightconfig_version}"
+    runtimeCompileOnly "org.apache.maven:maven-artifact:${maven_artifact_version}"
+
+    tools project(':tools')
+}
