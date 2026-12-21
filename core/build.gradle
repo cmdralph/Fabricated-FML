@@ -1,0 +1,28 @@
+// Everything that needs neither Minecraft nor a loader: archive safety, metadata, resolution, access transformers, link and
+// mixin checks, the cache, the config and the report. Java 17, as 1.20.1 runs on it.
+plugins {
+    id 'java-library'
+}
+
+repositories {
+    mavenCentral()
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
+dependencies {
+    // Fabric Loader brings ASM; the jar nests the other two, which NeoForge and Forge read mods.toml and versions with.
+    compileOnly "org.ow2.asm:asm:${asm_version}"
+    compileOnly "org.ow2.asm:asm-tree:${asm_version}"
+    compileOnly "org.ow2.asm:asm-commons:${asm_version}"
+    api "com.electronwill.night-config:toml:${nightconfig_version}"
+    api "org.apache.maven:maven-artifact:${maven_artifact_version}"
+
+    testImplementation "org.ow2.asm:asm:${asm_version}"
+    testImplementation "org.ow2.asm:asm-tree:${asm_version}"
+    testImplementation "org.ow2.asm:asm-commons:${asm_version}"
+    testImplementation platform("org.junit:junit-bom:${junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

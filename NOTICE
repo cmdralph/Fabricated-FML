@@ -1,0 +1,14 @@
+Fabricated-FML
+Copyright (C) 2026 Ralph Turner
+Licensed under the GNU General Public License, version 3 (see LICENSE).
+
+Copied and adapted code
+=======================
+
+Fabricated (GPL-3.0), https://github.com/cmdralph/Fabricated
+  Commit ae0d2971a97b9ffd76491ee80a97d59546afbb9b, folder core/src/{main,test}/java/io/github/cmdralph/fabricated/core/:
+    archive/ArchiveException, archive/ArchiveLimits, archive/AtomicFiles, archive/DeterministicJarWriter, archive/Hashing,
+    archive/SafeArchive, bytecode/ClassBytesSource, bytecode/ClassIndex, cache/TranslationCache, json/Json,
+    json/JsonException; the tests AtomicFilesTest, SafeArchiveTest, TranslationCacheTest, JsonTest and testutil/TestJars
+  They are now in core/src/{main,test}/java/io/github/cmdralph/fabricatedfml/core/, with the same names.
+  gradlew, gradlew.bat and gradle/wrapper are the Gradle wrapper (Apache-2.0).
