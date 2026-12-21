@@ -6,6 +6,8 @@ anew every time. Exit status 1 means a check failed. Use scripts/boot.sh, which 
 """
 import argparse
 import glob
+import hashlib
+import json
 import os
 import queue
 import re
@@ -27,11 +29,26 @@ DEAD_END = re.compile(r"HARNESS screen \S*(ErrorScreen|DisconnectedScreen|Confir
 REPORT = os.path.join("logs", "fabricated-fml-report.txt")
 
 
+def pinned_mod(name):
+    """A published mod, exactly as ci/mods.json pins it: {version id, file, url, sha512}."""
+    with open(os.path.join(game.ROOT, "ci", "mods.json")) as f:
+        pin = json.load(f)["mods"][name]
+    path = os.path.join(game.CACHE, "mods", pin["version"], pin["file"])
+    game.fetch(pin["url"], path)
+    with open(path, "rb") as f:
+        if hashlib.sha512(f.read()).hexdigest() != pin["sha512"]:
+            raise game.GameError("%s is not the pinned file" % path)
+    return path
+
+
 def resolve_mods(minecraft, spec, options):
     paths = []
     for word in spec.split():
         if word == "fabric-api":
             paths.append(game.fabric_api(minecraft, options.fabric_api))
+            continue
+        if word.startswith("pinned:"):
+            paths.append(pinned_mod(word.partition(":")[2]))
             continue
         pattern = "harness/{mc}/build/libs/*.jar" if word == "harness" else word.partition(":")[2]
         found = [p for p in glob.glob(os.path.join(game.ROOT, pattern.format(mc=minecraft)))
@@ -113,7 +130,8 @@ def launch(argv, run, directory, number, options):
     deadline = time.time() + options.timeout
     until = run["until"] or options.until
     until = re.compile(until) if until else None
-    reason, open_console, ready = None, True, False
+    commands = list(filter(None, run["commands"].split(" ; "))) + ["stop"]
+    reason, open_console, awaited = None, True, READY if run["side"] == "server" else None
     while open_console:
         try:
             line = lines.get(timeout=max(0.1, deadline - time.time()))
@@ -122,17 +140,18 @@ def launch(argv, run, directory, number, options):
             break
         if line is None:
             open_console = False
-        elif run["side"] == "server" and (READY.search(line) or ready and until.search(line)):
-            if run["until"] and not ready:
-                ready = True  # it is told to stop once it has printed its line, too
-                continue
-            ready = False
+        elif awaited and awaited.search(line):
+            awaited = None
             time.sleep(options.settle)
-            for text in filter(None, run["commands"].split(" ; ")):
+            while commands and not awaited:
+                text = commands.pop(0)
+                if text.startswith("wait "):
+                    awaited = re.compile(text[len("wait "):])
+                    continue
                 say(text)
                 time.sleep(1)
-            say("stop")
-            deadline = min(deadline, time.time() + 90)
+            if not commands:
+                deadline = min(deadline, time.time() + 90)
         elif run["side"] == "client" and (DEAD_END.search(line) or until and until.search(line)):
             reason = "stopped at: " + line.strip() if DEAD_END.search(line) else "exit 0"
             break

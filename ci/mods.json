@@ -1,0 +1,11 @@
+{
+  "about": "Published mods the checks use, by Modrinth version ID and the SHA-512 of the file. None of them has ever had a Fabric build.",
+  "mods": {
+    "simple-backups": {
+      "version": "RTa8TuDP",
+      "file": "SimpleBackups-26.3.2.jar",
+      "url": "https://cdn.modrinth.com/data/fzSKSXVK/versions/RTa8TuDP/SimpleBackups-26.3.2.jar",
+      "sha512": "27431f57efb67a20ed21162b0b7b250371ff5ff587846752b6e74f481ee9ae2700caaea3b4f5f3785324c72ac4234ef1226c9836cec64e002b2743ddff684cff"
+    }
+  }
+}

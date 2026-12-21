@@ -54,24 +54,24 @@ for line in sys.stdin:
 
 
 class ServerLaunchTest(unittest.TestCase):
-    def out(self, printed, until, timeout=20):
+    def out(self, printed, commands, timeout=20):
         with tempfile.TemporaryDirectory() as folder:
             options = argparse.Namespace(timeout=timeout, until=None, settle=0)
-            run = {"side": "server", "until": until, "commands": "list"}
+            run = {"side": "server", "until": "", "commands": commands}
             smoke.launch([sys.executable, "-c", SERVER % printed], run, folder, 1, options)
             with open(os.path.join(folder, "out-1.txt")) as out, open(os.path.join(folder, "status-1.txt")) as status:
                 return out.read().split("\n"), status.read().strip()
 
     def test_a_server_is_told_to_stop_after_its_line(self):
-        lines, status = self.out("all done", "all done")
+        lines, status = self.out("all done", "wait all done ; list")
         self.assertEqual("exit 0", status)
         self.assertEqual(["all done", "told list", "told stop"], lines[1:4])
 
     def test_a_server_without_a_line_is_told_to_stop_when_ready(self):
-        self.assertEqual("exit 0", self.out("something", "")[1])
+        self.assertEqual("exit 0", self.out("something", "list")[1])
 
     def test_a_server_that_never_prints_its_line_fails(self):
-        lines, status = self.out("something", "all done", timeout=2)
+        lines, status = self.out("something", "list ; wait all done", timeout=2)
         self.assertEqual("timeout after 2 s", status)
         self.assertNotIn("told stop", lines)
 

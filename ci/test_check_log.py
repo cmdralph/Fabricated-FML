@@ -4,6 +4,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import zipfile
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -133,6 +134,33 @@ class GameTest(unittest.TestCase):
         self.assertFalse(game.allowed([{"action": "allow", "os": {"name": "none"}}]))
         self.assertFalse(game.allowed([{"action": "allow", "features": {"is_demo_user": True}}]))
         self.assertTrue(game.allowed([{"action": "allow", "features": {"quick": True}}], {"quick"}))
+
+
+class BackupTest(unittest.TestCase):
+    """The check that a mod really wrote its backup."""
+    ROW = row(file="zips", pattern=r"holds (.*/)?level\.dat$")
+
+    def failed(self, change=lambda path: None):
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, "simplebackups", "chain"))
+            path = os.path.join(folder, "simplebackups", "chain", "full.zip")
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("world/level.dat", "the level" * 100)
+            change(path)
+            return check_log.check("26.3", RUN, folder, [self.ROW])
+
+    def test_an_intact_backup_of_the_world_passes(self):
+        self.assertEqual([], self.failed())
+
+    def test_no_backup_fails(self):
+        self.assertEqual(["x"], self.failed(os.remove))
+
+    def test_a_damaged_backup_fails(self):
+        def damage(path):
+            with open(path, "r+b") as f:
+                f.seek(60)
+                f.write(b"wrong")
+        self.assertEqual(["x"], self.failed(damage))
 
 
 if __name__ == "__main__":

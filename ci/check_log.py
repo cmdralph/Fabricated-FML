@@ -3,6 +3,7 @@ import glob
 import os
 import re
 import struct
+import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -83,6 +84,15 @@ def png_colours(path, limit=4096):
     return len(seen)
 
 
+def zip_entries(path):
+    """The files of a zip whose contents all match their checksums; none when it is damaged."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return archive.namelist() if archive.testzip() is None else []
+    except (OSError, zipfile.BadZipFile, zlib.error):
+        return []
+
+
 def lines_of(directory, name):
     """The lines a check reads from a run's folder."""
     name, _, launch = name.partition("#")
@@ -92,6 +102,10 @@ def lines_of(directory, name):
     elif name == "shot":
         shot = os.path.join(directory, "screenshots", "harness.png")
         return ["colours %d" % png_colours(shot)] if os.path.isfile(shot) else []
+    elif name == "zips":
+        return ["%s holds %s" % (os.path.relpath(path, directory), entry) for path in
+                sorted(glob.glob(os.path.join(directory, "simplebackups", "**", "*.zip"), recursive=True))
+                for entry in zip_entries(path)]
     else:
         paths = [os.path.join(directory, {"out": "out%s.txt", "status": "status%s.txt",
                                           "report": "report%s.txt"}[name] % suffix)]
