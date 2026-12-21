@@ -6,15 +6,16 @@
 # world: the run whose world a client opens.
 # commands: console commands a server gets once it is up, separated by " ; ".
 # default: yes for a run that "ci/smoke.py <version>" makes without naming it.
-# until: a line at which a client is stopped, as passed: for a client without the harness, which would run for ever.
+# until: a line the run goes on to. A client is stopped there, as passed: for one without the harness, which would run
+#   for ever. A server gets its commands and is told to stop only then.
 run	versions	side	on	launches	mods	world	commands	default	until
 server	*	server	fabric	1	fabric-api			yes
 client	*	client	fabric	1	fabric-api harness	server		yes
 self-test	*	server	fabric	1				no
 reference	*	server	platform	1				no
 reference-client	*	client	platform	1		reference		no
-testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		list ; list ; list ; list ; list	no
+testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar			no	\[ffmltest\] DONE SERVER
 testmod-client	26.1.2,26.2,26.3,26.4.1	client	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	testmod		no
-broken	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar file:testmods/{mc}/build/libs/ffmlbroken_*.jar		list ; list ; list ; list ; list	no
-testmod-reference	26.1.2,26.2,26.3,26.4.1	server	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar		list ; list ; list ; list ; list	no
+broken	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar file:testmods/{mc}/build/libs/ffmlbroken_*.jar			no	\[ffmltest\] DONE SERVER
+testmod-reference	26.1.2,26.2,26.3,26.4.1	server	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar			no	\[ffmltest\] DONE SERVER
 testmod-reference-client	26.1.2,26.2,26.3,26.4.1	client	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar	testmod-reference		no	\[ffmltest\] DONE CLIENT

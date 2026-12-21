@@ -41,6 +41,41 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual("exit 3", self.status("raise SystemExit(3)", until="all done"))
 
 
+# A server that is ready, prints a line half a second later, and says what it was told before it ends.
+SERVER = """
+import sys, time
+print('Done (1.0s)! For help, type "help"', flush=True)
+time.sleep(0.5)
+print("%s", flush=True)
+for line in sys.stdin:
+    print("told " + line.strip(), flush=True)
+    if line.strip() == "stop": break
+"""
+
+
+class ServerLaunchTest(unittest.TestCase):
+    def out(self, printed, until, timeout=20):
+        with tempfile.TemporaryDirectory() as folder:
+            options = argparse.Namespace(timeout=timeout, until=None, settle=0)
+            run = {"side": "server", "until": until, "commands": "list"}
+            smoke.launch([sys.executable, "-c", SERVER % printed], run, folder, 1, options)
+            with open(os.path.join(folder, "out-1.txt")) as out, open(os.path.join(folder, "status-1.txt")) as status:
+                return out.read().split("\n"), status.read().strip()
+
+    def test_a_server_is_told_to_stop_after_its_line(self):
+        lines, status = self.out("all done", "all done")
+        self.assertEqual("exit 0", status)
+        self.assertEqual(["all done", "told list", "told stop"], lines[1:4])
+
+    def test_a_server_without_a_line_is_told_to_stop_when_ready(self):
+        self.assertEqual("exit 0", self.out("something", "")[1])
+
+    def test_a_server_that_never_prints_its_line_fails(self):
+        lines, status = self.out("something", "all done", timeout=2)
+        self.assertEqual("timeout after 2 s", status)
+        self.assertNotIn("told stop", lines)
+
+
 class TestModChecksTest(unittest.TestCase):
     """The rows of ci/checks.tsv for the test mod, on logs made as a good run would write them."""
 

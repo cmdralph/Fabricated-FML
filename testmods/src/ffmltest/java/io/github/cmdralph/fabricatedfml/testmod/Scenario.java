@@ -137,5 +137,6 @@ public final class Scenario {
 		}
 		level.setChunkForced(start.getX() >> 4, start.getZ() >> 4, false);
 		next(Step.DONE);
+		Checks.done(level);
 	}
 }

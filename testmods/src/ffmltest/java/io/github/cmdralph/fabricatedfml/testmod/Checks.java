@@ -37,11 +37,9 @@ public final class Checks {
 		}
 	}
 
-	/** The line a client run without the harness, on real NeoForge, is stopped at. */
+	/** The line a run goes on to, whatever the checks found. */
 	public static void done(Level level) {
-		if (level.isClientSide()) {
-			LOGGER.info("[ffmltest] DONE CLIENT");
-		}
+		LOGGER.info("[ffmltest] DONE {}", level.isClientSide() ? "CLIENT" : "SERVER");
 	}
 
 	/** The block and both items are found by their ids. */

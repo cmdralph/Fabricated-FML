@@ -113,7 +113,7 @@ def launch(argv, run, directory, number, options):
     deadline = time.time() + options.timeout
     until = run["until"] or options.until
     until = re.compile(until) if until else None
-    reason, open_console = None, True
+    reason, open_console, ready = None, True, False
     while open_console:
         try:
             line = lines.get(timeout=max(0.1, deadline - time.time()))
@@ -122,7 +122,11 @@ def launch(argv, run, directory, number, options):
             break
         if line is None:
             open_console = False
-        elif run["side"] == "server" and READY.search(line):
+        elif run["side"] == "server" and (READY.search(line) or ready and until.search(line)):
+            if run["until"] and not ready:
+                ready = True  # it is told to stop once it has printed its line, too
+                continue
+            ready = False
             time.sleep(options.settle)
             for text in filter(None, run["commands"].split(" ; ")):
                 say(text)
