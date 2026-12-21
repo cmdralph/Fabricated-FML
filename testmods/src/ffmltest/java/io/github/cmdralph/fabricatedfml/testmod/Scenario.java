@@ -94,7 +94,16 @@ public final class Scenario {
 		BlockPos spawn = level.getRespawnData().pos();
 		// Both lanes inside one chunk.
 		start = new BlockPos((spawn.getX() & ~15) + 2, HEIGHT, (spawn.getZ() & ~15) + 4);
-		level.setChunkForced(start.getX() >> 4, start.getZ() >> 4, true);
+		int x = start.getX() >> 4;
+		int z = start.getZ() >> 4;
+		level.setChunkForced(x, z, true);
+		// Entities tick once the chunks two around are complete. Making them now leaves only that to wait for, however
+		// busy the machine is.
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				level.getChunk(x + dx, z + dz);
+			}
+		}
 	}
 
 	private void build(ServerLevel level) {
