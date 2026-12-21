@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "ffml-harness",
+  "version": "1",
+  "name": "Fabricated-FML test harness",
+  "environment": "client",
+  "mixins": ["ffml-harness.mixins.json"],
+  "depends": {"fabricloader": ">=0.18.0"}
+}

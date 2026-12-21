@@ -1,0 +1,17 @@
+# What each game run must show, read by ci/check_log.py.
+#
+# runs: * for every run of the side, or run ids separated by spaces; !<run> leaves one out. side: server, client or *.
+# file: out (the console), report (logs/fabricated-fml-report.txt), crash (crash reports), status (how the process
+#   ended), shot (the screenshot's facts); #2 after it reads the second launch's.
+# pattern: a regular expression a line must match; !<pattern> one no line may match; #<n> <pattern> exactly n lines.
+id	versions	side	runs	file	pattern	description
+started	*	server	*	out	Done \([0-9.,]+s\)! For help	the server finished starting
+stopped	*	server	*	status	^exit 0$	the server stopped cleanly when told to
+fabric	*	*	* !reference !reference-client	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
+joined	*	client	* !reference-client	out	HARNESS joined a world	the client joined a singleplayer world
+stayed	*	client	* !reference-client	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
+client-exit	*	client	*	status	^exit 0$	the client quit cleanly
+drawn	*	client	* !reference-client	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
+no-crash	*	*	*	crash	!.	no crash report was written
+no-exception	*	*	*	out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard
+self-test	*	server	self-test	out	this line is never logged, so the run has to fail	a failing check fails the run

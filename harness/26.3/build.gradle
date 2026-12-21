@@ -1,0 +1,10 @@
+plugins {
+    id 'net.fabricmc.fabric-loom'
+}
+
+apply from: '../harness.gradle'
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.name}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+}

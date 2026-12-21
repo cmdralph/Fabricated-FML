@@ -1,0 +1,11 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+apply from: '../harness.gradle'
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.name}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+}

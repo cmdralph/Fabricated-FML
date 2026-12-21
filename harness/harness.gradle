@@ -1,0 +1,21 @@
+// The harness mod: a development-only Fabric mod that drives a client for ci/smoke.py. It never ships.
+def minecraft = project.name
+def pin = rootProject.pins.versions[minecraft]
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+sourceSets.main {
+    java.srcDirs = ["${rootDir}/harness/src/java", 'src/java']
+    resources.srcDirs = ["${rootDir}/harness/src/resources"]
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach { options.release = pin.java as int }
+
+processResources {
+    def values = [java: pin.java]
+    inputs.properties(values)
+    filesMatching('*.json') { expand(values) }
+}

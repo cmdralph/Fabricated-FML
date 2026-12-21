@@ -1,0 +1,14 @@
+# The game runs ci/smoke.py makes, in this order. A client run plays the world a server run before it left.
+#
+# run: its id. versions: * or a comma-separated list. side: server or client. on: fabric, or platform for the real
+#   NeoForge/Forge as the reference. launches: how often the game starts in the same folder.
+# mods: what goes into mods/, space-separated: fabric-api, harness, file:<glob in the repository, {mc} is the version>.
+# world: the run whose world a client opens.
+# commands: console commands a server gets once it is up, separated by " ; ".
+# default: yes for a run that "ci/smoke.py <version>" makes without naming it.
+run	versions	side	on	launches	mods	world	commands	default
+server	*	server	fabric	1	fabric-api			yes
+client	*	client	fabric	1	fabric-api harness	server		yes
+self-test	*	server	fabric	1				no
+reference	*	server	platform	1				no
+reference-client	*	client	platform	1		reference		no
