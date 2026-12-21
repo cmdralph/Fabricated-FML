@@ -408,6 +408,18 @@ final class MembersGame {
 				+		this.owner = Integer.valueOf(age);
 					}
 				}
+				""").add("net/minecraft/t/Secrets", """
+				package net.minecraft.t;
+				public class Secrets {
+				+	private final java.util.List<String> own = new java.util.ArrayList<>();
+				+	final Object near = new Object();
+				+	protected final Object kin = new Object();
+				+	private static int tally;
+				+
+				+	private void quiet() {}
+
+					public Secrets() {}
+				}
 				""").add("net/minecraft/t/Tight", """
 				package net.minecraft.t;
 				-public record Tight(int a) {

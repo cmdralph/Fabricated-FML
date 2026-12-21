@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -95,6 +96,15 @@ class AddedMembersTest {
 	}
 
 	@Test
+	void makesHiddenInstanceFieldsPublicForTheRuntimesOwnCode() {
+		ClassNode secrets = mixin(MixinWriter.PACKAGE + "net/minecraft/t/SecretsMembers");
+		assertEquals(Map.of("own", Opcodes.ACC_PUBLIC, "near", Opcodes.ACC_PUBLIC, "kin", Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL,
+				"tally", Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC),
+				secrets.fields.stream().collect(Collectors.toMap(field -> field.name, field -> field.access)));
+		assertEquals(Opcodes.ACC_PRIVATE, method(secrets, "quiet").access);
+	}
+
+	@Test
 	void refersToLambdasThroughTheMixinAndToOtherMembersThroughTheTarget() {
 		AbstractInsnNode dynamic = null;
 		for (AbstractInsnNode insn : method(mixin(MIXIN), "ticker").instructions) {
@@ -173,7 +183,7 @@ class AddedMembersTest {
 	@Test
 	void splitsMixinsBySide() {
 		assertEquals(List.of("net.minecraft.t.ScreenMembers"), result.config().get("client"));
-		assertEquals(Stream.of("Action", "Built", "Chain", "Kind", "Loose", "Named", "Quad", "Stacked", "Swapped", "Thing")
+		assertEquals(Stream.of("Action", "Built", "Chain", "Kind", "Loose", "Named", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
 				.map(name -> "net.minecraft.t." + name + "Members").toList(), result.config().get("mixins"));
 		assertTrue((mixin(MixinWriter.PACKAGE + "net/minecraft/t/ActionMembers").access & Opcodes.ACC_INTERFACE) != 0);
 		assertEquals(Boolean.TRUE, result.config().get("required"));

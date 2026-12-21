@@ -34,6 +34,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <li>references to the lambdas are the mixin's, because Mixin renames a mixin's private synthetic methods and only
  * follows its own name;</li>
  * <li>a public static member is marked synthetic, or Mixin refuses it;</li>
+ * <li>an instance field the platform kept to its class or package is public and not final: our hand-written runtime code
+ * reads it from outside the target, and nothing else can clash with a name the platform added;</li>
  * <li>anonymous classes and switch tables become the mixin's inner classes, which Mixin moves next to the target and
  * into its nest;</li>
  * <li>first values of fields go in a constructor, or the static initialiser, which Mixin merges into the target's.</li>
@@ -71,12 +73,12 @@ final class MixinWriter {
 		helpers.values().forEach(helper -> mixin.innerClasses.add(new InnerClassNode(helper, null, null, Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC)));
 
 		for (FieldNode field : members.fields) {
-			FieldNode copy = new FieldNode(access(field.access, false, true), field.name, field.desc, field.signature, field.value);
+			FieldNode copy = new FieldNode(fieldAccess(field.access), field.name, field.desc, field.signature, field.value);
 			copy.visibleAnnotations = field.visibleAnnotations;
 			copy.invisibleAnnotations = field.invisibleAnnotations;
 			mixin.fields.add(copy);
 		}
-		for (MethodNode method : members.methods) mixin.methods.add(copy(members, method, name, access(method.access, isInterface, false)));
+		for (MethodNode method : members.methods) mixin.methods.add(copy(members, method, name, methodAccess(method.access, isInterface)));
 		for (MethodNode lambda : members.lambdas) mixin.methods.add(copy(members, lambda, name, lambda.access));
 		if (!members.values.isEmpty()) mixin.methods.add(constructor(members, mixin.superName));
 		if (!members.staticValues.isEmpty()) mixin.methods.add(staticInitialiser(members));
@@ -87,14 +89,21 @@ final class MixinWriter {
 		return classes;
 	}
 
-	private static int access(int access, boolean isInterface, boolean isField) {
-		boolean isStatic = (access & Opcodes.ACC_STATIC) != 0;
-		boolean isPrivate = (access & Opcodes.ACC_PRIVATE) != 0;
-		if (isStatic && !isPrivate) {
-			return access & ~Opcodes.ACC_PROTECTED | Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC;
-		}
+	private static int methodAccess(int access, boolean isInterface) {
+		if ((access & Opcodes.ACC_PRIVATE) != 0) return access;
+		if ((access & Opcodes.ACC_STATIC) != 0) return publicSynthetic(access);
 		// Nothing compiled against the platform overrides it, and a vanilla subclass with the same method must still load.
-		return isStatic || isPrivate || isInterface || isField ? access : access & ~Opcodes.ACC_FINAL;
+		return isInterface ? access : access & ~Opcodes.ACC_FINAL;
+	}
+
+	private static int fieldAccess(int access) {
+		if ((access & Opcodes.ACC_STATIC) != 0) return (access & Opcodes.ACC_PRIVATE) != 0 ? access : publicSynthetic(access);
+		boolean hidden = (access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) == 0;
+		return hidden ? access & ~(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL) | Opcodes.ACC_PUBLIC : access;
+	}
+
+	private static int publicSynthetic(int access) {
+		return access & ~Opcodes.ACC_PROTECTED | Opcodes.ACC_PUBLIC | Opcodes.ACC_SYNTHETIC;
 	}
 
 	private static MethodNode copy(ClassMembers members, MethodNode method, String mixin, int access) {
