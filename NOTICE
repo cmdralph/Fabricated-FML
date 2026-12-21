@@ -12,4 +12,6 @@ Fabricated (GPL-3.0), https://github.com/cmdralph/Fabricated
     json/JsonException; the tests AtomicFilesTest, SafeArchiveTest, TranslationCacheTest, JsonTest and testutil/TestJars
   They are now in core/src/{main,test}/java/io/github/cmdralph/fabricatedfml/core/, with the same names.
   Loosely adapted from it: core/config/FabricatedConfig (now config/Config) and report/Report.
+  Adapted and rewritten for core/mixin/: mixin/MixinPreflight, MixinConfigFile, MemberRef, Refmap, InjectionPoints and
+  PreflightAsm.
   gradlew, gradlew.bat and gradle/wrapper are the Gradle wrapper (Apache-2.0).

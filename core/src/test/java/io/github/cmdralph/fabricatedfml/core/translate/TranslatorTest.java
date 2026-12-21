@@ -1,0 +1,181 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.zip.ZipFile;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
+
+class TranslatorTest {
+	private static final String OBJECT = "java/lang/Object";
+	private static final Seams SEAMS = seams();
+
+	@TempDir
+	Path folder;
+	private final Map<String, byte[]> game = new HashMap<>();
+	private final Map<String, byte[]> fabric = new HashMap<>();
+	private boolean client;
+
+	private static Seams seams() {
+		try {
+			return Seams.parse("{\"seams\": [{\"id\": \"level\", \"configs\": [], \"triggers\": [\"game/Level\"]}]}");
+		} catch (JsonException e) {
+			throw new ExceptionInInitializerError(e);
+		}
+	}
+
+	private static byte[] type(String name, String annotation, Consumer<ClassWriter> body) {
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, OBJECT, null);
+		if (annotation != null) writer.visitAnnotation(annotation, true).visitEnd();
+		body.accept(writer);
+		writer.visitEnd();
+		return writer.toByteArray();
+	}
+
+	/** A method that reads a static int field or calls a static method. */
+	private static void uses(ClassWriter writer, String name, String owner, String member) {
+		MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, name, "()V", null, null);
+		code.visitCode();
+		if (member.endsWith("()V")) {
+			code.visitMethodInsn(Opcodes.INVOKESTATIC, owner, member.substring(0, member.length() - 3), "()V", false);
+		} else {
+			code.visitFieldInsn(Opcodes.GETSTATIC, owner, member, "I");
+			code.visitInsn(Opcodes.POP);
+		}
+		code.visitInsn(Opcodes.RETURN);
+		code.visitMaxs(0, 0);
+		code.visitEnd();
+	}
+
+	@BeforeEach
+	void world() {
+		game.put("game/Level", type("game/Level", null, writer -> {
+			writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "secret", "I", null, null).visitEnd();
+			writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd();
+		}));
+		fabric.put("other/Helper", type("other/Helper", null, writer -> uses(writer, "help", "game/Level", "open")));
+	}
+
+	private Path mod(String id, String access, byte[]... classes) throws IOException {
+		TestJars jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml(id, ""));
+		if (access != null) jar.text("META-INF/accesstransformer.cfg", access);
+		for (byte[] one : classes) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
+		return jar.write(folder.resolve(id + ".jar"));
+	}
+
+	private List<Translator.Translated> translate(Path... jars) throws IOException {
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
+		for (Path jar : jars) discovery.add(jar);
+		assertEquals(List.of(), discovery.refused());
+		try (OpenJars open = new OpenJars(List.of(jars))) {
+			ClassBytesSource mods = ((ClassBytesSource) fabric::get).or(open);
+			List<Translator.Translated> result = new Translator(TestPlatform.PLATFORM, SEAMS, client, cache, List.of("build 1"))
+					.translate(discovery.mods(), open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of()), Set.of());
+			cache.finish(3);
+			return result;
+		}
+	}
+
+	@Test
+	void anAccessTransformerBecomesAnOverlayBesideTheUntouchedJar() throws IOException {
+		Path jar = mod("opener", "public game.Level secret\n", type("opener/Main", "Lapi/Mod;", writer -> uses(writer, "peek", "game/Level", "secret")));
+		byte[] before = Files.readAllBytes(jar);
+		Translator.Translated one = translate(jar).get(0);
+		assertEquals(List.of(), one.verdict().broken());
+		assertEquals(List.of(), one.verdict().unproven());
+		assertEquals(Set.of("game/Level"), one.verdict().triggers());
+		try (ZipFile overlay = new ZipFile(one.overlay().toFile())) {
+			String text = new String(overlay.getInputStream(overlay.getEntry(one.tweaker())).readAllBytes(), StandardCharsets.UTF_8);
+			assertTrue(text.startsWith("classTweaker\tv1\tofficial\n"), text);
+			assertTrue(text.contains("secret"), text);
+		}
+		assertArrayEquals(before, Files.readAllBytes(jar));
+	}
+
+	@Test
+	void aModWithoutAccessTransformersNeedsNoOverlay() throws IOException {
+		Translator.Translated one = translate(mod("plain", null, type("plain/Main", "Lapi/Mod;", writer -> { }))).get(0);
+		assertNull(one.overlay());
+		assertNull(one.tweaker());
+	}
+
+	@Test
+	void oneModsAccessTransformerOpensTheGameForAll() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "peek", "game/Level", "secret")));
+		assertEquals(1, translate(user).get(0).verdict().unproven().size());
+		assertEquals(List.of(), translate(user, mod("opener", "public game.Level secret\n")).get(0).verdict().unproven());
+	}
+
+	@Test
+	void theSecondTimeEverythingComesFromTheCache() throws IOException {
+		Path jar = mod("again", "public game.Level secret\n", type("again/Main", "Lapi/Mod;", writer -> uses(writer, "peek", "game/Level", "gone")));
+		Translator.Translated first = translate(jar).get(0);
+		assertFalse(first.fromCache());
+		assertEquals(1, first.verdict().unproven().size());
+		Translator.Translated second = translate(jar).get(0);
+		assertTrue(second.fromCache());
+		assertEquals(first.verdict(), second.verdict());
+		assertEquals(first.overlay(), second.overlay());
+		assertEquals(first.tweaker(), second.tweaker());
+	}
+
+	@Test
+	void onlyModsThatUseAChangedModAreCheckedAgain() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "ask", "other/Helper", "help()V")));
+		Path alone = mod("alone", null, type("alone/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "open")));
+		assertEquals(List.of(), translate(user, alone).get(0).verdict().unproven());
+		fabric.put("other/Helper", type("other/Helper", null, writer -> { }));
+		List<Translator.Translated> again = translate(user, alone);
+		assertFalse(again.get(0).fromCache());
+		assertEquals(1, again.get(0).verdict().unproven().size());
+		assertTrue(again.get(1).fromCache());
+	}
+
+	@Test
+	void aModIsCheckedAgainWhenAClassItMissedAppears() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "ask", "late/Helper", "help()V")));
+		assertEquals(1, translate(user).get(0).verdict().unproven().size());
+		fabric.put("late/Helper", type("late/Helper", null, writer -> uses(writer, "help", "game/Level", "open")));
+		assertEquals(List.of(), translate(user).get(0).verdict().unproven());
+	}
+
+	@Test
+	void aServerIsNotToldAboutClientCode() throws IOException {
+		Path jar = mod("sided", null, type("sided/Main", "Lapi/Mod;", writer -> uses(writer, "draw", "game/client/Screen", "draw()V")));
+		assertEquals(List.of(), translate(jar).get(0).verdict().unproven());
+		client = true;
+		assertEquals(1, translate(jar).get(0).verdict().unproven().size());
+	}
+
+	@Test
+	void aBrokenAccessTransformerDisablesTheMod() throws IOException {
+		assertEquals(1, translate(mod("bad", "nonsense game.Level secret\n")).get(0).verdict().broken().size());
+	}
+}
