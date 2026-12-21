@@ -15,7 +15,7 @@ pluginManagement {
 
 rootProject.name = 'fabricated-fml'
 
-include 'core'
+include 'core', 'tools'
 
 // The Minecraft projects need Mojang's and Fabric's servers. -Pffml.mc=none leaves only the Minecraft-independent
 // modules, -Pffml.mc=26.3,26.4.1 picks versions.
