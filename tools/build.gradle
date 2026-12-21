@@ -1,7 +1,7 @@
 // Build-time programs: coverage of the platform's patches, class tweaker and runtime library generation, API link checks.
 // They never ship.
 plugins {
-    id 'java'
+    id 'application'
 }
 
 repositories {
@@ -10,6 +10,10 @@ repositories {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 tasks.withType(JavaCompile).configureEach { options.release = 25 }
+
+// scripts/gradle.sh -Pffml.mc=none :tools:run --args='coverage|tweaks|members <options>'; paths are from the repository root.
+application.mainClass = 'io.github.cmdralph.fabricatedfml.tools.Main'
+tasks.named('run') { workingDir = rootDir }
 
 dependencies {
     implementation project(':core')
