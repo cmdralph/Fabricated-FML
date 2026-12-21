@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import org.objectweb.asm.ClassReader;
@@ -58,6 +59,8 @@ public final class ClassIndex {
 	private final Map<String, List<String>> additions;
 	private final ClassTweaks tweaks;
 	private final Map<String, ClassInfo> cache = new ConcurrentHashMap<>();
+	private final ClassIndex shared;
+	private final Consumer<String> reads;
 
 	/** The modules of the running JDK, by the packages they hold. */
 	private static final Map<String, Module> JDK_PACKAGES = jdkPackages();
@@ -98,13 +101,37 @@ public final class ClassIndex {
 	 *                  methods (treated as public)
 	 */
 	public ClassIndex(ClassBytesSource source, ClassTweaks tweaks, Map<String, List<String>> additions) {
-		this.source = source.or(JDK);
+		this(source.or(JDK), tweaks, Map.copyOf(additions), null, name -> { });
+	}
+
+	private ClassIndex(ClassBytesSource source, ClassTweaks tweaks, Map<String, List<String>> additions, ClassIndex shared, Consumer<String> reads) {
+		this.source = source;
 		this.tweaks = tweaks;
-		this.additions = Map.copyOf(additions);
+		this.additions = additions;
+		this.shared = shared;
+		this.reads = reads;
+	}
+
+	/**
+	 * The same classes as one mod sees them, sharing what is already parsed.
+	 *
+	 * @param more  what this mod's own mixins add, on top of this index's additions
+	 * @param reads is told each class that is asked for, found or not; may be called by several threads
+	 */
+	public ClassIndex view(Map<String, List<String>> more, Consumer<String> reads) {
+		Map<String, List<String>> all = new HashMap<>();
+		more.forEach((target, added) -> {
+			List<String> both = new ArrayList<>(additions.getOrDefault(target, List.of()));
+			both.addAll(added);
+			all.put(target, both);
+		});
+		return new ClassIndex(source, tweaks, all, this, reads);
 	}
 
 	/** @return class info, or {@code null} if the class is not in the source */
 	public ClassInfo get(String internalName) {
+		reads.accept(internalName);
+		if (shared != null && !additions.containsKey(internalName)) return shared.get(internalName);
 		ClassInfo info = cache.computeIfAbsent(internalName, this::load);
 		return info == MISSING ? null : info;
 	}
@@ -130,6 +157,7 @@ public final class ClassIndex {
 
 	/** Full tree of a class, read with {@code parsingOptions} ({@link ClassReader#accept}), not cached; {@code null} if absent or unreadable. */
 	public ClassNode readNode(String internalName, int parsingOptions) {
+		reads.accept(internalName);
 		return source.readNode(internalName, parsingOptions);
 	}
 

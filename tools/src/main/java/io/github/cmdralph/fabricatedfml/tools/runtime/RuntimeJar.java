@@ -24,7 +24,8 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
  * Puts the runtime library together: our own classes, then the platform's jars as they are published, less what only its
  * own launcher uses. Calls that need the platform's class loading go to ours instead.
  *
- * <p>Arguments: the output, the file of rules, the folders of our classes and resources separated by commas, then the jars.
+ * <p>Arguments: the output, the file of rules, the folders of our classes and resources, and single files for the
+ * top, separated by commas, then the jars.
  */
 public final class RuntimeJar {
 	private static final String SERVICES = "META-INF/services/";
@@ -35,7 +36,11 @@ public final class RuntimeJar {
 	public static void main(String[] args) throws IOException {
 		Rules rules = Rules.parse(Files.readAllLines(Path.of(args[1])));
 		Map<String, byte[]> ours = new TreeMap<>();
-		for (String folder : args[2].split(",")) ours.putAll(folder(Path.of(folder)));
+		for (String one : args[2].split(",")) {
+			Path path = Path.of(one);
+			if (Files.isRegularFile(path)) ours.put(path.getFileName().toString(), Files.readAllBytes(path));
+			else ours.putAll(folder(path));
+		}
 		List<Map<String, byte[]>> jars = new ArrayList<>();
 		for (int i = 3; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
 		Path out = Path.of(args[0]);

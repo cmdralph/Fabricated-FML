@@ -1,0 +1,19 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import java.util.List;
+import java.util.Map;
+
+/** A platform named so that nothing in shared code can know it. */
+final class TestPlatform {
+	static final String METADATA = "META-INF/test.mods.toml";
+	static final Platform PLATFORM = new Platform("testplatform", "Test Platform", "5.0", "99.1", "official", METADATA, Map.of("javafml", "3"),
+			Map.of("0.17.1", "0.19.0", "0.17.5", "0.20.0"), "0.17.1", List.of("Lapi/Mod;"), List.of("Lapi/Hook;"), List.of("game/"),
+			List.of("game/client/"), List.of("lib:supplied"), Map.of("META-INF/services/api.Processor", "it changes classes itself"));
+
+	private TestPlatform() {
+	}
+
+	static String toml(String id, String more) {
+		return "license = \"MIT\"\n" + more + "\n[[mods]]\nmodId = \"" + id + "\"\nversion = \"1.0\"\n";
+	}
+}
