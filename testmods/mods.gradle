@@ -1,0 +1,44 @@
+// The test mod of one Minecraft version.
+def minecraft = project.name
+def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
+def shared = "${rootDir}/src"
+
+version = "1+${minecraft}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
+
+sourceSets {
+	main {
+		java.srcDirs = ["${shared}/ffmltest/java"]
+		resources.srcDirs = ["${shared}/ffmltest/resources"]
+	}
+}
+
+neoForge {
+	enable {
+		version = pin.platform_version
+		disableRecompilation = true
+	}
+	accessTransformers.from("${shared}/ffmltest/resources/META-INF/accesstransformer.cfg")
+	validateAccessTransformers = true
+}
+
+tasks.named('jar', Jar) {
+	archiveBaseName = 'ffmltest'
+}
+
+tasks.withType(ProcessResources).configureEach {
+	def values = [minecraft: minecraft, neoforge: pin.platform_version]
+	inputs.properties(values)
+	filesMatching('META-INF/neoforge.mods.toml') { expand(values) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = pin.java as int
+	options.compilerArgs.addAll(['-Xlint:all,-processing,-serial,-classfile,-options', '-Werror'])
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}

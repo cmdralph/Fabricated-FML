@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmltest"
+version="1"
+displayName="FFML Test"
+description="Proves in the log what a NeoForge mod can do."
+
+[[mixins]]
+config="ffmltest.mixins.json"
+
+[[dependencies.ffmltest]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmltest]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"
