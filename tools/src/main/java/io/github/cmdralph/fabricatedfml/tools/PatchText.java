@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,6 +16,8 @@ final class PatchText {
 	private static final Pattern ANNOTATION = Pattern.compile("@(?!interface\\b)[\\w.$]+(\\s*\\((?:[^()]|\\([^()]*\\))*\\))?");
 	private static final Pattern NOT_A_DECLARATION = Pattern.compile(".*(?:[=(.?:!&|+-]|\\b(?:return|new|throw|else|case|yield))\\s*$|.*=.*",
 			Pattern.DOTALL);
+	/** A constructor's declaration has no type before the name: modifiers and type parameters at most. */
+	private static final Pattern CONSTRUCTOR_HEADER = Pattern.compile("(?:(?:public|protected|private)\\s*)?(?:<[^()]*>)?");
 	private static final Pattern TYPE_VARIABLE = Pattern.compile("[A-Z][0-9]?");
 
 	/** The blocks of added lines, without comments and the insides of literals. */
@@ -106,21 +109,34 @@ final class PatchText {
 
 	/** Whether the patch writes this method, its declaration and all its body. */
 	boolean writesMethod(String name, String desc) {
+		return written(name, Type.getArgumentTypes(desc), PatchText::methodHeader) != null;
+	}
+
+	/**
+	 * The source of the constructor as the patch writes it, declaration and all its body; null when it doesn't.
+	 *
+	 * @param parameters the parameters the source declares, without those the compiler adds
+	 */
+	String constructor(String simpleName, Type[] parameters) {
+		return written(simpleName, parameters, header -> CONSTRUCTOR_HEADER.matcher(header).matches());
+	}
+
+	private String written(String name, Type[] parameters, Predicate<String> declaring) {
 		Pattern pattern = Pattern.compile("(?<![\\w.$])" + Pattern.quote(name) + "\\s*\\(");
-		Type[] parameters = Type.getArgumentTypes(desc);
 		for (String block : blocks) {
 			Matcher matcher = pattern.matcher(block);
 			while (matcher.find()) {
-				if (!declaration(block, matcher.start())) continue;
+				if (!declaring.test(header(block, matcher.start()))) continue;
 				int close = matching(block, matcher.end() - 1, '(', ')');
 				if (close < 0 || !same(block.substring(matcher.end(), close), parameters)) continue;
 				int next = close + 1;
 				while (next < block.length() && block.charAt(next) != '{' && block.charAt(next) != ';' && block.charAt(next) != '}') next++;
 				if (next >= block.length() || block.charAt(next) == '}') continue;
-				if (block.charAt(next) == ';' || matching(block, next, '{', '}') >= 0) return true;
+				int end = block.charAt(next) == ';' ? next : matching(block, next, '{', '}');
+				if (end >= 0) return block.substring(matcher.start(), end + 1);
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/** Whether the patch writes this field's declaration. */
@@ -129,7 +145,7 @@ final class PatchText {
 		for (String block : blocks) {
 			Matcher matcher = pattern.matcher(block);
 			while (matcher.find()) {
-				if (declaration(block, matcher.start()) && statementEnds(block, matcher.start(1))) return true;
+				if (methodHeader(header(block, matcher.start())) && statementEnds(block, matcher.start(1))) return true;
 			}
 		}
 		return false;
@@ -154,11 +170,15 @@ final class PatchText {
 		return blocks.stream().anyMatch(block -> pattern.matcher(block).find());
 	}
 
-	/** Whether what stands before a name, back to the last statement or brace, reads as the start of its declaration. */
-	private static boolean declaration(String block, int name) {
+	/** What stands before a name, back to the last statement or brace, without annotations. */
+	private static String header(String block, int name) {
 		int start = name;
 		while (start > 0 && ";{}".indexOf(block.charAt(start - 1)) < 0) start--;
-		String header = ANNOTATION.matcher(block.substring(start, name)).replaceAll(" ").strip();
+		return ANNOTATION.matcher(block.substring(start, name)).replaceAll(" ").strip();
+	}
+
+	/** Whether what stands before a name reads as the start of a method's or field's declaration: a type, at least. */
+	private static boolean methodHeader(String header) {
 		return !header.isEmpty() && !NOT_A_DECLARATION.matcher(header).matches();
 	}
 

@@ -32,6 +32,10 @@ final class ClassMembers {
 	/** The lambdas the methods make, which go with them. */
 	final List<MethodNode> lambdas = new ArrayList<>();
 	final List<FieldNode> fields = new ArrayList<>();
+	/** The taken constructors, each with the lambdas it makes. */
+	final Map<MethodNode, List<MethodNode>> constructors = new LinkedHashMap<>();
+	/** The accessors of the taken record components, by component. */
+	final Map<String, MethodNode> accessors = new LinkedHashMap<>();
 	/** The instructions that give a field its first value, by field name; static fields apart. */
 	final Map<String, List<AbstractInsnNode>> values = new LinkedHashMap<>();
 	final Map<String, List<AbstractInsnNode>> staticValues = new LinkedHashMap<>();
@@ -41,9 +45,9 @@ final class ClassMembers {
 	final Map<String, Set<String>> switches = new TreeMap<>();
 	final List<LeftOut> leftOut = new ArrayList<>();
 
+	final PatchText patch;
 	private final Platform platform;
 	private final CopiedCode copied;
-	private final PatchText patch;
 	private final Map<String, ClassNode> helperNodes = new HashMap<>();
 
 	private ClassMembers(Platform platform, ClassNode vanilla, ClassNode patched) throws IOException {
@@ -61,27 +65,48 @@ final class ClassMembers {
 		Set<String> present = new HashSet<>();
 		vanilla.methods.forEach(method -> present.add(method.name + method.desc));
 		vanilla.fields.forEach(field -> present.add(field.name + ":" + field.desc));
-		List<MethodNode> addedMethods = patched.methods.stream()
-				.filter(method -> !present.contains(method.name + method.desc) && !method.name.equals("<clinit>")).toList();
-		List<FieldNode> addedFields = patched.fields.stream()
-				.filter(field -> (field.access & Opcodes.ACC_SYNTHETIC) == 0 && !present.contains(field.name + ":" + field.desc)).toList();
-		if (addedMethods.isEmpty() && addedFields.isEmpty()) return null;
+		List<String> components = RecordComponents.added(vanilla, patched);
+		// A component's accessor goes with its field; the bridge to it is a bridge like any other.
+		List<MethodNode> addedMethods = patched.methods.stream().filter(method -> !present.contains(method.name + method.desc)
+				&& !method.name.equals("<clinit>")
+				&& !(components.contains(method.name) && method.desc.startsWith("()") && (method.access & Opcodes.ACC_SYNTHETIC) == 0)).toList();
+		List<FieldNode> addedFields = patched.fields.stream().filter(field -> (field.access & Opcodes.ACC_SYNTHETIC) == 0
+				&& !present.contains(field.name + ":" + field.desc) && !components.contains(field.name)).toList();
+		if (addedMethods.isEmpty() && addedFields.isEmpty() && components.isEmpty()) return null;
 		ClassMembers members = new ClassMembers(platform, vanilla, patched);
 		addedFields.forEach(members::field);
-		addedMethods.stream().filter(method -> (method.access & Opcodes.ACC_SYNTHETIC) == 0).forEach(members::method);
+		components.forEach(new RecordComponents(members)::add);
+		Constructors constructors = new Constructors(members);
+		for (MethodNode method : addedMethods) {
+			if (method.name.equals("<init>")) constructors.add(method);
+			else if ((method.access & Opcodes.ACC_SYNTHETIC) == 0) members.method(method);
+		}
 		addedMethods.stream().filter(method -> (method.access & Opcodes.ACC_BRIDGE) != 0).forEach(bridge -> members.bridge(bridge, present));
 		return members;
 	}
 
-	boolean isEmpty() {
-		return methods.isEmpty() && fields.isEmpty();
+	/** Whether there is anything for a mixin to carry. */
+	boolean needsMixin() {
+		return !methods.isEmpty() || !fields.isEmpty();
+	}
+
+	/** Takes back a field, and the accessor of a record component with it. */
+	void drop(String name, String why) {
+		FieldNode field = fields.stream().filter(candidate -> candidate.name.equals(name)).findFirst().orElseThrow();
+		fields.remove(field);
+		leave(key(name + ":" + field.desc), LeftOut.Reason.NEEDS_INITIALISER, why);
+		MethodNode accessor = accessors.remove(name);
+		if (accessor != null) {
+			methods.remove(accessor);
+			leave(key(name + accessor.desc), LeftOut.Reason.NEEDS_INITIALISER, why);
+		}
 	}
 
 	ClassNode helper(String name) {
 		return helperNodes.computeIfAbsent(name, key -> NestedClasses.node(platform.patched.get(key + ".class"), 0));
 	}
 
-	private String key(String member) {
+	String key(String member) {
 		return vanilla.name + "#" + member;
 	}
 
@@ -116,52 +141,47 @@ final class ClassMembers {
 
 	private void method(MethodNode method) {
 		String key = key(method.name + method.desc);
-		if (method.name.equals("<init>")) {
-			leave(key, LeftOut.Reason.CONSTRUCTOR, null);
-		} else if ((method.access & Opcodes.ACC_ABSTRACT) != 0 && (vanilla.access & Opcodes.ACC_ABSTRACT) == 0) {
+		if ((method.access & Opcodes.ACC_ABSTRACT) != 0 && (vanilla.access & Opcodes.ACC_ABSTRACT) == 0) {
 			leave(key, LeftOut.Reason.ABSTRACT_IN_CONCRETE_CLASS, null);
-		} else if (!patch.writesMethod(method.name, method.desc)) {
-			leave(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
-		} else {
-			take(key, method);
+			return;
 		}
-	}
-
-	/** Takes a method the patch wrote, with what it needs, unless something in it rules it out. */
-	private void take(String key, MethodNode method) {
+		if (!patch.writesMethod(method.name, method.desc)) {
+			leave(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
+			return;
+		}
 		List<MethodNode> code = References.withLambdas(patched, method);
 		Set<String> used = new TreeSet<>();
 		Map<String, Set<String>> tables = new TreeMap<>();
 		collect(code, used, tables);
+		LeftOut refusal = refusal(key, method, code, used);
+		String overridden = finalInSuperclass(method);
+		if (refusal == null && overridden != null) refusal = new LeftOut(key, LeftOut.Reason.FINAL_IN_SUPERCLASS, overridden);
+		if (refusal == null) {
+			String error = verify(code, used);
+			if (error != null) refusal = new LeftOut(key, LeftOut.Reason.WOULD_NOT_VERIFY, error);
+		}
+		if (refusal == null) take(method, code, used, tables);
+		else leftOut.add(refusal);
+	}
+
+	/** What rules out any code the patch wrote, method or constructor; null when nothing does. */
+	LeftOut refusal(String key, MethodNode method, List<MethodNode> code, Set<String> used) {
 		String copy = copied.find(patched, method);
 		for (String name : used) {
 			for (MethodNode other : helper(name).methods) {
 				if (copy == null && !NestedClasses.isSwitchMap(helper(name))) copy = copied.find(helper(name), other);
 			}
 		}
-		if (copy != null) {
-			leave(key, LeftOut.Reason.VANILLA_CODE, copy);
-			return;
-		}
-		String overridden = finalInSuperclass(method);
-		if (overridden != null) {
-			leave(key, LeftOut.Reason.FINAL_IN_SUPERCLASS, overridden);
-			return;
-		}
+		if (copy != null) return new LeftOut(key, LeftOut.Reason.VANILLA_CODE, copy);
 		if (code.stream().flatMap(body -> References.of(body).stream()).anyMatch(reference -> "$assertionsDisabled".equals(reference.name())
 				&& reference.owner().equals(vanilla.name) && vanilla.fields.stream().noneMatch(field -> field.name.equals(reference.name())))) {
-			leave(key, LeftOut.Reason.ASSERTION, null);
-			return;
+			return new LeftOut(key, LeftOut.Reason.ASSERTION, null);
 		}
-		if (code.stream().anyMatch(ClassMembers::serializable)) {
-			leave(key, LeftOut.Reason.SERIALIZABLE_LAMBDA, null);
-			return;
-		}
-		String error = verify(code, used);
-		if (error != null) {
-			leave(key, LeftOut.Reason.WOULD_NOT_VERIFY, error);
-			return;
-		}
+		return code.stream().anyMatch(ClassMembers::serializable) ? new LeftOut(key, LeftOut.Reason.SERIALIZABLE_LAMBDA, null) : null;
+	}
+
+	/** Adds a method that passed, with its lambdas and the classes it uses. */
+	void take(MethodNode method, List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
 		methods.add(method);
 		for (MethodNode lambda : code.subList(1, code.size())) {
 			if (!lambdas.contains(lambda)) lambdas.add(lambda);
@@ -171,7 +191,7 @@ final class ClassMembers {
 	}
 
 	/** The anonymous and local classes and switch tables that code uses, and that those use in turn. */
-	private void collect(List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
+	void collect(List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
 		for (MethodNode method : code) {
 			for (References.Reference reference : References.of(method)) {
 				String name = reference.owner();
@@ -211,7 +231,7 @@ final class ClassMembers {
 		return false;
 	}
 
-	private String verify(List<MethodNode> code, Set<String> used) {
+	String verify(List<MethodNode> code, Set<String> used) {
 		Verification game = platform.onServer(vanilla.name) ? platform.server : platform.client;
 		String error = game.check(patched(), platform.interfaces(vanilla), code);
 		for (String name : used) {
@@ -227,6 +247,8 @@ final class ClassMembers {
 	private ClassNode patched() {
 		ClassNode as = new ClassNode();
 		as.visit(patched.version, vanilla.access, vanilla.name, null, vanilla.superName, null);
+		// The verifier wants a field stored before super(...) declared, as an inner class's outer object is.
+		as.fields.addAll(patched.fields);
 		return as;
 	}
 

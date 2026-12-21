@@ -1,9 +1,12 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Type;
 
 class PatchTextTest {
 	private static PatchText patch(String marked) {
@@ -97,6 +100,23 @@ class PatchTextTest {
 		assertTrue(text.assigns("vanilla"));
 		assertTrue(text.assigns("counts"));
 		assertFalse(text.assigns("second"), "a comparison gives no value");
+	}
+
+	@Test
+	void seesAConstructorOnlyWhenTheSourceWritesOne() {
+		PatchText text = patch("""
+				-record Kind(int a) {
+				+record Kind(int a, int b) {
+				+	Kind(int a) {
+				+		this(a, 0);
+				+	}
+					Object copy() {
+				+		return new Kind(a, b);
+					}
+				}
+				""");
+		assertEquals("Kind(int a) {\n\t\tthis(a, 0);\n\t}", text.constructor("Kind", new Type[] {Type.INT_TYPE}));
+		assertNull(text.constructor("Kind", new Type[] {Type.INT_TYPE, Type.INT_TYPE}), "a record's header and a new object are none");
 	}
 
 	@Test

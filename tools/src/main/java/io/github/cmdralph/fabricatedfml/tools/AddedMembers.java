@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -18,8 +19,8 @@ import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
 /**
- * Turns the members the platform's patches add to vanilla classes into mixins that give vanilla them. Only what the
- * platform wrote itself is taken: whole declarations of the patches' own lines that repeat no vanilla code.
+ * Turns the members the platform's patches add to vanilla classes into mixins that give vanilla them, and its added
+ * constructors into classes the runtime copies them from. Only what the platform wrote itself is taken: whole declarations of the patches' own lines that repeat no vanilla code.
  */
 public final class AddedMembers {
 	static final String CONFIG = "fabricated-fml-members.mixins.json";
@@ -45,13 +46,7 @@ public final class AddedMembers {
 	}
 
 	static Result take(Platform platform) throws IOException {
-		Map<String, byte[]> classes = new TreeMap<>();
-		List<String> common = new ArrayList<>();
-		List<String> client = new ArrayList<>();
-		List<Map<String, Object>> targets = new ArrayList<>();
-		List<LeftOut> leftOut = new ArrayList<>();
-		int methods = 0;
-		int fields = 0;
+		List<ClassMembers> found = new ArrayList<>();
 		for (String path : platform.vanilla.keySet()) {
 			if (!path.endsWith(".class") || !platform.patched.containsKey(path)) continue;
 			String name = path.substring(0, path.length() - 6);
@@ -60,34 +55,52 @@ public final class AddedMembers {
 				continue;
 			}
 			ClassMembers members = ClassMembers.of(platform, name);
-			if (members == null) continue;
+			if (members != null) found.add(members);
+		}
+		AddedClasses added = AddedClasses.of(platform);
+		Links.prune(platform, found, Set.copyOf(added.taken));
+
+		Map<String, byte[]> classes = new TreeMap<>(added.files);
+		List<String> common = new ArrayList<>();
+		List<String> client = new ArrayList<>();
+		List<Map<String, Object>> targets = new ArrayList<>();
+		List<LeftOut> leftOut = new ArrayList<>(added.leftOut);
+		int methods = 0;
+		int fields = 0;
+		int constructors = 0;
+		for (ClassMembers members : found) {
 			leftOut.addAll(members.leftOut);
-			if (members.isEmpty()) continue;
-			classes.putAll(MixinWriter.write(members));
-			String mixin = MixinWriter.name(name);
+			if (!members.needsMixin() && members.constructors.isEmpty()) continue;
+			String name = members.vanilla.name;
 			boolean both = platform.onServer(name);
-			(both ? common : client).add(mixin.substring(MixinWriter.PACKAGE.length()).replace('/', '.'));
+			String mixin = members.needsMixin() ? MixinWriter.name(name) : null;
+			if (mixin != null) {
+				classes.putAll(MixinWriter.write(members));
+				(both ? common : client).add(mixin.substring(MixinWriter.PACKAGE.length()).replace('/', '.'));
+			}
+			if (!members.constructors.isEmpty()) classes.put(ConstructorWriter.name(name), ConstructorWriter.write(members));
 			Map<String, Object> target = new LinkedHashMap<>();
 			target.put("target", name);
 			target.put("mixin", mixin);
 			target.put("side", both ? "common" : "client");
 			target.put("methods", members.methods.stream().map(method -> name + "#" + method.name + method.desc).sorted().toList());
 			target.put("fields", members.fields.stream().map(field -> name + "#" + field.name + ":" + field.desc).sorted().toList());
+			target.put("constructors",
+					members.constructors.keySet().stream().map(method -> name + "#" + method.name + method.desc).sorted().toList());
 			targets.add(target);
 			methods += members.methods.size();
 			fields += members.fields.size();
+			constructors += members.constructors.size();
 		}
-		AddedClasses added = AddedClasses.of(platform);
-		classes.putAll(added.files);
-		leftOut.addAll(added.leftOut);
 		leftOut.sort(Comparator.comparing(LeftOut::key).thenComparing(LeftOut::reason));
 
 		Map<String, Integer> reasons = new TreeMap<>();
 		leftOut.forEach(left -> reasons.merge((String) left.json().get("reason"), 1, Integer::sum));
 		Map<String, Object> totals = new LinkedHashMap<>();
-		totals.put("mixins", targets.size());
+		totals.put("mixins", common.size() + client.size());
 		totals.put("methods", methods);
 		totals.put("fields", fields);
+		totals.put("constructors", constructors);
 		totals.put("added-classes", added.taken.size());
 		totals.put("class-files", classes.size());
 		totals.put("left-out", leftOut.size());

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.objectweb.asm.Handle;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -47,6 +48,23 @@ final class References {
 	private static void type(Type type, List<Reference> references) {
 		Type element = type.getSort() == Type.ARRAY ? type.getElementType() : type;
 		if (element.getSort() == Type.OBJECT) references.add(new Reference(element.getInternalName(), null, null));
+	}
+
+	/**
+	 * A constructor's own {@code this(...)} or {@code super(...)} call: the first {@code <init>} call that doesn't finish an
+	 * object made with {@code new}. Null for none.
+	 */
+	static MethodInsnNode constructorCall(MethodNode constructor) {
+		int unfinished = 0;
+		for (AbstractInsnNode insn : constructor.instructions) {
+			if (insn.getOpcode() == Opcodes.NEW) {
+				unfinished++;
+			} else if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESPECIAL && call.name.equals("<init>")) {
+				if (unfinished == 0) return call;
+				unfinished--;
+			}
+		}
+		return null;
 	}
 
 	/** A method and the lambdas of its class that it makes, and theirs. */

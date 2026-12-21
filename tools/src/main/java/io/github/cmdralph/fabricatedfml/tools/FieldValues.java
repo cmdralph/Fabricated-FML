@@ -24,7 +24,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 
 /**
  * The first value a platform's field gets in vanilla's constructors or the static initialiser, when it is one a mixin can be
- * given: a constant, or a new object made of nothing.
+ * given: a constant, one read from a static field, or a new object made of nothing.
  *
  * @param simple false when the field gets a value in another way
  * @param value  the instructions that put the value on the stack; empty when the field's own default is right
@@ -34,8 +34,9 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 	private static final FieldValues COMPUTED = new FieldValues(false, List.of());
 
 	/**
-	 * A source's field initialiser is compiled into every constructor that doesn't hand over to another, so a value those
-	 * all give is one. A field only the platform's own constructors assign otherwise starts, in vanilla's, as it does there.
+	 * What objects made with vanilla's constructors start with on the platform: each is followed through those it hands
+	 * over to. Where the platform replaced a constructor of vanilla's, a source's field initialiser still shows, being
+	 * compiled into every constructor that doesn't hand over.
 	 *
 	 * @param constructors the descriptors of vanilla's constructors, the ones a mixin's values go into
 	 */
@@ -49,9 +50,29 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 			if (method.name.equals("<init>")) declared.put(method.desc, method);
 		}
 		if (declared.values().stream().allMatch(method -> puts(patched, method, field).isEmpty())) return NONE;
-		FieldValues initialiser = agreed(patched, declared.values().stream().filter(method -> handsOverTo(patched, method) == null).toList(), field);
-		if (initialiser.simple) return initialiser;
-		return assignedThrough(patched, declared, constructors, field) ? COMPUTED : NONE;
+		List<MethodNode> ends = new ArrayList<>();
+		boolean replaced = false;
+		boolean assignedAfterwards = false;
+		for (String desc : constructors.stream().sorted().toList()) {
+			MethodNode method = declared.get(desc);
+			if (method == null) {
+				replaced = true;
+				continue;
+			}
+			MethodInsnNode next = handsOverTo(patched, method);
+			while (next != null && declared.containsKey(next.desc)) {
+				assignedAfterwards |= !puts(patched, method, field).isEmpty();
+				method = declared.get(next.desc);
+				next = handsOverTo(patched, method);
+			}
+			ends.add(method);
+		}
+		if (replaced) {
+			declared.values().stream().filter(method -> handsOverTo(patched, method) == null && !ends.contains(method)).forEach(ends::add);
+		}
+		// A value given only after handing over is one a mixin's initialiser has no part in.
+		if (assignedAfterwards && ends.stream().allMatch(method -> puts(patched, method, field).isEmpty())) return COMPUTED;
+		return agreed(patched, ends, field);
 	}
 
 	/** The one simple value all of these give the field, {@link #NONE} when none assigns it. */
@@ -66,21 +87,6 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 		return agreed;
 	}
 
-	/** Whether one of vanilla's constructors assigns the field itself or through those it hands over to. */
-	private static boolean assignedThrough(ClassNode owner, Map<String, MethodNode> declared, Set<String> constructors, FieldNode field) {
-		for (String desc : constructors) {
-			MethodNode method = declared.get(desc);
-			// A constructor the platform replaced: what vanilla's does to the field can't be told.
-			if (method == null) return true;
-			while (method != null) {
-				if (!puts(owner, method, field).isEmpty()) return true;
-				MethodInsnNode next = handsOverTo(owner, method);
-				method = next == null ? null : declared.get(next.desc);
-			}
-		}
-		return false;
-	}
-
 	private static List<FieldInsnNode> puts(ClassNode owner, MethodNode method, FieldNode field) {
 		int opcode = (field.access & Opcodes.ACC_STATIC) != 0 ? Opcodes.PUTSTATIC : Opcodes.PUTFIELD;
 		List<FieldInsnNode> puts = new ArrayList<>();
@@ -93,25 +99,10 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 		return puts;
 	}
 
-	private static MethodInsnNode handsOverTo(ClassNode owner, MethodNode method) {
-		for (AbstractInsnNode insn : method.instructions) {
-			if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESPECIAL && call.name.equals("<init>")
-					&& call.owner.equals(owner.name) && !made(method, call)) {
-				return call;
-			}
-		}
-		return null;
-	}
-
-	/** Whether this {@code <init>} call finishes an object made with NEW rather than hands the constructor over. */
-	private static boolean made(MethodNode method, MethodInsnNode call) {
-		int open = 0;
-		for (AbstractInsnNode insn : method.instructions) {
-			if (insn == call) return open > 0;
-			if (insn instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW) open++;
-			else if (insn instanceof MethodInsnNode other && other.getOpcode() == Opcodes.INVOKESPECIAL && other.name.equals("<init>")) open--;
-		}
-		return false;
+	/** The {@code this(...)} call of a constructor, or null when it calls {@code super(...)}. */
+	static MethodInsnNode handsOverTo(ClassNode owner, MethodNode method) {
+		MethodInsnNode call = References.constructorCall(method);
+		return call != null && call.owner.equals(owner.name) ? call : null;
 	}
 
 	private static FieldValues value(ClassNode owner, MethodNode method, FieldNode field) {
@@ -173,10 +164,10 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 	private static boolean isConstant(AbstractInsnNode insn) {
 		int opcode = insn.getOpcode();
 		return opcode >= Opcodes.ACONST_NULL && opcode <= Opcodes.DCONST_1 || insn instanceof IntInsnNode && opcode != Opcodes.NEWARRAY
-				|| insn instanceof LdcInsnNode;
+				|| insn instanceof LdcInsnNode || opcode == Opcodes.GETSTATIC;
 	}
 
-	private static boolean isDefault(List<AbstractInsnNode> value) {
+	static boolean isDefault(List<AbstractInsnNode> value) {
 		int opcode = value.get(0).getOpcode();
 		return opcode == Opcodes.ACONST_NULL || opcode == Opcodes.ICONST_0 || opcode == Opcodes.LCONST_0 || opcode == Opcodes.FCONST_0
 				|| opcode == Opcodes.DCONST_0;
@@ -189,6 +180,7 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 			if (insn instanceof LdcInsnNode ldc) text.append(' ').append(ldc.cst);
 			else if (insn instanceof IntInsnNode number) text.append(' ').append(number.operand);
 			else if (insn instanceof TypeInsnNode type) text.append(' ').append(type.desc);
+			else if (insn instanceof FieldInsnNode read) text.append(' ').append(read.owner).append('.').append(read.name);
 			text.append(';');
 		}
 		return text.toString();

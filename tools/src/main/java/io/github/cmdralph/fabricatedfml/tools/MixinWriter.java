@@ -130,7 +130,7 @@ final class MixinWriter {
 		}
 		line(method, 1);
 		method.instructions.add(new InsnNode(Opcodes.RETURN));
-		method.maxStack = 3;
+		method.maxStack = stack(members.values);
 		method.maxLocals = 1;
 		return method;
 	}
@@ -141,8 +141,13 @@ final class MixinWriter {
 			store(members, method, value, Opcodes.PUTSTATIC);
 		}
 		method.instructions.add(new InsnNode(Opcodes.RETURN));
-		method.maxStack = 2;
+		method.maxStack = stack(members.staticValues);
 		return method;
+	}
+
+	/** A bound on the stack the values need: two slots for every instruction of the longest. */
+	private static int stack(Map<String, List<AbstractInsnNode>> values) {
+		return 2 + 2 * values.values().stream().mapToInt(List::size).max().orElse(0);
 	}
 
 	private static void line(MethodNode method, int line) {

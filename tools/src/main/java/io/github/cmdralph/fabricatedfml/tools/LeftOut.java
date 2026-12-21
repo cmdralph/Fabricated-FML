@@ -6,7 +6,6 @@ import java.util.Map;
 /** A member or class of the platform's that is not taken, and why. */
 record LeftOut(String key, Reason reason, String detail) {
 	enum Reason {
-		CONSTRUCTOR("a mixin can't add a constructor"),
 		ENUM_CONSTANT("a mixin can't add an enum constant"),
 		INTERFACE_FIELD("an interface mixin can't add a field"),
 		ABSTRACT_IN_CONCRETE_CLASS("abstract, in a class vanilla makes objects of"),
@@ -17,7 +16,10 @@ record LeftOut(String key, Reason reason, String detail) {
 		ASSERTION("it uses an assert, which needs vanilla's class to be set up for it"),
 		SERIALIZABLE_LAMBDA("it makes a serializable lambda, which needs a method the class lacks"),
 		WOULD_NOT_VERIFY("it would not verify without the platform's other changes"),
-		NEEDS_INITIALISER("its first value is computed in a way a mixin can't be given");
+		NEEDS_INITIALISER("its first value is computed in a way a mixin can't be given"),
+		NEEDS_INNER_CLASS("a constructor that needs an anonymous class or a switch table can't be carried"),
+		VANILLA_INITIALISER("it holds the first values vanilla gives its fields"),
+		UNRESOLVED("it needs something that isn't there after the change");
 
 		final String text;
 
