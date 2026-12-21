@@ -1,0 +1,27 @@
+// Conventions every project shares. ci/versions.json is the one place that pins game, loader and platform versions.
+ext.pins = new groovy.json.JsonSlurper().parse(file('ci/versions.json'))
+
+allprojects {
+    group = rootProject.group
+    version = rootProject.ffml_version
+}
+
+subprojects {
+    plugins.withType(JavaPlugin).configureEach {
+        tasks.withType(JavaCompile).configureEach {
+            options.encoding = 'UTF-8'
+            options.compilerArgs.addAll(['-Xlint:all,-processing,-serial,-classfile,-options', '-Werror'])
+        }
+        tasks.withType(AbstractArchiveTask).configureEach {
+            preserveFileTimestamps = false
+            reproducibleFileOrder = true
+        }
+        tasks.withType(Test).configureEach {
+            useJUnitPlatform()
+            testLogging {
+                events 'failed', 'skipped'
+                exceptionFormat 'full'
+            }
+        }
+    }
+}

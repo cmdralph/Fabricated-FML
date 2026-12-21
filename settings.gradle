@@ -1,0 +1,32 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+        gradlePluginPortal()
+    }
+    plugins {
+        // 26.x runs on Mojang's names, so its projects need no remapping; 1.20.1's do.
+        id 'net.fabricmc.fabric-loom' version providers.gradleProperty('loom_version').get()
+        id 'net.fabricmc.fabric-loom-remap' version providers.gradleProperty('loom_version').get()
+    }
+}
+
+rootProject.name = 'fabricated-fml'
+
+include 'core'
+
+// The Minecraft projects need Mojang's and Fabric's servers. -Pffml.mc=none leaves only the Minecraft-independent
+// modules, -Pffml.mc=26.3,26.4.1 picks versions.
+def versions = new groovy.json.JsonSlurper().parse(file('ci/versions.json')).versions
+def wanted = providers.gradleProperty('ffml.mc').getOrElse('all')
+def selected = wanted == 'all' ? versions.keySet() : wanted == 'none' ? [] : wanted.split(',')*.trim()
+def unknown = selected - versions.keySet()
+if (unknown) {
+    throw new GradleException("ci/versions.json has no version ${unknown.join(', ')}")
+}
+
+selected.each { version ->
+    include "harness:${version}"
+}
