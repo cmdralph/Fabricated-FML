@@ -1,0 +1,27 @@
+# Build output
+build/
+.gradle/
+out/
+bin/
+*.class
+
+# Reference sources, game installs and downloads: never committed (Minecraft, Mojang's mappings, other people's mods)
+.refs/
+.cache/
+run/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Locks, logs
+.heavy.lock/
+*.log
+
+# Editors and systems
+.idea/
+*.iml
+.vscode/
+.DS_Store
+__pycache__/
+HANDOFF.md
+.claude/settings.local.json
+.claude/worktrees/
