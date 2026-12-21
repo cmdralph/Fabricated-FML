@@ -22,6 +22,8 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.link.LinkChecker;
 import io.github.cmdralph.fabricatedfml.core.link.LinkProblem;
 import io.github.cmdralph.fabricatedfml.core.link.SureFailures;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
+import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
 
@@ -45,7 +47,7 @@ final class Verifier {
 	 * @param configs the mixin configs that will be applied
 	 * @param reads   is told each class outside the jar that the result depends on, there or not
 	 */
-	Verdict verify(SafeArchive jar, List<String> configs, Consumer<String> reads) {
+	Verdict verify(SafeArchive jar, List<MixinConfig> configs, Consumer<String> reads) {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
@@ -56,8 +58,10 @@ final class Verifier {
 		ClassBytesSource own = name -> read(jar, name + ".class");
 		MixinChecker mixins = new MixinChecker(world.view(Map.of(), outside), own, client);
 		Map<String, List<String>> additions = new HashMap<>();
-		for (String config : configs) {
-			MixinChecker.Result result = mixins.check(config, readQuietly(jar, config), name -> readQuietly(jar, name));
+		for (MixinConfig config : configs) {
+			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
+			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
+					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
 			result.additions().forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 			for (MixinProblem problem : result.problems()) (problem.broken() ? broken : unproven).add(describe(problem));
 		}

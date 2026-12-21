@@ -27,6 +27,9 @@ public final class MixinChecker {
 	/** The most mixins of one config that are read; a config listing more is hostile or broken. */
 	private static final int MAX_MIXINS = 5_000;
 
+	/** The Mixin behaviour level from which on a missing target class is an error. */
+	public static final String TARGETS_MUST_EXIST = "0.17.4";
+
 	private final ClassIndex world;
 	private final ClassBytesSource mod;
 	private final boolean client;
@@ -59,6 +62,14 @@ public final class MixinChecker {
 	 * @param resources  other resources of the jar by name (the refmap, a parent config); {@code null} where absent
 	 */
 	public Result check(String configName, byte[] configJson, Function<String, byte[]> resources) {
+		return check(configName, configJson, resources, false);
+	}
+
+	/**
+	 * @param targetsMustExist whether Mixin stops on a required mixin whose target class is missing, rather than logging
+	 *                         it: it does from the behaviour level {@link #TARGETS_MUST_EXIST} on
+	 */
+	public Result check(String configName, byte[] configJson, Function<String, byte[]> resources, boolean targetsMustExist) {
 		MixinConfig written;
 		try {
 			if (configJson == null) return unusable(configName, "the mixin config is not in the jar");
@@ -88,7 +99,7 @@ public final class MixinChecker {
 		InjectorGroups groups = new InjectorGroups();
 		for (MixinClass mixin : mixins) {
 			for (String target : mixin.targets()) {
-				guard(findings, mixin.name(), target, () -> checkTarget(context, config, groups, mixin, target));
+				guard(findings, mixin.name(), target, () -> checkTarget(context, config, groups, mixin, target, targetsMustExist));
 			}
 		}
 		groups.validate(findings);
@@ -187,10 +198,10 @@ public final class MixinChecker {
 		}
 	}
 
-	private void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name) {
+	private void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name, boolean mustExist) {
 		TargetClass target = context.target(name);
 		if (target == null) {
-			if (!mixin.pseudo()) missingTarget(context.findings(), config, mixin, name);
+			if (!mixin.pseudo()) missingTarget(context.findings(), config, mixin, name, mustExist);
 			return;
 		}
 		HierarchyCheck.check(context, mixin, target);
@@ -202,15 +213,10 @@ public final class MixinChecker {
 		}
 	}
 
-	private static void missingTarget(Findings findings, MixinConfig config, MixinClass mixin, String target) {
-		String message = "the game has no class " + target;
-		if (config.isRequired()) {
-			findings.add(Failure.MIXIN, mixin.name(), target, message,
-					"Mixin stops on this only where the mod's fabricloader dependency sets behaviour level 0.17.4 or newer");
-		} else {
-			findings.add(Failure.WARNING, mixin.name(), target, message);
-		}
+	private static void missingTarget(Findings findings, MixinConfig config, MixinClass mixin, String target, boolean mustExist) {
+		findings.add(mustExist && config.isRequired() ? Failure.MIXIN : Failure.WARNING, mixin.name(), target, "the game has no class " + target);
 	}
+
 
 	/** Runs a part of the check; input too strange or too large for it is a warning, never an exception. */
 	private static void guard(Findings findings, String mixin, String target, Runnable part) {

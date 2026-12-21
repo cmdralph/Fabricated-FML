@@ -26,6 +26,7 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 
 /**
  * Makes what Fabric Loader needs beside each mod's untouched jar, and checks the mod. Both are kept in the cache under
@@ -76,7 +77,7 @@ public final class Translator {
 		List<Job> jobs = new ArrayList<>();
 		for (ModJar mod : mods) {
 			String key = Hashing.sha256(String.join("\n", FORMAT, environment, client ? "client" : "server", mod.sha256(), opened,
-					String.join("\n", configs(mod, loaded))));
+					configs(mod, loaded).toString()));
 			String name = TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key);
 			Optional<TranslationCache.Entry> entry = cache.lookup(name, TWEAKS).filter(found -> unchanged(found, world, hashes));
 			jobs.add(new Job(mod, jars.get(mod.path()), access.get(mod), name, entry.orElse(null)));
@@ -103,8 +104,8 @@ public final class Translator {
 	}
 
 	/** The mixin configs that will be applied. */
-	private static List<String> configs(ModJar mod, Set<String> loaded) {
-		return mod.file().mixins().stream().filter(config -> loaded.containsAll(config.requiredMods())).map(config -> config.config()).toList();
+	private static List<MixinConfig> configs(ModJar mod, Set<String> loaded) {
+		return mod.file().mixins().stream().filter(config -> loaded.containsAll(config.requiredMods())).toList();
 	}
 
 	/** Files that are listed but not there are skipped, as on the platform. */
@@ -133,7 +134,7 @@ public final class Translator {
 		return new Prepared(job, tweaks, broken, notes);
 	}
 
-	private Translated store(Prepared one, Verifier verifier, List<String> configs, World world, Map<String, String> hashes) {
+	private Translated store(Prepared one, Verifier verifier, List<MixinConfig> configs, World world, Map<String, String> hashes) {
 		Job job = one.job();
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		Consumer<String> note = name -> {

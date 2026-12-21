@@ -139,15 +139,21 @@ class MixinCheckerTest {
 	}
 
 	@Test
-	void aMissingTargetIsNeverCertainAndSilentForPseudo() {
+	void aMissingTargetStopsMixinOnlyFromItsStrictLevelOnAndIsSilentForPseudo() {
 		MixinFixture fixture = MixinFixture.of(source("@Mixin(targets = \"game.Gone\")\nclass M {}"),
 				source("@Pseudo\n@Mixin(targets = \"game.Gone\")\nclass P {}"));
 		MixinChecker.Result required = fixture.check(config("M"));
 		assertWarning(required, "no class game/Gone");
-		assertWarning(required, "behaviour level");
 		assertEquals(Set.of("game/Gone"), required.targets());
 		assertWarning(fixture.check("{\"package\": \"mod\", \"mixins\": [\"M\"]}"), "no class game/Gone");
 		assertClean(fixture.check(config("P")));
+		// From 0.17.4 on Mixin stops on it, unless the config is not required.
+		for (boolean isRequired : new boolean[] {true, false}) {
+			byte[] json = (isRequired ? config("M") : "{\"package\": \"mod\", \"mixins\": [\"M\"]}").getBytes(StandardCharsets.UTF_8);
+			MixinChecker.Result strict = fixture.checker(true).check("mod.mixins.json", json, name -> null, true);
+			if (isRequired) assertBroken(strict, "no class game/Gone");
+			else assertWarning(strict, "no class game/Gone");
+		}
 	}
 
 	@Test
