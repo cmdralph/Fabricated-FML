@@ -1,0 +1,245 @@
+package io.github.cmdralph.fabricatedfml.core.mixin;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+
+/**
+ * The instructions of one method that an {@code @At} or a {@code @Constant} picks. A result of {@code null} means that
+ * can't be told from here: a point of another kind (an {@code @Expression}, a custom one), a local variable picked by a
+ * discriminator, or a slice whose ends aren't found.
+ */
+final class InjectionPoints {
+	private final List<AbstractInsnNode> code = new ArrayList<>();
+	private final UnaryOperator<String> resolve;
+	private final Budget budget;
+
+	/** @param resolve the mixin's refmap */
+	InjectionPoints(MethodNode method, UnaryOperator<String> resolve, Budget budget) {
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn.getOpcode() >= 0) code.add(insn);
+		}
+		this.resolve = resolve;
+		this.budget = budget;
+		budget.spend(method.instructions.size());
+	}
+
+	List<AbstractInsnNode> at(AnnotationNode at, List<AnnotationNode> slices) {
+		int[] range = range(Annotations.string(at, "slice", ""), slices);
+		return range == null ? null : match(at, range[0], range[1], "ALL");
+	}
+
+	/** The instructions a {@code @Constant} picks. */
+	List<AbstractInsnNode> constant(AnnotationNode constant, List<AnnotationNode> slices) {
+		int[] range = range(Annotations.string(constant, "slice", ""), slices);
+		ConstantMatch wanted = ConstantMatch.of(constant);
+		if (range == null || wanted == null) return null;
+		return ordinal(select(range[0], range[1], wanted::matches), constant);
+	}
+
+	/** Whether the instruction comes before a constructor has called {@code this()} or {@code super()}. */
+	boolean beforeDelegate(AbstractInsnNode insn) {
+		int depth = 0;
+		for (AbstractInsnNode current : code) {
+			budget.spend(1);
+			// Reached before the call of this() or super(), or it is that call.
+			if (current == insn) return true;
+			if (current.getOpcode() == Opcodes.NEW) {
+				depth++;
+			} else if (isConstructorCall(current) && depth-- == 0) {
+				return false;
+			}
+		}
+		return false;
+	}
+
+	/** The constructor call that belongs to a {@code NEW}, or {@code null}. */
+	static MethodInsnNode constructorOf(AbstractInsnNode allocation) {
+		int depth = 0;
+		for (AbstractInsnNode insn = allocation.getNext(); insn != null; insn = insn.getNext()) {
+			if (insn.getOpcode() == Opcodes.NEW) {
+				depth++;
+			} else if (isConstructorCall(insn) && depth-- == 0) {
+				return (MethodInsnNode) insn;
+			}
+		}
+		return null;
+	}
+
+	private static boolean isConstructorCall(AbstractInsnNode insn) {
+		return insn.getOpcode() == Opcodes.INVOKESPECIAL && insn instanceof MethodInsnNode call && call.name.equals("<init>");
+	}
+
+	/** First and last instruction of the slice an {@code @At} names, or of the method; {@code null} where unknown. */
+	private int[] range(String id, List<AnnotationNode> slices) {
+		for (AnnotationNode slice : slices) {
+			if (!Annotations.string(slice, "id", "").equals(id)) continue;
+			int from = end(Annotations.value(slice, "from"), 0);
+			int to = end(Annotations.value(slice, "to"), code.size() - 1);
+			return from < 0 || to < 0 || from > to ? null : new int[] {from, to};
+		}
+		return new int[] {0, code.size() - 1};
+	}
+
+	private int end(Object point, int fallback) {
+		if (!(point instanceof AnnotationNode at)) return fallback;
+		List<AbstractInsnNode> found = match(at, 0, code.size() - 1, "FIRST");
+		return found == null || found.isEmpty() ? -1 : code.indexOf(found.get(0));
+	}
+
+	private List<AbstractInsnNode> match(AnnotationNode at, int from, int to, String specifier) {
+		if (code.isEmpty()) return null;
+		String value = Annotations.string(at, "value", "");
+		for (String suffix : new String[] {"FIRST", "LAST", "ONE", "ALL"}) {
+			if (value.endsWith(":" + suffix)) {
+				specifier = suffix;
+				value = value.substring(0, value.length() - suffix.length() - 1);
+				break;
+			}
+		}
+		List<AbstractInsnNode> found = switch (value) {
+			case "HEAD" -> List.of(code.get(from));
+			case "RETURN" -> select(from, to, InjectionPoints::isReturn);
+			case "TAIL" -> last(select(from, to, InjectionPoints::isReturn));
+			case "INVOKE", "INVOKE_ASSIGN" -> invokes(at, from, to);
+			case "INVOKE_STRING" -> invokesWithString(at, from, to);
+			case "FIELD" -> fields(at, from, to);
+			case "NEW" -> allocations(at, from, to);
+			case "CONSTANT" -> {
+				ConstantMatch wanted = ConstantMatch.of(Annotations.strings(at, "args"));
+				yield wanted == null ? null : select(from, to, wanted::matches);
+			}
+			case "JUMP" -> {
+				int opcode = Annotations.number(at, "opcode", -1);
+				yield select(from, to, insn -> insn instanceof JumpInsnNode && (opcode < 0 || insn.getOpcode() == opcode));
+			}
+			// Which variable is meant is decided by the frames at run time; only a method without any is certain.
+			case "LOAD" -> select(from, to, insn -> isOpcodeIn(insn, Opcodes.ILOAD, Opcodes.ALOAD)).isEmpty() ? List.of() : null;
+			case "STORE" -> select(from, to, insn -> isOpcodeIn(insn, Opcodes.ISTORE, Opcodes.ASTORE)).isEmpty() ? List.of() : null;
+			default -> null;
+		};
+		if (found == null) return null;
+		if (specifier.equals("FIRST") && found.size() > 1) found = found.subList(0, 1);
+		if (specifier.equals("LAST")) found = last(found);
+		if (specifier.equals("ONE") && found.size() > 1) return null;
+		return value.equals("HEAD") || value.equals("TAIL") ? found : ordinal(found, at);
+	}
+
+	private static List<AbstractInsnNode> ordinal(List<AbstractInsnNode> found, AnnotationNode at) {
+		int ordinal = Annotations.number(at, "ordinal", -1);
+		if (ordinal < 0) return found;
+		return ordinal < found.size() ? List.of(found.get(ordinal)) : List.of();
+	}
+
+	private static List<AbstractInsnNode> last(List<AbstractInsnNode> found) {
+		return found.isEmpty() ? found : found.subList(found.size() - 1, found.size());
+	}
+
+	private static boolean isReturn(AbstractInsnNode insn) {
+		return isOpcodeIn(insn, Opcodes.IRETURN, Opcodes.RETURN);
+	}
+
+	private static boolean isOpcodeIn(AbstractInsnNode insn, int first, int last) {
+		return insn.getOpcode() >= first && insn.getOpcode() <= last;
+	}
+
+	private List<AbstractInsnNode> select(int from, int to, Predicate<AbstractInsnNode> wanted) {
+		budget.spend(to - from + 1L);
+		List<AbstractInsnNode> found = new ArrayList<>();
+		for (int i = from; i <= to; i++) {
+			if (wanted.test(code.get(i))) found.add(code.get(i));
+		}
+		return found;
+	}
+
+	private Selector target(AnnotationNode at) {
+		String target = Annotations.string(at, "target", "");
+		return target.isEmpty() ? null : Selector.parse(resolve.apply(target), true);
+	}
+
+	private List<AbstractInsnNode> invokes(AnnotationNode at, int from, int to) {
+		Selector selector = target(at);
+		if (selector == null) return null;
+		return limit(select(from, to, insn -> insn instanceof MethodInsnNode call
+				&& selector.matches(call.owner, call.name, call.desc, false, budget)), selector);
+	}
+
+	/** {@code INVOKE_STRING}: calls that directly follow the loading of one string. */
+	private List<AbstractInsnNode> invokesWithString(AnnotationNode at, int from, int to) {
+		List<AbstractInsnNode> calls = invokes(at, from, to);
+		String wanted = ConstantMatch.argument(Annotations.strings(at, "args"), "ldc");
+		if (calls == null || wanted == null) return null;
+		List<AbstractInsnNode> found = new ArrayList<>();
+		for (AbstractInsnNode call : calls) {
+			AbstractInsnNode before = call.getPrevious();
+			while (before != null && before.getOpcode() < 0) before = before.getPrevious();
+			if (before instanceof LdcInsnNode ldc && wanted.equals(ldc.cst)) found.add(call);
+		}
+		return found;
+	}
+
+	private List<AbstractInsnNode> fields(AnnotationNode at, int from, int to) {
+		Selector selector = target(at);
+		if (selector == null) return null;
+		int opcode = Annotations.number(at, "opcode", -1);
+		List<AbstractInsnNode> found = limit(select(from, to, insn -> insn instanceof FieldInsnNode field
+				&& (opcode < 0 || field.getOpcode() == opcode)
+				&& selector.matches(field.owner, field.name, field.desc, false, budget)), selector);
+		// array= moves the point to the array access that follows.
+		return ConstantMatch.argument(Annotations.strings(at, "args"), "array") != null && !found.isEmpty() ? null : found;
+	}
+
+	private static List<AbstractInsnNode> limit(List<AbstractInsnNode> found, Selector selector) {
+		return found.size() > selector.max() ? found.subList(0, selector.max()) : found;
+	}
+
+	/** {@code NEW}: named by class, or by a constructor as {@code (args)La/B;}. */
+	private List<AbstractInsnNode> allocations(AnnotationNode at, int from, int to) {
+		String written = Annotations.string(at, "target", "");
+		if (written.isEmpty()) written = ConstantMatch.argument(Annotations.strings(at, "args"), "class");
+		if (written == null) return null;
+		String target = resolve.apply(written).replaceAll("\\s", "");
+		String type;
+		String constructor = null;
+		int close = target.indexOf(')');
+		if (target.startsWith("(") && close > 0) {
+			type = MixinClass.className(target.substring(close + 1));
+			constructor = target.substring(0, close + 1) + "V";
+		} else if (target.indexOf('(') >= 0) {
+			return null;
+		} else {
+			type = MixinClass.className(target);
+		}
+		String wanted = constructor;
+		return select(from, to, insn -> insn.getOpcode() == Opcodes.NEW && ((TypeInsnNode) insn).desc.equals(type)
+				&& (wanted == null || constructs(insn, wanted)));
+	}
+
+	private static boolean constructs(AbstractInsnNode allocation, String desc) {
+		MethodInsnNode call = constructorOf(allocation);
+		return call != null && call.desc.equals(desc);
+	}
+
+	/** The type a value-producing constant pushes, or {@code null} where it isn't certain. */
+	static Type constantType(AbstractInsnNode insn) {
+		if (!(insn instanceof LdcInsnNode ldc)) return null;
+		if (ldc.cst instanceof Float) return Type.FLOAT_TYPE;
+		if (ldc.cst instanceof Long) return Type.LONG_TYPE;
+		if (ldc.cst instanceof Double) return Type.DOUBLE_TYPE;
+		if (ldc.cst instanceof String) return Type.getObjectType("java/lang/String");
+		if (ldc.cst instanceof Type) return Type.getObjectType("java/lang/Class");
+		return null;
+	}
+}

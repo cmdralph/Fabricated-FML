@@ -1,0 +1,98 @@
+package io.github.cmdralph.fabricatedfml.core.mixin;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+
+/** What the parts of one config's check share. */
+final class CheckContext {
+	private final ClassIndex world;
+	private final Findings findings;
+	private final Budget budget = new Budget();
+	private final Map<String, TargetClass> targets = new HashMap<>();
+	/** By target, then by the mixin that adds them. */
+	private final Map<String, Map<String, Set<String>>> added = new LinkedHashMap<>();
+	private final Function<String, List<String>> mixinTargets;
+
+	CheckContext(ClassIndex world, Findings findings, Function<String, List<String>> mixinTargets) {
+		this.world = world;
+		this.findings = findings;
+		this.mixinTargets = mixinTargets;
+	}
+
+	/** The targets of another of the mod's mixin classes; empty where the class is none. */
+	List<String> mixinTargets(String name) {
+		return mixinTargets.apply(name);
+	}
+
+	ClassIndex world() {
+		return world;
+	}
+
+	Findings findings() {
+		return findings;
+	}
+
+	Budget budget() {
+		return budget;
+	}
+
+	/** The target class, or {@code null} where the game doesn't have it. */
+	TargetClass target(String name) {
+		TargetClass target = targets.get(name);
+		if (target != null) return target;
+		ClassIndex.ClassInfo info = world.get(name);
+		if (info == null) return null;
+		target = new TargetClass(name, info, world);
+		targets.put(name, target);
+		return target;
+	}
+
+	void add(String target, String mixin, List<String> entries) {
+		added.computeIfAbsent(target, name -> new LinkedHashMap<>()).put(mixin, new LinkedHashSet<>(entries));
+	}
+
+	/** What the config's mixins add, by target. */
+	Map<String, List<String>> additions() {
+		Map<String, List<String>> additions = new LinkedHashMap<>();
+		added.forEach((target, mixins) -> {
+			Set<String> entries = new LinkedHashSet<>();
+			mixins.values().forEach(entries::addAll);
+			if (!entries.isEmpty()) additions.put(target, List.copyOf(entries));
+		});
+		return additions;
+	}
+
+	/** Whether one of the mixins gives the target a method of this name. */
+	boolean addsMethod(String target, String name) {
+		String prefix = name + "(";
+		return added.getOrDefault(target, Map.of()).values().stream()
+				.anyMatch(entries -> entries.stream().anyMatch(entry -> entry.startsWith(prefix)));
+	}
+
+	/**
+	 * Why a member the target lacks may still be there when Mixin looks, or {@code null} where nothing says so.
+	 *
+	 * @param mixin the mixin that wants it
+	 * @param entry the member as {@code additions} writes it
+	 */
+	String mayBeAdded(String target, String mixin, String name, String entry) {
+		for (Map.Entry<String, Set<String>> other : added.getOrDefault(target, Map.of()).entrySet()) {
+			if (!other.getKey().equals(mixin) && other.getValue().contains(entry)) return "another of the mod's mixins adds it";
+		}
+		return mayBeAdded(name);
+	}
+
+	/** By convention a name with {@code $} in it (other than javac's own) is one a mixin adds. */
+	static String mayBeAdded(String name) {
+		boolean prefixed = name.indexOf('$') >= 0 && !name.startsWith("lambda$") && !name.startsWith("access$")
+				&& !name.startsWith("this$") && !name.startsWith("val$");
+		return prefixed ? "its name suggests another mixin adds it" : null;
+	}
+}
