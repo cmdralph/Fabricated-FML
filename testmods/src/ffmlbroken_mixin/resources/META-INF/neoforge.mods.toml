@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlbroken_mixin"
+version="1"
+displayName="FFML Broken Mixin"
+description="Its required mixin misses its target: it has to be disabled."
+
+[[dependencies.ffmlbroken_mixin]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmlbroken_mixin]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"
+
+[[mixins]]
+config="ffmlbroken_mixin.mixins.json"

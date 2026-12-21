@@ -1,7 +1,8 @@
-// The test mod of one Minecraft version.
+// The test mods of one Minecraft version: ffmltest, and three broken mods that the translator has to disable.
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/src"
+def brokenMods = [brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
@@ -10,6 +11,10 @@ sourceSets {
 	main {
 		java.srcDirs = ["${shared}/ffmltest/java"]
 		resources.srcDirs = ["${shared}/ffmltest/resources"]
+	}
+	// Declares a method Minecraft lacks, for ffmlbroken_link to compile against. It goes into no jar.
+	linkStub {
+		java.srcDirs = ["${shared}/linkStub/java"]
 	}
 }
 
@@ -25,6 +30,22 @@ neoForge {
 tasks.named('jar', Jar) {
 	archiveBaseName = 'ffmltest'
 }
+
+brokenMods.each { setName, id ->
+	def set = sourceSets.create(setName) {
+		java.srcDirs = ["${shared}/${id}/java"]
+		resources.srcDirs = ["${shared}/${id}/resources"]
+	}
+	neoForge.addModdingDependenciesTo(set)
+	def jar = tasks.register("${setName}Jar", Jar) {
+		archiveBaseName = id
+		from set.output
+	}
+	tasks.named('assemble') { dependsOn jar }
+}
+
+// Ahead of the game, so that the stand-in is the class javac sees.
+sourceSets.brokenLink.compileClasspath = sourceSets.linkStub.output + sourceSets.brokenLink.compileClasspath
 
 tasks.withType(ProcessResources).configureEach {
 	def values = [minecraft: minecraft, neoforge: pin.platform_version]
