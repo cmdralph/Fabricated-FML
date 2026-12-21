@@ -15,6 +15,7 @@ import java.util.TreeSet;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
@@ -34,6 +35,8 @@ final class Platform {
 	final ClassIndex tweaked;
 
 	private final Set<String> serverPaths;
+	private final ClassBytesSource own;
+	private final ClassTweaks tweaks;
 	private final Map<String, List<String>> injected;
 	private final Set<String> bridged = new TreeSet<>();
 	private final Path patches;
@@ -55,14 +58,15 @@ final class Platform {
 			String name = path.substring(0, path.length() - 6);
 			if (PlatformTweaks.TWEAKABLE.test(name) && !NestedClasses.isNumbered(name)) addedClasses.add(name);
 		}
-		ClassBytesSource own = Jars.classes(neoforge);
+		own = Jars.classes(neoforge);
 		// Anonymous ones count too: the verifier has to know what they extend.
 		ClassBytesSource added = name -> PlatformTweaks.TWEAKABLE.test(name) && !vanilla.containsKey(name + ".class")
 				? this.patched.get(name + ".class") : null;
 		ClassBytesSource both = name -> serverPaths.contains(name + ".class") ? vanilla.get(name + ".class") : null;
 		client = new Verification(new ClassIndex(Jars.classes(vanilla).or(own).or(added)));
 		server = new Verification(new ClassIndex(both.or(own).or(added)));
-		tweaked = new ClassIndex(Jars.classes(vanilla), PlatformTweaks.read(vanilla, neoforge).tweaks(), Map.of());
+		tweaks = PlatformTweaks.read(vanilla, neoforge).tweaks();
+		tweaked = new ClassIndex(Jars.classes(vanilla), tweaks, Map.of());
 		injected = PlatformTweaks.injected(neoforge);
 		for (List<String> types : injected.values()) {
 			for (String type : types) {
@@ -71,6 +75,17 @@ final class Platform {
 				if (bytes != null) NestedClasses.node(bytes, ClassReader.SKIP_CODE).methods.forEach(method -> bridged.add(method.name + method.desc));
 			}
 		}
+	}
+
+	/**
+	 * The game as it is after the change: vanilla with the platform's access changes and injected interfaces, the platform's
+	 * classes, the added classes and the members taken.
+	 *
+	 * @param members what is added to classes, written as {@link ClassIndex} takes it
+	 */
+	ClassIndex atRuntime(Set<String> added, Map<String, List<String>> members) {
+		ClassBytesSource classes = Jars.classes(vanilla).or(own).or(name -> added.contains(name) ? patched.get(name + ".class") : null);
+		return new ClassIndex(classes, tweaks, members);
 	}
 
 	/** Whether the dedicated server has this class, or the class it is nested in. */

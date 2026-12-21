@@ -1,5 +1,11 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
+
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+
 /** A game with one case for each rule of what a mixin can be given. */
 final class MembersGame {
 	private static final String THING = "net/minecraft/t/Thing";
@@ -12,6 +18,16 @@ final class MembersGame {
 			""";
 
 	private MembersGame() {
+	}
+
+	/** Takes the members of this game, with the patches written to the folder. */
+	static AddedMembers.Result take(Path patches) throws IOException, MetadataException {
+		Fixtures game = fixtures();
+		Map<String, byte[]> vanilla = game.vanilla();
+		Map<String, byte[]> patched = game.patched();
+		var server = new java.util.HashSet<>(vanilla.keySet());
+		server.remove("net/minecraft/t/Screen.class");
+		return AddedMembers.take(new Platform(vanilla, server, patched, Fixtures.platformJar(patched, "", "{}"), game.patches(patches)));
 	}
 
 	static Fixtures fixtures() {
@@ -28,6 +44,10 @@ final class MembersGame {
 				-	public final void done() {}
 				+	public void done() {}
 					public static int seed() { return 4; }
+				+
+					public Base() {}
+				+
+				+	public Base(int seed) {}
 				}
 				""").add("net/minecraft/t/Colour", """
 				package net.minecraft.t;
@@ -201,6 +221,209 @@ final class MembersGame {
 				+	public int width() {
 				+		return 1;
 				+	}
+				}
+				""").add("net/minecraft/t/Built", """
+				package net.minecraft.t;
+				public class Built extends Base {
+					public int id;
+				+	public String label = "none";
+				+	public Colour colour = Colour.GREEN;
+				+	public Runnable later;
+
+					public Built(int id) {
+						this.id = id;
+					}
+
+					public int mix(int a) {
+				""" + LONG_BODY + """
+					}
+
+				+	public Built(int id, String label) {
+				+		this.id = id;
+				+		this.label = label;
+				+	}
+				+
+				+	public Built(String label) {
+				+		this(0, label);
+				+		this.later = () -> {};
+				+	}
+				+
+				+	public Built(long id) {
+				+		this((int) id);
+				+		this.later = () -> this.id++;
+				+	}
+				+
+				+	public Built(boolean inner) {
+				+		this(1);
+				+		this.later = new Runnable() {
+				+			@Override
+				+			public void run() {}
+				+		};
+				+	}
+				+
+				+	public Built(char c) {
+				+		this(c == 'a');
+				+	}
+				+
+				+	public Built(short s) {
+				+		this((char) s);
+				+	}
+				+
+				+	public Built(net.neoforged.t.Holder holder) {
+				+		this(2);
+				+		net.neoforged.t.Holder.take(this);
+				+	}
+				+
+				+	public Built(java.io.Serializable any) {
+				+		this(3);
+				+		this.later = (Runnable & java.io.Serializable) () -> {};
+				+	}
+				+
+				+	public Built(int a, int b) {
+				+		this(a);
+				+		int c = b * 3;
+				+		c += b ^ 5;
+				+		c -= b << 2;
+				+		c *= c + 1;
+				+		id = c % 97 + c / 89;
+				+	}
+				}
+				""").add("net/minecraft/t/Partial", """
+				package net.minecraft.t;
+				public class Partial {
+					int id;
+
+					public Partial() {}
+
+				-	public Partial(Object other) {
+				+	public Partial(Object other, int more) {
+						this.id = 1;
+					}
+				}
+				""").add("net/minecraft/t/Listed", """
+				package net.minecraft.t;
+				public class Listed {
+					private final java.util.List<String> list = new java.util.ArrayList<>();
+				+	public static Object UNSET = String.valueOf(1);
+
+					public Listed() {}
+
+				+	public Listed(int size) {}
+				}
+				""").add("net/minecraft/t/Reads", """
+				package net.minecraft.t;
+				public class Reads {
+				+	public Object from = Listed.UNSET;
+				}
+				""").add("net/minecraft/t/Swapped", """
+				package net.minecraft.t;
+				public class Swapped {
+				+	public java.util.List<String> kept = new java.util.ArrayList<>();
+
+				-	public Swapped(int a) {}
+				+	public Swapped(int a, int b) {}
+				}
+				""").add("net/minecraft/t/Kind", """
+				package net.minecraft.t;
+				-public record Kind(long timeout, int flags) {
+				+public record Kind(long timeout, int flags, boolean natural) {
+				+	public Kind(long timeout, int flags) {
+				+		this(timeout, flags, false);
+				+	}
+				+
+					public boolean old() {
+						return flags == 0;
+					}
+				}
+				""").add("net/minecraft/t/Quad", """
+				package net.minecraft.t;
+				-public record Quad(int a) {
+				+public record Quad(int a, String tag, java.util.List<String> names, int size, String derived) {
+				+	public Quad(int a) {
+				+		this(a, "none", new java.util.ArrayList<>(), java.util.List.of().size(), String.valueOf(a));
+				+	}
+				+
+				+	@Override
+				+	public String tag() {
+				+		return tag == null ? "" : tag;
+				+	}
+				}
+				""").add("net/minecraft/t/Odd", """
+				package net.minecraft.t;
+				-public record Odd(int a) {
+				+public record Odd(int a, int twice) {
+				+	public Odd(int a) {
+				+		this(a, 0);
+				+	}
+				+
+				-	public int doubled() {
+				+	public int twice() {
+						return 2;
+					}
+				}
+				""").add("net/minecraft/t/Loose", """
+				package net.minecraft.t;
+				-public record Loose(int a) {
+				+public record Loose(int a, Object extra) {
+				+	public Loose() {
+				+		this(0, null);
+				+	}
+				}
+				""").add("net/minecraft/t/Named", """
+				package net.minecraft.t;
+				-public record Named(int a) {
+				+public record Named(int a, String get) implements java.util.function.Supplier<String> {
+				+	public Named(int a) {
+				+		this(a, "name");
+				+	}
+				}
+				""").add("net/minecraft/t/Copies", """
+				package net.minecraft.t;
+				public class Copies {
+				+	public boolean hidden;
+
+				-	public Copies() {}
+				+	public Copies() {
+				+		this(1);
+				+	}
+				+
+				+	private Copies(int depth) {
+				+		this.hidden = depth > 0;
+				+		if (depth > 1) {
+				+			Object child = new Copies();
+				+		}
+				+	}
+				}
+				""").add("net/minecraft/t/Stacked", """
+				package net.minecraft.t;
+				public class Stacked {
+				+	public int life = 6000;
+				+	public Object owner;
+
+					public Stacked() {}
+
+					public Stacked(int age) {
+						this();
+				+		this.life = age;
+				+		this.owner = Integer.valueOf(age);
+					}
+				}
+				""").add("net/minecraft/t/Secrets", """
+				package net.minecraft.t;
+				public class Secrets {
+				+	private final java.util.List<String> own = new java.util.ArrayList<>();
+				+	final Object near = new Object();
+				+	protected final Object kin = new Object();
+				+	private static int tally;
+				+
+				+	private void quiet() {}
+
+					public Secrets() {}
+				}
+				""").add("net/minecraft/t/Tight", """
+				package net.minecraft.t;
+				-public record Tight(int a) {
+				+public record Tight(int a, int extra) {
 				}
 				""");
 	}

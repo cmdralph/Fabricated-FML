@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -39,21 +41,12 @@ class AddedMembersTest {
 
 	@BeforeAll
 	static void take() throws IOException, MetadataException {
-		result = take(temp.resolve("patches"));
+		result = MembersGame.take(temp.resolve("patches"));
 		leftOut = new TreeMap<>();
 		for (Object entry : (List<?>) result.listing().get("left-out")) {
 			Map<?, ?> left = (Map<?, ?>) entry;
 			leftOut.put((String) left.get("key"), (String) left.get("reason"));
 		}
-	}
-
-	private static AddedMembers.Result take(Path patches) throws IOException, MetadataException {
-		Fixtures game = MembersGame.fixtures();
-		Map<String, byte[]> vanilla = game.vanilla();
-		Map<String, byte[]> patched = game.patched();
-		var server = new java.util.HashSet<>(vanilla.keySet());
-		server.remove("net/minecraft/t/Screen.class");
-		return AddedMembers.take(new Platform(vanilla, server, patched, Fixtures.platformJar(patched, "", "{}"), game.patches(patches)));
 	}
 
 	private static ClassNode mixin(String name) {
@@ -79,7 +72,8 @@ class AddedMembersTest {
 
 	@Test
 	void leavesOutTheRestWithTheReason() {
-		assertEquals("constructor", leftOut.get(THING + "#<init>(I)V"));
+		// It stores the fields that are left out below.
+		assertEquals("unresolved", leftOut.get(THING + "#<init>(I)V"));
 		assertEquals("vanilla-code", leftOut.get(THING + "#renamed(I)I"));
 		assertEquals("not-wholly-added", leftOut.get(THING + "#partial(I)I"));
 		assertEquals("final-in-superclass", leftOut.get(THING + "#done()V"));
@@ -99,6 +93,15 @@ class AddedMembersTest {
 		int helper = method(mixin(MIXIN), "helper").access;
 		assertEquals(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, helper);
 		assertEquals(Opcodes.ACC_PUBLIC, method(mixin(MIXIN), "sealed").access);
+	}
+
+	@Test
+	void makesHiddenInstanceFieldsPublicForTheRuntimesOwnCode() {
+		ClassNode secrets = mixin(MixinWriter.PACKAGE + "net/minecraft/t/SecretsMembers");
+		assertEquals(Map.of("own", Opcodes.ACC_PUBLIC, "near", Opcodes.ACC_PUBLIC, "kin", Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL,
+				"tally", Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC),
+				secrets.fields.stream().collect(Collectors.toMap(field -> field.name, field -> field.access)));
+		assertEquals(Opcodes.ACC_PRIVATE, method(secrets, "quiet").access);
 	}
 
 	@Test
@@ -180,7 +183,8 @@ class AddedMembersTest {
 	@Test
 	void splitsMixinsBySide() {
 		assertEquals(List.of("net.minecraft.t.ScreenMembers"), result.config().get("client"));
-		assertEquals(List.of("net.minecraft.t.ActionMembers", "net.minecraft.t.ChainMembers", "net.minecraft.t.ThingMembers"), result.config().get("mixins"));
+		assertEquals(Stream.of("Action", "Built", "Chain", "Kind", "Loose", "Named", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
+				.map(name -> "net.minecraft.t." + name + "Members").toList(), result.config().get("mixins"));
 		assertTrue((mixin(MixinWriter.PACKAGE + "net/minecraft/t/ActionMembers").access & Opcodes.ACC_INTERFACE) != 0);
 		assertEquals(Boolean.TRUE, result.config().get("required"));
 		assertEquals("io.github.cmdralph.fabricatedfml.neoforge.members", result.config().get("package"));
@@ -196,7 +200,7 @@ class AddedMembersTest {
 
 	@Test
 	void writesTheSameBytesEveryTimeAndRemovesOldClasses() throws IOException, MetadataException {
-		AddedMembers.Result again = take(temp.resolve("again"));
+		AddedMembers.Result again = MembersGame.take(temp.resolve("again"));
 		assertEquals(result.classes().keySet(), again.classes().keySet());
 		result.classes().forEach((name, bytes) -> assertArrayEquals(bytes, again.classes().get(name), name));
 

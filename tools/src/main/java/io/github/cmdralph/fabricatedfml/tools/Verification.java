@@ -48,6 +48,7 @@ final class Verification {
 	String check(ClassNode as, List<String> interfaces, List<MethodNode> methods) {
 		ClassNode node = new ClassNode();
 		node.visit(as.version, as.access, as.name, null, as.superName, interfaces.toArray(String[]::new));
+		node.fields.addAll(as.fields);
 		node.methods.addAll(methods);
 		ClassWriter writer = new ClassWriter(0);
 		node.accept(writer);
