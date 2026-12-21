@@ -1,0 +1,105 @@
+package io.github.cmdralph.fabricatedfml.core.nested;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJars.Found;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJars.Selection;
+
+class NestedJarsTest {
+	private static String json(String range, String version, String path) {
+		return "{\"jars\":[{\"identifier\":{\"group\":\"g\",\"artifact\":\"a\"},\"version\":{\"range\":\"" + range
+				+ "\",\"artifactVersion\":\"" + version + "\"},\"path\":\"" + path + "\",\"isObfuscated\":false}]}";
+	}
+
+	private static Found<String> found(String artifact, String range, String version, String source) {
+		return new Found<>(new NestedJar("g", artifact, range, version, "META-INF/jarjar/" + artifact + ".jar"), source, source);
+	}
+
+	private static List<String> chosen(Selection<String> selection) {
+		return selection.chosen().stream().map(f -> f.jar().artifact() + " " + f.jar().version()).toList();
+	}
+
+	@Test
+	void readsTheList() throws MetadataException {
+		assertEquals(List.of(new NestedJar("g", "a", "[1,2)", "1.5", "META-INF/jarjar/a.jar")),
+				NestedJars.parse(json("[1,2)", "1.5", "META-INF/jarjar/a.jar")));
+		assertEquals(List.of(), NestedJars.parse("{}"));
+		assertEquals(List.of(), NestedJars.parse("{\"jars\":[]}"));
+	}
+
+	@Test
+	void refusesPathsLeavingTheJar() {
+		for (String path : List.of("../a.jar", "a/../../b.jar", "/etc/a.jar", "C:/a.jar", "a\\\\..\\\\b.jar", "a//b.jar", "./a.jar",
+				"a/", "a\\u0000.jar")) {
+			assertThrows(MetadataException.class, () -> NestedJars.parse(json("[1,)", "1", path)), path);
+		}
+	}
+
+	@Test
+	void refusesBrokenAndHostileLists() {
+		String entry = "{\"identifier\":{\"group\":\"g\",\"artifact\":\"a\"},\"version\":{\"artifactVersion\":\"1\"},\"path\":\"a.jar\"}";
+		for (String json : List.of("", "[]", "{\"jars\":1}", "{\"jars\":[1]}", "{\"jars\":[{}]}", json("[[", "1", "a.jar"),
+				json("[1,)", "", "a.jar"), json("[1,)", "1".repeat(300), "a.jar"), json("[" + " ".repeat(300), "1", "a.jar"),
+				json("[1,)", "1", ""), "[".repeat(100_000), "{\"jars\":[" + (entry + ",").repeat(1025) + "]}",
+				json("[1,)", "1", "a.jar").replace("\"g\"", "7"))) {
+			assertThrows(MetadataException.class, () -> NestedJars.parse(json), json.substring(0, Math.min(80, json.length())));
+		}
+	}
+
+	@Test
+	void picksTheHighestVersionInsideEveryRange() {
+		Selection<String> selection = NestedJars.select(List.of(found("a", "[1.0,2.0)", "1.0", "x.jar"),
+				found("a", "[1.0,1.9]", "1.9", "y.jar"), found("a", "[1.0,)", "1.10", "z.jar"), found("b", "[5,)", "1.0", "x.jar")));
+		assertEquals(List.of("a 1.9", "b 1.0"), chosen(selection));
+		assertEquals("y.jar", selection.chosen().get(0).handle());
+		assertEquals(List.of(), selection.unmet());
+	}
+
+	@Test
+	void rangesThatDoNotOverlapNameTheJarsLeftOut() {
+		Selection<String> selection = NestedJars.select(List.of(found("a", "[1,2)", "1.5", "old.jar"),
+				found("a", "[2,)", "2.0", "new.jar"), found("a", "[2,)", "2.1", "newer.jar")));
+		assertEquals(List.of("a 2.1"), chosen(selection));
+		assertEquals(1, selection.unmet().size());
+		assertEquals("old.jar", selection.unmet().get(0).request().handle());
+		assertEquals("old.jar asks for g:a 1 or later, before 2, but other mods need version 2.1", selection.unmet().get(0).reason());
+	}
+
+	@Test
+	void noCopyFittingAnyRangeChoosesNone() {
+		Selection<String> selection = NestedJars.select(List.of(found("a", "[3,)", "1.0", "x.jar"), found("a", "[[", "2.0", "y.jar")));
+		assertEquals(List.of(), selection.chosen());
+		assertEquals(2, selection.unmet().size());
+		assertTrue(selection.unmet().stream().allMatch(u -> u.reason().endsWith("and no bundled copy fits")));
+	}
+
+	@Test
+	void tooManyVersionsAreRefusedRatherThanCompared() {
+		List<Found<String>> copies = new ArrayList<>();
+		for (int i = 0; i < 2000; i++) copies.add(found("a", "[" + i + ",)", Integer.toString(i), i + ".jar"));
+		Selection<String> selection = NestedJars.select(copies);
+		assertEquals(List.of(), selection.chosen());
+		assertEquals(2000, selection.unmet().size());
+	}
+
+	@Test
+	void theSelectionDoesNotDependOnTheOrderOfTheCopies() {
+		List<Found<String>> copies = new ArrayList<>(List.of(found("a", "[1,)", "2.0", "b.jar"), found("a", "[1,)", "2.0", "a.jar"),
+				found("a", "[1,2)", "1.0", "c.jar"), found("c", "", "1", "a.jar")));
+		Selection<String> expected = NestedJars.select(copies);
+		for (long seed = 0; seed < 20; seed++) {
+			Collections.shuffle(copies, new Random(seed));
+			assertEquals(expected, NestedJars.select(copies));
+		}
+	}
+}

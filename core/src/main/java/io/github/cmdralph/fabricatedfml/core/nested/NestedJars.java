@@ -1,0 +1,179 @@
+package io.github.cmdralph.fabricatedfml.core.nested;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
+
+/** Jar-in-jar: reads a jar's list of bundled jars and picks one copy of each library. */
+public final class NestedJars {
+	public static final String METADATA_PATH = "META-INF/jarjar/metadata.json";
+	private static final int MAX_JARS = 1024;
+	private static final int MAX_TEXT = 256;
+	private static final int MAX_PATH = 512;
+	/** Distinct versions times distinct ranges of one library; past it the copies are refused instead of compared. */
+	private static final long MAX_COMPARISONS = 100_000;
+
+	/**
+	 * A bundled jar that was found.
+	 *
+	 * @param source what the player sees, e.g. {@code example-1.0.jar > library.jar}
+	 * @param handle the caller's own: where the jar is, or which jar bundles it
+	 */
+	public record Found<T>(NestedJar jar, String source, T handle) {
+	}
+
+	/** A copy whose range the chosen version of its library misses, so the jar bundling it can't load. */
+	public record Unmet<T>(Found<T> request, String reason) {
+	}
+
+	/** {@code chosen} holds at most one copy of each {@code group:artifact}, in that order. */
+	public record Selection<T>(List<Found<T>> chosen, List<Unmet<T>> unmet) {
+		public Selection {
+			chosen = List.copyOf(chosen);
+			unmet = List.copyOf(unmet);
+		}
+	}
+
+	private NestedJars() {
+	}
+
+	public static List<NestedJar> parse(String json) throws MetadataException {
+		Map<String, Object> root;
+		try {
+			root = Json.parseObject(json);
+		} catch (JsonException e) {
+			throw new MetadataException("its list of bundled jars can't be read: " + e.getMessage(), e);
+		}
+		Object jars = root.get("jars");
+		if (jars == null) return List.of();
+		if (!(jars instanceof List<?> list)) throw broken("'jars' is no list");
+		if (list.size() > MAX_JARS) throw broken("it names more than " + MAX_JARS + " jars");
+		List<NestedJar> parsed = new ArrayList<>(list.size());
+		for (Object entry : list) parsed.add(jar(entry));
+		return parsed;
+	}
+
+	/**
+	 * Of all found copies of each {@code group:artifact}, the one to use: the highest version inside every range, or, when
+	 * the ranges don't overlap, the version most of them hold. As in FML, the range of a single copy isn't checked.
+	 */
+	public static <T> Selection<T> select(List<Found<T>> found) {
+		Map<String, List<Found<T>>> libraries = new TreeMap<>();
+		for (Found<T> one : found) {
+			libraries.computeIfAbsent(one.jar().group() + ":" + one.jar().artifact(), name -> new ArrayList<>()).add(one);
+		}
+		List<Found<T>> chosen = new ArrayList<>();
+		List<Unmet<T>> unmet = new ArrayList<>();
+		libraries.forEach((name, copies) -> {
+			copies.sort(Comparator.<Found<T>, String>comparing(c -> c.jar().version(), (a, b) -> Versions.compare(b, a))
+					.thenComparing(Found::source)
+					.thenComparing(c -> c.jar().path())
+					.thenComparing(c -> c.jar().range()));
+			if (copies.size() == 1) chosen.add(copies.get(0));
+			else choose(name, copies, chosen, unmet);
+		});
+		return new Selection<>(chosen, unmet);
+	}
+
+	/** @param copies newest first */
+	private static <T> void choose(String name, List<Found<T>> copies, List<Found<T>> chosen, List<Unmet<T>> unmet) {
+		Map<String, Long> ranges = copies.stream()
+				.collect(Collectors.groupingBy(c -> c.jar().range(), TreeMap::new, Collectors.counting()));
+		List<String> versions = copies.stream().map(c -> c.jar().version()).distinct().toList();
+		if ((long) versions.size() * ranges.size() > MAX_COMPARISONS) {
+			copies.forEach(c -> unmet.add(new Unmet<>(c, "too many different versions of " + name + " are bundled")));
+			return;
+		}
+		String best = null;
+		long most = 0;
+		for (String version : versions) {
+			long held = 0;
+			for (Map.Entry<String, Long> range : ranges.entrySet()) {
+				if (holds(range.getKey(), version)) held += range.getValue();
+			}
+			if (held > most) {
+				best = version;
+				most = held;
+			}
+			if (most == copies.size()) break;
+		}
+		for (Found<T> copy : copies) {
+			if (best != null && copy.jar().version().equals(best)) {
+				chosen.add(copy);
+				break;
+			}
+		}
+		for (Found<T> copy : copies) {
+			if (best != null && holds(copy.jar().range(), best)) continue;
+			String wanted = copy.source() + " asks for " + name + " " + describe(copy.jar().range());
+			unmet.add(new Unmet<>(copy, best == null ? wanted + ", and no bundled copy fits"
+					: wanted + ", but other mods need version " + best));
+		}
+	}
+
+	private static boolean holds(String range, String version) {
+		try {
+			return Versions.matches(range, version);
+		} catch (MetadataException e) {
+			return false;
+		}
+	}
+
+	private static String describe(String range) {
+		return range.length() > MAX_TEXT ? "in a range that is too long" : Versions.describe(range);
+	}
+
+	private static NestedJar jar(Object entry) throws MetadataException {
+		Map<?, ?> jar = object(entry, "a jar");
+		Map<?, ?> identifier = object(jar.get("identifier"), "identifier");
+		Map<?, ?> version = object(jar.get("version"), "version");
+		String range = text(version, "range", MAX_TEXT);
+		String artifactVersion = required(version, "artifactVersion", MAX_TEXT);
+		Versions.matches(range, artifactVersion);
+		String path = required(jar, "path", MAX_PATH);
+		if (!inside(path)) throw broken("the path '" + path + "' doesn't stay inside the jar");
+		return new NestedJar(required(identifier, "group", MAX_TEXT), required(identifier, "artifact", MAX_TEXT), range,
+				artifactVersion, path);
+	}
+
+	/** A plain relative entry name: no root, drive, backslash, or empty, {@code .} or {@code ..} part. */
+	private static boolean inside(String path) {
+		if (path.indexOf('\\') >= 0 || path.indexOf(':') >= 0) return false;
+		for (String part : path.split("/", -1)) {
+			if (part.isEmpty() || part.equals(".") || part.equals("..")) return false;
+		}
+		return true;
+	}
+
+	private static Map<?, ?> object(Object value, String what) throws MetadataException {
+		if (value instanceof Map<?, ?> map) return map;
+		throw broken(what + " is missing or no object");
+	}
+
+	private static String required(Map<?, ?> map, String key, int max) throws MetadataException {
+		String value = text(map, key, max);
+		if (value.isEmpty()) throw broken("an entry has no " + key);
+		return value;
+	}
+
+	private static String text(Map<?, ?> map, String key, int max) throws MetadataException {
+		Object value = map.get(key);
+		if (value == null) return "";
+		if (!(value instanceof String text)) throw broken("'" + key + "' is no text");
+		if (text.length() > max) throw broken("'" + key + "' is too long");
+		if (text.chars().anyMatch(Character::isISOControl)) throw broken("'" + key + "' holds control characters");
+		return text;
+	}
+
+	private static MetadataException broken(String problem) {
+		return new MetadataException("its list of bundled jars is broken: " + problem);
+	}
+}
