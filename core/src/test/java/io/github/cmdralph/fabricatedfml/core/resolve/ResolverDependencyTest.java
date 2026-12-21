@@ -1,0 +1,162 @@
+package io.github.cmdralph.fabricatedfml.core.resolve;
+
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.dependency;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.disabled;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.discouraged;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.environment;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.incompatible;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.jar;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.loaded;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.mod;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.optional;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.reason;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.requires;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.resolve;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.withLoader;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Ordering;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Side;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
+
+class ResolverDependencyTest {
+	@Test
+	void requiredDependencyPresentInRangeLoads() {
+		Resolution result = resolve(jar("app", requires("lib", "[1.0,)"), requires("minecraft", "[26.3]")), jar("lib"));
+		assertEquals(List.of("lib", "app"), loaded(result));
+		assertEquals(List.of(), result.disabled());
+		assertEquals(List.of(), result.warnings());
+	}
+
+	@Test
+	void missingDependencyDisablesTheModAndEverythingThatNeedsIt() {
+		Resolution result = resolve(jar("app", requires("lib", "[2.0,)")), jar("addon", requires("app")), jar("top", requires("addon")),
+				jar("other"));
+		assertEquals(List.of("other"), loaded(result));
+		assertEquals("APP (app) needs lib 2.0 or later, which is not installed", reason(result, "app"));
+		assertEquals("ADDON (addon) needs APP (app), which is disabled: APP (app) needs lib 2.0 or later, which is not installed",
+				reason(result, "addon"));
+		assertEquals("TOP (top) needs ADDON (addon), which is disabled: APP (app) needs lib 2.0 or later, which is not installed",
+				reason(result, "top"));
+	}
+
+	@Test
+	void wrongVersionNamesWhatIsThere() {
+		Resolution result = resolve(jar("app", requires("lib", "[2.0,)")), jar("lib"), jar("old", requires("minecraft", "[1.20.1]")));
+		assertEquals(List.of("lib"), loaded(result));
+		assertEquals("APP (app) needs LIB (lib) 2.0 or later, but 1.0 is installed", reason(result, "app"));
+		assertEquals("OLD (old) needs minecraft 1.20.1, but 26.3 is installed", reason(result, "old"));
+	}
+
+	@Test
+	void jarWithoutAVersionFitsEveryRange() {
+		assertEquals(List.of("lib", "app"), loaded(resolve(jar("app", requires("lib", "[2.0,)")), jar(mod("lib", "0.0NONE")))));
+	}
+
+	@Test
+	void brokenRangeDisablesTheModNamingIt() {
+		Resolution result = resolve(jar("app", requires("lib", "[[")), jar("lib"));
+		assertEquals("APP (app) has a broken version range for LIB (lib)", reason(result, "app"));
+	}
+
+	@Test
+	void overlongVersionsAndRangesAreRefused() {
+		Resolution result = resolve(jar("app", requires("lib", "[" + " ".repeat(1000))), jar(mod("big", "1" + "-1".repeat(500))),
+				jar("lib"));
+		assertEquals(List.of("lib"), loaded(result));
+		assertEquals("its mods.toml has a version or version range that is too long", reason(result, "app"));
+		assertEquals(List.of("app", "big"), disabled(result));
+	}
+
+	@Test
+	void dependencyOfTheOtherSideDoesNotCount() {
+		var clientOnly = dependency("screens", Type.REQUIRED, "", Ordering.NONE, Side.CLIENT);
+		assertEquals(List.of("app"), loaded(Resolver.resolve(List.of(jar("app", clientOnly)), environment(false, Map.of()))));
+		Resolution client = Resolver.resolve(List.of(jar("app", clientOnly)), environment(true, Map.of()));
+		assertEquals(List.of("app"), disabled(client));
+	}
+
+	@Test
+	void optionalDependencyOnlyCountsWhenPresent() {
+		assertEquals(List.of("app"), loaded(resolve(jar("app", optional("lib", "[2.0,)")))));
+		assertEquals(List.of("lib", "app"), loaded(resolve(jar("app", optional("lib", "[1.0,)")), jar("lib"))));
+		Resolution result = resolve(jar("app", optional("lib", "[2.0,)")), jar("lib"));
+		assertEquals("APP (app) only works with LIB (lib) 2.0 or later, but 1.0 is installed", reason(result, "app"));
+	}
+
+	@Test
+	void optionalDependencyOnADisabledModIsNoProblem() {
+		Resolution result = resolve(jar("app", optional("lib", "[2.0,)")), jar("lib", requires("gone")));
+		assertEquals(List.of("app"), loaded(result));
+		assertEquals(List.of("lib"), disabled(result));
+	}
+
+	@Test
+	void incompatibleModDisablesOnlyTheOneDeclaringIt() {
+		Resolution result = resolve(jar("app", incompatible("rival", "[1.0,)")), jar("rival"));
+		assertEquals(List.of("rival"), loaded(result));
+		assertEquals("APP (app) can't be used with RIVAL (rival) 1.0", reason(result, "app"));
+		assertEquals(List.of("app", "rival"), loaded(resolve(jar("app", incompatible("rival", "[2.0,)")), jar("rival"))));
+		assertEquals(List.of("app"), loaded(resolve(jar("app", incompatible("rival", "")), jar("rival", requires("gone")))));
+	}
+
+	@Test
+	void discouragedModsWarnAndLoadAll() {
+		Resolution result = resolve(jar("app", discouraged("one"), discouraged("two"), discouraged("none")), jar("one"), jar("two"));
+		assertEquals(3, result.loaded().size());
+		assertEquals(List.of("APP (app) advises against using it with ONE (one) 1.0",
+				"APP (app) advises against using it with TWO (two) 1.0"), result.warnings());
+	}
+
+	@Test
+	void oneFailingModDisablesTheWholeJar() {
+		Resolution result = resolve(jar(mod("first", "1.0"), mod("second", "1.0", requires("gone"))), jar("app", requires("first")));
+		assertEquals(List.of(), loaded(result));
+		assertEquals("SECOND (second) needs gone, which is not installed", reason(result, "first"));
+		assertTrue(reason(result, "app").endsWith("which is disabled: SECOND (second) needs gone, which is not installed"));
+	}
+
+	@Test
+	void languageLoaderMustBeThereInAFittingVersion() {
+		Resolution result = resolve(withLoader("fits", "javafml", "[12,)"), withLoader("any", "javafml", null),
+				withLoader("newer", "javafml", "[13,)"), withLoader("scripted", "kotlin", "[1,)"), withLoader("bad", "javafml", "[["),
+				jar("app", requires("newer")));
+		assertEquals(List.of("any", "fits"), loaded(result));
+		assertEquals("NEWER (newer) needs the language loader javafml 13 or later, but 12.0 is there", reason(result, "newer"));
+		assertEquals("SCRIPTED (scripted) needs the language loader kotlin, which is not available", reason(result, "scripted"));
+		assertEquals("BAD (bad) has a broken version range for its language loader javafml", reason(result, "bad"));
+		assertTrue(reason(result, "app").contains("needs NEWER (newer), which is disabled: NEWER (newer) needs the language"));
+	}
+
+	@Test
+	void fabricModReplacesTheCandidateAndAnswersForIt() {
+		Environment fabric = environment(false, Map.of("lib", "2.1.0+26.3"));
+		Resolution result = Resolver.resolve(List.of(jar("lib"), jar("app", requires("lib", "(,2.1.0]")),
+				jar("picky", requires("lib", "[3.0,)"))), fabric);
+		assertEquals(List.of("app"), loaded(result));
+		assertEquals("the Fabric version is used: LIB (lib) is also installed as a Fabric mod", reason(result, "lib"));
+		assertEquals("PICKY (picky) needs LIB (lib) 3.0 or later, but 2.1.0+26.3 is installed", reason(result, "picky"));
+	}
+
+	@Test
+	void jarSharingOneIdWithAFabricModIsLeftOutWhole() {
+		Resolution result = Resolver.resolve(List.of(jar(mod("main", "1.0"), mod("extra", "1.0")), jar("app", requires("main"))),
+				environment(false, Map.of("extra", "1.0")));
+		assertEquals(List.of(), loaded(result));
+		assertEquals("APP (app) needs MAIN (main), which is disabled: the Fabric version is used: EXTRA (extra) is also installed as "
+				+ "a Fabric mod", reason(result, "app"));
+	}
+
+	@Test
+	void idOfTheGameIsRefused() {
+		Resolution result = resolve(jar("neoforge"), jar("app", requires("neoforge", "[26,)")));
+		assertEquals(List.of("app"), loaded(result));
+		assertEquals("NEOFORGE (neoforge) has the id of something the game already provides", reason(result, "neoforge"));
+	}
+}

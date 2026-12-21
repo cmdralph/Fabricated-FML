@@ -1,0 +1,154 @@
+package io.github.cmdralph.fabricatedfml.core.resolve;
+
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.after;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.before;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.disabled;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.jar;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.loaded;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.mod;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.reason;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.requires;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.resolve;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.server;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.shuffled;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
+
+class ResolverOrderTest {
+	@Test
+	void orderingAndRequirementsDecideTheOrder() {
+		assertEquals(List.of("c", "b", "a"), loaded(resolve(jar("a", after("b")), jar("b", requires("c")), jar("c"))));
+		assertEquals(List.of("z", "a"), loaded(resolve(jar("a"), jar("z", before("a")))));
+		assertEquals(List.of("a", "b"), loaded(resolve(jar("b"), jar("a", after("absent")))));
+	}
+
+	@Test
+	void orderingBeatsTheRequirementItContradicts() {
+		assertEquals(List.of("a", "b"), loaded(resolve(jar("b"), jar("a", before("b"), requires("b")))));
+	}
+
+	@Test
+	void modsThatRequireEachOtherBothLoad() {
+		Resolution result = resolve(jar("b", requires("a")), jar("a", requires("b")), jar("c", requires("a")));
+		assertEquals(List.of("a", "b", "c"), loaded(result));
+		assertEquals(List.of(), result.disabled());
+	}
+
+	@Test
+	void orderingCircleDisablesItsModsAndTheirDependantsOnly() {
+		Resolution result = resolve(jar("a", after("b")), jar("b", after("c")), jar("c", after("a")), jar("d", requires("a")),
+				jar("e", after("a")));
+		assertEquals(List.of("e"), loaded(result));
+		assertEquals("these mods ask to load before one another in a circle: A (a), B (b), C (c)", reason(result, "a"));
+		assertEquals(reason(result, "a"), reason(result, "c"));
+		assertTrue(reason(result, "d").startsWith("D (d) needs A (a), which is disabled: these mods ask"));
+	}
+
+	@Test
+	void jarsWhoseModsInterleaveStillLoad() {
+		Resolution result = resolve(jar(mod("a1", "1.0", before("b")), mod("a2", "1.0", after("b"))), jar("b"));
+		assertEquals(2, result.loaded().size());
+		assertEquals(List.of(), result.disabled());
+	}
+
+	@Test
+	void newestCopyWinsWithAWarning() {
+		Resolution result = resolve(jar(mod("lib", "1.0")), jar(mod("lib", "1.10")), jar(mod("lib", "1.9")),
+				jar("app", requires("lib", "[1.10,)")));
+		assertEquals(List.of("lib-1.10.jar", "app-1.0.jar"), result.loaded().stream().map(Candidate::source).toList());
+		assertEquals(List.of(), result.disabled());
+		assertEquals(List.of("LIB (lib) is there more than once: lib-1.10.jar (1.10) is used and lib-1.0.jar (1.0) is ignored",
+				"LIB (lib) is there more than once: lib-1.10.jar (1.10) is used and lib-1.9.jar (1.9) is ignored"), result.warnings());
+	}
+
+	@Test
+	void installedJarBeatsABundledOneEvenIfItIsOlder() {
+		Resolution result = resolve(jar("lib-1.0.jar", false, mod("lib", "1.0")), jar("app.jar > lib.jar", true, mod("lib", "2.0")));
+		assertEquals(List.of("lib-1.0.jar"), result.loaded().stream().map(Candidate::source).toList());
+		assertEquals(List.of("LIB (lib) is there more than once: lib-1.0.jar (1.0) is used and app.jar > lib.jar (2.0) is ignored"),
+				result.warnings());
+		Resolution quiet = resolve(jar("lib-2.0.jar", false, mod("lib", "2.0")), jar("app.jar > lib.jar", true, mod("lib", "1.0")));
+		assertEquals(List.of(), quiet.warnings());
+	}
+
+	@Test
+	void bundledJarWithOtherModsCompetesByVersion() {
+		Resolution result = resolve(jar("lib-1.0.jar", false, mod("lib", "1.0")),
+				jar("app.jar > lib.jar", true, mod("lib", "2.0"), mod("more", "2.0")));
+		assertEquals(List.of("app.jar > lib.jar"), result.loaded().stream().map(Candidate::source).toList());
+	}
+
+	@Test
+	void secondIdTwiceDisablesOneJar() {
+		Resolution result = resolve(jar("bundle.jar", false, mod("bundle", "1.0"), mod("lib", "1.0")), jar(mod("lib", "1.0")));
+		assertEquals(List.of("lib"), loaded(result));
+		assertEquals("LIB (lib) is also in lib-1.0.jar, and only one jar can provide it", reason(result, "bundle"));
+		Resolution two = resolve(jar("x.jar", false, mod("x", "1.0"), mod("shared", "1.0")),
+				jar("y.jar", false, mod("y", "1.0"), mod("shared", "1.0")));
+		assertEquals(List.of("x"), loaded(two));
+		assertEquals(List.of("y"), disabled(two));
+	}
+
+	@Test
+	void theResultDoesNotDependOnTheOrderOfTheInput() {
+		List<Candidate> candidates = List.of(jar("a", requires("b"), after("c")), jar("b", requires("a")), jar("c"),
+				jar(mod("c", "0.9")), jar("d", requires("missing")), jar("e", requires("d")), jar("f", after("g")),
+				jar("g", after("f")), jar("bundle.jar", false, mod("h", "1.0"), mod("c", "1.0")),
+				jar("dup.jar", false, mod("i", "1.0")), jar("dup2.jar", false, mod("i", "1.0")), jar("j", after("a")));
+		Resolution expected = Resolver.resolve(candidates, server());
+		for (long seed = 0; seed < 50; seed++) assertEquals(expected, Resolver.resolve(shuffled(candidates, seed), server()));
+	}
+
+	@Test
+	void withoutRemovesBrokenJarsAndTheirDependantsAndKeepsTheOrder() {
+		Resolution resolved = resolve(jar("app", requires("lib")), jar("lib"), jar("top", requires("app")), jar("other"),
+				jar("gone", requires("nothing")));
+		Candidate lib = resolved.loaded().stream().filter(c -> c.source().equals("lib-1.0.jar")).findFirst().orElseThrow();
+		Resolution result = Resolver.without(resolved, Map.of(lib, "it calls a method that does not exist"), server());
+		assertEquals(List.of("other"), loaded(result));
+		assertEquals(List.of("app", "gone", "lib", "top"), disabled(result));
+		assertEquals("it calls a method that does not exist", reason(result, "lib"));
+		assertEquals("TOP (top) needs APP (app), which is disabled: it calls a method that does not exist", reason(result, "top"));
+		assertEquals(reason(resolved, "gone"), reason(result, "gone"));
+	}
+
+	@Test
+	void withoutNothingBrokenChangesNothing() {
+		Resolution resolved = resolve(jar("app", requires("lib")), jar("lib"));
+		assertEquals(resolved, Resolver.without(resolved, Map.of(), server()));
+		assertEquals(resolved, Resolver.without(resolved, Map.of(jar("unknown"), "broken"), server()));
+	}
+
+	@Test
+	void longChainsAndLargeCirclesResolveWithoutRecursion() {
+		int size = 20_000;
+		List<Candidate> chain = new ArrayList<>();
+		List<Candidate> mutual = new ArrayList<>();
+		List<Candidate> circle = new ArrayList<>();
+		for (int i = 0; i < size; i++) {
+			String next = "m" + (i + 1);
+			chain.add(jar("m" + i, requires(next)));
+			mutual.add(jar("m" + i, requires("m" + ((i + 1) % size))));
+			circle.add(jar("m" + i, new Dependency[] { after("m" + ((i + 1) % size)) }));
+		}
+		assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+			Resolution broken = Resolver.resolve(chain, server());
+			assertEquals(size, broken.disabled().size());
+			assertTrue(broken.disabled().stream().allMatch(r -> r.reason().length() < 300));
+			assertEquals(size, Resolver.resolve(mutual, server()).loaded().size());
+			Resolution caught = Resolver.resolve(circle, server());
+			assertEquals(size, caught.disabled().size());
+			assertTrue(caught.disabled().get(0).reason().endsWith(" and " + (size - 5) + " more"));
+		});
+	}
+}

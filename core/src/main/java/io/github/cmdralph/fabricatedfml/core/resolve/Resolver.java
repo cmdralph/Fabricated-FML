@@ -1,0 +1,185 @@
+package io.github.cmdralph.fabricatedfml.core.resolve;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
+import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
+
+/**
+ * Decides which jars load and in which order, by FML's rules. Where FML would stop the game, only the jars at fault and
+ * those that need them are left out. A jar is one unit, whatever number of mods it has.
+ */
+public final class Resolver {
+	/** Longer versions and ranges are refused: comparing them recurses, and describing a range backtracks. */
+	private static final int MAX_VERSION_LENGTH = 256;
+	private static final Comparator<Candidate> BY_ID = Comparator.<Candidate, String>comparing(c -> c.file().first().id())
+			.thenComparing(Candidate::source);
+
+	private Resolver() {
+	}
+
+	public static Resolution resolve(List<Candidate> candidates, Environment environment) {
+		Map<Candidate, String> excluded = new LinkedHashMap<>();
+		List<Candidate> usable = new ArrayList<>();
+		for (Candidate candidate : candidates.stream().sorted(BY_ID).toList()) {
+			if (tooLong(candidate.file())) {
+				excluded.put(candidate, "its mods.toml has a version or version range that is too long");
+			} else {
+				usable.add(candidate);
+			}
+		}
+		usable.sort(Comparator.<Candidate, String>comparing(c -> c.file().first().id())
+				.thenComparing((a, b) -> Versions.compare(b.file().first().version(), a.file().first().version()))
+				.thenComparing(Candidate::nested)
+				.thenComparing(Candidate::source)
+				.thenComparing(c -> c.file().toString()));
+		Names names = Names.of(candidates.stream().sorted(BY_ID).toList());
+		usable.removeIf(candidate -> {
+			String reason = replaced(candidate, environment, names);
+			if (reason != null) excluded.put(candidate, reason);
+			return reason != null;
+		});
+		Set<String> warnings = new TreeSet<>();
+		List<Candidate> unique = withoutSharedIds(newest(usable, names, warnings), names, excluded);
+		unique.removeIf(candidate -> {
+			String reason = languageProblem(candidate.file(), environment, names);
+			if (reason != null) excluded.put(candidate, reason);
+			return reason != null;
+		});
+
+		Survivors survivors = new Survivors(unique, environment, names, excluded);
+		survivors.remove(Rules.broken(survivors, Type.REQUIRED));
+		survivors.remove(Rules.broken(survivors, Type.OPTIONAL));
+		survivors.remove(Rules.broken(survivors, Type.INCOMPATIBLE));
+		survivors.remove(LoadOrder.cycles(survivors.alive(), names));
+		warnings.addAll(Rules.discouraged(survivors));
+		return new Resolution(LoadOrder.sort(survivors.alive(), environment.client()), sorted(survivors.rejected()),
+				List.copyOf(warnings));
+	}
+
+	/** Removes these (broken) and everything that needs them, each with a reason naming the cause. */
+	public static Resolution without(Resolution resolution, Map<Candidate, String> broken, Environment environment) {
+		List<Candidate> all = new ArrayList<>(resolution.loaded());
+		resolution.disabled().forEach(rejection -> all.add(rejection.candidate()));
+		all.sort(BY_ID);
+		Survivors survivors = new Survivors(resolution.loaded(), environment, Names.of(all), Map.of());
+		Map<Candidate, String> found = new LinkedHashMap<>();
+		for (Candidate candidate : resolution.loaded()) {
+			String reason = broken.get(candidate);
+			if (reason != null) found.put(candidate, reason);
+		}
+		survivors.remove(found);
+		List<Rejection> disabled = new ArrayList<>(resolution.disabled());
+		disabled.addAll(survivors.rejected());
+		return new Resolution(List.copyOf(survivors.alive()), sorted(disabled), resolution.warnings());
+	}
+
+	private static List<Rejection> sorted(Collection<Rejection> rejections) {
+		return rejections.stream().sorted(Comparator.comparing(Rejection::candidate, BY_ID)).toList();
+	}
+
+	private static boolean tooLong(ModFile file) {
+		if (file.loaderVersion() != null && file.loaderVersion().length() > MAX_VERSION_LENGTH) return true;
+		for (Mod mod : file.mods()) {
+			if (mod.version().length() > MAX_VERSION_LENGTH) return true;
+			for (Dependency dependency : mod.dependencies()) {
+				if (dependency.range().length() > MAX_VERSION_LENGTH) return true;
+			}
+		}
+		return false;
+	}
+
+	/** Why the game or a Fabric mod takes this jar's place, or null. */
+	private static String replaced(Candidate candidate, Environment environment, Names names) {
+		for (Mod mod : candidate.file().mods()) {
+			if (environment.provided().containsKey(mod.id())) {
+				return names.label(mod.id()) + " has the id of something the game already provides";
+			}
+		}
+		for (Mod mod : candidate.file().mods()) {
+			if (environment.fabric().containsKey(mod.id())) {
+				return "the Fabric version is used: " + names.label(mod.id()) + " is also installed as a Fabric mod";
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * One jar for each first mod id, the newest. As in FML, a bundled jar gives way to one in the mods folder with the same
+	 * mods, whatever their versions.
+	 *
+	 * @param usable sorted by id, then newest first
+	 */
+	private static List<Candidate> newest(List<Candidate> usable, Names names, Set<String> warnings) {
+		Map<String, List<Candidate>> byId = new TreeMap<>();
+		for (Candidate candidate : usable) byId.computeIfAbsent(candidate.file().first().id(), id -> new ArrayList<>()).add(candidate);
+		List<Candidate> winners = new ArrayList<>();
+		byId.forEach((id, copies) -> {
+			Set<Set<String>> installed = copies.stream().filter(c -> !c.nested()).map(Resolver::ids).collect(Collectors.toSet());
+			Candidate winner = copies.stream().filter(c -> !c.nested() || !installed.contains(ids(c))).findFirst().orElseThrow();
+			winners.add(winner);
+			String used = winner.file().first().version();
+			for (Candidate other : copies) {
+				String version = other.file().first().version();
+				if (other == winner || (other.nested() && Versions.compare(version, used) <= 0)) continue;
+				warnings.add(names.label(id) + " is there more than once: " + winner.source() + " (" + used + ") is used and "
+						+ other.source() + " (" + version + ") is ignored");
+			}
+		});
+		return winners;
+	}
+
+	private static Set<String> ids(Candidate candidate) {
+		return candidate.file().mods().stream().map(Mod::id).collect(Collectors.toSet());
+	}
+
+	/** Leaves out a jar whose second or later mod is already in another one, which FML refuses. */
+	private static List<Candidate> withoutSharedIds(List<Candidate> winners, Names names, Map<Candidate, String> excluded) {
+		Map<String, Candidate> owners = new HashMap<>();
+		for (Candidate winner : winners) owners.put(winner.file().first().id(), winner);
+		List<Candidate> kept = new ArrayList<>();
+		for (Candidate winner : winners) {
+			Mod shared = winner.file().mods().stream()
+					.filter(mod -> owners.getOrDefault(mod.id(), winner) != winner)
+					.findFirst().orElse(null);
+			if (shared == null) {
+				winner.file().mods().forEach(mod -> owners.put(mod.id(), winner));
+				kept.add(winner);
+			} else {
+				excluded.put(winner, names.label(shared.id()) + " is also in " + owners.get(shared.id()).source()
+						+ ", and only one jar can provide it");
+				owners.remove(winner.file().first().id());
+			}
+		}
+		return kept;
+	}
+
+	private static String languageProblem(ModFile file, Environment environment, Names names) {
+		String mod = names.label(file.first().id());
+		String loader = Names.shorten(file.loader());
+		String version = environment.loaders().get(file.loader());
+		if (version == null) return mod + " needs the language loader " + loader + ", which is not available";
+		if (file.loaderVersion() == null) return null;
+		try {
+			if (Versions.matches(file.loaderVersion(), version)) return null;
+		} catch (MetadataException e) {
+			return mod + " has a broken version range for its language loader " + loader;
+		}
+		return mod + " needs the language loader " + loader + " " + Versions.describe(file.loaderVersion()) + ", but " + version
+				+ " is there";
+	}
+}
