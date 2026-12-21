@@ -17,8 +17,6 @@ drop META-INF/services/net.neoforged.neoforgespi.locating.IModFileReader
 drop META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat
 
 # Build input, or handed to Fabric Loader in another form.
-drop META-INF/accesstransformer.cfg
-drop META-INF/accesstransformergenerated.cfg
 drop META-INF/injected-interfaces.json
 drop META-INF/jarjar/
 drop META-INF/MANIFEST.MF

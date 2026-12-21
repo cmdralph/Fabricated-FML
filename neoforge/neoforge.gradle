@@ -3,6 +3,8 @@
 def game = project.name
 def pin = rootProject.pins.versions[game]
 def fml = pin.libraries.loader
+// NeoForge's own code changed in 26.4; neoforge/src/runtime-<since> holds what differs.
+def since = game.startsWith('26.4') ? '26.4' : '26.1'
 // Written by scripts/build.sh: Loom needs the class tweaker before this build has run anything.
 def generated = file("${rootDir}/.cache/generated/${game}")
 if (!file("${generated}/.stamp").exists()) {
@@ -29,8 +31,8 @@ sourceSets {
         resources.srcDirs = ["${rootDir}/neoforge/src/main/resources"]
     }
     runtime {
-        java.srcDirs = ["${rootDir}/neoforge/src/runtime/java", 'src/runtime/java']
-        resources.srcDirs = ["${rootDir}/neoforge/src/runtime/resources", 'src/runtime/resources']
+        java.srcDirs = ["${rootDir}/neoforge/src/runtime/java", "${rootDir}/neoforge/src/runtime-${since}/java"]
+        resources.srcDirs = ["${rootDir}/neoforge/src/runtime/resources"]
         compileClasspath += main.compileClasspath
     }
 }
