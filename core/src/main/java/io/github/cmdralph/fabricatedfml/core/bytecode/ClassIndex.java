@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,11 +30,19 @@ import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
  * access transformer conversion.
  */
 public final class ClassIndex {
-	private static final ClassInfo MISSING = new ClassInfo(0, null, List.of(), Map.of(), Map.of());
+	private static final ClassInfo MISSING = new ClassInfo(0, null, List.of(), Map.of(), Map.of(), null, List.of(), null, Set.of());
 
-	/** Structural information about one class. */
+	/**
+	 * Structural information about one class.
+	 *
+	 * @param nestHost            the {@code NestHost} attribute, or {@code null}
+	 * @param nestMembers         the {@code NestMembers} attribute, empty if there is none
+	 * @param permittedSubclasses the {@code PermittedSubclasses} attribute, or {@code null} if the class is not sealed
+	 * @param added               the members mixins add, whose flags are unknown: {@code name:desc} and {@code name(args)ret}
+	 */
 	public record ClassInfo(int access, String superName, List<String> interfaces,
-			Map<String, Integer> methods, Map<String, Integer> fields) {
+			Map<String, Integer> methods, Map<String, Integer> fields, String nestHost, List<String> nestMembers,
+			List<String> permittedSubclasses, Set<String> added) {
 		/** @param nameAndDesc e.g. {@code tick()V} */
 		public Integer methodAccess(String nameAndDesc) {
 			return methods.get(nameAndDesc);
@@ -50,16 +59,30 @@ public final class ClassIndex {
 	private final ClassTweaks tweaks;
 	private final Map<String, ClassInfo> cache = new ConcurrentHashMap<>();
 
+	/** The modules of the running JDK, by the packages they hold. */
+	private static final Map<String, Module> JDK_PACKAGES = jdkPackages();
+
 	/**
 	 * Reads JDK class files as bytes from the runtime image so hierarchies that reach {@code java.lang.Object}
-	 * resolve completely. No JDK class is defined or initialised by this.
+	 * resolve completely, whatever the package ({@code org/w3c/dom} and {@code com/sun/net/httpserver} too) and never from
+	 * the class path. No JDK class is defined or initialised by this.
 	 */
 	public static final ClassBytesSource JDK = name -> {
-		if (!(name.startsWith("java/") || name.startsWith("javax/") || name.startsWith("jdk/") || name.startsWith("sun/"))) return null;
-		try (InputStream in = ClassLoader.getSystemResourceAsStream(name + ".class")) {
+		Module module = JDK_PACKAGES.get(name.substring(0, Math.max(name.lastIndexOf('/'), 0)));
+		if (module == null) return null;
+		try (InputStream in = module.getResourceAsStream(name + ".class")) {
 			return in == null ? null : in.readAllBytes();
 		}
 	};
+
+	private static Map<String, Module> jdkPackages() {
+		Map<String, Module> packages = new HashMap<>();
+		for (Module module : ModuleLayer.boot().modules()) {
+			if (!module.getName().startsWith("java.") && !module.getName().startsWith("jdk.")) continue;
+			for (String name : module.getPackages()) packages.put(name.replace('.', '/'), module);
+		}
+		return Map.copyOf(packages);
+	}
 
 	/** @param source the classes to index; JDK classes are added automatically */
 	public ClassIndex(ClassBytesSource source) {
@@ -131,13 +154,18 @@ public final class ClassIndex {
 				int colon = field.indexOf(':');
 				return tweaks.fieldAccess(internalName, field.substring(0, colon), field.substring(colon + 1), access);
 			});
+			Set<String> added = new HashSet<>();
 			for (String extra : additions.getOrDefault(internalName, List.of())) {
-				if (extra.indexOf('(') >= 0) collector.methods.putIfAbsent(extra, Opcodes.ACC_PUBLIC);
-				else if (extra.indexOf(':') >= 0) collector.fields.putIfAbsent(extra, Opcodes.ACC_PUBLIC);
-				else interfaces.add(extra);
+				boolean method = extra.indexOf('(') >= 0;
+				if (!method && extra.indexOf(':') < 0) interfaces.add(extra);
+				else if ((method ? collector.methods : collector.fields).putIfAbsent(extra, Opcodes.ACC_PUBLIC) == null) added.add(extra);
 			}
+			// An extendable class also stops being sealed; ClassTweaks says which are by what it makes of a final flag.
+			boolean extendable = (tweaks.classAccess(internalName, Opcodes.ACC_FINAL) & Opcodes.ACC_FINAL) == 0;
+			List<String> permitted = extendable || collector.permitted == null ? null : List.copyOf(collector.permitted);
 			return new ClassInfo(tweaks.classAccess(internalName, collector.access), collector.superName, List.copyOf(interfaces),
-					Collections.unmodifiableMap(collector.methods), Collections.unmodifiableMap(collector.fields));
+					Collections.unmodifiableMap(collector.methods), Collections.unmodifiableMap(collector.fields),
+					collector.nestHost, List.copyOf(collector.nestMembers), permitted, Set.copyOf(added));
 		} catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			// Corrupt class files are treated as absent (ClassBytesSource.readNode); callers report the consequence.
 			return MISSING;
@@ -188,6 +216,9 @@ public final class ClassIndex {
 		int access;
 		String superName;
 		String[] interfaces;
+		String nestHost;
+		final List<String> nestMembers = new ArrayList<>();
+		List<String> permitted;
 		final Map<String, Integer> methods = new LinkedHashMap<>();
 		final Map<String, Integer> fields = new LinkedHashMap<>();
 
@@ -200,6 +231,22 @@ public final class ClassIndex {
 			this.access = access;
 			this.superName = superName;
 			this.interfaces = interfaces;
+		}
+
+		@Override
+		public void visitNestHost(String nestHost) {
+			this.nestHost = nestHost;
+		}
+
+		@Override
+		public void visitNestMember(String nestMember) {
+			nestMembers.add(nestMember);
+		}
+
+		@Override
+		public void visitPermittedSubclass(String permittedSubclass) {
+			if (permitted == null) permitted = new ArrayList<>();
+			permitted.add(permittedSubclass);
 		}
 
 		@Override
