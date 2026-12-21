@@ -1,0 +1,55 @@
+package io.github.cmdralph.fabricatedfml.core.mixin;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/** The problems of one config, and whether each is certain to stop the game. */
+final class Findings {
+	/** What Mixin does where it finds something wrong. */
+	enum Failure {
+		/** An {@code InvalidMixinException}: fatal in a required config, logged otherwise. */
+		MIXIN,
+		/** An injection count that isn't met: an error whatever the config says. */
+		INJECTION,
+		/** Logged, or nothing at all. */
+		WARNING
+	}
+
+	private static final int LIMIT = 500;
+	private static final int MESSAGE_LENGTH = 600;
+
+	private final String config;
+	private final boolean required;
+	private final boolean plugin;
+	private final Set<MixinProblem> problems = new LinkedHashSet<>();
+
+	Findings(String config, boolean required, boolean plugin) {
+		this.config = config;
+		this.required = required;
+		this.plugin = plugin;
+	}
+
+	void add(Failure failure, String mixin, String target, String message) {
+		add(failure, mixin, target, message, null);
+	}
+
+	/** @param doubt why this may not happen, or {@code null} where it is certain */
+	void add(Failure failure, String mixin, String target, String message, String doubt) {
+		boolean fatal = failure == Failure.INJECTION || failure == Failure.MIXIN && required;
+		String reason = fatal && doubt == null && plugin ? "the config's plugin may skip the mixin" : doubt;
+		boolean broken = fatal && reason == null;
+		// A hostile jar must not fill memory with problems; the ones that matter are kept longer.
+		if (problems.size() >= (broken ? LIMIT * 2 : LIMIT)) return;
+		String text = reason == null ? message : message + " (not certain: " + reason + ")";
+		problems.add(new MixinProblem(broken, config, mixin, target, clip(text)));
+	}
+
+	List<MixinProblem> problems() {
+		return List.copyOf(problems);
+	}
+
+	static String clip(String text) {
+		return text.length() <= MESSAGE_LENGTH ? text : text.substring(0, MESSAGE_LENGTH) + "...";
+	}
+}
