@@ -111,7 +111,8 @@ def launch(argv, run, directory, number, options):
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
     deadline = time.time() + options.timeout
-    until = re.compile(options.until) if options.until else None
+    until = run["until"] or options.until
+    until = re.compile(until) if until else None
     reason, open_console = None, True
     while open_console:
         try:
@@ -155,7 +156,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=300, help="seconds one launch may take")
     parser.add_argument("--settle", type=float, default=3, help="seconds a server runs before its commands")
     parser.add_argument("--ticks", type=int, default=200, help="ticks a client stays before the screenshot")
-    parser.add_argument("--until", help="stop a client, as passed, at a line matching this")
+    parser.add_argument("--until", help="stop a client, as passed, at a line matching this; a run's own until wins")
     parser.add_argument("--jvm", action="append", default=[], help="another JVM argument")
     options = parser.parse_args()
     if options.minecraft not in game.VERSIONS["versions"]:

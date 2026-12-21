@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlbroken_dep"
+version="1"
+displayName="FFML Broken Dependency"
+description="Requires a mod that is not installed: it has to be disabled."
+
+[[dependencies.ffmlbroken_dep]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmlbroken_dep]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"
+
+[[dependencies.ffmlbroken_dep]]
+modId="notinstalled"
+type="required"
+versionRange="[2,)"

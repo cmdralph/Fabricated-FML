@@ -1,0 +1,19 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlbroken_link"
+version="1"
+displayName="FFML Broken Link"
+description="Calls a method Minecraft does not have: it has to be disabled."
+
+[[dependencies.ffmlbroken_link]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmlbroken_link]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"
