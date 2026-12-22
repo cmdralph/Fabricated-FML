@@ -122,7 +122,8 @@ public final class Discovery {
 		try {
 			ModFile file = ModsTomlParser.parse(metadata(archive, platform), jarVersion(archive));
 			Candidate candidate = new Candidate(file, source, nested);
-			String reason = unsupported(archive, file);
+			String reason = unsupportedFile(archive);
+			if (reason == null && file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) reason = "it adds values to enums, which isn't supported yet";
 			if (reason == null) return candidate;
 			unsupported.put(candidate, reason);
 		} catch (MetadataException e) {
@@ -132,14 +133,8 @@ public final class Discovery {
 	}
 
 	/** What the jar relies on that Fabricated-FML doesn't do, so that it would not work as its author means it to. */
-	private String unsupported(SafeArchive archive, ModFile file) {
-		for (Map.Entry<String, String> entry : platform.unsupported().entrySet()) {
-			if (archive.contains(entry.getKey())) return entry.getValue();
-		}
-		for (ModFile.Mod mod : file.mods()) {
-			if (mod.enumExtensions() != null) return "it adds values to enums, which isn't supported yet";
-		}
-		return null;
+	private String unsupportedFile(SafeArchive archive) {
+		return platform.unsupported().entrySet().stream().filter(entry -> archive.contains(entry.getKey())).map(Map.Entry::getValue).findFirst().orElse(null);
 	}
 
 	private static String metadata(SafeArchive archive, Platform platform) throws ArchiveException {
@@ -198,6 +193,11 @@ public final class Discovery {
 					mods.add(new ModJar(self, stored, TranslationCache.nestedSha(stored)));
 				} else {
 					bundled.add(new NestedJars.Found<>(jar, name, new Library(stored, parent)));
+					String reason = unsupportedFile(inner);
+					if (reason != null) {
+						unsupported.putIfAbsent(parent, "of " + name.substring(name.lastIndexOf(" > ") + 3) + ", which it bundles: " + reason);
+						mods.removeIf(mod -> mod.candidate().equals(parent));
+					}
 				}
 				nested(inner, TranslationCache.nestedSha(stored), name, self, depth + 1);
 			}

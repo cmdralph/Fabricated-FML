@@ -21,11 +21,11 @@ public record Verdict(List<String> broken, List<String> unproven, Set<String> tr
 		triggers = Set.copyOf(triggers);
 	}
 
-	/** The first few problems, and how many there are besides. */
+	/** The first few problems, after their number where there are more: the report may cut the end off. */
 	public static String shorten(List<String> problems) {
 		List<String> kept = problems.stream().filter(problem -> !problem.equals(MORE)).toList();
 		String shown = String.join("; ", kept.subList(0, Math.min(SHOWN, kept.size())));
 		if (kept.size() <= SHOWN) return shown;
-		return shown + "; and " + (kept.size() == problems.size() ? "" : "more than ") + (kept.size() - SHOWN) + " more";
+		return (kept.size() == problems.size() ? "" : "more than ") + kept.size() + " problems, among them: " + shown;
 	}
 }

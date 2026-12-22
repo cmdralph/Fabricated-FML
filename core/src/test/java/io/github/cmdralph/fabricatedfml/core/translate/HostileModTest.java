@@ -414,12 +414,12 @@ class HostileModTest {
 	}
 
 	@Test
-	void theNumberOfFurtherProblemsIsNotMadeUp() {
+	void theNumberOfProblemsComesFirstAndIsNotMadeUp() {
 		List<String> few = new ArrayList<>();
 		for (int i = 0; i < 12; i++) few.add("p" + i);
-		assertTrue(Verdict.shorten(few).endsWith("p9; and 2 more"), Verdict.shorten(few));
+		assertTrue(Verdict.shorten(few).startsWith("12 problems, among them: p0; p1; "), Verdict.shorten(few));
 		few.set(11, Verdict.MORE);
-		assertTrue(Verdict.shorten(few).endsWith("p9; and more than 1 more"), Verdict.shorten(few));
+		assertTrue(Verdict.shorten(few).startsWith("more than 11 problems, among them: p0; p1; "), Verdict.shorten(few));
 		assertEquals("p0; p1", Verdict.shorten(few.subList(0, 2)));
 	}
 }

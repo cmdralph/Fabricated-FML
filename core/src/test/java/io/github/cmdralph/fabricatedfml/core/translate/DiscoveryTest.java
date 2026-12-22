@@ -134,6 +134,16 @@ class DiscoveryTest {
 		assertEquals(Map.of(), broken);
 	}
 
+	/** A mod may keep what changes classes in a library of its own. */
+	@Test
+	void aModThatBundlesWhatIsNotSupportedIsUnsupported() throws IOException {
+		byte[] library = TestJars.create().text("META-INF/services/api.Processor", "x").toBytes();
+		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", library)));
+		discovery.add(jar("other.jar", mod("other", "")));
+		assertEquals(List.of("other"), ids());
+		assertEquals(List.of("of inner.jar, which it bundles: it changes classes itself"), List.copyOf(discovery.unsupported().values()));
+	}
+
 	@Test
 	void aLibraryThatIsThereAnywayIsLeftOut() throws IOException {
 		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("supplied", "s.jar")).bytes("s.jar", TestJars.create().text("a", "b").toBytes())));
