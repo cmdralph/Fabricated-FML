@@ -16,11 +16,14 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
 
 ## A launch
 1. Fabric Loader has resolved its mods and creates language adapters. Ours, `EntryAdapter`, runs `Launch`.
-2. `Discovery` reads the jars in `mods/` that have NeoForge metadata and no `fabric.mod.json`, and the jars in them. With none,
-   nothing else happens.
-3. `Resolver` picks versions, orders the mods and leaves out what lacks something.
+2. `Discovery` reads the jars in `mods/` that have NeoForge metadata and no `fabric.mod.json`, and the jars in them; a bundled jar
+   for both platforms is a NeoForge mod too. A jar that isn't safe to read is refused with the reason. With no mod, nothing else
+   happens.
+3. `Resolver` picks versions, orders the mods and leaves out what lacks something. Fabric mods count as installed, under ids and
+   versions as NeoForge writes them, and FML's own mod list gets the same ones (`FabricMods`).
 4. `Translator` turns each access transformer into a class tweaker in a small jar beside the untouched one, and `Verifier` checks
-   links and mixins against everything that will run. A mod that would certainly fail is left out, and what needs it; then step 3
+   links and mixins, also of the libraries a mod bundles, against everything that will run, with what every mod's mixins add. A mod
+   that would certainly fail is left out, and what needs it; then step 3
    again. Doubts only go into the report.
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
    and mixins are its job from here. The report is written.
@@ -30,7 +33,7 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
 ## The runtime library
 Added only when a NeoForge mod is there. It holds NeoForge's published classes, unchanged but for what
 [`neoforge/runtime.rules`](../neoforge/runtime.rules) drops or redirects, and ours. What NeoForge patches into Minecraft arrives by
-- **class tweaker**: access and injected interfaces, generated from NeoForge's own files;
+- **class tweaker**: access and injected interfaces, generated from NeoForge's own files, and what the member mixins need opened;
 - **member mixins**: whole methods, fields, constructors and record components that NeoForge adds, generated from its patched classes.
   A field gets the value NeoForge computes; one that needs a constructor's parameters is set at that constructor's end, a little
   later than on NeoForge. A method that would call something missing is left out, and listed with the reason in `members.json`;
@@ -49,7 +52,8 @@ and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
 ## The cache
 `.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the settings, the side and every
-mod's access transformers. The entry lists the classes of other mods it looked at with their hashes. Any difference redoes it.
+mod's access transformers and bundled libraries. The entry lists the classes of other mods it looked at with their hashes, and a hash
+of what all mods' mixins add to the game. Any difference redoes it.
 
 ## Building
 `scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>`, then runs Gradle. The
