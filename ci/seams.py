@@ -2,8 +2,8 @@
 """Ranks the seams of NeoForge's patches: ci/seams.py [<minecraft>...] (scripts/seams.sh builds the tool)
 
 Writes build/seams/<minecraft>.json and .md: every place where NeoForge's patched game calls into NeoForge, sorted into
-seams and ranked by how many corpus mods reach them. A run of all versions with their corpus lists also writes
-docs/SEAMS.md, one table of them all; any other run writes it to build/seams/SEAMS.md.
+seams and ranked by how many corpus mods reach them. A run of all versions with their corpus lists and built runtime
+libraries also writes docs/SEAMS.md, one table of them all; any other run writes it to build/seams/SEAMS.md.
 
 --mod-list <file>    jars to rank by, one path a line, in place of the corpus lists of ci/corpus.py
 --runtimes <folder>  the checkout whose built runtime libraries say which hooks are done; this one by default
@@ -37,6 +37,24 @@ def jars(minecraft):
                  if name.startswith("net.neoforged") and "minecraft-client-patched" not in path]
     vanilla = [game.game_jar(minecraft, "client"), game.unbundled_server(minecraft)]
     return vanilla, patched, list(dict.fromkeys([universal] + libraries))
+
+
+def runtime_library(runtimes, minecraft):
+    return os.path.join(runtimes, "neoforge", minecraft, "build", "runtime", "runtime.jar")
+
+
+def shortfalls(versions, mod_list, runtimes):
+    """Why a run can't say all that docs/SEAMS.md says; nothing when it can."""
+    reasons = []
+    if versions != neoforge_versions():
+        reasons.append("not every version was ranked")
+    if mod_list:
+        reasons.append("the mods weren't the corpus")
+    # Without one, every hook of that version would read as open.
+    missing = [name for name in versions if not os.path.isfile(runtime_library(runtimes, name))]
+    if missing:
+        reasons.append("no runtime library is built for %s" % ", ".join(missing))
+    return reasons
 
 
 def lines(text):
@@ -77,7 +95,7 @@ def run(minecraft, mod_list, runtimes):
                "io.github.cmdralph.fabricatedfml.tools.Main", "seams", "--vanilla", joined(vanilla), "--patched", patched,
                "--platform", joined(platform), "--out", out + ".json", "--markdown", out + ".md",
                "--config", os.path.join(game.ROOT, "neoforge", "src", "main", "resources", "fabricated-fml", "platform.json")]
-    runtime = os.path.join(runtimes, "neoforge", minecraft, "build", "runtime", "runtime.jar")
+    runtime = runtime_library(runtimes, minecraft)
     if os.path.isfile(runtime):
         command += ["--ours", runtime]
     else:
@@ -173,9 +191,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     versions = [name for name in known if name in options.versions] or known
     results = {name: run(name, options.mod_list, options.runtimes) for name in versions}
-    # A part of the versions or a list of one's own would rank by less than the corpus.
-    complete = versions == known and not options.mod_list
-    target = PAGE if complete else os.path.join(OUT, "SEAMS.md")
+    reasons = shortfalls(versions, options.mod_list, options.runtimes)
+    if reasons:
+        print("Not writing %s: %s" % (os.path.relpath(PAGE, game.ROOT), "; ".join(reasons)), file=sys.stderr)
+    target = os.path.join(OUT, "SEAMS.md") if reasons else PAGE
     with open(target, "w") as f:
         f.write(page(results))
     print("The ranking is in " + os.path.relpath(target, game.ROOT))
