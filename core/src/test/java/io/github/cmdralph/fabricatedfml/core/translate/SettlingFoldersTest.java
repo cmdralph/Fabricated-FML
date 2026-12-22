@@ -70,7 +70,9 @@ class SettlingFoldersTest {
 	/** Settles some of the jars, found in this order, and returns the names of those of which something loads. */
 	private List<String> settle(List<String> names) throws Exception {
 		TranslationFixture fixture = new TranslationFixture();
-		for (String type : List.of("game/First", "game/Last")) fixture.game.put(type, fixture.game.get("game/Level"));
+		for (String type : List.of("game/First", "game/Last")) {
+			fixture.game.put(type, TranslationFixture.type(type, null, writer -> writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd()));
+		}
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
 		for (String name : names) {
 			Path file = temp.resolve(name);
@@ -405,7 +407,7 @@ class SettlingFoldersTest {
 		assertEquals(List.of(), settle());
 		assertTrue(reads.indexOf("game/First") < reads.indexOf("game/Last"), reads.toString());
 		beforeRead = type -> { };
-		assertEquals(List.of("good.jar"), nextLaunch());
+		assertEquals(List.of("good.jar"), nextLaunch(), () -> reason("good.jar"));
 	}
 
 	/** The last look is at the newer copy, without the older one that is loaded in the end. */

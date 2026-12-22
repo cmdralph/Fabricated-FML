@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -63,6 +64,11 @@ public final class ClassIndex {
 		/** The interfaces the class has without mixins. */
 		public List<String> ownInterfaces() {
 			return added.isEmpty() ? interfaces : interfaces.stream().filter(name -> !added.contains(name)).toList();
+		}
+
+		/** The superclass, if any, and then these interfaces. */
+		public List<String> ownSupertypes() {
+			return superName == null ? ownInterfaces() : Stream.concat(Stream.of(superName), ownInterfaces().stream()).toList();
 		}
 	}
 
@@ -325,8 +331,7 @@ public final class ClassIndex {
 			if (has.test(info)) return Resolution.FOUND;
 			leftIndex |= info.isPartial();
 			found.add(info);
-			if (info.superName() != null && seen.add(info.superName())) queue.add(info.superName());
-			for (String name : info.ownInterfaces()) {
+			for (String name : info.ownSupertypes()) {
 				if (seen.size() > MAX_SUPERTYPES) return Resolution.UNKNOWN;
 				if (seen.add(name)) queue.add(name);
 			}

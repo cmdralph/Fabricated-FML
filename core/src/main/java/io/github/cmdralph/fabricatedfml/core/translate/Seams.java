@@ -133,8 +133,7 @@ public final class Seams {
 			ClassIndex.ClassInfo info = world.get(next);
 			if (info == null) continue;
 			found.add(info);
-			if (info.superName() != null && seen.add(info.superName())) queue.add(info.superName());
-			for (String each : info.ownInterfaces()) {
+			for (String each : info.ownSupertypes()) {
 				if (seen.size() == MAX_SUPERTYPES) return true;
 				if (seen.add(each)) queue.add(each);
 			}

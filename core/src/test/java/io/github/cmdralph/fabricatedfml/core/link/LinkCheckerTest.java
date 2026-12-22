@@ -638,6 +638,16 @@ class LinkCheckerTest {
 	}
 
 	@Test
+	void stopsAskingForSuperclassesNoRealCodeHas() {
+		ClassIndex index = new ClassIndex(name -> {
+			if (!name.startsWith("deep/D")) return null;
+			world.type(name, "deep/D" + (Integer.parseInt(name.substring("deep/D".length())) + 1));
+			return world.classes.remove(name);
+		});
+		assertEquals(ClassIndex.Resolution.UNKNOWN, index.resolveField("deep/D0", "gone:I"));
+	}
+
+	@Test
 	void refusesAReferenceWithoutAName() {
 		world.use(code -> {
 		});
