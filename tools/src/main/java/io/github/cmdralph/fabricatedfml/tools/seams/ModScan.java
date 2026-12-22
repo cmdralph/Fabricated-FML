@@ -1,0 +1,144 @@
+package io.github.cmdralph.fabricatedfml.tools.seams;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.Remapper;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
+
+/** Reads mod jars, as bytes only. What is damaged is counted and left out. */
+final class ModScan {
+	/** The files that make a jar one this build can't translate, with why. */
+	private final Map<String, String> unsupported;
+	/** The jars and classes that couldn't be read, as {@code mod: what}. */
+	final List<String> skippedJars = new ArrayList<>();
+	final List<String> skippedClasses = new ArrayList<>();
+
+	ModScan(Map<String, String> unsupported) {
+		this.unsupported = unsupported;
+	}
+
+	ModFacts scan(Path jar) throws IOException {
+		ModFacts facts = new ModFacts(jar.getFileName().toString());
+		Path scratch = Files.createTempDirectory("ffml-seams");
+		try {
+			scan(jar, facts.name(), facts, scratch, 0);
+		} finally {
+			try (var files = Files.list(scratch)) {
+				for (Path file : files.toList()) Files.delete(file);
+			}
+			Files.delete(scratch);
+		}
+		return facts;
+	}
+
+	private void scan(Path jar, String source, ModFacts facts, Path scratch, int depth) throws IOException {
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+			unsupported.forEach((file, reason) -> {
+				if (archive.contains(file)) facts.unsupported().add(reason);
+			});
+			for (String entry : archive.classEntryNames()) {
+				try {
+					read(archive.read(entry), facts);
+				} catch (ArchiveException | RuntimeException | StackOverflowError e) {
+					skippedClasses.add(source + ": " + entry);
+				}
+			}
+			String listed = archive.readText(NestedJars.METADATA_PATH);
+			if (listed == null) return;
+			for (NestedJar nested : NestedJars.parse(listed)) {
+				String inner = source + " > " + nested.path();
+				if (depth >= ArchiveLimits.DEFAULTS.maxNestingDepth()) {
+					skippedJars.add(inner);
+					continue;
+				}
+				Path copy = Files.createTempFile(scratch, "nested", ".jar");
+				boolean found;
+				try (OutputStream out = Files.newOutputStream(copy)) {
+					found = archive.copy(nested.path(), out);
+				}
+				if (found) scan(copy, inner, facts, scratch, depth + 1);
+				else skippedJars.add(inner);
+			}
+		} catch (ArchiveException | MetadataException e) {
+			skippedJars.add(source);
+		}
+	}
+
+	private static void read(byte[] bytes, ModFacts facts) {
+		Set<String> named = new HashSet<>();
+		Remapper recorder = new Remapper(Opcodes.ASM9) {
+			@Override
+			public String map(String name) {
+				named.add(name);
+				return name;
+			}
+		};
+		ClassNode node = new ClassNode();
+		new ClassReader(bytes).accept(new ClassRemapper(node, recorder), ClassReader.SKIP_FRAMES);
+		named.remove(node.name);
+		facts.named().addAll(named);
+		List<String> supertypes = new ArrayList<>(node.interfaces);
+		if (node.superName != null) supertypes.add(0, node.superName);
+		facts.supertypes().putIfAbsent(node.name, supertypes);
+		for (MethodNode method : node.methods) {
+			if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0 && !method.name.startsWith("<")) {
+				facts.methods().computeIfAbsent(method.name + method.desc, key -> new HashSet<>()).add(node.name);
+			}
+			if (!method.name.startsWith("<") && method.desc.endsWith(")V")) listened(Type.getMethodType(method.desc), facts);
+			method.instructions.forEach(insn -> read(insn, facts));
+		}
+	}
+
+	private static void read(AbstractInsnNode insn, ModFacts facts) {
+		if (insn instanceof MethodInsnNode call) {
+			member(call.owner, call.name, facts);
+		} else if (insn instanceof FieldInsnNode field) {
+			member(field.owner, field.name, facts);
+		} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof Type type && type.getSort() == Type.OBJECT) {
+			facts.listened().add(type.getInternalName());
+		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
+			for (Object argument : dynamic.bsmArgs) {
+				if (argument instanceof Handle handle) member(handle.getOwner(), handle.getName(), facts);
+				else if (argument instanceof Type type && type.getSort() == Type.METHOD) listened(type, facts);
+			}
+		}
+	}
+
+	private static void member(String owner, String name, ModFacts facts) {
+		facts.members().computeIfAbsent(name, key -> new HashSet<>()).add(owner);
+	}
+
+	/** A listener takes its event last and returns nothing. */
+	private static void listened(Type method, ModFacts facts) {
+		Type[] arguments = method.getArgumentTypes();
+		if (arguments.length == 0 || method.getReturnType() != Type.VOID_TYPE) return;
+		Type last = arguments[arguments.length - 1];
+		if (last.getSort() == Type.OBJECT) facts.listened().add(last.getInternalName());
+	}
+}

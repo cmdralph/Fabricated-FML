@@ -23,12 +23,12 @@ import org.objectweb.asm.tree.InnerClassNode;
  * The classes a compiler numbers: anonymous and local classes, and the tables it makes for a switch over an enum. A patch
  * that adds one renumbers those after it, so before two builds are compared the platform's are given the vanilla names.
  */
-final class NestedClasses {
+public final class NestedClasses {
 	private NestedClasses() {
 	}
 
 	/** Whether a class is anonymous or local, or the table of a switch: its last name starts with a digit. */
-	static boolean isNumbered(String name) {
+	public static boolean isNumbered(String name) {
 		int dollar = name.lastIndexOf('$');
 		return dollar >= 0 && dollar + 1 < name.length() && Character.isDigit(name.charAt(dollar + 1));
 	}
@@ -59,7 +59,7 @@ final class NestedClasses {
 	 * changed what it extends or implements. A numbered class with no counterpart keeps its name, or gets {@code _added}
 	 * behind it when vanilla or a counterpart uses that name for something else.
 	 */
-	static Map<String, byte[]> align(Map<String, byte[]> vanilla, Map<String, byte[]> patched) {
+	public static Map<String, byte[]> align(Map<String, byte[]> vanilla, Map<String, byte[]> patched) {
 		Map<String, String> pairs = new TreeMap<>();
 		pair(vanilla, patched, true, pairs);
 		pair(vanilla, patched, false, pairs);
@@ -79,7 +79,7 @@ final class NestedClasses {
 		return renames.isEmpty() ? patched : rename(patched, renames);
 	}
 
-	static boolean isSwitchMap(byte[] bytes) {
+	public static boolean isSwitchMap(byte[] bytes) {
 		return isSwitchMap(node(bytes, ClassReader.SKIP_CODE));
 	}
 
