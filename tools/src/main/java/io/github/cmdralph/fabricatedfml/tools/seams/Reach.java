@@ -39,6 +39,7 @@ final class Reach {
 		return switch (trigger.type()) {
 			case EVENT, REGISTRATION -> hearsEvent(mod, trigger.name());
 			case CLASS -> mod.named().contains(trigger.name());
+			case DATA -> mod.data().contains(trigger.name());
 			case MEMBER, KEY, STATE -> {
 				int dot = trigger.name().lastIndexOf('.');
 				String owner = trigger.name().substring(0, dot);

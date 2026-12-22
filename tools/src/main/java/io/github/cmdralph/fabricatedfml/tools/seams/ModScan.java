@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools.seams;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,20 +25,33 @@ import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
+	/** In the words core's Discovery leaves such a mod out with. */
+	private static final String ENUMS = "it adds values to enums, which isn't supported yet";
+
+	/** As much of one data file as is searched; the corpus's largest is under a third of it. */
+	private static final int MAX_DATA = 1 << 20;
+
 	/** The files that make a jar one this build can't translate, with why. */
 	private final Map<String, String> unsupported;
-	/** The jars and classes that couldn't be read, as {@code mod: what}. */
-	final List<String> skippedJars = new ArrayList<>();
+	/** A jar of which something couldn't be read, as {@code mod > path} for one inside a mod, and why. */
+	record Skipped(String jar, String reason) {
+	}
+
+	final List<Skipped> skippedJars = new ArrayList<>();
+	/** The classes and data files that couldn't be read, as {@code mod: what}. */
 	final List<String> skippedClasses = new ArrayList<>();
+	final List<String> skippedFiles = new ArrayList<>();
 
 	ModScan(Map<String, String> unsupported) {
 		this.unsupported = unsupported;
@@ -62,6 +76,7 @@ final class ModScan {
 			unsupported.forEach((file, reason) -> {
 				if (archive.contains(file)) facts.unsupported().add(reason);
 			});
+			metadata(archive, jar, source, facts);
 			for (String entry : archive.classEntryNames()) {
 				try {
 					read(archive.read(entry), facts);
@@ -69,24 +84,63 @@ final class ModScan {
 					skippedClasses.add(source + ": " + entry);
 				}
 			}
+			data(archive, source, facts);
 			String listed = archive.readText(NestedJars.METADATA_PATH);
 			if (listed == null) return;
 			for (NestedJar nested : NestedJars.parse(listed)) {
 				String inner = source + " > " + nested.path();
 				if (depth >= ArchiveLimits.DEFAULTS.maxNestingDepth()) {
-					skippedJars.add(inner);
+					skip(inner, jar, "it is nested more than " + ArchiveLimits.DEFAULTS.maxNestingDepth() + " jars deep");
 					continue;
 				}
 				Path copy = Files.createTempFile(scratch, "nested", ".jar");
-				boolean found;
 				try (OutputStream out = Files.newOutputStream(copy)) {
-					found = archive.copy(nested.path(), out);
+					if (!archive.copy(nested.path(), out)) {
+						skip(inner, jar, "it is listed but isn't there");
+						continue;
+					}
+				} catch (ArchiveException e) {
+					skip(inner, jar, e.getMessage());
+					continue;
 				}
-				if (found) scan(copy, inner, facts, scratch, depth + 1);
-				else skippedJars.add(inner);
+				scan(copy, inner, facts, scratch, depth + 1);
 			}
 		} catch (ArchiveException | MetadataException e) {
-			skippedJars.add(source);
+			skip(source, jar, e.getMessage());
+		}
+	}
+
+	private void skip(String source, Path jar, String reason) {
+		// A message can name where the jar lies on this machine, which the page must not.
+		skippedJars.add(new Skipped(source, Lines.clean(reason.replace(jar.toString(), "the jar"), 300)));
+	}
+
+	/** What the jar's data files ask of the platform. */
+	private void data(SafeArchive archive, String source, ModFacts facts) {
+		for (String entry : archive.entryNames()) {
+			if (!DataFiles.isData(entry)) continue;
+			DataFiles files = DataFiles.at(entry);
+			if (files != null) facts.data().add(files.trigger());
+			if (facts.data().contains(DataFiles.CONDITIONS.trigger())) continue;
+			try {
+				byte[] file = archive.read(entry, MAX_DATA);
+				if (file != null && DataFiles.hasConditions(file)) facts.data().add(DataFiles.CONDITIONS.trigger());
+			} catch (ArchiveException e) {
+				skippedFiles.add(source + ": " + entry);
+			}
+		}
+	}
+
+	/** What the jar's mods.toml asks for that this build doesn't do, read as core reads it. */
+	private void metadata(SafeArchive archive, Path jar, String source, ModFacts facts) throws ArchiveException {
+		byte[] toml = archive.read(ModsTomlParser.NEOFORGE_PATH, ModsTomlParser.MAX_LENGTH);
+		if (toml == null) return;
+		try {
+			var file = ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
+			if (file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) facts.unsupported().add(ENUMS);
+		} catch (MetadataException e) {
+			// The rest of the jar is still read.
+			skip(source, jar, e.getMessage());
 		}
 	}
 
@@ -117,17 +171,29 @@ final class ModScan {
 
 	private static void read(AbstractInsnNode insn, ModFacts facts) {
 		if (insn instanceof MethodInsnNode call) {
-			member(call.owner, call.name, facts);
+			method(call.owner, call.name, call.desc, facts);
 		} else if (insn instanceof FieldInsnNode field) {
 			member(field.owner, field.name, facts);
 		} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof Type type && type.getSort() == Type.OBJECT) {
 			facts.listened().add(type.getInternalName());
 		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
 			for (Object argument : dynamic.bsmArgs) {
-				if (argument instanceof Handle handle) member(handle.getOwner(), handle.getName(), facts);
+				if (argument instanceof Handle handle) handle(handle, facts);
 				else if (argument instanceof Type type && type.getSort() == Type.METHOD) listened(type, facts);
 			}
 		}
+	}
+
+	private static void handle(Handle handle, ModFacts facts) {
+		// A field's handle has its type for a descriptor.
+		if (handle.getDesc().startsWith("(")) method(handle.getOwner(), handle.getName(), handle.getDesc(), facts);
+		else member(handle.getOwner(), handle.getName(), facts);
+	}
+
+	/** A method is kept by its name, and with its descriptor to tell one overload from another. */
+	private static void method(String owner, String name, String desc, ModFacts facts) {
+		member(owner, name, facts);
+		member(owner, name + desc, facts);
 	}
 
 	private static void member(String owner, String name, ModFacts facts) {

@@ -58,22 +58,26 @@ public final class SeamsCommand {
 		List<ModFacts> ranked = new ArrayList<>();
 		for (Path jar : mods) ranked.add(scan.scan(jar));
 		List<ModFacts> all = new ArrayList<>(ranked);
-		// Only their classes' hierarchy counts, so what they can't translate or have damaged isn't reported.
+		// Only their classes' hierarchy counts, so what they can't translate isn't reported; what couldn't be read of them is.
 		ModScan libraries = new ModScan(Map.of());
 		for (Path jar : dependencies) all.add(libraries.scan(jar));
+		scan.skippedJars.addAll(libraries.skippedJars);
 		Reach reach = new Reach(game, facts, all);
 
 		List<String> client = list(platform.get("clientPackages"));
 		List<SeamsReport.Entry> entries = new ArrayList<>();
 		new Grouping(facts, names).group(methods).forEach((id, group) -> {
 			List<HookPoint> points = List.copyOf(group.points());
+			boolean onlyClient = !points.isEmpty() && points.stream().allMatch(point -> client.stream().anyMatch(point.owner()::startsWith));
 			List<SeamsReport.Reached> reached = new ArrayList<>();
 			for (ModFacts mod : ranked.stream().sorted(Comparator.comparing(ModFacts::name)).toList()) {
 				List<String> via = group.triggers().stream().filter(trigger -> reach.hits(mod, trigger)).map(Trigger::name).distinct().toList();
 				if (!via.isEmpty()) reached.add(new SeamsReport.Reached(mod.name(), via));
 			}
+			// A row for data files alone says nothing when no mod has any.
+			if (points.isEmpty() && reached.isEmpty()) return;
 			entries.add(new SeamsReport.Entry(id, List.copyOf(group.triggers()), points, points.stream().map(mixins::status).toList(), reached,
-					points.stream().allMatch(point -> client.stream().anyMatch(point.owner()::startsWith))));
+					onlyClient));
 		});
 		return new SeamsReport(entries, methods.size(), ranked, scan);
 	}

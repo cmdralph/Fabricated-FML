@@ -2,8 +2,8 @@
 """Ranks the seams of NeoForge's patches: ci/seams.py [<minecraft>...] (scripts/seams.sh builds the tool)
 
 Writes build/seams/<minecraft>.json and .md: every place where NeoForge's patched game calls into NeoForge, sorted into
-seams and ranked by how many corpus mods reach them. A run of all versions with their corpus lists also writes
-docs/SEAMS.md, one table of them all; any other run writes it to build/seams/SEAMS.md.
+seams and ranked by how many corpus mods reach them. A run of all versions with their corpus lists and built runtime
+libraries also writes docs/SEAMS.md, one table of them all; any other run writes it to build/seams/SEAMS.md.
 
 --mod-list <file>    jars to rank by, one path a line, in place of the corpus lists of ci/corpus.py
 --runtimes <folder>  the checkout whose built runtime libraries say which hooks are done; this one by default
@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 import api_check
+import corpus
 import game
 import inputs
 
@@ -39,24 +40,44 @@ def jars(minecraft):
     return vanilla, patched, list(dict.fromkeys([universal] + libraries))
 
 
+def runtime_library(runtimes, minecraft):
+    return os.path.join(runtimes, "neoforge", minecraft, "build", "runtime", "runtime.jar")
+
+
+def shortfalls(versions, mod_list, runtimes):
+    """Why a run can't say all that docs/SEAMS.md says; nothing when it can."""
+    reasons = []
+    if versions != neoforge_versions():
+        reasons.append("not every version was ranked")
+    if mod_list:
+        reasons.append("the mods weren't the corpus")
+    # Without one, every hook of that version would read as open.
+    missing = [name for name in versions if not os.path.isfile(runtime_library(runtimes, name))]
+    if missing:
+        reasons.append("no runtime library is built for %s" % ", ".join(missing))
+    return reasons
+
+
 def lines(text):
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
-def corpus(minecraft, mod_list):
+def ranked_jars(minecraft, mod_list):
     """The jars to rank by, and those they depend on."""
     if mod_list:
         with open(mod_list) as f:
             return lines(f.read()), []
-    listing = os.path.join(game.ROOT, "ci", "corpus", minecraft + ".json")
-    tool = os.path.join(game.ROOT, "ci", "corpus.py")
-    if not os.path.isfile(listing) or not os.path.isfile(tool):
-        raise game.GameError("There is no corpus for %s: give --mod-list" % minecraft)
-    with open(listing) as f:
+    directory = os.path.join(game.ROOT, "ci", "corpus")
+    items = corpus.pins(minecraft, directory)
+    with open(os.path.join(directory, minecraft + ".json")) as f:
         ranked = len(json.load(f)["mods"])
-    paths = lines(subprocess.check_output([sys.executable, "-B", tool, "list", minecraft], text=True))
-    if len(paths) < ranked:
-        raise game.GameError("%s lists %d jars for %s, fewer than its %d mods" % (tool, len(paths), minecraft, ranked))
+    paths = []
+    for item in items:
+        path = corpus.mod_path(item, game.CACHE)
+        # A cut-off or replaced file would be ranked as if it were the mod.
+        if not os.path.isfile(path) or not corpus.matches(path, item):
+            raise game.GameError("%s is missing or is not the pinned file: run ci/corpus.py fetch %s" % (path, minecraft))
+        paths.append(path)
     return paths[:ranked], paths[ranked:]
 
 
@@ -71,13 +92,13 @@ def joined(paths):
 
 def run(minecraft, mod_list, runtimes):
     vanilla, patched, platform = jars(minecraft)
-    mods, dependencies = corpus(minecraft, mod_list)
+    mods, dependencies = ranked_jars(minecraft, mod_list)
     out = os.path.join(OUT, minecraft)
     command = [game.java(25), "-Xmx3G", "-cp", os.path.join(game.ROOT, "tools", "build", "install", "tools", "lib", "*"),
                "io.github.cmdralph.fabricatedfml.tools.Main", "seams", "--vanilla", joined(vanilla), "--patched", patched,
                "--platform", joined(platform), "--out", out + ".json", "--markdown", out + ".md",
                "--config", os.path.join(game.ROOT, "neoforge", "src", "main", "resources", "fabricated-fml", "platform.json")]
-    runtime = os.path.join(runtimes, "neoforge", minecraft, "build", "runtime", "runtime.jar")
+    runtime = runtime_library(runtimes, minecraft)
     if os.path.isfile(runtime):
         command += ["--ours", runtime]
     else:
@@ -93,6 +114,8 @@ def run(minecraft, mod_list, runtimes):
     print("%-7s %4d seams, %4d reached by %d mods; %4d hook points in %d methods: %d done, %d generated, %d open" % (
         minecraft, totals["seams"], totals["seamsReached"], totals["mods"], totals["hookPoints"], totals["methodsWithHooks"],
         totals["hookPoints-done"], totals["hookPoints-generated"], totals["hookPoints-open"]), flush=True)
+    for one in result["skipped"]["jars"]:
+        print("%s: could not read %s: %s" % (minecraft, one["jar"], one["reason"]), file=sys.stderr)
     return result
 
 
@@ -146,6 +169,14 @@ def page(results):
         if found:
             out.append("")
             out += ["- %s: %s" % (one["mod"], "; ".join(one["reasons"])) for one in found]
+    out += ["", "## Jars that could not be read", "",
+            "A mod, a jar inside one or a dependency of which something couldn't be read, with why. What wasn't read isn't counted."]
+    for minecraft in versions:
+        found = results[minecraft]["skipped"]["jars"]
+        out += ["", "### %s: %d" % (minecraft, len(found))]
+        if found:
+            out.append("")
+            out += ["- %s: %s" % (one["jar"], one["reason"]) for one in found]
     out += ["", "## Seams no mod reaches", "", "%d seams." % len(unreached), "", ", ".join(unreached), ""]
     return "\n".join(out)
 
@@ -163,9 +194,10 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     versions = [name for name in known if name in options.versions] or known
     results = {name: run(name, options.mod_list, options.runtimes) for name in versions}
-    # A part of the versions or a list of one's own would rank by less than the corpus.
-    complete = versions == known and not options.mod_list
-    target = PAGE if complete else os.path.join(OUT, "SEAMS.md")
+    reasons = shortfalls(versions, options.mod_list, options.runtimes)
+    if reasons:
+        print("Not writing %s: %s" % (os.path.relpath(PAGE, game.ROOT), "; ".join(reasons)), file=sys.stderr)
+    target = os.path.join(OUT, "SEAMS.md") if reasons else PAGE
     with open(target, "w") as f:
         f.write(page(results))
     print("The ranking is in " + os.path.relpath(target, game.ROOT))
@@ -174,5 +206,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (game.GameError, subprocess.CalledProcessError) as error:
+    except (game.GameError, corpus.CorpusError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

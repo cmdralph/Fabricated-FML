@@ -96,18 +96,24 @@ class SeamsTest {
 		return text.getBytes(StandardCharsets.UTF_8);
 	}
 
-	private static Map<String, Object> seams(List<Path> jars, String name) throws Exception {
+	private static Map<String, Object> seams(List<Path> jars, String name, String... more) throws Exception {
 		Path out = folder.resolve(name + ".json");
-		Main.main(new String[] {"seams", "--vanilla", vanilla.toString(), "--patched", patched.toString(), "--platform", platform.toString(),
-				"--ours", ours.toString(), "--config", config.toString(),
+		List<String> arguments = new ArrayList<>(List.of("seams", "--vanilla", vanilla.toString(), "--patched", patched.toString(),
+				"--platform", platform.toString(), "--ours", ours.toString(), "--config", config.toString(),
 				"--mods", String.join(",", jars.stream().map(Path::toString).toList()),
-				"--out", out.toString(), "--markdown", folder.resolve(name + ".md").toString()});
+				"--out", out.toString(), "--markdown", folder.resolve(name + ".md").toString()));
+		arguments.addAll(List.of(more));
+		Main.main(arguments.toArray(String[]::new));
 		return Json.parseObject(Files.readString(out));
 	}
 
 	private static Map<String, Map<?, ?>> byId() {
+		return byId(result);
+	}
+
+	private static Map<String, Map<?, ?>> byId(Map<String, Object> found) {
 		Map<String, Map<?, ?>> seams = new LinkedHashMap<>();
-		for (Object one : Json.asList(result.get("seams"))) {
+		for (Object one : Json.asList(found.get("seams"))) {
 			Map<?, ?> seam = (Map<?, ?>) one;
 			seams.put((String) seam.get("id"), seam);
 		}
@@ -115,13 +121,21 @@ class SeamsTest {
 	}
 
 	private static Map<?, ?> seam(String id) {
-		Map<?, ?> seam = byId().get(id);
-		assertTrue(seam != null, id + " is none of " + byId().keySet());
+		return seam(result, id);
+	}
+
+	private static Map<?, ?> seam(Map<String, Object> found, String id) {
+		Map<?, ?> seam = byId(found).get(id);
+		assertTrue(seam != null, id + " is none of " + byId(found).keySet());
 		return seam;
 	}
 
 	private static List<String> list(String id, String key, String field) {
-		return Json.asList(seam(id).get(key)).stream().map(one -> (String) ((Map<?, ?>) one).get(field)).toList();
+		return list(result, id, key, field);
+	}
+
+	private static List<String> list(Map<String, Object> found, String id, String key, String field) {
+		return Json.asList(seam(found, id).get(key)).stream().map(one -> (String) ((Map<?, ?>) one).get(field)).toList();
 	}
 
 	@Test
@@ -170,7 +184,7 @@ class SeamsTest {
 		assertTrue(list(CAPABILITY, "triggers", "type").contains("key"), list(CAPABILITY, "triggers", "type").toString());
 		assertEquals(List.of("fluid.jar"), list("api:fluids", "reachedBy", "mod"));
 		assertEquals(List.of("tags.jar"), list("member:Entity.tag", "reachedBy", "mod"));
-		assertEquals(List.of("state"), list("member:Entity.tag", "triggers", "type"));
+		assertEquals(List.of("state", "state"), list("member:Entity.tag", "triggers", "type"), "both added accessors of the field");
 	}
 
 	@Test
@@ -194,8 +208,157 @@ class SeamsTest {
 	void countsWhatItCantReadOrTranslateAndGoesOn() {
 		Map<?, ?> skipped = (Map<?, ?>) result.get("skipped");
 		assertEquals(List.of("bundle.jar: broken/Broken.class"), skipped.get("classes"));
-		assertEquals(List.of("bundle.jar > META-INF/jarjar/damaged.jar", "cut-short.jar"), skipped.get("jars"));
+		assertEquals(List.of("bundle.jar > META-INF/jarjar/damaged.jar", "cut-short.jar"), field(skipped.get("jars"), "jar"));
 		assertEquals(List.of(Map.of("mod", "bundle.jar", "reasons", List.of("it changes classes"))), result.get("unsupported"));
+	}
+
+	@Test
+	void namesAModThatAddsEnumValuesAsOneItCantTranslate() throws Exception {
+		Path library = Compiled.jar(folder.resolve("enum-library.jar"), Map.of("META-INF/neoforge.mods.toml", toml("enumExtensions = \"e.json\"")));
+		Path outer = Compiled.jar(folder.resolve("enum-outer.jar"), Map.of(
+				"META-INF/neoforge.mods.toml", toml(""),
+				"META-INF/jarjar/metadata.json", bundling("library.jar"),
+				"META-INF/jarjar/library.jar", Files.readAllBytes(library)));
+		Path plain = Compiled.jar(folder.resolve("plain.jar"), Map.of("META-INF/neoforge.mods.toml", toml("")));
+
+		Map<String, Object> found = seams(List.of(library, outer, plain), "enums");
+
+		List<String> reason = List.of("it adds values to enums, which isn't supported yet");
+		assertEquals(List.of(Map.of("mod", "enum-library.jar", "reasons", reason), Map.of("mod", "enum-outer.jar", "reasons", reason)),
+				found.get("unsupported"));
+	}
+
+	private static byte[] toml(String line) {
+		return bytes("""
+				license = "MIT"
+				[[mods]]
+				modId = "ffmlfixture"
+				%s
+				""".formatted(line));
+	}
+
+	/** A list of bundled jars with these files in META-INF/jarjar. */
+	private static byte[] bundling(String... files) {
+		List<String> jars = new ArrayList<>();
+		for (String file : files) {
+			jars.add("""
+					{"identifier": {"group": "g", "artifact": "%s"}, "version": {"range": "[1,)", "artifactVersion": "1"},
+					 "path": "META-INF/jarjar/%s"}""".formatted(file, file));
+		}
+		return bytes("{\"jars\": [" + String.join(",", jars) + "]}");
+	}
+
+	@Test
+	void countsAModOfDataFilesAloneOnTheSeamThatReadsThem() throws Exception {
+		Path data = Compiled.jar(folder.resolve("data-only.jar"), Map.of(
+				"data/m/loot_modifiers/more.json", bytes("{}"),
+				"data/neoforge/data_maps/item/compostables.json", bytes("{}"),
+				"data/m/neoforge/biome_modifier/ores.json", bytes("{}"),
+				"data/m/neoforge/structure_modifier/spawns.json", bytes("{}"),
+				"data/m/recipe/deep/stick.json", bytes("{\n  \"neoforge:conditions\": []\n}")));
+
+		Map<String, Object> found = seams(List.of(data), "data");
+
+		assertEquals(List.of("data-only.jar"), list(found, "api:common/loot", "reachedBy", "mod"), "the seam whose hook reads them");
+		assertTrue(list(found, "api:common/loot", "triggers", "name").contains("loot_modifiers"));
+		// No hook of this game reads the others, so each is a row of its own.
+		for (String id : List.of("data:data_maps", "data:biome_modifier", "data:structure_modifier", "data:conditions")) {
+			assertEquals(List.of("data-only.jar"), list(found, id, "reachedBy", "mod"), id);
+			assertEquals(List.of(), Json.asList(seam(found, id).get("points")), id);
+			assertEquals("open", seam(found, id).get("status"), id);
+			assertEquals("both", seam(found, id).get("side"), id);
+		}
+	}
+
+	@Test
+	void countsNoDataFilesThatArentNeoForges() throws Exception {
+		Path data = Compiled.jar(folder.resolve("vanilla-data.jar"), Map.of(
+				"data/m/recipe/stick.json", bytes("{\"conditions\": [\"neoforge:mod_loaded\"]}"),
+				"data/m/loot_modifiers.json", bytes("{}"),
+				"data/m/neoforge/other/a.json", bytes("{}"),
+				"data/loot_modifiers/a.json", bytes("{}"),
+				"data/m/tags/loot_modifiers/a.json", bytes("{}"),
+				"data/m/loot_modifiers/readme.txt", bytes("{}"),
+				"assets/m/loot_modifiers/a.json", bytes("{\"neoforge:conditions\": []}")));
+
+		Map<String, Object> found = seams(List.of(data), "vanilla-data");
+
+		assertTrue(byId(found).values().stream().allMatch(seam -> ((Number) seam.get("mods")).intValue() == 0), byId(found).toString());
+		assertTrue(byId(found).keySet().stream().noneMatch(id -> id.startsWith("data:")), "a row nothing reaches says nothing");
+	}
+
+	@Test
+	void reportsADataFileTooLargeToSearch() throws Exception {
+		byte[] large = new byte[(1 << 20) + 1];
+		new java.util.Random(1).nextBytes(large);
+		Path data = Compiled.jar(folder.resolve("large-data.jar"), Map.of("data/m/recipe/large.json", large));
+
+		Map<String, Object> found = seams(List.of(data), "large-data");
+
+		assertEquals(List.of("large-data.jar: data/m/recipe/large.json"), ((Map<?, ?>) found.get("skipped")).get("files"));
+	}
+
+	@Test
+	void tellsAnAddedOverloadFromVanillasOwn() throws Exception {
+		List<Path> jars = List.of(
+				mod("vanillaCall", "void run(net.minecraft.Entity entity) { entity.mark(); }", ""),
+				mod("vanillaHandle", "Runnable run(net.minecraft.Entity entity) { return entity::mark; }", ""),
+				mod("addedCall", "void run(net.minecraft.Entity entity) { entity.mark(\"x\"); }", ""),
+				mod("addedHandle", "java.util.function.Consumer<Object> run(net.minecraft.Entity entity) { return entity::mark; }", ""));
+
+		Map<String, Object> found = seams(jars, "overloads");
+
+		assertEquals(List.of("addedCall.jar", "addedHandle.jar"), list(found, "member:Entity.tag", "reachedBy", "mod"));
+		assertTrue(list(found, "member:Entity.tag", "triggers", "name").contains("net/minecraft/Entity.mark(Ljava/lang/Object;)V"));
+	}
+
+	private static List<String> field(Object maps, String field) {
+		return Json.asList(maps).stream().map(one -> (String) ((Map<?, ?>) one).get(field)).toList();
+	}
+
+	@Test
+	void namesEachJarItCantReadWithTheReason() throws Exception {
+		Path kept = Compiled.jar(folder.resolve("kept.jar"), classes("Kept", "void on(net.neoforged.neoforge.event.entity.JoinEvent e) {}", ""));
+		Path holed = Compiled.jar(folder.resolve("holed.jar"), Map.of(
+				"META-INF/jarjar/metadata.json", bundling("bad.jar", "gone.jar", "kept.jar"),
+				"META-INF/jarjar/bad.jar", bytes("damaged"),
+				"META-INF/jarjar/kept.jar", Files.readAllBytes(kept)));
+		damage(holed, "META-INF/jarjar/bad.jar");
+		Path deep = Compiled.jar(folder.resolve("deep.jar"), Map.of());
+		for (int i = 0; i < 9; i++) {
+			deep = Compiled.jar(folder.resolve("deep" + i + ".jar"), Map.of(
+					"META-INF/jarjar/metadata.json", bundling("in.jar"), "META-INF/jarjar/in.jar", Files.readAllBytes(deep)));
+		}
+		Path unreadable = Compiled.jar(folder.resolve("toml.jar"), Map.of("META-INF/neoforge.mods.toml", bytes("license = ")));
+		Path dependency = Files.write(folder.resolve("dependency.jar"), bytes("PK\u0003\u0004"));
+
+		Map<String, Object> found = seams(List.of(holed, deep, unreadable), "unread", "--dependencies", dependency.toString());
+
+		Object jars = ((Map<?, ?>) found.get("skipped")).get("jars");
+		String tooDeep = "deep8.jar" + " > META-INF/jarjar/in.jar".repeat(9);
+		assertEquals(List.of(tooDeep, "dependency.jar", "holed.jar > META-INF/jarjar/bad.jar", "holed.jar > META-INF/jarjar/gone.jar",
+				"toml.jar"), field(jars, "jar"));
+		List<String> reasons = field(jars, "reason");
+		assertEquals("it is nested more than 8 jars deep", reasons.get(0));
+		assertTrue(reasons.get(1).startsWith("Not a valid zip/jar file"), reasons.get(1));
+		assertTrue(reasons.get(2).startsWith("Failed to read entry"), reasons.get(2));
+		assertEquals("it is listed but isn't there", reasons.get(3));
+		assertTrue(reasons.get(4).startsWith("its mods.toml"), reasons.get(4));
+		assertEquals(List.of("holed.jar"), list(found, JOIN, "reachedBy", "mod"), "a jar after a damaged one is still read");
+		String page = Files.readString(folder.resolve("unread.md"));
+		assertTrue(page.contains("## Jars that could not be read\n\n5.\n"), page);
+		assertTrue(page.contains("\n- holed.jar > META-INF/jarjar/gone.jar: it is listed but isn't there"), page);
+	}
+
+	/** Breaks an entry's compressed bytes, which the listing of the jar doesn't show. */
+	private static void damage(Path jar, String entry) throws IOException {
+		byte[] data = Files.readAllBytes(jar);
+		// The name stands after the entry's 30 byte header, before its bytes, and later in the list of entries.
+		String text = new String(data, StandardCharsets.ISO_8859_1);
+		int at = text.indexOf(entry);
+		while (!text.startsWith("PK\u0003\u0004", at - 30)) at = text.indexOf(entry, at + 1);
+		data[at + entry.length()] = 0x07; // a block type deflate doesn't have
+		Files.write(jar, data);
 	}
 
 	@Test

@@ -6,7 +6,8 @@ import java.util.List;
 /**
  * What a mod does that makes it need a hook.
  *
- * @param name   an event or another API class; a member as {@code owner.name}; or an override as {@code name(args)ret}
+ * @param name   an event or another API class; a kind of data file; a member as {@code owner.name}, or as
+ *               {@code owner.name(args)ret} for a method that reaches state; or an override as {@code name(args)ret}
  * @param on     for an override, the classes below which a mod's method of that name is one; else empty
  * @param family the seam the trigger names: what is implemented as one thing
  */
@@ -27,7 +28,9 @@ record Trigger(Type type, String name, List<String> on, String family) implement
 		/** The mod uses a key to a feature, such as a capability or a registry: the hook is that feature's too. */
 		KEY,
 		/** The mod uses a method the patches add to a game class for the state the hook touches. */
-		STATE;
+		STATE,
+		/** The mod ships data files the platform reads. */
+		DATA;
 
 		String label() {
 			return name().toLowerCase(java.util.Locale.ROOT);

@@ -236,7 +236,8 @@ final class Facts {
 			}
 			for (AbstractInsnNode insn : method.instructions) {
 				if (insn instanceof FieldInsnNode used && used.owner.equals(declarer) && used.name.equals(ref.name()) && used.desc.equals(ref.desc())) {
-					triggers.add(Trigger.of(Trigger.Type.STATE, declarer + "." + method.name, family));
+					// With the descriptor: vanilla may have an overload of the name, whose callers need no hook.
+					triggers.add(Trigger.of(Trigger.Type.STATE, declarer + "." + method.name + method.desc, family));
 					break;
 				}
 			}
