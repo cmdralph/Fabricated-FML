@@ -163,6 +163,7 @@ class DiscoveryTest {
 		discovery.add(jar("evil.jar", mod("evil", "").text("../../evil", "x")));
 		discovery.add(jar("missing.jar", mod("missing", "").text(BUNDLE, bundled("inner", "nowhere.jar"))));
 		assertEquals(List.of("toml.jar", "evil.jar", "missing.jar"), discovery.refused().stream().map(Discovery.Refused::file).toList());
+		assertEquals(List.of(0, 0, 1), discovery.refused().stream().map(refused -> refused.known().size()).toList());
 		assertEquals(List.of("processor.jar"), discovery.unsupported().keySet().stream().map(Candidate::source).toList());
 		assertEquals(List.of("it changes classes itself"), List.copyOf(discovery.unsupported().values()));
 		assertTrue(discovery.refused().get(2).reason().contains("nowhere.jar"), discovery.refused().get(2).reason());

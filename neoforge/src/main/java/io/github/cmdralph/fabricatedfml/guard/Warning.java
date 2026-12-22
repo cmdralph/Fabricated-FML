@@ -17,7 +17,7 @@ import net.minecraft.network.chat.MutableComponent;
 /** What a player or a server's owner reads when a world would lose mods. */
 public final class Warning {
 	/** What fits on a small screen with the lines wrapped. */
-	private static final int SHOWN = 5;
+	private static final int SHOWN = 4;
 	private static final int SHOWN_REASON = 60;
 	private static final int MAX_REASON = 600;
 
@@ -34,6 +34,8 @@ public final class Warning {
 		for (Missing one : findings.missing()) {
 			text.append("\n  - ").append(name(one)).append(": ").append(one.reason().isEmpty() ? "not installed" : Lines.clean(one.reason(), MAX_REASON));
 		}
+		if (!findings.unread().isEmpty()) text.append("\nThese jars are there but can't be used, and may be why:");
+		for (String jar : findings.unread()) text.append("\n  - ").append(Lines.clean(jar, MAX_REASON));
 		text.append("\nInstall them again. If they are gone on purpose, back up the world and add ").append(quoted(findings.missing().stream().map(Missing::id)))
 				.append(" to the list confirmedMissingMods in config/").append(Config.FILE_NAME).append('.');
 		for (String problem : findings.settings()) text.append("\nA problem with that file: ").append(Lines.clean(problem, MAX_REASON));
@@ -65,6 +67,7 @@ public final class Warning {
 			text.append("\n").append(one.reason().isEmpty() ? Component.translatable("fabricated-fml.guard.not_installed", plain(name(one)))
 					: Component.translatable("fabricated-fml.guard.disabled", plain(name(one)), plain(Lines.clean(one.reason(), SHOWN_REASON))));
 		}
+		if (!findings.unread().isEmpty()) text.append("\n").append(Component.translatable("fabricated-fml.guard.unread", findings.unread().size()));
 		if (all > SHOWN) text.append("\n").append(Component.translatable("fabricated-fml.guard.more", all - SHOWN));
 		return text;
 	}

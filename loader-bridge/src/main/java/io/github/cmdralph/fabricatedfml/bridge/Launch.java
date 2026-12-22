@@ -46,6 +46,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
 import io.github.cmdralph.fabricatedfml.core.translate.World;
+import io.github.cmdralph.fabricatedfml.core.world.InstalledNow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,7 +88,7 @@ final class Launch {
 		List<Path> jars = candidates();
 		Path settings = loader.configDir().resolve(Config.FILE_NAME);
 		if (jars.isEmpty()) {
-			WorldGuard.set(new WorldGuard(List.of(), List.of(), () -> others(loader.installed()).keySet(), settings));
+			WorldGuard.set(new WorldGuard(InstalledNow.of(List.of(), List.of(), List.of()), () -> others(loader.installed()).keySet(), settings));
 			return;
 		}
 
@@ -112,7 +113,8 @@ final class Launch {
 		Outcome outcome = settle(config.config());
 		add(outcome);
 		write(outcome);
-		WorldGuard.set(new WorldGuard(outcome.resolution().loaded(), outcome.resolution().disabled(), environment.fabric()::keySet, settings));
+		WorldGuard.set(new WorldGuard(InstalledNow.of(outcome.resolution().loaded(), outcome.resolution().disabled(), discovery.refused()),
+				environment.fabric()::keySet, settings));
 		cache.finish(config.config().cacheUnusedLaunches());
 		LOGGER.info("{} of {} {} mods loaded in {} ms ({} translated, {} from the cache). Details: {}", outcome.mods().size(),
 				outcome.mods().size() + outcome.resolution().disabled().size() + discovery.refused().size(), platform.name(),

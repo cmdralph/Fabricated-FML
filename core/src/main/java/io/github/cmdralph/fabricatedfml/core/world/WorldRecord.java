@@ -92,7 +92,7 @@ public record WorldRecord(Map<String, Mod> mods) {
 
 	/**
 	 * The mods the world needs and doesn't get, by id. A bundled mod is named with the one that brought it, when that is
-	 * gone too. When that one still loads, the bundled mod is only missed if it is there but disabled: whether a mod still
+	 * gone too. When that one still loads, the bundled mod is only missed if it is there but disabled or unreadable: whether a mod still
 	 * brings another along is up to its author. The Fabric build of a mod is another matter, since nobody meant it to
 	 * replace what the platform's build brought.
 	 */
@@ -101,7 +101,8 @@ public record WorldRecord(Map<String, Mod> mods) {
 		new TreeMap<>(mods).forEach((id, mod) -> {
 			if (now.has(id)) return;
 			String reason = now.disabled().get(id);
-			boolean broughtAlong = mods.containsKey(mod.in()) && (now.mods().containsKey(mod.in()) || !now.has(mod.in()));
+			boolean broughtAlong = mods.containsKey(mod.in())
+					&& (now.mods().containsKey(mod.in()) ? !now.partial().contains(mod.in()) : !now.has(mod.in()));
 			if (reason != null || !broughtAlong) missing.add(new Missing(id, mod, reason == null ? "" : reason, along(id, now)));
 		});
 		return missing;

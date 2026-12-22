@@ -19,12 +19,13 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
+import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord.Missing;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord.Mod;
 
 class WorldRecordTest {
 	private static final Mod GEARS = new Mod("Gears", "1.2", "");
-	private static final InstalledNow NOTHING = new InstalledNow(Map.of(), Map.of(), Set.of());
+	private static final InstalledNow NOTHING = InstalledNow.of(List.of(), List.of(), List.of());
 
 	@TempDir
 	Path world;
@@ -106,33 +107,33 @@ class WorldRecordTest {
 	@Test
 	void aModThatIsGoneOrDisabledIsMissing() {
 		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "pipes", new Mod("Pipes", "2", ""), "wires", new Mod("Wires", "1", "")));
-		InstalledNow now = InstalledNow.of(List.of(jar("wires.jar", false, "wires")), List.of(new Rejection(jar("pipes.jar", false, "pipes"), "broken")), Set.of());
+		InstalledNow now = InstalledNow.of(List.of(jar("wires.jar", false, "wires")), List.of(new Rejection(jar("pipes.jar", false, "pipes"), "broken")), List.of());
 		assertEquals(List.of(new Missing("gears", GEARS, "", List.of()), new Missing("pipes", new Mod("Pipes", "2", ""), "broken", List.of())), record.missing(now));
 	}
 
 	@Test
 	void theFabricBuildOfAModStandsForIt() {
 		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "my_lib", GEARS, "dot.lib", GEARS, "my_cool_lib", GEARS));
-		assertEquals(List.of(), record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears", "my-lib", "dot-lib", "my-cool_lib"))));
+		assertEquals(List.of(), record.missing(NOTHING.with(Set.of("gears", "my-lib", "dot-lib", "my-cool_lib"))));
 	}
 
 	@Test
 	void aBundledModGoesWithTheOneThatBringsIt() {
 		Candidate gears = jar("gears.jar", false, "gears");
 		Candidate bundled = jar("gears.jar > lib.jar", true, "gearslib");
-		InstalledNow before = InstalledNow.of(List.of(bundled, gears), List.of(), Set.of());
+		InstalledNow before = InstalledNow.of(List.of(bundled, gears), List.of(), List.of());
 		WorldRecord record = new WorldRecord(before.mods());
 		assertEquals("gears", before.mods().get("gearslib").in());
 		assertEquals(List.of(new Missing("gears", before.mods().get("gears"), "", List.of("GEARSLIB"))), record.missing(NOTHING));
-		assertEquals(List.of(), ids(record.missing(InstalledNow.of(List.of(gears), List.of(), Set.of()))), "an update may drop it");
-		assertEquals(List.of("gearslib"), ids(record.missing(InstalledNow.of(List.of(gears), List.of(new Rejection(bundled, "broken")), Set.of()))));
+		assertEquals(List.of(), ids(record.missing(InstalledNow.of(List.of(gears), List.of(), List.of()))), "an update may drop it");
+		assertEquals(List.of("gearslib"), ids(record.missing(InstalledNow.of(List.of(gears), List.of(new Rejection(bundled, "broken")), List.of()))));
 	}
 
 	@Test
 	void theFabricBuildDoesNotStandForWhatTheOtherBroughtAlong() {
 		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "gearslib", new Mod("Gears Lib", "3", "gears")));
-		assertEquals(List.of("gearslib"), ids(record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears")))));
-		assertEquals(List.of(), record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears", "gearslib"))));
+		assertEquals(List.of("gearslib"), ids(record.missing(NOTHING.with(Set.of("gears")))));
+		assertEquals(List.of(), record.missing(NOTHING.with(Set.of("gears", "gearslib"))));
 	}
 
 	@Test
@@ -140,5 +141,24 @@ class WorldRecordTest {
 		WorldRecord now = new WorldRecord(Map.of("gears", new Mod("Gears", "2", "")));
 		WorldRecord before = new WorldRecord(Map.of("gears", GEARS, "pipes", GEARS));
 		assertEquals(Map.of("gears", new Mod("Gears", "2", ""), "pipes", GEARS), now.and(before).mods());
+	}
+
+	@Test
+	void whyAJarIsRefusedIsTold() {
+		WorldRecord record = new WorldRecord(Map.of("gears", GEARS));
+		InstalledNow known = InstalledNow.of(List.of(), List.of(), List.of(new Discovery.Refused("gears.jar", "damaged", List.of(jar("gears.jar", false, "gears")))));
+		assertEquals(List.of("damaged"), record.missing(known).stream().map(Missing::reason).toList());
+		assertEquals(List.of(), known.unread());
+		InstalledNow unknown = InstalledNow.of(List.of(), List.of(), List.of(new Discovery.Refused("gears.jar", "damaged", List.of())));
+		assertEquals(List.of(""), record.missing(unknown).stream().map(Missing::reason).toList());
+		assertEquals(List.of("gears.jar: damaged"), unknown.unread());
+	}
+
+	@Test
+	void aBundledJarThatCantBeReadIsNotTheAuthorsWish() {
+		Candidate gears = jar("gears.jar", false, "gears");
+		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "gearslib", new Mod("Gears Lib", "3", "gears")));
+		InstalledNow now = InstalledNow.of(List.of(gears), List.of(), List.of(new Discovery.Refused("gears.jar > lib.jar", "damaged", List.of())));
+		assertEquals(List.of("gearslib"), ids(record.missing(now)));
 	}
 }

@@ -7,5 +7,6 @@
   "fabricated-fml.guard.not_installed": "%s: not installed",
   "fabricated-fml.guard.disabled": "%s: %s",
   "fabricated-fml.guard.more": "and %s more",
+  "fabricated-fml.guard.unread": "Installed jars that can't be used and may be why: %s. See logs/fabricated-fml-report.txt.",
   "fabricated-fml.guard.damaged": "The list of mods this world was played with (%s) is damaged, so mods may be missing. Back the world up first."
 }

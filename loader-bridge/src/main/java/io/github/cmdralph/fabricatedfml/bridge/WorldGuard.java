@@ -11,8 +11,6 @@ import java.util.concurrent.Callable;
 
 import io.github.cmdralph.fabricatedfml.core.config.Config;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
-import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
-import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.world.InstalledNow;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord.Missing;
@@ -34,17 +32,20 @@ public final class WorldGuard {
 	 * @param confirmed those the settings say are gone on purpose
 	 * @param spent     ids the settings list as gone although the world doesn't miss them
 	 * @param settings  what is wrong with the settings file
+	 * @param unread    installed jars that can't be read, which may hold what is missing without a reason
 	 */
-	public record Findings(List<Missing> missing, String damaged, List<Missing> confirmed, List<String> spent, List<String> settings) {
+	public record Findings(List<Missing> missing, String damaged, List<Missing> confirmed, List<String> spent, List<String> settings,
+			List<String> unread) {
 		public Findings {
 			missing = List.copyOf(missing);
 			confirmed = List.copyOf(confirmed);
 			spent = List.copyOf(spent);
 			settings = List.copyOf(settings);
+			unread = List.copyOf(unread);
 		}
 
-		private Findings(List<Missing> missing, String damaged) {
-			this(missing, damaged, List.of(), List.of(), List.of());
+		private Findings(List<Missing> missing, String damaged, List<String> unread) {
+			this(missing, damaged, List.of(), List.of(), List.of(), unread);
 		}
 
 		public boolean fine() {
@@ -53,8 +54,8 @@ public final class WorldGuard {
 	}
 
 	/** @param fabric the ids of the Fabric mods, looked for only when a world needs them */
-	WorldGuard(List<Candidate> loaded, List<Rejection> disabled, Callable<Set<String>> fabric, Path config) {
-		this.mods = InstalledNow.of(loaded, disabled, Set.of());
+	WorldGuard(InstalledNow mods, Callable<Set<String>> fabric, Path config) {
+		this.mods = mods;
 		this.fabric = fabric;
 		this.config = config;
 	}
@@ -73,15 +74,17 @@ public final class WorldGuard {
 		try {
 			record = WorldRecord.read(world);
 		} catch (JsonException | IOException e) {
-			return new Findings(List.of(), String.valueOf(e.getMessage()));
+			return new Findings(List.of(), String.valueOf(e.getMessage()), List.of());
 		}
 		List<Missing> missing = record.missing(mods);
-		if (missing.isEmpty()) return new Findings(missing, null);
+		if (missing.isEmpty()) return new Findings(missing, null, List.of());
 		try {
-			return new Findings(record.missing(new InstalledNow(mods.mods(), mods.disabled(), fabric.call())), null);
+			missing = record.missing(mods.with(fabric.call()));
 		} catch (Exception e) {
 			throw new IllegalStateException("Could not look at the installed Fabric mods", e);
 		}
+		boolean unexplained = missing.stream().anyMatch(one -> one.reason().isEmpty());
+		return new Findings(missing, null, unexplained ? mods.unread() : List.of());
 	}
 
 	/** The same for a dedicated server, where nobody can be asked: its settings say what is gone on purpose. */
@@ -94,7 +97,7 @@ public final class WorldGuard {
 		List<Missing> missing = found.missing().stream().filter(one -> !listed.contains(one.id())).toList();
 		List<String> spent = new ArrayList<>(listed);
 		found.missing().forEach(one -> spent.remove(one.id()));
-		return new Findings(missing, found.damaged(), confirmed, found.damaged() == null ? spent : List.of(), settings.warnings());
+		return new Findings(missing, found.damaged(), confirmed, found.damaged() == null ? spent : List.of(), settings.warnings(), found.unread());
 	}
 
 	/**

@@ -36,10 +36,11 @@ public final class Discovery {
 	private static final int MAX_BUNDLED = 1024;
 	private static final long MAX_BUNDLED_BYTES = 1L << 30;
 
-	/** A jar that can't be used and whose mods aren't known. */
-	public record Refused(String file, String reason) {
+	/** A jar that can't be used. {@code known} are those of its mods that were found before that turned out. */
+	public record Refused(String file, String reason, List<Candidate> known) {
 		public Refused {
 			reason = Lines.clean(reason, 8000);
+			known = List.copyOf(known);
 		}
 	}
 
@@ -108,9 +109,11 @@ public final class Discovery {
 			}
 		} catch (IOException e) {
 			// Without all of its parts none of them is used.
-			mods.subList(modsBefore, mods.size()).clear();
+			List<ModJar> found = mods.subList(modsBefore, mods.size());
+			List<Candidate> known = found.stream().map(ModJar::candidate).toList();
+			found.clear();
 			bundled.subList(bundledBefore, bundled.size()).clear();
-			refused.add(new Refused(name, "the jar can't be used: " + e.getMessage()));
+			refused.add(new Refused(name, "the jar can't be used: " + e.getMessage(), known));
 		}
 	}
 
@@ -123,7 +126,7 @@ public final class Discovery {
 			if (reason == null) return candidate;
 			unsupported.put(candidate, reason);
 		} catch (MetadataException e) {
-			refused.add(new Refused(source, e.getMessage()));
+			refused.add(new Refused(source, e.getMessage(), List.of()));
 		}
 		return null;
 	}

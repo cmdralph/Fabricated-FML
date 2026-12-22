@@ -18,6 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
+import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
+import io.github.cmdralph.fabricatedfml.core.world.InstalledNow;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord.Missing;
 
@@ -40,7 +42,7 @@ class WorldGuardTest {
 	}
 
 	private WorldGuard with(String... ids) {
-		return new WorldGuard(Arrays.stream(ids).map(WorldGuardTest::jar).toList(), List.of(), Set::of, settings);
+		return new WorldGuard(InstalledNow.of(Arrays.stream(ids).map(WorldGuardTest::jar).toList(), List.of(), List.of()), Set::of, settings);
 	}
 
 	private void play(WorldGuard guard) throws IOException {
@@ -68,13 +70,13 @@ class WorldGuardTest {
 
 	@Test
 	void whyAModIsDisabledIsPassedOn() {
-		WorldGuard guard = new WorldGuard(List.of(jar("gears")), List.of(new Rejection(jar("pipes"), "it is broken")), Set::of, settings);
+		WorldGuard guard = new WorldGuard(InstalledNow.of(List.of(jar("gears")), List.of(new Rejection(jar("pipes"), "it is broken")), List.of()), Set::of, settings);
 		assertEquals(List.of("it is broken"), guard.check(world).missing().stream().map(Missing::reason).toList());
 	}
 
 	@Test
 	void theFabricBuildStandsForAMod() {
-		assertTrue(new WorldGuard(List.of(), List.of(), () -> Set.of("gears", "pipes"), settings).check(world).fine());
+		assertTrue(new WorldGuard(InstalledNow.of(List.of(), List.of(), List.of()), () -> Set.of("gears", "pipes"), settings).check(world).fine());
 	}
 
 	@Test
@@ -130,5 +132,13 @@ class WorldGuardTest {
 		Files.writeString(world.resolve(WorldRecord.FILE), "{");
 		with("gears").starting(world);
 		assertEquals(List.of("gears"), ids(with().check(world).missing()));
+	}
+
+	@Test
+	void unreadJarsAreNamedOnlyWhenTheyMayExplainSomething() {
+		List<Discovery.Refused> refused = List.of(new Discovery.Refused("x.jar", "damaged", List.of()));
+		assertEquals(List.of("x.jar: damaged"), new WorldGuard(InstalledNow.of(List.of(jar("gears")), List.of(), refused), Set::of, settings).check(world).unread());
+		InstalledNow explained = InstalledNow.of(List.of(jar("gears")), List.of(new Rejection(jar("pipes"), "it is broken")), refused);
+		assertEquals(List.of(), new WorldGuard(explained, Set::of, settings).check(world).unread());
 	}
 }
