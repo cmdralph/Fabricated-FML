@@ -168,7 +168,7 @@ public final class Settling {
 				Map<Candidate, String> instead = new LinkedHashMap<>();
 				resolution.replaced().values().stream().filter(used -> !before.contains(used)).forEach(used -> instead.put(used, ""));
 				if (instead.isEmpty()) return Optional.empty();
-				addTheirJars(instead, left, before, rounds);
+				addTheirJars(instead, left, rounds);
 				left.removeAll(instead.keySet());
 				continue;
 			}
@@ -185,7 +185,7 @@ public final class Settling {
 				}
 				return Optional.empty();
 			}
-			addTheirJars(broken, left, before, rounds);
+			addTheirJars(broken, left, rounds);
 			found.putAll(broken);
 			left.removeAll(broken.keySet());
 		}
@@ -201,7 +201,7 @@ public final class Settling {
 				if (used.contains(rejection.candidate()) && !kept.contains(rejection.candidate())) broken.put(rejection.candidate(), rejection.reason());
 			}
 			if (broken.isEmpty()) return resolution;
-			addTheirJars(broken, left, kept, rounds);
+			addTheirJars(broken, left, rounds);
 			left.removeAll(broken.keySet());
 		}
 	}
@@ -231,18 +231,14 @@ public final class Settling {
 		return "other copies of some of its classes are used, from " + others + ": " + problems;
 	}
 
-	/**
-	 * Adds the other mods of a jar whose mods are at fault again and again.
-	 *
-	 * @param kept those that stay all the same
-	 */
-	private static void addTheirJars(Map<Candidate, String> broken, Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
+	/** Adds the other mods of a jar whose mods are at fault again and again. */
+	private static void addTheirJars(Map<Candidate, String> broken, Set<Candidate> left, Map<String, Integer> rounds) {
 		Map<String, String> jars = new HashMap<>();
 		broken.forEach((candidate, reason) -> jars.putIfAbsent(candidate.jar(), Resolver.alsoHolding(candidate, reason)));
 		jars.keySet().removeIf(jar -> rounds.merge(jar, 1, Integer::sum) <= PATIENCE);
 		for (Candidate candidate : left) {
 			String reason = jars.get(candidate.jar());
-			if (reason != null && !kept.contains(candidate)) broken.putIfAbsent(candidate, reason);
+			if (reason != null) broken.putIfAbsent(candidate, reason);
 		}
 	}
 
