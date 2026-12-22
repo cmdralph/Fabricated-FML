@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,8 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
  */
 public final class Translator {
 	private static final String FORMAT = "1";
+	/** For all of a mod's access transformers together: the platform's own, far longer than any mod's, is a tenth of this. */
+	private static final int MAX_ACCESS = 4 << 20;
 	private static final String OVERLAY = "overlay.jar";
 	private static final String TWEAKS = "mod.classtweaker";
 	/** In an entry: the hash of what all mixins together add to the game. */
@@ -152,10 +155,14 @@ public final class Translator {
 	/** Files that are listed but not there are skipped, as on the platform. */
 	private static Access accessTransformers(ModJar mod, SafeArchive jar) {
 		Access access = new Access(new ArrayList<>(), new ArrayList<>());
-		for (String path : mod.file().accessTransformers()) {
+		int room = MAX_ACCESS;
+		for (String path : new LinkedHashSet<>(mod.file().accessTransformers())) {
 			try {
-				String text = jar.readText(path);
-				if (text != null) access.texts().add(text);
+				byte[] data = jar.read(path, room);
+				if (data != null) {
+					room -= data.length;
+					access.texts().add(new String(data, StandardCharsets.UTF_8));
+				}
 			} catch (ArchiveException e) {
 				access.problems().add("its access transformer can't be read: " + e.getMessage());
 			}

@@ -22,8 +22,12 @@ public final class ModsTomlParser {
 	public static final String NEOFORGE_PATH = "META-INF/neoforge.mods.toml";
 	public static final String DEFAULT_ACCESS_TRANSFORMER = "META-INF/accesstransformer.cfg";
 	/** No real file comes near this; the parser is recursive and reads untrusted text. */
-	private static final int MAX_LENGTH = 1 << 20;
+	public static final int MAX_LENGTH = 1 << 20;
 	private static final int MAX_NESTING = 64;
+	/** No real mod lists more than a few dozen; each is read and checked. */
+	private static final int MAX_LISTED = 256;
+	/** Versions are searched and compared part by part; no real one comes near this. */
+	private static final int MAX_VERSION = 256;
 	private static final Pattern MOD_ID = Pattern.compile("^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$");
 	private static final Pattern VERSION = Pattern.compile("^\\d+.*");
 	private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]*)}");
@@ -59,7 +63,7 @@ public final class ModsTomlParser {
 		if (mods.isEmpty()) throw new MetadataException("its mods.toml declares no mod");
 		if (mods.stream().map(Mod::id).distinct().count() != mods.size()) throw new MetadataException("its mods.toml declares a mod id twice");
 		List<String> transformers = new ArrayList<>();
-		for (UnmodifiableConfig entry : tables(file, "accessTransformers")) transformers.add(required(entry, "file", "an access transformer"));
+		for (UnmodifiableConfig entry : listed(file, "accessTransformers")) transformers.add(required(entry, "file", "an access transformer"));
 		return new ModFile(loader == null || loader.equals("lowcodefml") ? "javafml" : loader, loaderVersion, license, mods,
 				mixins(file), transformers.isEmpty() ? List.of(DEFAULT_ACCESS_TRANSFORMER) : transformers);
 	}
@@ -69,6 +73,8 @@ public final class ModsTomlParser {
 		String id = required(entry, "modId", "a mod");
 		if (!isModId(id)) throw new MetadataException("'" + id + "' is no valid mod id");
 		String declared = string(entry, "version");
+		// Before the placeholders are looked for, which takes the square of the length where one is never closed.
+		if (declared != null) bounded(declared.length(), id);
 		String version = declared == null ? "1" : substitute(declared, key -> {
 			if (key.equals("file.jarVersion")) return jarVersion == null ? "0.0NONE" : jarVersion;
 			if (key.startsWith("file.")) {
@@ -76,7 +82,7 @@ public final class ModsTomlParser {
 				return String.valueOf(value);
 			}
 			return key;
-		});
+		}, id);
 		if (!VERSION.matcher(version).matches()) throw new MetadataException("the version '" + version + "' of " + id + " doesn't start with a number");
 		List<Dependency> dependencies = new ArrayList<>();
 		if (file.get(List.of("dependencies")) instanceof UnmodifiableConfig all) {
@@ -100,10 +106,12 @@ public final class ModsTomlParser {
 
 	private static List<MixinConfig> mixins(UnmodifiableConfig file) throws MetadataException {
 		List<MixinConfig> configs = new ArrayList<>();
-		for (UnmodifiableConfig entry : tables(file, "mixins")) {
+		for (UnmodifiableConfig entry : listed(file, "mixins")) {
 			List<String> needed = new ArrayList<>();
 			if (entry.get(List.of("requiredMods")) instanceof List<?> list) list.forEach(id -> needed.add(String.valueOf(id)));
-			configs.add(new MixinConfig(required(entry, "config", "a mixin entry"), needed, string(entry, "behaviorVersion")));
+			String behaviour = string(entry, "behaviorVersion");
+			if (behaviour != null && behaviour.length() > MAX_VERSION) throw new MetadataException("a behaviorVersion in its mods.toml is too long");
+			configs.add(new MixinConfig(required(entry, "config", "a mixin entry"), needed, behaviour));
 		}
 		return configs;
 	}
@@ -127,6 +135,12 @@ public final class ModsTomlParser {
 		return tables;
 	}
 
+	private static List<UnmodifiableConfig> listed(UnmodifiableConfig file, String key) throws MetadataException {
+		List<UnmodifiableConfig> tables = tables(file, key);
+		if (tables.size() > MAX_LISTED) throw new MetadataException("its mods.toml lists more than " + MAX_LISTED + " " + key);
+		return tables;
+	}
+
 	private static String required(UnmodifiableConfig entry, String key, String what) throws MetadataException {
 		String value = string(entry, key);
 		if (value == null || value.isEmpty()) throw new MetadataException(what + " in its mods.toml has no " + key);
@@ -143,11 +157,22 @@ public final class ModsTomlParser {
 		return value == null ? other : value;
 	}
 
-	private static String substitute(String text, Function<String, String> values) {
+	private static String substitute(String text, Function<String, String> values, String id) throws MetadataException {
 		Matcher matcher = PLACEHOLDER.matcher(text);
 		StringBuilder out = new StringBuilder();
-		while (matcher.find()) matcher.appendReplacement(out, Matcher.quoteReplacement(values.apply(matcher.group(1))));
-		return matcher.appendTail(out).toString();
+		while (matcher.find()) {
+			String value = values.apply(matcher.group(1));
+			// Each may be as long as the file, and there may be many.
+			bounded(out.length() + value.length(), id);
+			matcher.appendReplacement(out, Matcher.quoteReplacement(value));
+		}
+		matcher.appendTail(out);
+		bounded(out.length(), id);
+		return out.toString();
+	}
+
+	private static void bounded(int length, String id) throws MetadataException {
+		if (length > MAX_VERSION) throw new MetadataException("the version of " + id + " is too long");
 	}
 
 	/** An upper bound of how deep arrays and inline tables nest: brackets in strings count too, which only makes it stricter. */

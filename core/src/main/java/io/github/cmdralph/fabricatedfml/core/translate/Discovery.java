@@ -16,6 +16,7 @@ import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.zip.ZipFile;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
@@ -37,6 +38,9 @@ public final class Discovery {
 
 	/** A jar that can't be used and whose mods aren't known. */
 	public record Refused(String file, String reason) {
+		public Refused {
+			reason = Lines.clean(reason, 8000);
+		}
 	}
 
 	/** @param parent the jar that bundles it */
@@ -77,7 +81,7 @@ public final class Discovery {
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			if (!archive.contains(platform.metadataPath()) || !archive.contains(FABRIC_METADATA)) return Map.of();
 			Map<String, String> versions = new LinkedHashMap<>();
-			for (ModFile.Mod mod : ModsTomlParser.parse(archive.readText(platform.metadataPath()), jarVersion(archive)).mods()) {
+			for (ModFile.Mod mod : ModsTomlParser.parse(metadata(archive, platform), jarVersion(archive)).mods()) {
 				versions.put(mod.id(), mod.version());
 			}
 			return versions;
@@ -110,7 +114,7 @@ public final class Discovery {
 	/** The jar's metadata, or null when it can't be used, which is then in {@link #refused} or {@link #unsupported()}. */
 	private Candidate candidate(SafeArchive archive, String source, boolean nested) throws IOException {
 		try {
-			ModFile file = ModsTomlParser.parse(archive.readText(platform.metadataPath()), jarVersion(archive));
+			ModFile file = ModsTomlParser.parse(metadata(archive, platform), jarVersion(archive));
 			Candidate candidate = new Candidate(file, source, nested);
 			String reason = unsupported(archive, file);
 			if (reason == null) return candidate;
@@ -132,10 +136,16 @@ public final class Discovery {
 		return null;
 	}
 
+	private static String metadata(SafeArchive archive, Platform platform) throws ArchiveException {
+		return new String(archive.read(platform.metadataPath(), ModsTomlParser.MAX_LENGTH), StandardCharsets.UTF_8);
+	}
+
 	private static String jarVersion(SafeArchive archive) throws IOException {
 		if (!archive.contains("META-INF/MANIFEST.MF")) return null;
 		try {
-			return new Manifest(new ByteArrayInputStream(archive.read("META-INF/MANIFEST.MF"))).getMainAttributes()
+			byte[] manifest = archive.read("META-INF/MANIFEST.MF");
+			// The version is in the first section; a large manifest's others, one for each entry, take long to parse.
+			return new Manifest(new ByteArrayInputStream(manifest, 0, firstSection(manifest))).getMainAttributes()
 					.getValue(Attributes.Name.IMPLEMENTATION_VERSION);
 		} catch (ArchiveException e) {
 			throw e;
@@ -144,11 +154,21 @@ public final class Discovery {
 		}
 	}
 
+	/** How many bytes the manifest's main section takes, with the empty line that ends it. */
+	private static int firstSection(byte[] manifest) {
+		for (int i = 0; i < manifest.length; i++) {
+			if (manifest[i] != '\n' && manifest[i] != '\r') continue;
+			int next = manifest[i] == '\r' && i + 1 < manifest.length && manifest[i + 1] == '\n' ? i + 2 : i + 1;
+			if (next < manifest.length && (manifest[next] == '\n' || manifest[next] == '\r')) return next + 1;
+		}
+		return manifest.length;
+	}
+
 	private void nested(SafeArchive archive, String sha, String source, Candidate parent, int depth) throws IOException {
 		if (!archive.contains(NestedJars.METADATA_PATH)) return;
 		List<NestedJar> jars;
 		try {
-			jars = NestedJars.parse(new String(archive.read(NestedJars.METADATA_PATH), StandardCharsets.UTF_8));
+			jars = NestedJars.parse(new String(archive.read(NestedJars.METADATA_PATH, NestedJars.MAX_LENGTH), StandardCharsets.UTF_8));
 		} catch (MetadataException e) {
 			throw new ArchiveException(e.getMessage(), e);
 		}

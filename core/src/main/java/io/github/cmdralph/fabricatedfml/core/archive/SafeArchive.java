@@ -294,6 +294,16 @@ public final class SafeArchive implements Closeable {
 				: "exceeds the decompression limit"));
 	}
 
+	/** {@link #read} for what is parsed as a whole: a larger entry is refused before it is inflated. */
+	public byte[] read(String name, int maxBytes) throws ArchiveException {
+		ZipEntry entry = entries.get(name);
+		// What it holds is checked against what it declares as it is read.
+		if (entry != null && entry.getSize() > maxBytes) {
+			throw new ArchiveException("Entry '" + name + "' is " + entry.getSize() + " bytes; at most " + maxBytes + " are read of its kind");
+		}
+		return read(name);
+	}
+
 	/** Reads an entry as UTF-8 text, or returns {@code null} if absent. */
 	public String readText(String name) throws ArchiveException {
 		byte[] data = read(name);
