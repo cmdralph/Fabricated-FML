@@ -175,8 +175,28 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value, Map<String, Pla
 
 	/** The instructions that compute what is stored, or null when they aren't in one piece or not always run. */
 	private static List<AbstractInsnNode> value(ClassNode owner, MethodNode method, FieldInsnNode put, boolean parameters) {
+		if (filledLater(method, put)) return null;
 		List<AbstractInsnNode> value = Expression.of(owner, method, put, parameters);
 		return value == null || conditional(method, method.instructions.indexOf(value.get(0)), method.instructions.indexOf(put)) ? null : value;
+	}
+
+	/**
+	 * Whether a later statement uses the field for its own sake, as {@code MAP.put(...)} does: the value alone would lack
+	 * what that does to it. Reading it for another field's value is no such use.
+	 */
+	private static boolean filledLater(MethodNode method, FieldInsnNode put) {
+		boolean read = false;
+		for (AbstractInsnNode insn = put.getNext(); insn != null; insn = insn.getNext()) {
+			if (insn instanceof FieldInsnNode field) {
+				boolean store = field.getOpcode() == Opcodes.PUTSTATIC || field.getOpcode() == Opcodes.PUTFIELD;
+				if (store) read = false;
+				else read |= field.owner.equals(put.owner) && field.name.equals(put.name) && field.desc.equals(put.desc);
+			} else if (read && (insn.getOpcode() == Opcodes.POP || insn.getOpcode() == Opcodes.POP2
+					|| insn instanceof MethodInsnNode call && !call.name.equals("<init>") && call.desc.endsWith(")V"))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Whether a jump can skip the instructions between two places, or lands among them. */

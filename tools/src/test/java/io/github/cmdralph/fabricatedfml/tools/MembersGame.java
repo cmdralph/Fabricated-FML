@@ -199,6 +199,22 @@ final class MembersGame {
 				+		this.size = size;
 				+	}
 				}
+				""").add("net/minecraft/t/Filled", """
+				package net.minecraft.t;
+				public class Filled {
+				+	public static final java.util.List<String> KEY = new java.util.ArrayList<>();
+				+	public static final java.util.List<String> USES_KEY = new java.util.ArrayList<>(KEY);
+				+	public static final java.util.List<String> FILLED = new java.util.ArrayList<>();
+				+	public java.util.List<String> held = new java.util.ArrayList<>();
+				+	static {
+				+		FILLED.add("a");
+				+	}
+
+				-	public Filled() {}
+				+	public Filled() {
+				+		this.held.addAll(FILLED);
+				+	}
+				}
 				""").add("net/minecraft/t/Action", """
 				package net.minecraft.t;
 				public interface Action {

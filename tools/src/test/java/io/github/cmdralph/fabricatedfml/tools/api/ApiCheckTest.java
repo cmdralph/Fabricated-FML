@@ -117,6 +117,16 @@ class ApiCheckTest {
 	}
 
 	@Test
+	void skipsClassesThatOnlyCarryCode() throws Exception {
+		String carriers = API.substring(0, API.lastIndexOf('/'));
+		Map<String, Object> report = check("--carriers", carriers);
+		assertEquals(List.of(), references(report));
+		assertEquals(0, number(report, "classesChecked"));
+		assertEquals(3, number(report, "classesSkipped"));
+		assertEquals(2, number(check("--carriers", carriers.substring(0, carriers.length() - 1)), "classesChecked"));
+	}
+
+	@Test
 	void additionsCloseAGap() throws Exception {
 		Path additions = Files.writeString(dir.resolve("additions.json"), "{\"" + LEVEL + "\": [\"getData()V\"]}");
 		List<String> found = references(check("--additions", additions.toString()));

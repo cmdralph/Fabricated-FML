@@ -69,7 +69,7 @@ public final class ApiCheck {
 			try {
 				ClassNode node = new ClassNode();
 				new ClassReader(each.getValue()).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-				if (isMixin(node)) {
+				if (isMixin(node) || options.carriers() != null && node.name.startsWith(options.carriers() + "/")) {
 					skipped++;
 					continue;
 				}

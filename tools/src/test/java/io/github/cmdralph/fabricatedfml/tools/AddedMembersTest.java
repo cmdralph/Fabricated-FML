@@ -174,6 +174,14 @@ class AddedMembersTest {
 	}
 
 	@Test
+	void leavesOutFieldsThatAreFilledAfterTheyGetTheirValue() {
+		String filled = "net/minecraft/t/Filled";
+		assertEquals("needs-initialiser", leftOut.get(filled + "#FILLED:Ljava/util/List;"));
+		assertEquals("needs-initialiser", leftOut.get(filled + "#held:Ljava/util/List;"));
+		assertEquals(List.of("KEY", "USES_KEY"), mixin(MixinWriter.PACKAGE + filled + "Members").fields.stream().map(field -> field.name).toList());
+	}
+
+	@Test
 	void findsInitialisersInTheConstructorsVanillaOnesHandOverTo() {
 		ClassNode chain = mixin(MixinWriter.PACKAGE + "net/minecraft/t/ChainMembers");
 		assertEquals(List.of("items"), chain.fields.stream().map(field -> field.name).toList());
@@ -226,7 +234,7 @@ class AddedMembersTest {
 	@Test
 	void splitsMixinsBySide() {
 		assertEquals(List.of("net.minecraft.t.ScreenMembers"), result.config().get("client"));
-		assertEquals(Stream.of("Action", "Built", "Chain", "Given", "Kind", "Loose", "Named", "Needs", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
+		assertEquals(Stream.of("Action", "Built", "Chain", "Filled", "Given", "Kind", "Loose", "Named", "Needs", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
 				.map(name -> "net.minecraft.t." + name + "Members").toList(), result.config().get("mixins"));
 		assertTrue((mixin(MixinWriter.PACKAGE + "net/minecraft/t/ActionMembers").access & Opcodes.ACC_INTERFACE) != 0);
 		assertEquals(Boolean.TRUE, result.config().get("required"));
