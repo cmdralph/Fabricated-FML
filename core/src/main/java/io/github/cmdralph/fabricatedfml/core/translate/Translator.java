@@ -132,7 +132,7 @@ public final class Translator {
 
 	/**
 	 * @param reads the classes of other mods it looked at, there or not, each with its hash
-	 * @param size  about how many bytes it takes
+	 * @param size  about how many bytes it takes, with the members of the mod's classes
 	 */
 	private record Checked(Prepared prepared, List<String> broken, Verdict found, Map<String, String> reads, long size) {
 	}
@@ -543,11 +543,12 @@ public final class Translator {
 			if (type.startsWith("java/") || reads.containsKey(type) || length.get() > MAX_READS) return;
 			if (!inBase(world, type) && reads.put(type, hash(world, type, hashes)) == null) length.addAndGet(type.length());
 		};
-		Verdict found = verifier.verify(job.jar(), job.libraries(), job.configs(), note);
+		AtomicLong members = new AtomicLong();
+		Verdict found = verifier.verify(job.jar(), job.libraries(), job.configs(), note, members::addAndGet);
 		List<String> broken = new ArrayList<>(one.broken());
 		broken.addAll(found.broken());
 		if (length.get() > MAX_READS) broken.add("it names more classes of other mods than can be kept track of");
-		return new Checked(one, broken, found, reads, size(reads) + size(broken) + size(found.unproven()));
+		return new Checked(one, broken, found, reads, members.get() + size(reads) + size(broken) + size(found.unproven()));
 	}
 
 	/** Only when all are checked: what one jar's checks read of another may turn out to be wrong until then. */

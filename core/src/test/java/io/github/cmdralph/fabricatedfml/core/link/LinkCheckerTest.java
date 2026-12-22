@@ -712,6 +712,67 @@ class LinkCheckerTest {
 		assertEquals(none(), world.problems());
 	}
 
+	/** Every mod that uses the class would depend on them, and on all that they extend. */
+	@Test
+	void whatMixinsGiveIsLookedAtOnlyWhereSomethingIsMissing() {
+		List<String> given = IntStream.range(0, 20).mapToObj(i -> "evil/I" + i).toList();
+		given.forEach(name -> world.add(INTERFACE | PUBLIC, name, OBJECT, IntStream.range(0, 50).mapToObj(i -> name + "/" + i + "x".repeat(200)).toList(), writer -> {
+		}));
+		world.add(PUBLIC, "game/Block", OBJECT, List.of(), writer -> empty(writer, PUBLIC, "there", "()V"));
+		world.type("mod/Below", "game/Block");
+		world.additions.put("game/Block", given);
+		Set<String> asked = ConcurrentHashMap.newKeySet();
+		ClassIndex index = world.index().view(Map.of(), asked::add);
+		world.use("mod/Use", "game/Block", code -> call(code, INVOKEVIRTUAL, "mod/Below", "there", "()V"));
+		assertEquals(List.of(), new LinkChecker(index).check(world.node("mod/Use")));
+		assertEquals(Set.of("mod/Use", "mod/Below", "game/Block", OBJECT), asked);
+
+		world.use("mod/Other", "game/Block", code -> call(code, INVOKEVIRTUAL, "mod/Below", "gone", "()V"));
+		assertEquals(List.of(), new LinkChecker(index).check(world.node("mod/Other")), "nobody knows what the rest have");
+		assertEquals(ClassIndex.Resolution.UNKNOWN, index.resolveMethod("mod/Below", "gone()V"));
+		assertTrue(asked.stream().mapToInt(String::length).sum() < 20_000, asked.size() + " asked for");
+	}
+
+	/** The interface has the code of a method that another, which the class has itself, only declares. */
+	@Test
+	void whatAMixinGivesMayImplementWhatTheClassHasToHave() {
+		world.add(INTERFACE | PUBLIC, "game/Shape", OBJECT, List.of(), writer -> method(writer, PUBLIC | ABSTRACT, "draw", "()V"));
+		world.add(PUBLIC | ABSTRACT, "game/Base", OBJECT, List.of("game/Shape"), writer -> {
+		});
+		world.add(INTERFACE | PUBLIC, "compat/Round", OBJECT, List.of("game/Shape"), writer -> empty(writer, PUBLIC, "draw", "()V"));
+		world.add(PUBLIC, "mod/Use", "game/Base", List.of(), writer -> method(writer, PUBLIC, "run", "()V", code -> {
+			code.visitVarInsn(Opcodes.ALOAD, 0);
+			call(code, INVOKESPECIAL, "game/Base", "draw", "()V");
+			code.visitInsn(Opcodes.RETURN);
+		}));
+		assertEquals(List.of("ABSTRACT_METHOD game/Shape draw()V", "ABSTRACT_METHOD game/Shape draw()V"), world.problems());
+		world.additions.put("game/Base", List.of("compat/Round"));
+		assertEquals(none(), world.problems());
+	}
+
+	/** Its file is too large to look into, not absent, and nothing is known of what it has. */
+	@Test
+	void aClassTooLargeToLookIntoIsThere() {
+		world.add(PUBLIC | ABSTRACT, "mod/Large", "game/Base", List.of(), writer -> {
+			empty(writer, PUBLIC | STATIC, "own", "()V");
+			for (int i = 0; i < 20; i++) writer.visitField(PUBLIC | STATIC | Opcodes.ACC_FINAL, "text" + i, "Ljava/lang/String;", null, i + "x".repeat(60_000)).visitEnd();
+		});
+		world.add(PUBLIC | ABSTRACT, "game/Base", OBJECT, List.of(), writer -> {
+			method(writer, PUBLIC | ABSTRACT, "draw", "()V");
+			empty(writer, World.PRIVATE | STATIC, "own", "()V");
+		});
+		world.use("mod/Use", "mod/Large", code -> {
+			call(code, INVOKESTATIC, "mod/Large", "own", "()V");
+			call(code, INVOKESTATIC, "mod/Large", "other", "()V");
+			code.visitFieldInsn(GETSTATIC, "mod/Large", "text1", "Ljava/lang/String;");
+			code.visitTypeInsn(Opcodes.NEW, "mod/Large");
+			code.visitInsn(Opcodes.DUP);
+			call(code, INVOKESPECIAL, "mod/Large", "<init>", "(I)V");
+		});
+		assertEquals(List.of("INCOMPATIBLE_CLASS mod/Large"), world.problems());
+		assertEquals(ClassIndex.Resolution.UNKNOWN, world.index().resolveMethod("mod/Use", "gone()V"));
+	}
+
 	/** Past the limit nobody knows what is there, so nothing is said of it. */
 	@Test
 	void moreInterfacesThanAreFollowedMakeNothingMissing() {

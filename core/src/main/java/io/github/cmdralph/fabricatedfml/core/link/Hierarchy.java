@@ -10,9 +10,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex.ClassInfo;
 
 /**
@@ -21,13 +23,13 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex.ClassInfo;
  * kept with the result of every mod that uses the class.
  *
  * @param chain      the class, its superclass and so on, as far as they are there
- * @param interfaces every superinterface of those that is there, nearest first; last those only mixins give
- * @param mixedIn    the names of the interfaces that are only there because of mixins
+ * @param interfaces every superinterface of those that is there, nearest first; without those only mixins give, but for
+ *                   {@link #widened}
  * @param missing    the first supertype that is not there, or {@code null}. An interface that a mixin gives doesn't count: the
  *                   mixin may be left out, and if not, that is a fault of the mod that brings it
- * @param isCut      whether there is more than was followed
+ * @param isCut      whether there is more than was followed or looked into
  */
-record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, Set<String> mixedIn, String missing, boolean isCut) {
+record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, String missing, boolean isCut) {
 	/** Superclasses, and interfaces, there or not: far past what real code has, which is a few dozen at most. */
 	private static final int LIMIT = 1024;
 
@@ -65,18 +67,22 @@ record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, Set<String
 			interfaces.put(next, found);
 			search.lookFor(found.ownInterfaces());
 		}
-		Set<String> own = Set.copyOf(interfaces.keySet());
-		for (Type each : chain) search.lookFor(each.info().interfaces());
-		for (ClassInfo each : List.copyOf(interfaces.values())) search.lookFor(each.interfaces());
-		for (String next = search.next(); next != null; next = search.next()) {
-			ClassInfo found = world.apply(next);
-			if (found == null) continue;
-			interfaces.put(next, found);
-			search.lookFor(found.interfaces());
-		}
-		Set<String> mixedIn = new HashSet<>(interfaces.keySet());
-		mixedIn.removeAll(own);
-		return new Hierarchy(List.copyOf(chain), Collections.unmodifiableMap(interfaces), Set.copyOf(mixedIn), missing, isCut || search.isCut);
+		isCut |= search.isCut || chain.stream().anyMatch(each -> each.info().isPartial()) || interfaces.values().stream().anyMatch(ClassInfo::isPartial);
+		return new Hierarchy(List.copyOf(chain), Collections.unmodifiableMap(interfaces), missing, isCut);
+	}
+
+	/** This with the interfaces that only mixins give to its types; itself where there are none. */
+	Hierarchy widened(ClassIndex world) {
+		List<ClassInfo> types = Stream.concat(chain.stream().map(Type::info), interfaces.values().stream()).toList();
+		if (types.stream().allMatch(type -> type.added().isEmpty())) return this;
+		Set<String> known = new HashSet<>(interfaces.keySet());
+		chain.forEach(type -> known.add(type.name()));
+		ClassIndex.Given given = world.given(types, known);
+		if (given.interfaces().isEmpty() && !given.isCut()) return this;
+		Map<String, ClassInfo> all = new LinkedHashMap<>(interfaces);
+		all.putAll(given.interfaces());
+		return new Hierarchy(chain, Collections.unmodifiableMap(all), missing,
+				isCut || given.isCut() || given.interfaces().values().stream().anyMatch(ClassInfo::isPartial));
 	}
 
 	/** The names still to look up, each once. */

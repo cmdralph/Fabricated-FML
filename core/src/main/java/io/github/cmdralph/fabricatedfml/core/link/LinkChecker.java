@@ -40,7 +40,7 @@ public final class LinkChecker {
 		ClassChecks.supertypes(resolver, self, found);
 		ClassChecks.finalOverrides(self, found);
 		if ((self.self().access() & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE)) == 0) {
-			ClassChecks.unimplemented(node.name, self, found);
+			ClassChecks.unimplemented(resolver, node.name, self, found);
 		}
 		try {
 			checkCode(node, self, found);

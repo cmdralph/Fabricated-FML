@@ -125,18 +125,22 @@ public final class Seams {
 	 */
 	private static boolean isBelow(String type, String above, ClassIndex world) {
 		Set<String> seen = new HashSet<>(List.of(type));
+		List<ClassIndex.ClassInfo> found = new ArrayList<>();
 		Deque<String> queue = new ArrayDeque<>(List.of(type));
 		while (!queue.isEmpty()) {
 			String next = queue.poll();
 			if (next.equals(above)) return true;
-			List<String> supertypes = world.supertypes(next);
-			if (supertypes == null) continue;
-			for (String each : supertypes) {
+			ClassIndex.ClassInfo info = world.get(next);
+			if (info == null) continue;
+			found.add(info);
+			if (info.superName() != null && seen.add(info.superName())) queue.add(info.superName());
+			for (String each : info.ownInterfaces()) {
 				if (seen.size() == MAX_SUPERTYPES) return true;
 				if (seen.add(each)) queue.add(each);
 			}
 		}
-		return false;
+		ClassIndex.Given given = world.given(found, seen);
+		return given.isCut() || given.interfaces().containsKey(above);
 	}
 
 	private void add(String trigger, Set<String> hit) {

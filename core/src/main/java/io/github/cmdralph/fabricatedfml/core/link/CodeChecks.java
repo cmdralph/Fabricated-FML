@@ -231,8 +231,8 @@ final class CodeChecks {
 			ClassInfo info = resolver.info(each);
 			if (info == null || (info.access() & Opcodes.ACC_INTERFACE) == 0) return;
 		}
-		ClassInfo lambda = new ClassInfo(0, MemberResolver.OBJECT, interfaces, methods, Map.of(), null, List.of(), null, Set.of());
-		ClassChecks.unimplemented(in, Hierarchy.of(name + "$$Lambda", lambda, resolver::info), out);
+		ClassInfo lambda = new ClassInfo(0, MemberResolver.OBJECT, interfaces, methods, Map.of(), null, List.of(), null, Set.of(), false);
+		ClassChecks.unimplemented(resolver, in, Hierarchy.of(name + "$$Lambda", lambda, resolver::info), out);
 	}
 
 	/** {@code altMetafactory}'s marker interfaces (flag 2) and bridge methods (flag 4), each list after its length. */

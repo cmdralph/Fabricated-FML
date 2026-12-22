@@ -32,7 +32,8 @@ public final class Fence {
 	 *              of 221 real ones takes about one second, and three where other programs keep the computer busy
 	 * @param stuck how long one part may take by the clock before those left are done one by one: with memory nearly full
 	 *              nothing fails, but collecting garbage takes most of the time
-	 * @param kept  bytes of what the parts of one jar give, in one pass over the mods
+	 * @param kept  bytes of what the parts of one jar give, in one pass over the mods; the members of its classes are most of it,
+	 *              which reach 13 million
 	 */
 	public record Limits(Duration work, Duration stuck, long kept) {
 		public static final Limits DEFAULT = new Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 64 << 20);

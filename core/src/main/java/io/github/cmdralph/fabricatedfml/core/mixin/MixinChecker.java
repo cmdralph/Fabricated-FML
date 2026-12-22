@@ -281,6 +281,10 @@ public final class MixinChecker {
 		}
 		HierarchyCheck.check(context, mixin, target);
 		InterfaceChecks.check(context, config, mixin, name);
+		if (target.info().isPartial()) {
+			context.findings().add(Failure.WARNING, mixin.name(), name, "not checked, the class is too large to look into");
+			return;
+		}
 		MemberChecks.check(context, config, mixin, target);
 		for (MethodNode method : mixin.node().methods) {
 			AnnotationNode injector = InjectorType.annotation(method);

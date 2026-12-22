@@ -64,7 +64,7 @@ final class ClassChecks {
 	 *
 	 * @param in where to report them
 	 */
-	static void unimplemented(String in, Hierarchy hierarchy, Set<LinkProblem> out) {
+	static void unimplemented(MemberResolver resolver, String in, Hierarchy hierarchy, Set<LinkProblem> out) {
 		if (hierarchy.missing() != null || hierarchy.isCut()) return;
 		List<Hierarchy.Type> chain = hierarchy.chain();
 		Set<String> seen = new HashSet<>();
@@ -74,17 +74,22 @@ final class ClassChecks {
 				if (!implemented(chain, i, method.getKey())) out.add(abstractMethod(in, chain.get(i).name(), method.getKey()));
 			}
 		}
-		for (Map.Entry<String, ClassInfo> each : hierarchy.interfaces().entrySet()) {
-			if (hierarchy.mixedIn().contains(each.getKey())) continue;
-			for (Map.Entry<String, Integer> method : each.getValue().methods().entrySet()) {
+		Hierarchy wide = null;
+		for (ClassInfo each : hierarchy.interfaces().values()) {
+			for (Map.Entry<String, Integer> method : each.methods().entrySet()) {
 				String member = method.getKey();
 				if (!isAbstract(method.getValue()) || !seen.add(member) || inChain(chain, member)) continue;
 				List<Hierarchy.Type> specific = hierarchy.maximallySpecific(member);
-				if (specific.stream().allMatch(type -> isAbstract(type.info().methodAccess(member)))) {
-					out.add(abstractMethod(in, specific.get(0).name(), member));
-				}
+				if (!areAbstract(specific, member)) continue;
+				// An interface that a mixin gives may have its code.
+				if (wide == null) wide = resolver.widened(hierarchy);
+				if (!wide.isCut() && areAbstract(wide.maximallySpecific(member), member)) out.add(abstractMethod(in, specific.get(0).name(), member));
 			}
 		}
+	}
+
+	private static boolean areAbstract(List<Hierarchy.Type> types, String member) {
+		return types.stream().allMatch(type -> isAbstract(type.info().methodAccess(member)));
 	}
 
 	private static LinkProblem abstractMethod(String in, String owner, String member) {

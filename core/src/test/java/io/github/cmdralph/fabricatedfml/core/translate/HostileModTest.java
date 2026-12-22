@@ -416,8 +416,68 @@ class HostileModTest {
 				for (int field = 0; field < 60_000; field++) writer.visitField(Opcodes.ACC_PUBLIC, "f" + field, "I", null, null).visitEnd();
 			}));
 		}
-		Verdict verdict = beside(hostile);
-		assertTrue(says(verdict.broken(), "more members"), verdict.toString());
+		for (int launch = 0; launch < 2; launch++) assertEquals(List.of(Fence.TOO_LARGE), beside(hostile).broken());
+	}
+
+	/** All of a jar's classes are there for others to name, whichever of its mods they are in. */
+	@Test
+	void theMembersOfAllThatAJarBundlesCountTogether() throws IOException {
+		TestJars hostile = mod("hostile", "");
+		List<String> bundled = new ArrayList<>();
+		for (int number = 0; number < 6; number++) {
+			String id = "part" + number;
+			byte[][] classes = new byte[2][];
+			for (int i = 0; i < classes.length; i++) {
+				classes[i] = type("optional/" + id + i, null, writer -> {
+					for (int field = 0; field < 60_000; field++) writer.visitField(Opcodes.ACC_PUBLIC, "f" + field, "I", null, null).visitEnd();
+				});
+			}
+			hostile.bytes(id + ".jar", mod(id, "", classes).toBytes());
+			bundled.add(TranslationFixture.bundle(id, "1", id + ".jar").replace("{\"jars\": [", "").replace("]}", ""));
+		}
+		hostile.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", bundled) + "]}");
+		assertEquals(List.of(Fence.TOO_LARGE), beside(hostile).broken());
+	}
+
+	/** Java loads no class from a file that holds another. */
+	@Test
+	void aClassUnderAnothersNameIsNotThere() throws IOException {
+		Path hostile = jar("hostile", mod("hostile", "").bytes("optional/Type.class", type("optional/Other", null, writer -> uses(writer, "run", "game/Level", "open"))));
+		Path user = jar("user", mod("user", "", type("user/Main", "Lapi/Mod;", writer -> uses(writer, "<clinit>", "optional/Type", "run()V"))));
+		Map<String, Translator.Translated> results = launch(hostile, user);
+		assertTrue(says(results.get("user").verdict().broken(), "there is no class optional/Type"), results.get("user").verdict().toString());
+		assertEquals(List.of(), results.get("hostile").verdict().broken());
+	}
+
+	/** Long texts make a class large that is as good as any other. */
+	@Test
+	void aModWithAVeryLargeClassIsNotBroken() throws IOException {
+		byte[] data = type("good/Data", null, writer -> {
+			uses(writer, "load", "game/Level", "open");
+			for (int i = 0; i < 20; i++) {
+				writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL, "text" + i, "Ljava/lang/String;", null, noise(60_000)).visitEnd();
+			}
+		});
+		Path good = jar("good", mod("good", "", data, type("good/Main", "Lapi/Mod;", writer -> uses(writer, "<clinit>", "good/Data", "load()V"))));
+		Path user = jar("user", mod("user", "", type("user/Main", "Lapi/Mod;", writer -> uses(writer, "<clinit>", "good/Data", "load()V"))));
+		launch(good, user).values().forEach(one -> assertEquals(List.of(), one.verdict().broken()));
+	}
+
+	/** The interfaces a mixin gives are few and have short names; those they extend are the others' to look at as well. */
+	@Test
+	void whatGivenInterfacesExtendIsNotChargedToThoseThatUseTheClass() throws IOException {
+		byte[][] interfaces = new byte[5][];
+		List<String> names = new ArrayList<>(List.of("gone/First"));
+		for (int i = 0; i < interfaces.length; i++) {
+			String name = "hostile/I" + i;
+			ClassWriter writer = new ClassWriter(0);
+			writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, name, null, OBJECT,
+					IntStream.range(0, 110).mapToObj(number -> name + "/" + number + "x".repeat(8_000)).toArray(String[]::new));
+			interfaces[i] = writer.toByteArray();
+			names.add(name);
+		}
+		Path below = jar("below", mod("below", "", type("below/Main", "game/Level", "Lapi/Mod;", writer -> uses(writer, "run", "below/Main", "gone()V"))));
+		assertEquals(List.of(), launch(jar("hostile", giving("hostile", names, interfaces)), below).get("below").verdict().broken());
 	}
 
 	/** Short names are as much to keep for the others as longer ones. */

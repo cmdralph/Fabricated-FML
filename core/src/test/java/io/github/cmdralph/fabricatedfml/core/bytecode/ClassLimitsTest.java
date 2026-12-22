@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
@@ -150,17 +151,25 @@ class ClassLimitsTest {
 		assertEquals(null, new ClassIndex(source).get("a/A"));
 	}
 
-	/** Both ways to look at a class have to agree on which are there. */
+	/** The game loads it all the same. */
 	@Test
-	void aClassTooLargeToParseIsNotInTheIndexEither() {
-		byte[] large = type(writer -> writer.visitAttribute(new Attribute("Padding") {
-			@Override
-			protected ByteVector write(ClassWriter to, byte[] code, int length, int stack, int locals) {
-				return new ByteVector().putByteArray(new byte[ClassBytesSource.MAX_PARSED], 0, ClassBytesSource.MAX_PARSED);
-			}
-		}));
+	void ofAClassTooLargeToParseOnlyItsPlaceIsKnown() {
+		byte[] large = type(writer -> {
+			method(writer, "run", "()V");
+			writer.visitAttribute(new Attribute("Padding") {
+				@Override
+				protected ByteVector write(ClassWriter to, byte[] code, int length, int stack, int locals) {
+					return new ByteVector().putByteArray(new byte[ClassBytesSource.MAX_PARSED], 0, ClassBytesSource.MAX_PARSED);
+				}
+			});
+		});
 		assertTrue(ClassLimits.allow(large));
 		assertEquals(null, ((ClassBytesSource) name -> large).readNode("a/A", 0));
-		assertFalse(new ClassIndex(name -> name.equals("a/A") ? large : null).contains("a/A"));
+		ClassIndex.ClassInfo info = new ClassIndex(name -> name.equals("a/A") ? large : null).get("a/A");
+		assertTrue(info.isPartial());
+		assertEquals("java/lang/Object", info.superName());
+		assertEquals(Map.of(), info.methods());
+		assertEquals(0, ClassIndex.sizeOfMembers(large));
+		assertEquals("run()V".length() + 100, ClassIndex.sizeOfMembers(type(writer -> method(writer, "run", "()V"))));
 	}
 }

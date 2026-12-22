@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,7 +35,7 @@ import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
  * access transformer conversion.
  */
 public final class ClassIndex {
-	private static final ClassInfo MISSING = new ClassInfo(0, null, List.of(), Map.of(), Map.of(), null, List.of(), null, Set.of());
+	private static final ClassInfo MISSING = new ClassInfo(0, null, List.of(), Map.of(), Map.of(), null, List.of(), null, Set.of(), false);
 
 	/**
 	 * Structural information about one class.
@@ -43,10 +45,11 @@ public final class ClassIndex {
 	 * @param permittedSubclasses the {@code PermittedSubclasses} attribute, or {@code null} if the class is not sealed
 	 * @param added               what only mixins add: members, whose flags are unknown, as {@code name:desc} and
 	 *                            {@code name(args)ret}, and interfaces by name
+	 * @param isPartial           whether it is too large to look into, so that nothing is known of its own members and nest
 	 */
 	public record ClassInfo(int access, String superName, List<String> interfaces,
 			Map<String, Integer> methods, Map<String, Integer> fields, String nestHost, List<String> nestMembers,
-			List<String> permittedSubclasses, Set<String> added) {
+			List<String> permittedSubclasses, Set<String> added, boolean isPartial) {
 		/** @param nameAndDesc e.g. {@code tick()V} */
 		public Integer methodAccess(String nameAndDesc) {
 			return methods.get(nameAndDesc);
@@ -63,6 +66,16 @@ public final class ClassIndex {
 		}
 	}
 
+	/**
+	 * What only mixins give some types.
+	 *
+	 * @param interfaces those that are there, nearest first
+	 * @param isMissing  whether one isn't there
+	 * @param isCut      whether there is more than was followed
+	 */
+	public record Given(Map<String, ClassInfo> interfaces, boolean isMissing, boolean isCut) {
+	}
+
 	private final ClassBytesSource source;
 	private final Map<String, List<String>> additions;
 	private final ClassTweaks tweaks;
@@ -72,6 +85,13 @@ public final class ClassIndex {
 
 	/** How many supertypes of a class are asked for, there or not; real ones have a few dozen. */
 	private static final int MAX_SUPERTYPES = 1024;
+
+	/** How many interfaces that mixins give a class are looked at, and how long their names may be together. */
+	private static final int MAX_GIVEN = 256;
+	private static final int MAX_GIVEN_NAMES = 16 << 10;
+
+	/** What a member takes in memory besides the letters of its name and descriptor. */
+	private static final int MEMBER = 100;
 
 	/** The modules of the running JDK, by the packages they hold. */
 	private static final Map<String, Module> JDK_PACKAGES = jdkPackages();
@@ -168,6 +188,51 @@ public final class ClassIndex {
 		return get(internalName) != null;
 	}
 
+	/**
+	 * The interfaces that these types have only by mixins, and all that those extend. Any mod can give any number of them to
+	 * a class of the game, and whoever asks depends on each: to be asked for only where something isn't found without
+	 * them, and not followed further than real ones go.
+	 *
+	 * @param known the names of the types and of the interfaces they have themselves
+	 */
+	public Given given(Collection<ClassInfo> types, Set<String> known) {
+		Map<String, ClassInfo> interfaces = new LinkedHashMap<>();
+		Set<String> seen = new HashSet<>();
+		Deque<String> queue = new ArrayDeque<>();
+		int length = 0;
+		boolean isMissing = false;
+		Iterator<ClassInfo> next = types.iterator();
+		while (next.hasNext() || !queue.isEmpty()) {
+			ClassInfo from;
+			boolean isGiven = !next.hasNext();
+			if (isGiven) {
+				String name = queue.poll();
+				from = get(name);
+				if (from == null) {
+					isMissing = true;
+					continue;
+				}
+				interfaces.put(name, from);
+			} else {
+				from = next.next();
+				if (from.added().isEmpty()) continue;
+			}
+			for (String name : from.interfaces()) {
+				if (!isGiven && !from.added().contains(name) || known.contains(name) || seen.contains(name)) continue;
+				length += name.length();
+				if (seen.size() == MAX_GIVEN || length > MAX_GIVEN_NAMES) return new Given(interfaces, isMissing, true);
+				seen.add(name);
+				queue.add(name);
+			}
+		}
+		return new Given(interfaces, isMissing, false);
+	}
+
+	/** About how many bytes the members of a class take once it is asked for; none where it isn't looked into. */
+	public static long sizeOfMembers(byte[] data) {
+		return data.length > ClassBytesSource.MAX_PARSED ? 0 : ClassLimits.members(data, MEMBER);
+	}
+
 	/** Full tree (with code) of a class, not cached; {@code null} if absent or unreadable. */
 	public ClassNode readNode(String internalName) {
 		return readNode(internalName, ClassReader.SKIP_FRAMES);
@@ -186,10 +251,15 @@ public final class ClassIndex {
 		} catch (IOException e) {
 			return MISSING;
 		}
-		if (data == null || data.length > ClassBytesSource.MAX_PARSED || !ClassLimits.allow(data)) return MISSING;
+		if (data == null || !ClassLimits.allow(data)) return MISSING;
 		try {
 			Collector collector = new Collector();
-			new ClassReader(data).accept(collector, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+			ClassReader reader = new ClassReader(data);
+			// The JVM loads no class from a file that holds another.
+			if (!internalName.equals(reader.getClassName())) return MISSING;
+			boolean isPartial = data.length > ClassBytesSource.MAX_PARSED;
+			if (isPartial) collector.visit(0, reader.getAccess(), internalName, null, reader.getSuperName(), reader.getInterfaces());
+			else reader.accept(collector, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
 			Set<String> interfaces = new LinkedHashSet<>(collector.interfaces == null ? List.of() : List.of(collector.interfaces));
 			interfaces.addAll(tweaks.interfacesOf(internalName));
 			collector.methods.replaceAll((method, access) -> {
@@ -213,7 +283,7 @@ public final class ClassIndex {
 			List<String> permitted = extendable || collector.permitted == null ? null : List.copyOf(collector.permitted);
 			return new ClassInfo(tweaks.classAccess(internalName, collector.access), collector.superName, List.copyOf(interfaces),
 					Collections.unmodifiableMap(collector.methods), Collections.unmodifiableMap(collector.fields),
-					collector.nestHost, List.copyOf(collector.nestMembers), permitted, Set.copyOf(added));
+					collector.nestHost, List.copyOf(collector.nestMembers), permitted, Set.copyOf(added), isPartial);
 		} catch (RuntimeException | StackOverflowError e) {
 			// Corrupt class files are treated as absent (ClassBytesSource.readNode); callers report the consequence.
 			return MISSING;
@@ -243,6 +313,7 @@ public final class ClassIndex {
 	private Resolution resolve(String owner, Predicate<ClassInfo> has) {
 		Deque<String> queue = new ArrayDeque<>();
 		Set<String> seen = new HashSet<>(List.of(owner));
+		List<ClassInfo> found = new ArrayList<>();
 		queue.add(owner);
 		boolean leftIndex = false;
 		while (!queue.isEmpty()) {
@@ -252,13 +323,18 @@ public final class ClassIndex {
 				continue;
 			}
 			if (has.test(info)) return Resolution.FOUND;
+			leftIndex |= info.isPartial();
+			found.add(info);
 			if (info.superName() != null && seen.add(info.superName())) queue.add(info.superName());
-			for (String name : info.interfaces()) {
+			for (String name : info.ownInterfaces()) {
 				if (seen.size() > MAX_SUPERTYPES) return Resolution.UNKNOWN;
 				if (seen.add(name)) queue.add(name);
 			}
 		}
-		return leftIndex ? Resolution.UNKNOWN : Resolution.MISSING;
+		Given given = given(found, seen);
+		if (given.interfaces().values().stream().anyMatch(has)) return Resolution.FOUND;
+		return leftIndex || given.isMissing() || given.isCut() || given.interfaces().values().stream().anyMatch(ClassInfo::isPartial)
+				? Resolution.UNKNOWN : Resolution.MISSING;
 	}
 
 	private static final class Collector extends ClassVisitor {

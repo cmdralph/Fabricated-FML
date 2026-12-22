@@ -18,6 +18,9 @@ final class ClassLimits {
 	private final byte[] data;
 	private final int[] constants;
 	private int at = 8;
+	/** The members seen, and how long their names and descriptors are. */
+	private int count;
+	private long together;
 
 	private ClassLimits(byte[] data) {
 		this.data = data;
@@ -32,6 +35,16 @@ final class ClassLimits {
 			return limits.names() && limits.members();
 		} catch (ArrayIndexOutOfBoundsException e) {
 			return false;
+		}
+	}
+
+	/** How long the names and descriptors of all members are together, with {@code each} added for every one; 0 where the class can't be parsed. */
+	static long members(byte[] data, int each) {
+		try {
+			ClassLimits limits = new ClassLimits(data);
+			return limits.names() && limits.members() ? limits.together + (long) each * limits.count : 0;
+		} catch (ArrayIndexOutOfBoundsException e) {
+			return 0;
 		}
 	}
 
@@ -129,13 +142,13 @@ final class ClassLimits {
 		at += 6;
 		int interfaces = take2();
 		at += 2 * interfaces;
-		long together = 0;
 		for (int kind = 0; kind < 2; kind++) {
 			for (int left = take2(); left > 0; left--) {
 				at += 2;
 				int name = take2();
 				int descriptor = take2();
 				if (!fits(name) || !fits(descriptor)) return false;
+				count++;
 				together += length(name) + length(descriptor);
 				if (!attributes(data.length, kind == 1)) return false;
 			}
