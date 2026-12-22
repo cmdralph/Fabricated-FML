@@ -5,9 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -57,7 +59,7 @@ public final class RuntimeJar {
 		OurMixins.openStatics(ours);
 		Map<String, Object> additions = additions(ours);
 		Map<String, Object> listing = Json.parseObject(Files.readString(Path.of(args[2])), Integer.MAX_VALUE);
-		requireByHand(listing, additions, ours);
+		requireListed(listing, additions, ours);
 		open(listing, ours);
 		ours.put(ADDITIONS, Json.write(additions, true).getBytes(StandardCharsets.UTF_8));
 		List<Map<String, byte[]>> jars = new ArrayList<>();
@@ -107,11 +109,21 @@ public final class RuntimeJar {
 		return json;
 	}
 
-	/** The generator relied on our own code adding what the listing leaves to it. */
-	static void requireByHand(Map<String, Object> listing, Map<String, Object> additions, Map<String, byte[]> ours) {
+	/** The generated members, and those the generator leaves to our own code: the checks of mods go by the additions. */
+	static void requireListed(Map<String, Object> listing, Map<String, Object> additions, Map<String, byte[]> ours) {
 		List<String> missing = new ArrayList<>();
-		ByHand.of(listing).forEach((target, members) -> {
-			List<Object> there = new ArrayList<>(additions.get(target) instanceof List<?> list ? list : List.of());
+		Map<String, List<String>> wanted = ByHand.of(listing);
+		for (Object one : (List<?>) listing.get("classes")) {
+			Map<?, ?> generated = (Map<?, ?>) one;
+			for (String kind : List.of("methods", "fields", "constructors")) {
+				for (Object key : (List<?>) generated.get(kind)) {
+					String[] member = String.valueOf(key).split("#", 2);
+					wanted.computeIfAbsent(member[0], target -> new ArrayList<>()).add(member[1]);
+				}
+			}
+		}
+		wanted.forEach((target, members) -> {
+			Set<Object> there = new HashSet<>(additions.get(target) instanceof List<?> list ? list : List.of());
 			byte[] carrier = ours.get(AddedConstructors.carrier(target) + ".class");
 			if (carrier != null) read(carrier).methods.forEach(method -> there.add(method.name + method.desc));
 			members.stream().filter(member -> !there.contains(member)).forEach(member -> missing.add(target + "#" + member));

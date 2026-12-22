@@ -45,7 +45,7 @@ public final class Additions {
 			additions.addAll(mixin.interfaces());
 			for (String type : additions) length.spend(INTERFACE + type.length());
 			for (FieldNode field : mixin.node().fields) {
-				if ((field.access & Opcodes.ACC_SYNTHETIC) != 0 || Annotations.mixin(field, "Shadow") != null) continue;
+				if (isCompilers(field.access) || Annotations.mixin(field, "Shadow") != null) continue;
 				length.spend(2L + field.name.length());
 				additions.add(field.name + ":" + mixin.retypeField(field.desc, target, length));
 			}
@@ -63,10 +63,13 @@ public final class Additions {
 		return additions;
 	}
 
+	/** A lambda and the like. A synthetic member that isn't private is one marked so for Mixin to take it although it is static. */
+	private static boolean isCompilers(int access) {
+		return (access & Opcodes.ACC_SYNTHETIC) != 0 && (access & Opcodes.ACC_PRIVATE) != 0;
+	}
+
 	private static boolean isAdded(MethodNode method, boolean targetIsInterface) {
-		// A lambda; one that isn't private is a member marked so for Mixin to take it although it is static.
-		boolean lambda = (method.access & Opcodes.ACC_SYNTHETIC) != 0 && (method.access & Opcodes.ACC_PRIVATE) != 0;
-		if (lambda || method.name.startsWith("<") || InjectorType.annotation(method) != null
+		if (isCompilers(method.access) || method.name.startsWith("<") || InjectorType.annotation(method) != null
 				|| Annotations.mixin(method, "Shadow") != null || Annotations.mixin(method, "Overwrite") != null) return false;
 		boolean abstractOnly = (method.access & Opcodes.ACC_ABSTRACT) != 0 && !MixinClass.isAccessor(method);
 		return !abstractOnly || targetIsInterface;

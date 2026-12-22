@@ -95,17 +95,29 @@ class RuntimeJarTest {
 
 	@Test
 	void whatIsLeftToOurMixinsMustBeThere() {
-		Map<String, Object> listing = Map.of("left-out", List.of(Map.of("key", "g/A#x:I", "reason", "by-hand"), Map.of("key", "g/B#y:I", "reason", "unresolved")));
-		RuntimeJar.requireByHand(listing, Map.of("g/A", List.of("x:I")), Map.of());
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireByHand(listing, Map.of("g/A", List.of("x:J")), Map.of()));
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireByHand(listing, Map.of(), Map.of()));
+		Map<String, Object> listing = Map.of("classes", List.of(), "left-out", List.of(Map.of("key", "g/A#x:I", "reason", "by-hand"), Map.of("key", "g/B#y:I", "reason", "unresolved")));
+		RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x:I")), Map.of());
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x:J")), Map.of()));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), Map.of()));
 	}
 
 	@Test
 	void aWrittenConstructorCountsOnceItIsConverted() {
-		Map<String, Object> listing = Map.of("left-out", List.of(Map.of("key", "g/A#<init>(J)V", "reason", "by-hand")));
+		Map<String, Object> listing = Map.of("classes", List.of(), "left-out", List.of(Map.of("key", "g/A#<init>(J)V", "reason", "by-hand")));
 		Map<String, byte[]> ours = Map.of(AddedConstructors.carrier("g/A") + ".class", CompileStubsTest.type("c/A", null, List.of(), Map.of("<init>(J)V", 0)));
-		RuntimeJar.requireByHand(listing, Map.of(), ours);
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireByHand(listing, Map.of(), Map.of()));
+		RuntimeJar.requireListed(listing, Map.of(), ours);
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), Map.of()));
+	}
+
+	/** The checks of mods would call a member missing that the listing has and our mixins don't seem to add. */
+	@Test
+	void whatIsGeneratedMustBeAmongTheAdditions() {
+		Map<String, Object> listing = Map.of("left-out", List.of(), "classes", List.of(Map.of("target", "g/A", "fields", List.of("g/A#OPEN:I"),
+				"methods", List.of("g/A#x()V"), "constructors", List.of("g/A#<init>(J)V"))));
+		Map<String, byte[]> ours = Map.of(AddedConstructors.carrier("g/A") + ".class", CompileStubsTest.type("c/A", null, List.of(), Map.of("<init>(J)V", 0)));
+		RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I", "x()V")), ours);
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x()V")), ours));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I")), ours));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I", "x()V")), Map.of()));
 	}
 }
