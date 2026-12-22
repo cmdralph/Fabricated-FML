@@ -5,6 +5,7 @@ import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mod;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.uses;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.withInterfaces;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -34,7 +35,6 @@ import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.Attribute;
 import org.objectweb.asm.ByteVector;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -386,17 +386,6 @@ class HostileModTest {
 		assertTooMuch(mixins);
 	}
 
-	private static byte[] withInterfaces(byte[] type, String... interfaces) {
-		ClassWriter writer = new ClassWriter(0);
-		new ClassReader(type).accept(new ClassVisitor(Opcodes.ASM9, writer) {
-			@Override
-			public void visit(int version, int access, String name, String signature, String superName, String[] none) {
-				super.visit(version, access, name, signature, superName, interfaces);
-			}
-		}, 0);
-		return writer.toByteArray();
-	}
-
 	/** The result is stored before it is measured, so it has to be measured again when it is found. */
 	@Test
 	void whatIsTooLargeToKeepIsSoAtTheNextLaunchToo() throws IOException {
@@ -422,6 +411,15 @@ class HostileModTest {
 			assertThrows(ArchiveException.class, () -> open.read("shared/Tool"));
 			assertEquals(1, open.read("shared/Small").length);
 		}
+	}
+
+	/** A Fabric mod's classes come first, so the other jar's copy isn't the one used either. */
+	@Test
+	void aCopyThatIsNotUsedIsNoReason() throws IOException {
+		fixture.fabric.put("shared/Tool", type("shared/Tool", null, writer -> uses(writer, "one", "game/Level", "secret")));
+		Path first = jar("first", mod("first", "", type("shared/Tool", null, writer -> uses(writer, "one", "game/Level", "open"))));
+		Path second = jar("second", mod("second", "", type("shared/Tool", null, writer -> { })));
+		assertEquals(Set.of(), launch(first, second).get("second").copied());
 	}
 
 	/** Reading them would be work on this mod, however large the other jar made them. */

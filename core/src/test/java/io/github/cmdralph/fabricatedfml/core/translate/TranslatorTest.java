@@ -11,12 +11,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
@@ -30,6 +32,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
@@ -337,12 +340,69 @@ class TranslatorTest {
 		assertEquals(List.of(), translate(user, fieldAdder("first", "second")).get(0).verdict().unproven());
 	}
 
+	/** Here even their number is the same. */
+	@Test
+	void aLineBreakThatMovesFromOneNameToAnotherHidesNoChange() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "first")));
+		assertEquals(1, translate(user, fieldAdder("first:I\nsecond", "third")).get(0).verdict().unproven().size());
+		assertEquals(List.of(), translate(user, fieldAdder("first", "second:I\nthird")).get(0).verdict().unproven());
+	}
+
+	/** An interface added to one class reads like the next class something is added to. */
+	@Test
+	void whatIsAddedToOneClassIsNotTakenForAnother() throws IOException {
+		game.put("game/Other", type("game/Other", null, writer -> { }));
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Other", "second")));
+		byte[] all = TranslationFixture.withInterfaces(adds("LevelMixin", "game/Level", "first", "second"), "game/Other");
+		assertEquals(1, translate(user, adder(all)).get(0).verdict().unproven().size());
+		assertEquals(List.of(), translate(user, adder(adds("LevelMixin", "game/Level", "first"), adds("OtherMixin", "game/Other", "second")))
+				.get(0).verdict().unproven());
+	}
+
 	private Path fieldAdder(String... fields) throws IOException {
-		byte[] mixin = TranslationFixture.mixin("adder/LevelMixin", List.of("game/Level"), writer -> {
+		return adder(adds("LevelMixin", "game/Level", fields));
+	}
+
+	private static byte[] adds(String mixin, String target, String... fields) {
+		return TranslationFixture.mixin("adder/" + mixin, List.of(target), writer -> {
 			for (String field : fields) writer.visitField(Opcodes.ACC_PUBLIC, field, "I", null, null).visitEnd();
 		});
-		return TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("adder", "[[mixins]]\nconfig = \"adder.json\""))
-				.text("adder.json", "{\"package\": \"adder\", \"mixins\": [\"LevelMixin\"]}")
-				.bytes("adder/LevelMixin.class", mixin).write(folder.resolve("adder.jar"));
+	}
+
+	private Path adder(byte[]... mixins) throws IOException {
+		TestJars jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("adder", "[[mixins]]\nconfig = \"adder.json\""));
+		List<String> names = new ArrayList<>();
+		for (byte[] mixin : mixins) {
+			String name = new ClassReader(mixin).getClassName();
+			jar.bytes(name + ".class", mixin);
+			names.add('"' + name.substring("adder/".length()) + '"');
+		}
+		return jar.text("adder.json", "{\"package\": \"adder\", \"mixins\": " + names + "}").write(folder.resolve("adder.jar"));
+	}
+
+	/** What took so long may have been another jar, which isn't there any more. */
+	@Test
+	void aModThatTookTooLongIsCheckedOnceMoreBesideOthers() throws IOException {
+		Path slow = mod("slow", null, type("slow/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "open")));
+		Path other = mod("other", null, type("other/Main", "Lapi/Mod;", writer -> { }));
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, cache, TestPlatform.parts(client),
+				new Fence.Limits(Duration.ofMillis(300), Duration.ofSeconds(60), 1 << 20));
+		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
+		discovery.add(slow);
+		discovery.add(other);
+		List<ModJar> mods = discovery.mods();
+		AtomicBoolean busy = new AtomicBoolean(true);
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(List.of(slow, other), pool);
+			World world = new World(game::get, ClassBytesSource.EMPTY, open, new ClassTweaks(), Map.of(), name -> {
+				while (busy.get() && name.equals("slow")) Fence.check();
+				return false;
+			}, name -> false);
+			assertEquals(List.of(Fence.TOO_LONG), translator.translate(mods, mods, List.of(), open, world, Set.of()).get(0).verdict().broken());
+			busy.set(false);
+			assertEquals(List.of(Fence.TOO_LONG), translator.translate(mods, mods, List.of(), open, world, Set.of()).get(0).verdict().broken());
+			assertEquals(List.of(), translator.translate(mods, List.of(mods.get(0)), List.of(), open, world, Set.of()).get(0).verdict().broken());
+		}
 	}
 }

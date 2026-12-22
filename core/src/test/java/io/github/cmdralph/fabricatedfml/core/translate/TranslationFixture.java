@@ -12,6 +12,8 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.objectweb.asm.AnnotationVisitor;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -100,6 +102,18 @@ class TranslationFixture {
 		});
 	}
 
+	/** The class with these interfaces in place of its own. */
+	static byte[] withInterfaces(byte[] type, String... interfaces) {
+		ClassWriter writer = new ClassWriter(0);
+		new ClassReader(type).accept(new ClassVisitor(Opcodes.ASM9, writer) {
+			@Override
+			public void visit(int version, int access, String name, String signature, String superName, String[] none) {
+				super.visit(version, access, name, signature, superName, interfaces);
+			}
+		}, 0);
+		return writer.toByteArray();
+	}
+
 	/** A mixin into {@code target} that gives it an empty method of this name. */
 	static byte[] mixinAdding(String name, String target, String method) {
 		return mixin(name, List.of(target), writer -> {
@@ -114,7 +128,7 @@ class TranslationFixture {
 	/** The jar of a mod, ready for more entries. */
 	static TestJars mod(String id, String toml, byte[]... classes) {
 		TestJars jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml(id, toml));
-		for (byte[] one : classes) jar.bytes(new org.objectweb.asm.ClassReader(one).getClassName() + ".class", one);
+		for (byte[] one : classes) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
 		return jar;
 	}
 
