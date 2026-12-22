@@ -69,19 +69,18 @@ public final class Translator {
 
 	private final Platform platform;
 	private final Seams seams;
-	private final boolean client;
 	private final TranslationCache cache;
-	private final String environment;
+	private final KeyParts parts;
+	private final boolean client;
 	/** How often this launch has translated: once more each time a mod turned out broken. */
 	private int rounds;
 
-	/** @param environment everything that is the same for all mods and could change a result: versions, this build, settings */
-	public Translator(Platform platform, Seams seams, boolean client, TranslationCache cache, List<String> environment) {
+	public Translator(Platform platform, Seams seams, TranslationCache cache, KeyParts parts) {
 		this.platform = platform;
 		this.seams = seams;
-		this.client = client;
 		this.cache = cache;
-		this.environment = String.join("\n", environment);
+		this.parts = parts;
+		this.client = parts.client();
 	}
 
 	/**
@@ -103,8 +102,8 @@ public final class Translator {
 		for (ModJar mod : mods) {
 			List<Path> bundled = libraries.stream().filter(library -> library.parent().equals(mod.candidate())).map(Library::path).toList();
 			List<MixinConfig> configs = configs(mod, loaded);
-			String key = Hashing.sha256(String.join("\n", FORMAT, environment, client ? "client" : "server", mod.sha256(), opened,
-					configs.toString(), bundled.stream().map(TranslationCache::nestedSha).toList().toString()));
+			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(),
+					bundled.stream().map(TranslationCache::nestedSha).toList().toString()));
 			String name = TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key);
 			// Each round has other neighbours, so each keeps an entry of its own; what an earlier one found may still hold.
 			List<TranslationCache.Entry> known = new ArrayList<>();

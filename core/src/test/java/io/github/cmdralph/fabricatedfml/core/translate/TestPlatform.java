@@ -13,6 +13,11 @@ final class TestPlatform {
 	private TestPlatform() {
 	}
 
+	/** What a launch of one build shares, on one side. */
+	static KeyParts parts(boolean client) {
+		return new KeyParts("build 1", "99.1", "0.20.0", "1.0", "5.0", "mixin 1", 25, client, "{}");
+	}
+
 	static String toml(String id, String more) {
 		return "license = \"MIT\"\n" + more + "\n[[mods]]\nmodId = \"" + id + "\"\nversion = \"1.0\"\n";
 	}

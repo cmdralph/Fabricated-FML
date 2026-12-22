@@ -37,6 +37,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
+import io.github.cmdralph.fabricatedfml.core.translate.KeyParts;
 import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
@@ -64,7 +65,7 @@ final class Launch {
 	private Seams seams;
 	private Path runtime;
 	private Environment environment;
-	private List<String> versions;
+	private KeyParts keyParts;
 	private List<Installed> fabric;
 	private Map<String, List<String>> fabricAdditions;
 	private Translator translator;
@@ -96,9 +97,9 @@ final class Launch {
 		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
 				platform.loaders());
 		seams = Seams.parse(text("seams.json"));
-		versions = List.of(build, "minecraft " + installed.get("minecraft"), "loader " + installed.get("fabricloader"),
-				"fabric-api " + installed.get("fabric-api"), "java " + Runtime.version().feature(), config.config().fingerprint());
-		translator = new Translator(platform, seams, loader.isClient(), cache, versions);
+		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
+				cache.sha256(loader.mixinJar()), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
+		translator = new Translator(platform, seams, cache, keyParts);
 		fabric = loader.mods();
 
 		discovery = new Discovery(platform, cache);
@@ -219,8 +220,7 @@ final class Launch {
 
 	/** What the Fabric mods' mixins add to the game, looked at again only when one of the mods changes. */
 	private Map<String, List<String>> fabricAdditions(ClassBytesSource game) throws IOException {
-		List<String> parts = new ArrayList<>(versions);
-		parts.add(loader.isClient() ? "client" : "server");
+		List<String> parts = new ArrayList<>(List.of(keyParts.text()));
 		boolean packed = true;
 		for (Path jar : new TreeSet<>(loader.jars())) {
 			// A folder, as in a development environment, may change at any time.
