@@ -10,6 +10,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -36,8 +38,8 @@ public final class MixinChecker {
 	private final ClassIndex world;
 	/** Bytes of configs, refmaps and mixin classes read for one jar: any number of configs may name the same ones. */
 	private final Budget reading = new Budget(128L << 20);
-	/** Members and interfaces the jar's mixins give their targets, counted for each target; large mods give thousands. */
-	private final Budget adding = new Budget(200_000);
+	/** Characters of the members and interfaces the jar's mixins give their targets, for each target; the cache keeps them. */
+	private final Budget adding = new Budget(4L << 20);
 	private final ClassBytesSource mod;
 	private final Predicate<String> packages;
 	private final boolean client;
@@ -90,16 +92,14 @@ public final class MixinChecker {
 		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			return unusable(configName, "the mixin config can't be read: " + e.getMessage());
 		}
-		String covered = written.mixinPackage().endsWith(".") ? written.mixinPackage().substring(0, written.mixinPackage().length() - 1)
-				: written.mixinPackage();
-		if (!covered.isEmpty() && packages.test(covered)) {
-			return unusable(configName, "the config claims the package " + covered + " for mixins, so no class of the game in it could be loaded");
+		if (coversTheGame(written)) {
+			return unusable(configName, "the config claims the package " + written.mixinPackage() + " for mixins, so no class of the game in it could be loaded");
 		}
 		List<String> parentProblems = new ArrayList<>();
 		MixinConfig config = inherit(configName, written, resources, parentProblems);
 		Findings findings = new Findings(configName, config.isRequired(), config.plugin());
 		for (String problem : parentProblems) findings.add(Failure.WARNING, "", "", problem);
-		if (config.parent() != null && config.parent().equals(configName)) {
+		if (isItsOwnParent(configName, config)) {
 			findings.add(Failure.INJECTION, "", "", "the config names itself as its parent");
 			return result(findings, new CheckContext(world, findings, this::targetsOf), Set.of());
 		}
@@ -124,13 +124,14 @@ public final class MixinChecker {
 		return result(findings, context, targets);
 	}
 
-	/** What the mixins of one config add, as {@link Result#additions}, without checking them. */
+	/** What the mixins of one config add, as {@link Result#additions}, without checking them; nothing where Mixin refuses the config. */
 	public Map<String, List<String>> additions(String configName, byte[] configJson, Function<String, byte[]> resources) {
 		if (configJson == null) return Map.of();
 		MixinConfig config;
 		try {
 			reading.spend(configJson.length);
 			config = inherit(configName, MixinConfig.parse(configJson), resources, new ArrayList<>());
+			if (coversTheGame(config) || isItsOwnParent(configName, config) || config.needsNewerMixin()) return Map.of();
 		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			return Map.of();
 		}
@@ -138,6 +139,17 @@ public final class MixinChecker {
 		CheckContext context = new CheckContext(world, ignored, this::targetsOf);
 		for (MixinClass mixin : read(config, resources, ignored)) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
 		return context.additions();
+	}
+
+	/** Mixin lets nobody load a class whose name starts with the package of a config. */
+	private boolean coversTheGame(MixinConfig config) {
+		String name = config.mixinPackage();
+		if (name.endsWith(".")) name = name.substring(0, name.length() - 1);
+		return !name.isEmpty() && packages.test(name);
+	}
+
+	private static boolean isItsOwnParent(String configName, MixinConfig config) {
+		return configName.equals(config.parent());
 	}
 
 	private static Result unusable(String configName, String message) {
@@ -236,9 +248,18 @@ public final class MixinChecker {
 		for (String name : mixin.targets()) {
 			TargetClass target = context.target(name);
 			// Counted before they are listed: many mixins of many members for many targets don't fit in memory.
-			if (target != null) adding.spend(1L + members(mixin) + mixin.node().interfaces.size());
+			if (target != null) adding.spend(length(name, mixin.node()));
 			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, name, target.isInterface()));
 		}
+	}
+
+	/** At least the characters that a mixin's additions to a target take. */
+	private static long length(String target, ClassNode mixin) {
+		long length = 1L + target.length();
+		for (FieldNode field : mixin.fields) length += 2L + field.name.length() + field.desc.length();
+		for (MethodNode method : mixin.methods) length += 1L + method.name.length() + method.desc.length();
+		for (String type : mixin.interfaces) length += 1L + type.length();
+		return length;
 	}
 
 	private static int members(MixinClass mixin) {

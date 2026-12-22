@@ -260,6 +260,60 @@ class HostileModTest {
 		}
 	}
 
+	/** A class file may name what no encoding can write, and what the checks say of it is cut anywhere. */
+	@Test
+	void namesWithHalfACharacterAreKept() throws IOException {
+		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> uses(writer, "run", "bad/\uD800Gone", "x()V"))));
+		Path other = fine();
+		Verdict verdict = launch(hostile, other).get("hostile").verdict();
+		assertTrue(says(verdict.unproven(), "Gone"), verdict.unproven().toString());
+		assertTrue(launch(hostile, other).get("hostile").fromCache());
+	}
+
+	private final Random random = new Random(7);
+
+	/** Characters that JSON has to escape, and that don't compress so well that the jar is refused. */
+	private String noise(int length) {
+		StringBuilder text = new StringBuilder(length);
+		for (int i = 0; i < length; i++) text.append((char) (1 + random.nextInt(31)));
+		return text.toString();
+	}
+
+	/** Few members with long names are as much to keep as many with short ones. */
+	@Test
+	void longNamesAddedToManyClassesAreNotAllKept() throws IOException {
+		List<String> targets = new ArrayList<>();
+		for (int i = 0; i < 150; i++) {
+			targets.add("game/T" + i);
+			fixture.game.put("game/T" + i, type("game/T" + i, null, writer -> { }));
+		}
+		byte[] mixin = type("hostile/mixin/Everywhere", null, writer -> {
+			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+			AnnotationVisitor names = marker.visitArray("targets");
+			targets.forEach(target -> names.visit(null, target));
+			names.visitEnd();
+			marker.visitEnd();
+			for (int i = 0; i < 110; i++) writer.visitField(Opcodes.ACC_PUBLIC, i + noise(30_000), "I", null, null).visitEnd();
+		});
+		Path hostile = jar("hostile", mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin)
+				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Everywhere\"]}"));
+		Path other = fine();
+		assertTrue(says(launch(hostile, other).get("hostile").verdict().unproven(), "too much"));
+		assertTrue(launch(hostile, other).get("hostile").fromCache(), "what is stored can be read back");
+	}
+
+	@Test
+	void longNamesOfMissingClassesAreNotAllKept() throws IOException {
+		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> {
+			for (int i = 0; i < 110; i++) uses(writer, "m" + i, "gone/N" + i + noise(50_000), "x()V");
+		})));
+		Path other = fine();
+		Verdict verdict = launch(hostile, other).get("hostile").verdict();
+		assertTrue(says(verdict.broken(), "more classes of other mods"), verdict.broken().toString());
+		assertTrue(verdict.unproven().stream().allMatch(problem -> problem.length() < 1100));
+		assertTrue(launch(hostile, other).get("hostile").fromCache(), "what is stored can be read back");
+	}
+
 	/** Every mixin names every target, so what they add is the product of the two. */
 	@Test
 	void whatMixinsAddWithoutEndIsNotAllKept() throws IOException {
@@ -327,7 +381,7 @@ class HostileModTest {
 
 	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery) throws IOException {
 		try (OpenJars open = new OpenJars(discovery.mods().stream().map(ModJar::path).toList())) {
-			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture.packages::contains);
+			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 			return new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false))
 					.translate(discovery.mods(), List.of(), open, world, Set.of());
 		}

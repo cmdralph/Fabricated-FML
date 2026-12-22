@@ -44,7 +44,7 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  *   <li><b>Sandboxed:</b> the root must resolve inside the game directory and no path component may be
  *       a link (a symbolic link, or a Windows junction, which the real path shows); cleanup deletes no link's
  *       target.</li>
- *   <li><b>Integrity-checked:</b> every entry records the SHA-256 of each file it contains; entries are
+ *   <li><b>Integrity-checked:</b> every entry records the SHA-256 of each file it contains and of the record; entries are
  *       verified before use and rebuilt if anything differs. A file's hash is memoised by its metadata, which
  *       is trusted as the mods folder's files are.</li>
  *   <li><b>Atomic:</b> entries are written to a temporary directory and moved into place. Launches sharing one
@@ -61,6 +61,8 @@ public final class TranslationCache {
 	private static final Pattern SAFE_NAME = Pattern.compile("[a-z0-9_.-]{1,160}");
 	private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 	private static final String ENTRY_FILE = "entry.json";
+	/** In an entry's record: the hash of the rest of it. */
+	private static final String RECORD_HASH = "recordSha256";
 	private static final String INDEX_FILE = "index.json";
 	/** Held while a launch merges its use into the index and cleans up, so launches sharing the directory take turns. */
 	private static final String INDEX_LOCK = "index.lock";
@@ -191,6 +193,7 @@ public final class TranslationCache {
 		try {
 			text = Files.readString(entryJson, StandardCharsets.UTF_8);
 			Map<String, Object> meta = Json.parseObject(text, MAX_RECORD_LENGTH);
+			if (verify && !recordHash(meta).equals(meta.get(RECORD_HASH))) throw new JsonException("hash mismatch for " + ENTRY_FILE);
 			if (!(meta.get("files") instanceof Map<?, ?> files)) throw new JsonException("missing files");
 			for (String required : requiredFiles) {
 				if (!files.containsKey(required)) throw new JsonException("missing " + required);
@@ -246,6 +249,7 @@ public final class TranslationCache {
 			}
 			Map<String, Object> meta = new LinkedHashMap<>(metadata);
 			meta.put("files", hashes);
+			meta.put(RECORD_HASH, recordHash(meta));
 			Files.writeString(tmp.resolve(ENTRY_FILE), Json.write(meta, true), StandardCharsets.UTF_8);
 			Path target = root.resolve("entries").resolve(name);
 			for (int attempt = 1; ; attempt++) {
@@ -303,8 +307,15 @@ public final class TranslationCache {
 		try {
 			return Json.parseObject(Json.write(copy, false), MAX_RECORD_LENGTH);
 		} catch (JsonException e) {
-			return Map.of();
+			throw new IllegalArgumentException("A cache entry's record could not be read back: " + e.getMessage(), e);
 		}
+	}
+
+	/** The hash of a record without this hash itself. */
+	private static String recordHash(Map<String, Object> meta) {
+		Map<String, Object> rest = record(meta);
+		rest.remove(RECORD_HASH);
+		return Hashing.sha256(Json.write(rest, false));
 	}
 
 	/**

@@ -277,4 +277,16 @@ class MixinCheckerTest {
 			assertBroken(result, "not in the jar");
 		});
 	}
+
+	/** A config that Mixin refuses adds nothing, so no mod may count on what it holds. */
+	@Test
+	void aRefusedConfigAddsNothing() {
+		MixinFixture fixture = MixinFixture.of(thingMixin("public void added() { }"));
+		for (String more : List.of("\"minVersion\": \"99.0\"", "\"parent\": \"mod.mixins.json\"")) {
+			byte[] json = ("{\"package\": \"mod\", \"mixins\": [\"M\"], " + more + "}").getBytes(StandardCharsets.UTF_8);
+			assertEquals(Map.of(), fixture.checker(true).additions("mod.mixins.json", json, name -> null), more);
+		}
+		byte[] fine = "{\"package\": \"mod\", \"mixins\": [\"M\"]}".getBytes(StandardCharsets.UTF_8);
+		assertEquals(Set.of(THING), fixture.checker(true).additions("mod.mixins.json", fine, name -> null).keySet());
+	}
 }

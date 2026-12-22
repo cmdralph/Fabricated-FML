@@ -15,6 +15,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -52,6 +53,17 @@ class TranslationCacheTest {
 		assertTrue(cache.lookup(name).isEmpty(), "tampered entry is rejected");
 		assertFalse(Files.exists(entry.dir()), "and deleted");
 		assertTrue(cache.notes().stream().anyMatch(n -> n.contains("failed verification")));
+	}
+
+	@Test
+	void aDamagedRecordIsRejected(@TempDir Path game) throws Exception {
+		TranslationCache cache = new TranslationCache(game, true, true);
+		String name = TranslationCache.entryName("my_mod", "ce".repeat(32));
+		Path record = cache.store(name, Map.of(), Map.of("broken", List.of("a reason"))).file("entry.json");
+		Files.writeString(record, Files.readString(record).replace("broken", "brokeN"));
+		assertTrue(cache.lookup(name).isEmpty());
+		cache.store(name, Map.of(), Map.of("broken", List.of("a reason")));
+		assertEquals(List.of("a reason"), cache.lookup(name).orElseThrow().metadata().get("broken"));
 	}
 
 	@Test

@@ -12,13 +12,14 @@ import io.github.cmdralph.fabricatedfml.core.json.Json;
  * @param loader      Fabric Loader's version
  * @param platformApi the platform's version
  * @param mixin       the hash of the jar Mixin comes from: its version constant would be compiled into ours
+ * @param libraries   the hash of the game's other libraries, which the launcher chooses
  * @param java        the feature version of the running Java, whose classes the checks read
  * @param config      {@code Config.fingerprint}: the settings that change a translation
  */
-public record KeyParts(String build, String minecraft, String loader, String fabricApi, String platformApi, String mixin, int java,
+public record KeyParts(String build, String minecraft, String loader, String fabricApi, String platformApi, String mixin, String libraries, int java,
 		boolean client, String config) {
 	/** All of them as one text that no two sets of parts share. */
 	public String text() {
-		return Json.write(Arrays.asList(build, minecraft, loader, fabricApi, platformApi, mixin, java, client, config), false);
+		return Json.write(Arrays.asList(build, minecraft, loader, fabricApi, platformApi, mixin, libraries, java, client, config), false);
 	}
 }

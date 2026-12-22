@@ -41,6 +41,18 @@ final class TranslationFixture {
 		}));
 	}
 
+	/** A class of the game that can't be read, or null. */
+	String unreadable;
+
+	private byte[] gameClass(String name) throws IOException {
+		if (name.equals(unreadable)) throw new IOException("the disk failed");
+		return game.get(name);
+	}
+
+	boolean fabricHas(String name) {
+		return fabric.keySet().stream().anyMatch(type -> type.startsWith(name.replace('.', '/') + "/"));
+	}
+
 	static byte[] type(String name, String annotation, Consumer<ClassWriter> body) {
 		return type(name, OBJECT, annotation, body);
 	}
@@ -108,7 +120,7 @@ final class TranslationFixture {
 		Map<String, Translator.Translated> results = new LinkedHashMap<>();
 		List<Path> all = Stream.concat(discovery.mods().stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList();
 		try (OpenJars open = new OpenJars(all)) {
-			World world = new World(game::get, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions, packages::contains);
+			World world = new World(this::gameClass, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions, this::fabricHas, packages::contains);
 			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts);
 			for (Translator.Translated one : translator.translate(discovery.mods(), libraries, open, world, Set.of())) {
 				results.put(one.mod().file().first().id(), one);

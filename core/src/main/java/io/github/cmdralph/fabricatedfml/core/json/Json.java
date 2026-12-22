@@ -141,7 +141,7 @@ public final class Json {
 				case '\b' -> sb.append("\\b");
 				case '\f' -> sb.append("\\f");
 				default -> {
-					if (c < 0x20 || c == 0x2028 || c == 0x2029) {
+					if (c < 0x20 || c == 0x2028 || c == 0x2029 || isHalf(s, i)) {
 						sb.append(String.format("\\u%04x", (int) c));
 					} else {
 						sb.append(c);
@@ -150,6 +150,13 @@ public final class Json {
 			}
 		}
 		sb.append('"');
+	}
+
+	/** Half of a surrogate pair without the other, which no encoding can write. */
+	private static boolean isHalf(String s, int i) {
+		char c = s.charAt(i);
+		if (Character.isHighSurrogate(c)) return i + 1 == s.length() || !Character.isLowSurrogate(s.charAt(i + 1));
+		return Character.isLowSurrogate(c) && (i == 0 || !Character.isHighSurrogate(s.charAt(i - 1)));
 	}
 
 	private static final class Reader {

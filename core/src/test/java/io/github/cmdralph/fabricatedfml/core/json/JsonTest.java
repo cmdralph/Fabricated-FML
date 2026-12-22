@@ -2,8 +2,10 @@ package io.github.cmdralph.fabricatedfml.core.json;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -51,5 +53,15 @@ class JsonTest {
 	@Test
 	void acceptsRawLineBreaksInStringsLikeGson() throws Exception {
 		assertEquals(Map.of("description", "line one\nline two"), Json.parseObject("{\"description\": \"line one\nline two\"}"));
+	}
+
+	@Test
+	void halfACharacterIsWrittenSoThatItCanBeEncodedAndReadBack() throws JsonException {
+		for (String text : List.of("\uD800x", "x\uDC00", "\uD800", "\uDC00\uD800", "\uD83D\uDE00 fine")) {
+			String json = Json.write(Map.of("k", text), false);
+			assertTrue(StandardCharsets.UTF_8.newEncoder().canEncode(json), json);
+			assertEquals(text, Json.parseObject(json).get("k"));
+		}
+		assertTrue(Json.write(Map.of("k", "\uD83D\uDE00"), false).contains("\uD83D\uDE00"));
 	}
 }

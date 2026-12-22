@@ -8,6 +8,7 @@ import java.lang.reflect.Method;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,7 +20,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import java.util.regex.Pattern;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
@@ -46,8 +46,6 @@ import net.fabricmc.loader.impl.metadata.VersionOverrides;
  * the time, so {@link #add} puts a new one in its place.
  */
 public final class LoaderBridge {
-	private static final Pattern PACKAGE = Pattern.compile("[\\w$]+(\\.[\\w$]+)*+");
-
 	/** A mod for Loader to load: its {@code fabric.mod.json}, and its jars, the first one's files winning. */
 	public record Addition(String metadata, List<Path> jars) {
 		public Addition {
@@ -56,6 +54,9 @@ public final class LoaderBridge {
 	}
 
 	private final FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
+	private List<Path> modRoots;
+	/** Why a file of a mod in {@link #mods} could not be read, if one couldn't. */
+	private volatile IOException unreadable;
 
 	public boolean isClient() {
 		return loader.getEnvironmentType() == EnvType.CLIENT;
@@ -130,6 +131,11 @@ public final class LoaderBridge {
 		return configs;
 	}
 
+	/** Throws when a file of {@link #mods} could not be read, which then looked as if it weren't there. */
+	public void checkReads() throws IOException {
+		if (unreadable != null) throw new IOException("Could not read a file of an installed mod: " + unreadable.getMessage(), unreadable);
+	}
+
 	/** What the checks need of every installed Fabric mod. */
 	public List<Installed> mods() {
 		List<Installed> mods = new ArrayList<>();
@@ -140,6 +146,7 @@ public final class LoaderBridge {
 					Path file = mod.findPath(path).orElse(null);
 					return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
 				} catch (IOException e) {
+					unreadable = e;
 					return null;
 				}
 			}));
@@ -157,19 +164,35 @@ public final class LoaderBridge {
 		return hasPackage(FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getRootPaths(), name);
 	}
 
+	/** Whether a Fabric mod has classes in a package, or in one below it. */
+	public boolean modHasPackage(String name) {
+		return hasPackage(modRoots(), name);
+	}
+
 	/** A mod chose the name, so it may be anything. */
 	static boolean hasPackage(List<Path> roots, String name) {
-		if (!PACKAGE.matcher(name).matches()) return false;
-		return roots.stream().anyMatch(root -> Files.isDirectory(root.resolve(name.replace('.', '/'))));
+		if (name.isEmpty() || name.startsWith(".") || name.endsWith(".") || name.contains("..") || name.contains("/") || name.contains("\\")) return false;
+		try {
+			return roots.stream().anyMatch(root -> Files.isDirectory(root.resolve(name.replace('.', '/'))));
+		} catch (InvalidPathException e) {
+			return false;
+		}
 	}
 
 	/** The classes of every installed Fabric mod. */
 	public ClassBytesSource modClasses() {
-		List<Path> roots = new ArrayList<>();
-		for (ModContainer mod : loader.getAllMods()) {
-			if (!mod.getMetadata().getId().equals("minecraft") && !mod.getMetadata().getType().equals("builtin")) roots.addAll(mod.getRootPaths());
+		return roots(modRoots());
+	}
+
+	private List<Path> modRoots() {
+		if (modRoots == null) {
+			List<Path> roots = new ArrayList<>();
+			for (ModContainer mod : loader.getAllMods()) {
+				if (!mod.getMetadata().getId().equals("minecraft") && !mod.getMetadata().getType().equals("builtin")) roots.addAll(mod.getRootPaths());
+			}
+			modRoots = roots;
 		}
-		return roots(roots);
+		return modRoots;
 	}
 
 	private static ClassBytesSource roots(List<Path> roots) {
@@ -187,6 +210,11 @@ public final class LoaderBridge {
 	 * its launch class path; those a server brings along are with the game provider until the game starts.
 	 */
 	public Libraries libraries() throws ReflectiveOperationException {
+		return new Libraries(libraryJars());
+	}
+
+	/** The jars of {@link #libraries}, in the order in which a class is looked up. */
+	public List<Path> libraryJars() throws ReflectiveOperationException {
 		Set<Path> jars = new LinkedHashSet<>(FabricLauncherBase.getLauncher().getClassPath());
 		GameProvider provider = loader.getGameProvider();
 		for (String name : List.of("logJars", "miscGameLibraries")) {
@@ -194,7 +222,7 @@ public final class LoaderBridge {
 			field.setAccessible(true);
 			for (Object jar : (Collection<?>) field.get(provider)) jars.add((Path) jar);
 		}
-		return new Libraries(jars);
+		return jars.stream().filter(Files::isRegularFile).toList();
 	}
 
 	/** Reads classes out of jars. */
@@ -203,7 +231,6 @@ public final class LoaderBridge {
 
 		private Libraries(Collection<Path> classPath) {
 			for (Path path : classPath) {
-				if (!Files.isRegularFile(path)) continue;
 				try {
 					jars.add(new ZipFile(path.toFile()));
 				} catch (IOException e) {

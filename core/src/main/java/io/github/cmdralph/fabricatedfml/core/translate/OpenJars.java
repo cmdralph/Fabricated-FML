@@ -41,6 +41,11 @@ public final class OpenJars implements ClassBytesSource, Closeable {
 		return byPath.get(jar);
 	}
 
+	/** Whether a class is taken from this one of the jars. */
+	boolean isFrom(SafeArchive jar, String internalName) {
+		return classes.get(internalName) == jar;
+	}
+
 	/** The internal names of all classes. */
 	public Set<String> names() {
 		return Collections.unmodifiableSet(classes.keySet());

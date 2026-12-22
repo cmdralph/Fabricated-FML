@@ -5,7 +5,9 @@ import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mod;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.uses;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -144,5 +146,37 @@ class CacheKeyTest {
 		neighbourResource = "two";
 		fixture.fabric.put("other/Unread", type("other/Unread", null, writer -> uses(writer, "new", "game/Level", "open")));
 		assertTrue(userCached(PARTS));
+	}
+
+	/** Of a class two mods have, one copy is used for both: the first mod's, and a Fabric mod's before all. */
+	@Test
+	void anotherModsCopyOfItsOwnClassIsAMiss() throws IOException {
+		Path user = mod("user", "", type("duck/Shared", null, writer -> uses(writer, "call", "game/Level", "open")),
+				type("user/Main", "Lapi/Mod;", writer -> uses(writer, "ask", "duck/Shared", "call()V"))).write(folder.resolve("user.jar"));
+		Path other = mod("other", "", type("duck/Shared", null, writer -> { })).write(folder.resolve("other.jar"));
+		assertEquals(List.of(), problems(false, user));
+		assertEquals(List.of(), problems(true, user));
+		assertEquals(1, problems(false, other, user).size());
+		assertEquals(1, problems(true, other, user).size());
+		assertEquals(List.of(), problems(true, user), "alone again");
+		fixture.fabric.put("duck/Shared", type("duck/Shared", null, writer -> uses(writer, "another", "game/Level", "open")));
+		assertEquals(1, problems(false, user).size());
+	}
+
+	private List<String> problems(boolean cached, Path... jars) throws IOException {
+		Translator.Translated user = fixture.launch(folder.resolve("game"), PARTS, List.of(jars)).get("user");
+		assertEquals(cached, user.fromCache());
+		return Stream.concat(user.verdict().broken().stream(), user.verdict().unproven().stream()).toList();
+	}
+
+	/** A disk that fails once must not leave a verdict that lasts. */
+	@Test
+	void nothingIsKeptOfALaunchThatCouldNotReadTheGame() throws IOException {
+		Path user = user();
+		fixture.unreadable = "game/Level";
+		IOException failure = assertThrows(IOException.class, () -> problems(false, user));
+		assertTrue(failure.getMessage().contains("game/Level"), failure.getMessage());
+		fixture.unreadable = null;
+		assertEquals(List.of(), problems(false, user));
 	}
 }

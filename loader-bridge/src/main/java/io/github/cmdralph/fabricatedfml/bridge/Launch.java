@@ -19,6 +19,7 @@ import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
@@ -103,7 +104,7 @@ final class Launch {
 				platform.loaders());
 		seams = Seams.parse(text("seams.json"));
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
-				cache.sha256(loader.mixinJar()), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
+				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
 		translator = new Translator(platform, seams, cache, keyParts);
 		fabric = loader.mods();
 
@@ -119,6 +120,12 @@ final class Launch {
 		LOGGER.info("{} of {} {} mods loaded in {} ms ({} translated, {} from the cache). Details: {}", outcome.mods().size(),
 				outcome.mods().size() + outcome.resolution().disabled().size() + discovery.refused().size(), platform.name(),
 				(System.nanoTime() - start) / 1_000_000, translated.size(), reused.size(), Report.PATH);
+	}
+
+	private String librariesHash() throws IOException, ReflectiveOperationException {
+		StringBuilder hashes = new StringBuilder();
+		for (Path jar : loader.libraryJars()) hashes.append(cache.sha256(jar)).append('\n');
+		return Hashing.sha256(hashes.toString());
 	}
 
 	private String text(String file) throws IOException {
@@ -216,7 +223,7 @@ final class Launch {
 			Map<String, List<String>> added = additions(Json.parseObject(platformJar.get(runtime).readText(FILES + "additions.json"), Integer.MAX_VALUE));
 			fabricAdditions.forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
 			World world = new World(game, platformJar.or(classPath), loader.modClasses().or(jars), tweaks, shapes.withConstructors(added),
-					new Packages(loader::gameHasPackage, () -> Stream.of(platformJar.names(), classPath.names())));
+					loader::modHasPackage, new Packages(loader::gameHasPackage, () -> Stream.of(platformJar.names(), classPath.names())));
 			List<Translated> result = translator.translate(mods, libraries, jars, world, ids);
 			for (Translated one : result) {
 				if (!one.fromCache()) translated.add(one.mod().sha256());
@@ -238,7 +245,10 @@ final class Launch {
 		String name = TranslationCache.entryName("fabric-mods", Hashing.sha256(String.join("\n", parts)));
 		TranslationCache.Entry known = packed ? cache.lookup(name).orElse(null) : null;
 		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> found) return additions(found);
-		Map<String, List<String>> additions = InstalledMods.additions(fabric, new ClassIndex(game.or(loader.modClasses())), loader.isClient());
+		WatchedSource classes = new WatchedSource(game.or(loader.modClasses()));
+		Map<String, List<String>> additions = InstalledMods.additions(fabric, new ClassIndex(classes), loader.isClient());
+		classes.check();
+		loader.checkReads();
 		if (packed) cache.store(name, Map.of(), Map.of("additions", new TreeMap<>(additions)));
 		return additions;
 	}

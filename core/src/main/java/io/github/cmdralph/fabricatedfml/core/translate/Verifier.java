@@ -17,6 +17,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
@@ -33,6 +34,7 @@ final class Verifier {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 	/** The most problems of each kind kept for one mod: more would fill memory, the cache and the report for nothing. */
 	private static final int MAX_PROBLEMS = 500;
+	private static final int MAX_LENGTH = 1000;
 	private static final String MORE = "and more, which are not listed";
 
 	private final Platform platform;
@@ -125,7 +127,7 @@ final class Verifier {
 	}
 
 	private static void note(Set<String> problems, String problem) {
-		problems.add(problems.size() < MAX_PROBLEMS ? problem : MORE);
+		problems.add(problems.size() < MAX_PROBLEMS ? Lines.clean(problem, MAX_LENGTH) : MORE);
 	}
 
 	/** On a dedicated server, code for the client is never run and its classes aren't there. */
