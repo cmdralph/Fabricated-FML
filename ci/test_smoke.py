@@ -12,8 +12,8 @@ import smoke  # noqa: E402
 
 # A client that prints a line and then runs until it is stopped.
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
-SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "slide")
-CLIENT_CHECKS = SERVER_CHECKS[:-1]
+SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "slide")
+CLIENT_CHECKS = SERVER_CHECKS[:-1] + ("pixel",)
 
 
 class LaunchTest(unittest.TestCase):
@@ -39,6 +39,13 @@ class LaunchTest(unittest.TestCase):
 
     def test_a_client_that_dies_before_the_line_keeps_its_status(self):
         self.assertEqual("exit 3", self.status("raise SystemExit(3)", until="all done"))
+
+
+class BuildCommandTest(unittest.TestCase):
+    def test_every_file_a_run_needs_names_what_builds_it(self):
+        self.assertEqual("scripts/build.sh 26.3", smoke.build_command("neoforge/{mc}/build/libs/*.jar", "26.3"))
+        self.assertIn("testmods.sh :26.3:build", smoke.build_command("testmods/{mc}/build/libs/ffmltest-*.jar", "26.3"))
+        self.assertIn(":harness:26.3:build", smoke.build_command("harness/{mc}/build/libs/*.jar", "26.3"))
 
 
 # A server that is ready, prints a line half a second later, and says what it was told before it ends.

@@ -41,6 +41,15 @@ def pinned_mod(name):
     return path
 
 
+def build_command(pattern, minecraft):
+    """What builds the jars a run's file pattern names."""
+    if pattern.startswith("neoforge/"):
+        return "scripts/build.sh %s" % minecraft
+    if pattern.startswith("testmods/"):
+        return "scripts/heavy.sh scripts/testmods.sh :%s:build" % minecraft
+    return "scripts/heavy.sh scripts/gradle.sh -Pffml.mc=%s :harness:%s:build" % (minecraft, minecraft)
+
+
 def resolve_mods(minecraft, spec, options):
     paths = []
     for word in spec.split():
@@ -54,7 +63,7 @@ def resolve_mods(minecraft, spec, options):
         found = [p for p in glob.glob(os.path.join(game.ROOT, pattern.format(mc=minecraft)))
                  if not p.endswith("-sources.jar")]
         if not found:
-            raise game.GameError("Nothing matches %s: build it first (scripts/build.sh %s)" % (pattern, minecraft))
+            raise game.GameError("Nothing matches %s: build it first (%s)" % (pattern, build_command(pattern, minecraft)))
         paths.extend(found)
     return paths
 
