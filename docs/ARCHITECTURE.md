@@ -31,9 +31,21 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
 Added only when a NeoForge mod is there. It holds NeoForge's published classes, unchanged but for what
 [`neoforge/runtime.rules`](../neoforge/runtime.rules) drops or redirects, and ours. What NeoForge patches into Minecraft arrives by
 - **class tweaker**: access and injected interfaces, generated from NeoForge's own files;
-- **member mixins**: whole methods and fields NeoForge adds, generated from its patched classes;
-- **shapes**: superclass changes, made by a mixin config plugin (`ShapePlugin`) from the table the checks use too;
+- **member mixins**: whole methods, fields, constructors and record components that NeoForge adds, generated from its patched classes.
+  A field gets the value NeoForge computes; one that needs a constructor's parameters is set at that constructor's end, a little
+  later than on NeoForge. A method that would call something missing is left out, and listed with the reason in `members.json`;
+- **shapes**: superclasses, opened sealed classes, nest members and the shells of added constructors, made by a mixin config plugin
+  (`ShapePlugin`) from the table the checks use too;
+- **by hand**: what [`neoforge/by-hand.txt`](../neoforge/by-hand.txt) lists. Fields and methods are in our mixins, constructors in
+  `written/`, since a mixin can't declare one. The build fails when a listed member is missing;
 - **seams**: hand-written mixins that call NeoForge's hooks. Each names the triggers that need it and is left out otherwise.
+
+Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. NeoForge's events are fired from its
+callbacks. Where both give a class of the game the same default method, Java refuses to call either, so a mixin of ours names one.
+The build stops at a clash that none settles (`DefaultClashes`).
+
+Ours compiles against stubs of the patched classes, so a mixin can name what another one adds. Sources are in `neoforge/src/runtime`,
+and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
 ## The cache
 `.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the settings, the side and every
@@ -42,3 +54,4 @@ mod's access transformers. The entry lists the classes of other mods it looked a
 ## Building
 `scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>`, then runs Gradle. The
 result is in `neoforge/<version>/build/libs/`. `scripts/boot.sh <version> <run>` proves it in the game ([`ci/runs.tsv`](../ci/runs.tsv)).
+`scripts/api-check.sh` counts what the platform APIs, and our runtime library, still miss of the game.

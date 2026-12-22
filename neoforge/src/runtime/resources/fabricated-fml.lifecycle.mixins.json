@@ -5,7 +5,11 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "BlockStateBaseMixin",
-    "MinecraftServerMixin"
+    "LanguageHookMixin",
+    "LanguageMixin",
+    "MappedRegistryMixin",
+    "MinecraftServerMixin",
+    "PlayerListMixin"
   ],
   "client": [
     "MinecraftMixin",

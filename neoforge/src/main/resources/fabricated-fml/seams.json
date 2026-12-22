@@ -4,6 +4,13 @@
     {"id": "entityjoin", "configs": ["fabricated-fml.entityjoin.mixins.json"],
       "triggers": ["net/neoforged/neoforge/event/entity/EntityJoinLevelEvent"]},
     {"id": "friction", "configs": ["fabricated-fml.friction.mixins.json"],
-      "triggers": ["getFriction(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)F"]}
+      "triggers": ["getFriction(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)F"]},
+    {"id": "leveltick", "configs": ["fabricated-fml.leveltick.mixins.json"],
+      "triggers": ["net/neoforged/neoforge/event/tick/LevelTickEvent", "net/neoforged/neoforge/event/tick/LevelTickEvent$Pre",
+        "net/neoforged/neoforge/event/tick/LevelTickEvent$Post", "net/neoforged/neoforge/capabilities/BlockCapabilityCache",
+        "net/neoforged/neoforge/capabilities/ICapabilityInvalidationListener"]},
+    {"id": "clienttick", "configs": ["fabricated-fml.clienttick.mixins.json"],
+      "triggers": ["net/neoforged/neoforge/client/event/ClientTickEvent", "net/neoforged/neoforge/client/event/ClientTickEvent$Pre",
+        "net/neoforged/neoforge/client/event/ClientTickEvent$Post"]}
   ]
 }

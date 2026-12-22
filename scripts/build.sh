@@ -22,13 +22,13 @@ for version in "${versions[@]}"; do
 	paths="$(python3 -B "$root/ci/inputs.py" "$version")"
 	{ read -r client; read -r server; read -r patched; read -r neoforge; read -r patches; } <<< "$paths"
 	out="$root/.cache/generated/$version"
-	stamp="$(cat "$tools"/lib/*.jar "$client" "$server" "$patched" "$neoforge" "$patches/.complete" "$0" | shasum -a 256)"
+	stamp="$(cat "$tools"/lib/*.jar "$client" "$server" "$patched" "$neoforge" "$patches/.complete" "$root/neoforge/by-hand.txt" "$0" | shasum -a 256)"
 	if [ "$(cat "$out/.stamp" 2>/dev/null)" != "$stamp" ]; then
 		rm -rf "$out"
 		mkdir -p "$out/resources/fabricated-fml"
 		main=io.github.cmdralph.fabricatedfml.tools.Main
 		java $main tweaks --vanilla "$client,$server" --neoforge "$neoforge" --out "$out/resources/fabricated-fml/runtime.classtweaker"
-		java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --out "$out/members"
+		java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --by-hand "$root/neoforge/by-hand.txt" --out "$out/members"
 		java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$server" "$patched" "$neoforge" "$client" "$server"
 		printf '%s\n' "$stamp" > "$out/.stamp"
 	fi

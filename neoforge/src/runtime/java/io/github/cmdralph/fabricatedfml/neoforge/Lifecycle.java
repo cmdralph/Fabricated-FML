@@ -1,7 +1,9 @@
 package io.github.cmdralph.fabricatedfml.neoforge;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.internal.ServerStart;
 import net.neoforged.neoforge.registries.FrozenSnapshot;
 import net.neoforged.neoforge.server.LanguageHook;
@@ -13,6 +15,7 @@ import net.neoforged.neoforge.server.LanguageHook;
 public final class Lifecycle implements ModInitializer {
 	@Override
 	public void onInitialize() {
+		CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> EventHooks.onCommandRegister(dispatcher, selection, context));
 		FrozenSnapshot.before();
 		Registration.register(() -> {
 			if (FMLEnvironment.getDist().isClient()) {

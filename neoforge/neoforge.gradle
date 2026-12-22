@@ -3,8 +3,12 @@
 def game = project.name
 def pin = rootProject.pins.versions[game]
 def fml = pin.libraries.loader
-// NeoForge's own code changed in 26.4; neoforge/src/runtime-<since> holds what differs.
-def since = game.startsWith('26.4') ? '26.4' : '26.1'
+// What differs between versions is in neoforge/src/runtime-<first>-<last>, such as runtime-26.1-26.3.
+def line = game.split('\\.')[0..1].join('.')
+def ranged = file("${rootDir}/neoforge/src").listFiles().findAll { folder ->
+    def range = folder.name =~ /^runtime-([\d.]+)-([\d.]+)$/
+    range && [range[0][1], line, range[0][2]].collect { it.split('\\.')[1] as int }.with { it[0] <= it[1] && it[1] <= it[2] }
+}
 // Written by scripts/build.sh: Loom needs the class tweaker before this build has run anything.
 def generated = file("${rootDir}/.cache/generated/${game}")
 if (!file("${generated}/.stamp").exists()) {
@@ -31,7 +35,7 @@ sourceSets {
         resources.srcDirs = ["${rootDir}/neoforge/src/main/resources"]
     }
     runtime {
-        java.srcDirs = ["${rootDir}/neoforge/src/runtime/java", "${rootDir}/neoforge/src/runtime-${since}/java"]
+        java.srcDirs = ["${rootDir}/neoforge/src/runtime/java"] + ranged.collect { "${it}/java" }
         resources.srcDirs = ["${rootDir}/neoforge/src/runtime/resources"]
         compileClasspath += main.compileClasspath
     }
@@ -72,6 +76,21 @@ dependencies {
     tools project(':tools')
 }
 
+// The game's classes as our code sees them: with what the generated mixins add.
+def stubs = tasks.register('compileStubs', JavaExec) {
+    def out = layout.buildDirectory.dir('stubs')
+    def members = file("${generated}/members/classes")
+    def minecraft = sourceSets.main.compileClasspath
+    def listing = file("${generated}/members/members.json")
+    inputs.files(listing, members, minecraft)
+    outputs.dir(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.CompileStubs'
+    argumentProviders.add({ [out.get().asFile.path, listing.path, members.path] + minecraft.files*.path } as CommandLineArgumentProvider)
+}
+sourceSets.runtime.compileClasspath = files(stubs) + sourceSets.runtime.compileClasspath
+
 processResources {
     def values = [version: version, minecraft: game, java: pin.java, platform: pin.platform_version, fml: fml, loader_min: pin.loader_min]
     inputs.properties(values)
@@ -85,19 +104,33 @@ def runtimeJar = tasks.register('runtimeLibrary', JavaExec) {
     def rules = file("${rootDir}/neoforge/runtime.rules")
     def folders = files(sourceSets.runtime.output, "${generated}/resources", "${generated}/members/classes", "${generated}/tables/classes")
     def config = file("${generated}/members/fabricated-fml-members.mixins.json")
+    def listing = file("${generated}/members/members.json")
     def jars = configurations.pieces
     dependsOn sourceSets.runtime.classesTaskName
-    inputs.files(rules, folders, config, jars)
+    inputs.files(rules, listing, folders, config, jars)
     outputs.file(out)
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     classpath = configurations.tools
     mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.RuntimeJar'
     argumentProviders.add({
-        [out.get().asFile.path, rules.path, (folders.files + config).join(',')] + jars.files*.path
+        [out.get().asFile.path, rules.path, listing.path, (folders.files + config).join(',')] + jars.files*.path
     } as CommandLineArgumentProvider)
 }
 
+// A default method that a class of the game gets from both NeoForge and Fabric API fails when it is called.
+def defaultClashes = tasks.register('defaultClashes', JavaExec) {
+    def out = layout.buildDirectory.file('default-clashes')
+    def minecraft = sourceSets.main.compileClasspath
+    inputs.files(runtimeJar, minecraft)
+    outputs.file(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.DefaultClashes'
+    argumentProviders.add({ [out.get().asFile.path] + files(runtimeJar).files*.path + minecraft.files*.path } as CommandLineArgumentProvider)
+}
+
 jar {
+    dependsOn defaultClashes
     archiveBaseName = "fabricated-fml-${game}"
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }
