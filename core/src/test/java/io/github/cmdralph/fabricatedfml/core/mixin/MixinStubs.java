@@ -55,6 +55,7 @@ final class MixinStubs {
 		sources.add("package " + INJECTION + ".callback; public class CallbackInfoReturnable<R> {}");
 		sources.add("package " + INJECTION + ".callback; public enum LocalCapture { NO_CAPTURE, CAPTURE_FAILSOFT }");
 		sources.add("package " + INJECTION + ".invoke.arg; public class Args {}");
+		sources.add(annotation(MIXIN + ".transformer.meta", "MixinMerged", ""));
 		for (String injector : new String[] {"ModifyExpressionValue", "ModifyReturnValue", "ModifyReceiver"}) {
 			sources.add(extras("injector", injector));
 		}

@@ -144,6 +144,42 @@ class InjectorCheckTest {
 		assertClean(run("@Inject(method = \"<init>\", at = @At(\"TAIL\")) private void on(CallbackInfo info) {}"));
 	}
 
+	/** Checks an injector into overloads of which the first is static and the last was merged in by another mixin. */
+	private static MixinChecker.Result overloads(String injector) {
+		return MixinFixture.of("""
+				package game;
+				public class Overloads {
+					public static void tick(int times) { }
+					public void tick() { }
+					public void tick(long time) { }
+					@org.spongepowered.asm.mixin.transformer.meta.MixinMerged
+					public void tick(float part) { }
+				}
+				""", source("@Mixin(Overloads.class)\nabstract class M {\n" + injector + "\n}\n")).check(config("M"));
+	}
+
+	@Test
+	void aSelectorTakingSeveralLeavesOutStaticMethodsForAHandlerThatIsNotStatic() {
+		String members = "@Inject(method = \"%s\", require = %d, " + HEAD + ") private void on(CallbackInfo info) {}";
+		for (String several : new String[] {"tick*", "tick+", "tick{2}", "/^tick$/"}) {
+			assertClean(overloads(members.formatted(several, 2)));
+		}
+		// The methods left out are not counted.
+		assertBroken(overloads(members.formatted("tick*", 3)), "needs 3 injections (require) but finds 2");
+		// A selector of one method takes a static one all the same.
+		assertBroken(overloads(members.formatted("tick(I)V", 1)), "is not static but tick is");
+		assertBroken(overloads(members.formatted("tick", 1)), "is not static but tick is");
+		assertBroken(overloads(members.formatted("tick{1}", 1)), "is not static but tick is");
+		assertBroken(run(inject("describe+", "private void on(CallbackInfoReturnable<String> info) {}")), "needs 1 methods");
+	}
+
+	@Test
+	void aSelectorTakingSeveralLeavesOutMergedMethodsForAnyHandler() {
+		String members = "@Inject(method = \"tick*\", require = %d, " + HEAD + ") private static void on(CallbackInfo info) {}";
+		assertClean(overloads(members.formatted(3)));
+		assertBroken(overloads(members.formatted(4)), "needs 4 injections (require) but finds 3");
+	}
+
 	private static final String AFTER_MARK = "slice = @Slice(id = \"after\", from = @At(value = \"INVOKE\", target = \"mark\"))";
 
 	/** Checks an injector into methods that touch a field before and after a call of {@code mark()}. */

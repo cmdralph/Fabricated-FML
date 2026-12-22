@@ -119,9 +119,21 @@ final class InjectorCheck {
 		List<MethodNode> matched = new ArrayList<>();
 		for (MethodNode method : node.methods) {
 			if (matched.size() >= selector.max()) break;
-			if (selector.matches(target.name(), method.name, method.desc, ignoreCase, context.budget())) matched.add(method);
+			if (selector.matches(target.name(), method.name, method.desc, ignoreCase, context.budget())
+					&& (selector.max() <= 1 || takenAmongSeveral(method))) {
+				matched.add(method);
+			}
 		}
 		return matched;
+	}
+
+	/**
+	 * A selector that may take several methods leaves out those another mixin merged in, and the static ones where the
+	 * handler is not static.
+	 */
+	private boolean takenAmongSeveral(MethodNode method) {
+		if ((method.access & Opcodes.ACC_STATIC) != 0 && (handler.access & Opcodes.ACC_STATIC) == 0) return false;
+		return Annotations.mixin(method, "transformer/meta/MixinMerged") == null;
 	}
 
 	/** Why a method that isn't there now may be when the injector applies. */
