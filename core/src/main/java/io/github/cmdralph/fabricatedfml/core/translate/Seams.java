@@ -119,16 +119,22 @@ public final class Seams {
 		}
 	}
 
-	/** Without recursion, and no further than real code goes: a jar may hold a chain of any length, or a circle. */
+	/**
+	 * Without recursion, and no further than real code goes: a jar may hold a chain of any length, or a circle. What lies
+	 * past that counts as below, as a seam too many does less harm than one too few.
+	 */
 	private static boolean isBelow(String type, String above, ClassIndex world) {
-		Set<String> seen = new HashSet<>();
+		Set<String> seen = new HashSet<>(List.of(type));
 		Deque<String> queue = new ArrayDeque<>(List.of(type));
-		while (!queue.isEmpty() && seen.size() < MAX_SUPERTYPES) {
+		while (!queue.isEmpty()) {
 			String next = queue.poll();
 			if (next.equals(above)) return true;
-			if (!seen.add(next)) continue;
 			List<String> supertypes = world.supertypes(next);
-			if (supertypes != null) queue.addAll(supertypes);
+			if (supertypes == null) continue;
+			for (String each : supertypes) {
+				if (seen.size() == MAX_SUPERTYPES) return true;
+				if (seen.add(each)) queue.add(each);
+			}
 		}
 		return false;
 	}

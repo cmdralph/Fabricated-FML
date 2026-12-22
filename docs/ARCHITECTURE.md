@@ -23,9 +23,9 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
    versions as NeoForge writes them, and FML's own mod list gets the same ones (`FabricMods`).
 4. `Translator` turns each access transformer into a class tweaker in a small jar beside the untouched one, and `Verifier` checks
    links and mixins, also of the libraries a mod bundles, against everything that will run, with what every mod's
-   mixins add, Fabric mods' included (`InstalledMods`). A mod
-   that would certainly fail is left out, and what needs it; then step 3
-   again. Doubts only go into the report.
+   mixins add, Fabric mods' included (`InstalledMods`). A mod that would certainly fail is left out, and what needs it; then
+   step 3 again. Doubts only go into the report. An interface that a mixin gives another class, missing or not, is only ever
+   the fault of the mod with the mixin (`InterfaceChecks`), not of those whose classes are below.
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
    and mixins are its job from here. The report is written.
 6. Our `main` entrypoint runs NeoForge's own loading (`CommonModLoader`): construction, registries, registration, configs. The
@@ -65,7 +65,8 @@ the build checks that.
 libraries, the settings, the side, every mod's access transformers, the bundled libraries, and other mods' copies of the jar's own
 classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
 mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
-be read. When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
+be read. A jar that is replaced or written over while the game starts is left out of that launch, and the settling begins again
+without it. When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
@@ -75,8 +76,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   takes about one second, three on a busy computer, and the largest gives less than 1 MB. When memory runs out, the checks that are
   left run again one by one, and the jar that fills it alone is refused.
 - `Budget` ends most needless work earlier, with a warning instead of a refusal.
-- What one jar gives others to look at is limited where it comes from: how many interfaces its mixins add, how many supertypes of a
-  class are followed, there or not (1024), and how large a file is read as a class (16 MB). The others would pay for it otherwise.
+- What one jar gives others to look at is limited where it comes from: how many interfaces its mixins give to classes and how many
+  members its classes have; one far past any real jar is refused. A file over 1 MB isn't read as a class. No more than 1024
+  supertypes of a class are followed. Past that nothing counts as missing, and a seam counts as needed.
 - No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
   jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.

@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.OBJECT;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.addImplements;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mixin;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mod;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
@@ -39,7 +40,6 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 
 import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
@@ -374,6 +374,52 @@ class HostileModTest {
 		assertEquals(List.of(), launch(hostile, user).get("user").verdict().broken());
 	}
 
+	/** A mod whose mixin gives {@code game/Level} these interfaces, which it need not have. */
+	private static TestJars giving(String id, List<String> interfaces, byte[]... more) {
+		TestJars jar = mod(id, "[[mixins]]\nconfig = \"" + id + ".json\"",
+				withInterfaces(mixin(id + "/mixin/M", List.of("game/Level"), writer -> { }), interfaces.toArray(String[]::new)));
+		for (byte[] one : more) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
+		// With a plugin it is only a doubt that they aren't there.
+		return jar.text(id + ".json", "{\"package\": \"" + id + ".mixin\", \"plugin\": \"" + id + ".Plugin\", \"mixins\": [\"M\"]}");
+	}
+
+	/** Everyone who uses the class has to look at them, so the jar that brings them is the one to go. */
+	@Test
+	void interfacesWithLongNamesAreChargedToTheirWholeJar() throws IOException {
+		Path below = jar("below", mod("below", "", type("below/Main", "game/Level", "Lapi/Mod;", writer -> { })));
+		TestJars inner = giving("inner", IntStream.range(0, 20).mapToObj(i -> "gone/A" + i + noise(8_000)).toList());
+		TestJars hostile = giving("hostile", IntStream.range(0, 20).mapToObj(i -> "gone/B" + i + noise(8_000)).toList())
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("inner", "1", "inner.jar")).bytes("inner.jar", inner.toBytes());
+		Map<String, Translator.Translated> results = launch(jar("hostile", hostile), below);
+		assertEquals(List.of(), results.get("below").verdict().broken());
+		for (String id : List.of("hostile", "inner")) {
+			assertTrue(says(results.get(id).verdict().broken(), "more interfaces"), results.get(id).verdict().toString());
+		}
+	}
+
+	@Test
+	void moreInterfacesForOneClassThanRealModsGiveAreRefused() throws IOException {
+		Path below = jar("below", mod("below", "", type("below/Main", "game/Level", "Lapi/Mod;", writer -> { })));
+		Map<String, Translator.Translated> results = launch(jar("hostile", giving("hostile", IntStream.range(0, 1100).mapToObj(i -> "gone/I" + i).toList())), below);
+		assertEquals(List.of(), results.get("below").verdict().broken());
+		assertTrue(says(results.get("hostile").verdict().broken(), "more interfaces"), results.get("hostile").verdict().toString());
+		results = launch(jar("many", giving("many", IntStream.range(0, 100).mapToObj(i -> "gone/I" + i).toList())), below);
+		assertEquals(List.of(), results.get("many").verdict().broken());
+	}
+
+	/** Any mod may name them, as optional ones it looks for, and then has them all in memory. */
+	@Test
+	void aJarWhoseClassesHaveMembersWithoutEndIsRefused() throws IOException {
+		TestJars hostile = mod("hostile", "", type("hostile/Main", "Lapi/Mod;", writer -> { }));
+		for (int i = 0; i < 12; i++) {
+			hostile.bytes("optional/T" + i + ".class", type("optional/T" + i, null, writer -> {
+				for (int field = 0; field < 60_000; field++) writer.visitField(Opcodes.ACC_PUBLIC, "f" + field, "I", null, null).visitEnd();
+			}));
+		}
+		Verdict verdict = beside(hostile);
+		assertTrue(says(verdict.broken(), "more members"), verdict.toString());
+	}
+
 	/** Short names are as much to keep for the others as longer ones. */
 	@Test
 	void interfacesWithoutEndAreNotAllAdded() throws IOException {
@@ -383,7 +429,8 @@ class HostileModTest {
 			mixins[number] = withInterfaces(mixin("m/M" + number, targets(1, ""), writer -> { }),
 					IntStream.range(0, 22_000).mapToObj(i -> prefix + i).toArray(String[]::new));
 		}
-		assertTooMuch(mixins);
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixins).text("h.json", "{\"package\": \"m\", \"mixins\": [\"M0\", \"M1\"]}"));
+		assertTrue(says(verdict.broken(), "more interfaces"), verdict.unproven().stream().limit(3).toList().toString());
 	}
 
 	/** The result is stored before it is measured, so it has to be measured again when it is found. */
@@ -567,7 +614,9 @@ class HostileModTest {
 		List<String> interfaces = new ArrayList<>();
 		for (int i = 0; i < 10; i++) interfaces.add("soft/I" + i + "x".repeat(50_000));
 		List<String> targets = targets(200, "");
-		assertTooMuch(mixin("hostile/mixin/Soft", targets, writer -> addImplements(writer, interfaces)));
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin("hostile/mixin/Soft", targets, writer -> addImplements(writer, interfaces)))
+				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Soft\"]}"));
+		assertTrue(says(verdict.broken(), "more interfaces"), verdict.toString());
 	}
 
 	/** A mixin's own type becomes the target's, so a short descriptor may turn into a very long one. */
@@ -581,8 +630,10 @@ class HostileModTest {
 
 	@Test
 	void manyMethodsOfManySoftInterfacesAreNotLookedThrough() throws IOException {
+		List<String> interfaces = IntStream.range(0, 15_000).mapToObj(i -> "game/I" + i).toList();
+		interfaces.forEach(name -> fixture.game.put(name, type(name, null, writer -> { })));
 		assertTooMuch(mixin("m/A", targets(1, ""), writer -> {
-			addImplements(writer, IntStream.range(0, 15_000).mapToObj(i -> "s/I" + i).toList());
+			addImplements(writer, interfaces);
 			for (int i = 0; i < 20_000; i++) writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "a" + i, "()V", null, null).visitEnd();
 		}));
 	}
@@ -605,19 +656,6 @@ class HostileModTest {
 			fixture.game.put(name, type(name, null, writer -> { }));
 		}
 		return targets;
-	}
-
-	private static void addImplements(ClassWriter writer, List<String> interfaces) {
-		AnnotationVisitor all = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Implements;", false);
-		AnnotationVisitor each = all.visitArray("value");
-		for (String name : interfaces) {
-			AnnotationVisitor one = each.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/Interface;");
-			one.visit("iface", Type.getObjectType(name));
-			one.visit("prefix", "soft$");
-			one.visitEnd();
-		}
-		each.visitEnd();
-		all.visitEnd();
 	}
 
 	private static void inject(ClassWriter writer, String name, String desc, List<String> methods) {

@@ -57,6 +57,13 @@ public final class Translator {
 	private static final int MAX_ACCESS = 4 << 20;
 	/** Characters of the names of other mods' classes a mod looks at, all of which its entry keeps; large mods' take 1 %. */
 	private static final int MAX_READS = 4 << 20;
+	/**
+	 * For the interfaces that the mixins of one jar in the mods folder give to classes, its bundled mods' included: every
+	 * mod that uses such a class has to look at them. Counts the names and {@link #TEXT} for each; real jars reach 13,000.
+	 */
+	private static final int MAX_INTERFACES = 256 << 10;
+	/** The most of them for one class; real jars reach 9. */
+	private static final int MAX_INTERFACES_EACH = 256;
 	private static final String OVERLAY = "overlay.jar";
 	private static final String TWEAKS = "mod.classtweaker";
 	private static final String REPLACED = "its jar changed while the game was starting; start the game again";
@@ -284,6 +291,15 @@ public final class Translator {
 		if (!refused.isEmpty()) return without(mods, refused);
 		Iterator<Map<String, List<String>>> next = found.iterator();
 		jobs.replaceAll(job -> job.additions() == null ? job.adding(next.next()) : job);
+		Map<ModJar, Map<String, List<String>>> byMod = new LinkedHashMap<>();
+		for (ModJar mod : all) {
+			if (effects.containsKey(mod)) byMod.put(mod, effects.get(mod).additions());
+		}
+		jobs.forEach(job -> byMod.put(job.mod(), job.additions()));
+		Set<String> excessive = givingTooManyInterfaces(byMod);
+		mods.stream().filter(mod -> excessive.contains(mod.candidate().jar()))
+				.forEach(mod -> refused.put(mod, "its mixins give classes more interfaces than can be kept track of"));
+		if (!refused.isEmpty()) return without(mods, refused);
 		// Any mod may use what another's mixins add to the game, so a result holds only as long as all of that is the same.
 		Map<String, List<String>> added = new TreeMap<>();
 		world.additions().forEach((target, members) -> added.put(target, new ArrayList<>(members)));
@@ -326,6 +342,24 @@ public final class Translator {
 		}
 		refused.forEach((mod, reason) -> results.put(mod, refused(mod, reason)));
 		return mods.stream().map(results::get).toList();
+	}
+
+	/** The names of the jars in the mods folder that go past the limits. */
+	private static Set<String> givingTooManyInterfaces(Map<ModJar, Map<String, List<String>>> additions) {
+		Set<String> excessive = new HashSet<>();
+		Map<String, Map<String, Integer>> counts = new HashMap<>();
+		Map<String, Long> lengths = new HashMap<>();
+		additions.forEach((mod, byTarget) -> {
+			String jar = mod.candidate().jar();
+			byTarget.forEach((target, entries) -> {
+				List<String> interfaces = entries.stream().filter(ClassIndex::isInterface).toList();
+				if (interfaces.isEmpty()) return;
+				int count = counts.computeIfAbsent(jar, name -> new HashMap<>()).merge(target, interfaces.size(), Integer::sum);
+				long length = lengths.merge(jar, interfaces.stream().mapToLong(name -> TEXT + name.length()).sum(), Long::sum);
+				if (count > MAX_INTERFACES_EACH || length > MAX_INTERFACES) excessive.add(jar);
+			});
+		});
+		return excessive;
 	}
 
 	private static Effects effects(Job job, TranslationCache.Entry entry, World world, Map<String, String> hashes) {

@@ -186,7 +186,7 @@ public final class ClassIndex {
 		} catch (IOException e) {
 			return MISSING;
 		}
-		if (data == null || !ClassLimits.allow(data)) return MISSING;
+		if (data == null || data.length > ClassBytesSource.MAX_PARSED || !ClassLimits.allow(data)) return MISSING;
 		try {
 			Collector collector = new Collector();
 			new ClassReader(data).accept(collector, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -242,21 +242,21 @@ public final class ClassIndex {
 
 	private Resolution resolve(String owner, Predicate<ClassInfo> has) {
 		Deque<String> queue = new ArrayDeque<>();
-		Set<String> seen = new HashSet<>();
+		Set<String> seen = new HashSet<>(List.of(owner));
 		queue.add(owner);
 		boolean leftIndex = false;
 		while (!queue.isEmpty()) {
-			String name = queue.poll();
-			if (!seen.add(name)) continue;
-			if (seen.size() > MAX_SUPERTYPES) return Resolution.UNKNOWN;
-			ClassInfo info = get(name);
+			ClassInfo info = get(queue.poll());
 			if (info == null) {
 				leftIndex = true;
 				continue;
 			}
 			if (has.test(info)) return Resolution.FOUND;
-			if (info.superName() != null) queue.add(info.superName());
-			queue.addAll(info.interfaces());
+			if (info.superName() != null && seen.add(info.superName())) queue.add(info.superName());
+			for (String name : info.interfaces()) {
+				if (seen.size() > MAX_SUPERTYPES) return Resolution.UNKNOWN;
+				if (seen.add(name)) queue.add(name);
+			}
 		}
 		return leftIndex ? Resolution.UNKNOWN : Resolution.MISSING;
 	}

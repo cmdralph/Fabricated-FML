@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -16,6 +17,8 @@ import java.util.stream.Stream;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
@@ -35,6 +38,12 @@ final class Verifier {
 	/** The most problems of each kind kept for one mod: more would fill memory, the cache and the report for nothing. */
 	private static final int MAX_PROBLEMS = 500;
 	private static final int MAX_LENGTH = 1000;
+	/**
+	 * For all classes of a mod: any other mod may name them, and then has the members of each in memory. Counts the names and
+	 * descriptors and {@link #MEMBER} for each; the largest mod has 9 million.
+	 */
+	private static final long MAX_MEMBERS = 64L << 20;
+	private static final int MEMBER = 100;
 
 	private final Platform platform;
 	private final Seams seams;
@@ -85,7 +94,9 @@ final class Verifier {
 		}
 
 		LinkChecker links = new LinkChecker(index);
+		AtomicLong members = new AtomicLong();
 		eachClass(jar, unproven, node -> {
+			members.addAndGet(members(node));
 			seams.collect(node, index, triggers);
 			// A mixin's code runs in its target; the mixin check knows what it can reach there.
 			if (isMixin(node)) return;
@@ -100,6 +111,7 @@ final class Verifier {
 		});
 		for (SafeArchive library : libraries) {
 			eachClass(library, unproven, node -> {
+				members.addAndGet(members(node));
 				seams.collect(node, index, triggers);
 				// Libraries often name others that are optional; only what the game lacks says something about this mod.
 				for (LinkProblem problem : links.check(node)) {
@@ -107,8 +119,16 @@ final class Verifier {
 				}
 			});
 		}
+		if (members.get() > MAX_MEMBERS) note(broken, "its classes have more members than can be kept track of");
 		unproven.removeAll(broken);
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
+	}
+
+	private static long members(ClassNode node) {
+		long length = 0;
+		for (MethodNode method : node.methods) length += MEMBER + method.name.length() + method.desc.length();
+		for (FieldNode field : node.fields) length += MEMBER + field.name.length() + field.desc.length();
+		return length;
 	}
 
 	/** A class too broken to look at must not stop the launch: the game may never load it. */

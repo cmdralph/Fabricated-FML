@@ -149,4 +149,18 @@ class ClassLimitsTest {
 		assertEquals(null, source.readNode("a/A", 0));
 		assertEquals(null, new ClassIndex(source).get("a/A"));
 	}
+
+	/** Both ways to look at a class have to agree on which are there. */
+	@Test
+	void aClassTooLargeToParseIsNotInTheIndexEither() {
+		byte[] large = type(writer -> writer.visitAttribute(new Attribute("Padding") {
+			@Override
+			protected ByteVector write(ClassWriter to, byte[] code, int length, int stack, int locals) {
+				return new ByteVector().putByteArray(new byte[ClassBytesSource.MAX_PARSED], 0, ClassBytesSource.MAX_PARSED);
+			}
+		}));
+		assertTrue(ClassLimits.allow(large));
+		assertEquals(null, ((ClassBytesSource) name -> large).readNode("a/A", 0));
+		assertFalse(new ClassIndex(name -> name.equals("a/A") ? large : null).contains("a/A"));
+	}
 }
