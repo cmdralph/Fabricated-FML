@@ -1,11 +1,13 @@
 package io.github.cmdralph.fabricatedfml.harness;
 
+import java.io.IOException;
 import java.util.function.Consumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.worldselection.EditWorldScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
@@ -30,5 +32,10 @@ final class ClientAccess {
 
 	static void press(AbstractButton button) {
 		button.onPress(new KeyEvent(0, 0, 0));
+	}
+
+	/** Shows the screen that edits a world. */
+	static void edit(Minecraft minecraft, String world) throws IOException {
+		minecraft.setScreenAndShow(EditWorldScreen.create(minecraft, minecraft.getLevelSource().createAccess(world), changed -> minecraft.stop()));
 	}
 }

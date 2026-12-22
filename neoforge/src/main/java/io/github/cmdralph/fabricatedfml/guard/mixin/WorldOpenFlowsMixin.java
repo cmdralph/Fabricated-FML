@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Every way to open a world that exists goes through here, before the game touches it. */
+/** Every way to play a world that exists goes through here, before the game touches it. */
 @Mixin(WorldOpenFlows.class)
 abstract class WorldOpenFlowsMixin {
 	@Shadow
@@ -38,7 +38,7 @@ abstract class WorldOpenFlowsMixin {
 		WorldGuard.Findings findings = WorldGuard.get().check(levelSource.getLevelPath(levelId));
 		if (findings.fine()) return;
 		info.cancel();
-		minecraft.setScreenAndShow(new MissingModsScreen(findings, () -> {
+		minecraft.setScreenAndShow(new MissingModsScreen(findings, MissingModsScreen.Action.OPEN, () -> {
 			ffml$accepted = true;
 			openWorld(levelId, onCancel);
 		}, onCancel));

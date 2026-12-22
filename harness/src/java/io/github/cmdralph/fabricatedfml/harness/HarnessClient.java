@@ -15,7 +15,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Logs each screen a client shows, and once it has been in a world for a while takes a screenshot and quits. Asked about
- * missing mods, it cancels in the first launch of a game folder and opens the world in later ones.
+ * missing mods, it cancels in the first launch of a game folder, then tries to optimize the world and cancels again; in
+ * later launches it opens the world.
  */
 public final class HarnessClient {
 	private static final Logger LOGGER = LoggerFactory.getLogger("ffml-harness");
@@ -27,6 +28,7 @@ public final class HarnessClient {
 	private static int ticksAsked;
 	private static boolean cancelled;
 	private static boolean opened;
+	private static boolean edited;
 
 	private HarnessClient() {
 	}
@@ -34,8 +36,10 @@ public final class HarnessClient {
 	public static void tick(Minecraft minecraft) {
 		Screen shown = ClientAccess.screen(minecraft);
 		String name = shown == null ? "none" : shown.getClass().getName();
-		if (!name.equals(screen)) {
+		boolean changed = !name.equals(screen);
+		if (changed) {
 			screen = name;
+			ticksAsked = 0;
 			LOGGER.info("HARNESS screen {}{}", name, shown == null ? "" : " \"" + shown.getTitle().getString() + "\"");
 		}
 		if (name.endsWith("MissingModsScreen") && !ClientAccess.loading(minecraft)) {
@@ -44,8 +48,17 @@ public final class HarnessClient {
 			// Fabric API's own warning, from 26.3 on: it names the blocks and items that are gone.
 			opened = false;
 			press(shown, Component.translatable("selectWorld.backupJoinSkipButton"));
-		} else if (cancelled && name.endsWith("TitleScreen")) {
+		} else if (cancelled && name.endsWith("TitleScreen") && !edited) {
 			LOGGER.info("HARNESS back at the title screen");
+			edited = true;
+			try {
+				ClientAccess.edit(minecraft, "world");
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+			press(ClientAccess.screen(minecraft), Component.translatable("selectWorld.edit.optimize"));
+		} else if (changed && edited && name.endsWith("EditWorldScreen")) {
+			LOGGER.info("HARNESS back at the edit screen");
 			minecraft.stop();
 		}
 		if (minecraft.level == null || minecraft.player == null) {
@@ -69,9 +82,11 @@ public final class HarnessClient {
 			ClientAccess.screenshot(minecraft, "warning.png", message -> LOGGER.info("HARNESS screenshot: {}", message.getString()));
 		} else if (ticksAsked == 40) {
 			Path asked = minecraft.gameDirectory.toPath().resolve("harness-asked");
-			cancelled = !Files.exists(asked);
 			try {
-				if (cancelled) Files.createFile(asked);
+				if (!Files.exists(asked)) {
+					Files.createFile(asked);
+					cancelled = true;
+				}
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}

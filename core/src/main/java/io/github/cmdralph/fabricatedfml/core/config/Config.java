@@ -36,7 +36,7 @@ public final class Config {
 			{
 				// Ids of NeoForge or Forge mods that must not load, e.g. ["examplemod"].
 				"disabledMods": [],
-				// Ids of mods a world used and that are now gone on purpose. A dedicated server won't start such a world
+				// Ids of mods a world used and that are now gone on purpose. A dedicated server doesn't start such a world
 				// until they are listed here.
 				"confirmedMissingMods": [],
 				// Translated mods that weren't used for this many launches are deleted from the cache (1 to 1000).

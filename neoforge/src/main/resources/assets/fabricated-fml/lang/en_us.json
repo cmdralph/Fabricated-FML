@@ -1,9 +1,11 @@
 {
-  "fabricated-fml.guard.title": "Open this world without its mods?",
-  "fabricated-fml.guard.missing": "This world was last played with mods that aren't loaded now. What they added to it will be lost. Back it up first.",
+  "fabricated-fml.guard.open.title": "Open this world without its mods?",
+  "fabricated-fml.guard.open": "Open anyway",
+  "fabricated-fml.guard.optimize.title": "Optimize this world without its mods?",
+  "fabricated-fml.guard.optimize": "Optimize anyway",
+  "fabricated-fml.guard.missing": "Mods this world was last played with that aren't loaded now: %s. Anything they added to it will be lost. Back it up first.",
   "fabricated-fml.guard.not_installed": "%s: not installed",
   "fabricated-fml.guard.disabled": "%s: %s",
   "fabricated-fml.guard.more": "and %s more",
-  "fabricated-fml.guard.damaged": "The list of mods this world was played with (%s) is damaged, so mods may be missing. Back the world up first.",
-  "fabricated-fml.guard.open": "Open anyway"
+  "fabricated-fml.guard.damaged": "The list of mods this world was played with (%s) is damaged, so mods may be missing. Back the world up first."
 }

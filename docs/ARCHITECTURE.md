@@ -52,11 +52,13 @@ Ours compiles against stubs of the patched classes, so a mixin can name what ano
 and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
 ## The world guard
-`fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with, written as its server starts
-(`WorldRecorder`, `WorldRecord`). Before a world is opened it is compared with the mods of this launch: a client asks
-(`MissingModsScreen`), a dedicated server stops before it reads the world, until `confirmedMissingMods` in the settings names the
-mods. A Fabric mod of the same id counts as the mod; a bundled mod goes with the one that brings it. This code is in the jar itself,
-not in the runtime library, so it also works once the last NeoForge mod is gone. It uses no class of NeoForge; the build checks that.
+`fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added
+as its server starts, missing ones leave the list once the world has loaded (`WorldRecorder`). Before a world is opened, or optimized,
+it is compared with the mods of this launch: a client asks (`MissingModsScreen`), a dedicated server stops before it reads the world,
+until `confirmedMissingMods` in the settings names the mods. That list counts for servers only, and one that has done its work is
+pointed out at each start. A Fabric mod of the same id counts as the mod; a bundled mod goes with the one that brings it. This code
+is in the jar itself, not in the runtime library, so it also works once the last NeoForge mod is gone. It uses no class of NeoForge;
+the build checks that.
 
 ## The cache
 `.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the settings, the side and every

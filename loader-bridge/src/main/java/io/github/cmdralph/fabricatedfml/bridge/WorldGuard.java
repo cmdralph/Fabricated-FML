@@ -1,7 +1,10 @@
 package io.github.cmdralph.fabricatedfml.bridge;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -25,10 +28,23 @@ public final class WorldGuard {
 	private final Callable<Set<String>> fabric;
 	private final Path config;
 
-	/** @param damaged what is wrong with the world's record, or null */
-	public record Findings(List<Missing> missing, String damaged) {
+	/**
+	 * @param missing   the mods the world would lose
+	 * @param damaged   what is wrong with the world's record, or null
+	 * @param confirmed those the settings say are gone on purpose
+	 * @param spent     ids the settings list as gone although the world doesn't miss them
+	 * @param settings  what is wrong with the settings file
+	 */
+	public record Findings(List<Missing> missing, String damaged, List<Missing> confirmed, List<String> spent, List<String> settings) {
 		public Findings {
 			missing = List.copyOf(missing);
+			confirmed = List.copyOf(confirmed);
+			spent = List.copyOf(spent);
+			settings = List.copyOf(settings);
+		}
+
+		private Findings(List<Missing> missing, String damaged) {
+			this(missing, damaged, List.of(), List.of(), List.of());
 		}
 
 		public boolean fine() {
@@ -51,7 +67,7 @@ public final class WorldGuard {
 		return current;
 	}
 
-	/** What the world at this folder would lose now, without what the settings confirm as gone on purpose. */
+	/** What the world at this folder would lose now. */
 	public Findings check(Path world) {
 		WorldRecord record;
 		try {
@@ -62,17 +78,41 @@ public final class WorldGuard {
 		List<Missing> missing = record.missing(mods);
 		if (missing.isEmpty()) return new Findings(missing, null);
 		try {
-			missing = record.missing(new InstalledNow(mods.mods(), mods.disabled(), fabric.call()));
+			return new Findings(record.missing(new InstalledNow(mods.mods(), mods.disabled(), fabric.call())), null);
 		} catch (Exception e) {
 			throw new IllegalStateException("Could not look at the installed Fabric mods", e);
 		}
-		if (missing.isEmpty()) return new Findings(missing, null);
-		List<String> confirmed = Config.load(config).config().confirmedMissingMods();
-		return new Findings(missing.stream().filter(one -> !confirmed.contains(one.id())).toList(), null);
 	}
 
-	/** Notes this launch's mods in a world that is about to load. */
-	public void record(Path world) throws IOException {
+	/** The same for a dedicated server, where nobody can be asked: its settings say what is gone on purpose. */
+	public Findings checkForServer(Path world) {
+		Findings found = check(world);
+		if (found.missing().isEmpty() && Files.notExists(config, LinkOption.NOFOLLOW_LINKS)) return found;
+		Config.Loaded settings = Config.load(config);
+		List<String> listed = settings.config().confirmedMissingMods();
+		List<Missing> confirmed = found.missing().stream().filter(one -> listed.contains(one.id())).toList();
+		List<Missing> missing = found.missing().stream().filter(one -> !listed.contains(one.id())).toList();
+		List<String> spent = new ArrayList<>(listed);
+		found.missing().forEach(one -> spent.remove(one.id()));
+		return new Findings(missing, found.damaged(), confirmed, found.damaged() == null ? spent : List.of(), settings.warnings());
+	}
+
+	/**
+	 * Adds this launch's mods to a world that is about to load, before they can write into it. The missing ones stay
+	 * listed until it has loaded: a start that fails must not use up the warning.
+	 */
+	public void starting(Path world) throws IOException {
+		WorldRecord now = new WorldRecord(mods.mods());
+		try {
+			now = now.and(WorldRecord.read(world));
+		} catch (JsonException e) {
+			// The player or the owner went on without it.
+		}
+		now.write(world);
+	}
+
+	/** Lists exactly this launch's mods in a world that has loaded: what the others left in it is gone. */
+	public void started(Path world) throws IOException {
 		new WorldRecord(mods.mods()).write(world);
 	}
 }

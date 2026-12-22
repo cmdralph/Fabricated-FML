@@ -36,8 +36,16 @@ public record WorldRecord(Map<String, Mod> mods) {
 		}
 	}
 
-	/** A mod the world used that doesn't load now; {@code reason} is why, empty when it isn't installed. */
-	public record Missing(String id, Mod mod, String reason) {
+	/**
+	 * A mod the world used that doesn't load now.
+	 *
+	 * @param reason why, empty when it isn't installed
+	 * @param along  the names of the mods that came with it and are gone too
+	 */
+	public record Missing(String id, Mod mod, String reason, List<String> along) {
+		public Missing {
+			along = List.copyOf(along);
+		}
 	}
 
 	public WorldRecord {
@@ -83,17 +91,31 @@ public record WorldRecord(Map<String, Mod> mods) {
 	}
 
 	/**
-	 * The mods the world needs and doesn't get, by id. A bundled mod is only missed on its own when it is there but
-	 * disabled: whether a mod still brings another along is up to its author.
+	 * The mods the world needs and doesn't get, by id. A bundled mod is named with the one that brought it, when that is
+	 * gone too. When that one still loads, the bundled mod is only missed if it is there but disabled: whether a mod still
+	 * brings another along is up to its author. The Fabric build of a mod is another matter, since nobody meant it to
+	 * replace what the platform's build brought.
 	 */
 	public List<Missing> missing(InstalledNow now) {
 		List<Missing> missing = new ArrayList<>();
 		new TreeMap<>(mods).forEach((id, mod) -> {
 			if (now.has(id)) return;
 			String reason = now.disabled().get(id);
-			boolean broughtAlong = !mod.in().isEmpty() && mods.containsKey(mod.in());
-			if (reason != null || !broughtAlong) missing.add(new Missing(id, mod, reason == null ? "" : reason));
+			boolean broughtAlong = mods.containsKey(mod.in()) && (now.mods().containsKey(mod.in()) || !now.has(mod.in()));
+			if (reason != null || !broughtAlong) missing.add(new Missing(id, mod, reason == null ? "" : reason, along(id, now)));
 		});
 		return missing;
+	}
+
+	private List<String> along(String holder, InstalledNow now) {
+		return new TreeMap<>(mods).entrySet().stream().filter(one -> one.getValue().in().equals(holder) && !now.has(one.getKey()))
+				.map(one -> one.getValue().name().isEmpty() ? one.getKey() : one.getValue().name()).toList();
+	}
+
+	/** This record with what another one lists besides. */
+	public WorldRecord and(WorldRecord other) {
+		Map<String, Mod> both = new TreeMap<>(other.mods);
+		both.putAll(mods);
+		return new WorldRecord(both);
 	}
 }

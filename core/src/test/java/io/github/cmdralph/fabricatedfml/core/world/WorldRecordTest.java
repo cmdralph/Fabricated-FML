@@ -107,13 +107,13 @@ class WorldRecordTest {
 	void aModThatIsGoneOrDisabledIsMissing() {
 		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "pipes", new Mod("Pipes", "2", ""), "wires", new Mod("Wires", "1", "")));
 		InstalledNow now = InstalledNow.of(List.of(jar("wires.jar", false, "wires")), List.of(new Rejection(jar("pipes.jar", false, "pipes"), "broken")), Set.of());
-		assertEquals(List.of(new Missing("gears", GEARS, ""), new Missing("pipes", new Mod("Pipes", "2", ""), "broken")), record.missing(now));
+		assertEquals(List.of(new Missing("gears", GEARS, "", List.of()), new Missing("pipes", new Mod("Pipes", "2", ""), "broken", List.of())), record.missing(now));
 	}
 
 	@Test
 	void theFabricBuildOfAModStandsForIt() {
-		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "my_lib", GEARS));
-		assertEquals(List.of(), record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears", "my-lib"))));
+		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "my_lib", GEARS, "dot.lib", GEARS, "my_cool_lib", GEARS));
+		assertEquals(List.of(), record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears", "my-lib", "dot-lib", "my-cool_lib"))));
 	}
 
 	@Test
@@ -123,8 +123,22 @@ class WorldRecordTest {
 		InstalledNow before = InstalledNow.of(List.of(bundled, gears), List.of(), Set.of());
 		WorldRecord record = new WorldRecord(before.mods());
 		assertEquals("gears", before.mods().get("gearslib").in());
-		assertEquals(List.of("gears"), ids(record.missing(NOTHING)));
+		assertEquals(List.of(new Missing("gears", before.mods().get("gears"), "", List.of("GEARSLIB"))), record.missing(NOTHING));
 		assertEquals(List.of(), ids(record.missing(InstalledNow.of(List.of(gears), List.of(), Set.of()))), "an update may drop it");
 		assertEquals(List.of("gearslib"), ids(record.missing(InstalledNow.of(List.of(gears), List.of(new Rejection(bundled, "broken")), Set.of()))));
+	}
+
+	@Test
+	void theFabricBuildDoesNotStandForWhatTheOtherBroughtAlong() {
+		WorldRecord record = new WorldRecord(Map.of("gears", GEARS, "gearslib", new Mod("Gears Lib", "3", "gears")));
+		assertEquals(List.of("gearslib"), ids(record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears")))));
+		assertEquals(List.of(), record.missing(new InstalledNow(Map.of(), Map.of(), Set.of("gears", "gearslib"))));
+	}
+
+	@Test
+	void ofTwoRecordsTheFirstOnesVersionsCount() {
+		WorldRecord now = new WorldRecord(Map.of("gears", new Mod("Gears", "2", "")));
+		WorldRecord before = new WorldRecord(Map.of("gears", GEARS, "pipes", GEARS));
+		assertEquals(Map.of("gears", new Mod("Gears", "2", ""), "pipes", GEARS), now.and(before).mods());
 	}
 }

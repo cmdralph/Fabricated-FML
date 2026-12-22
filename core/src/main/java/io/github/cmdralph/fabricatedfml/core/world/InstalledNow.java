@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.core.world;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,19 +9,23 @@ import java.util.Set;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
+import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
 
 /**
  * What a launch loads, as far as a world cares.
  *
  * @param mods     the translated mods, by id
  * @param disabled why the mods that are installed but don't load don't, by id
- * @param fabric   the ids of the Fabric mods, which may stand in for one of the platform's
+ * @param fabric   the ids of the Fabric mods, which may stand in for one of the platform's; one with a dash is there with
+ *                 an underscore too, as the resolver has it
  */
 public record InstalledNow(Map<String, WorldRecord.Mod> mods, Map<String, String> disabled, Set<String> fabric) {
 	public InstalledNow {
 		mods = Map.copyOf(mods);
 		disabled = Map.copyOf(disabled);
-		fabric = Set.copyOf(fabric);
+		Set<String> both = new HashSet<>(fabric);
+		for (String id : fabric) both.add(id.replace('-', '_'));
+		fabric = Set.copyOf(both);
 	}
 
 	public static InstalledNow of(List<Candidate> loaded, List<Rejection> disabled, Set<String> fabric) {
@@ -43,6 +48,6 @@ public record InstalledNow(Map<String, WorldRecord.Mod> mods, Map<String, String
 	}
 
 	boolean has(String id) {
-		return mods.containsKey(id) || fabric.contains(id) || fabric.contains(id.replace('_', '-'));
+		return mods.containsKey(id) || fabric.contains(id) || fabric.contains(FabricMetadata.fabricId(id));
 	}
 }
