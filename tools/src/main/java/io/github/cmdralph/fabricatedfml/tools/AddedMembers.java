@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
@@ -20,7 +21,9 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
 /**
  * Turns the members the platform's patches add to vanilla classes into mixins that give vanilla them, and its added
- * constructors into classes the runtime copies them from. Only what the platform wrote itself is taken: whole declarations of the patches' own lines that repeat no vanilla code.
+ * constructors into classes the runtime copies them from. Only what the platform wrote itself is taken: whole declarations
+ * of the patches' own lines that repeat no vanilla code. Members our own mixins add are named in a file ({@code --by-hand}),
+ * one {@code class#member} a line, so that what needs them can be taken.
  */
 public final class AddedMembers {
 	static final String CONFIG = "fabricated-fml-members.mixins.json";
@@ -40,12 +43,22 @@ public final class AddedMembers {
 	static void run(Options options) throws IOException, MetadataException {
 		Platform platform = new Platform(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("server"))).keySet(),
 				Jars.read(List.of(options.path("patched"))), Jars.read(List.of(options.path("neoforge"))), options.path("patches"));
-		Result result = take(platform);
+		Set<String> byHand = options.has("by-hand") ? byHand(Files.readString(options.path("by-hand"))) : Set.of();
+		Result result = take(platform, byHand);
 		write(options.path("out"), result);
 		System.out.println("Members: " + result.listing().get("totals"));
 	}
 
-	static Result take(Platform platform) throws IOException {
+	static Set<String> byHand(String text) {
+		Set<String> keys = new TreeSet<>();
+		text.lines().map(line -> line.replaceAll("//.*", "").strip()).filter(line -> !line.isEmpty()).forEach(line -> {
+			if (line.indexOf('#') < 1 || !line.contains(":") && !line.contains("(")) throw new IllegalArgumentException("Not a class#member: " + line);
+			keys.add(line);
+		});
+		return keys;
+	}
+
+	static Result take(Platform platform, Set<String> byHand) throws IOException {
 		List<ClassMembers> found = new ArrayList<>();
 		for (String path : platform.vanilla.keySet()) {
 			if (!path.endsWith(".class") || !platform.patched.containsKey(path)) continue;
@@ -58,7 +71,7 @@ public final class AddedMembers {
 			if (members != null) found.add(members);
 		}
 		AddedClasses added = AddedClasses.of(platform);
-		Links.prune(platform, found, Set.copyOf(added.taken));
+		Links.prune(platform, found, Set.copyOf(added.taken), byHand);
 
 		Map<String, byte[]> classes = new TreeMap<>(added.files);
 		List<String> common = new ArrayList<>();
@@ -92,6 +105,7 @@ public final class AddedMembers {
 			fields += members.fields.size();
 			constructors += members.constructors.size();
 		}
+		leftOut.replaceAll(left -> byHand.contains(left.key()) ? new LeftOut(left.key(), LeftOut.Reason.BY_HAND, null) : left);
 		leftOut.sort(Comparator.comparing(LeftOut::key).thenComparing(LeftOut::reason));
 
 		Map<String, Integer> reasons = new TreeMap<>();

@@ -18,6 +18,8 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+
 class RuntimeJarTest {
 	private static byte[] bytes(String text) {
 		return text.getBytes(StandardCharsets.UTF_8);
@@ -66,5 +68,31 @@ class RuntimeJarTest {
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.merge(Map.of(), List.of(Map.of()), Rules.parse(List.of("drop a/"))));
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.merge(Map.of(), List.of(Map.of("a", bytes("1")), Map.of("a", bytes("2"))), Rules.parse(List.of())));
 		assertThrows(IllegalArgumentException.class, () -> Rules.parse(List.of("forget a")));
+	}
+
+	@Test
+	void listsWhatOurMixinsAdd() {
+		Map<String, byte[]> ours = Map.of("m/A.class", CompileStubsTest.type("m/A", "g/A", List.of("added"), Map.of("<init>()V", Opcodes.ACC_PUBLIC,
+						"make()Lm/A;", Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, "lambda$make$0()V", Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC)),
+				"m/Again.class", CompileStubsTest.type("m/Again", "g/A", List.of("more"), Map.of()),
+				"m/Empty.class", CompileStubsTest.type("m/Empty", "g/B", List.of(), Map.of()),
+				"m/Plain.class", CompileStubsTest.type("m/Plain", null, List.of("mine"), Map.of()), "a.txt", bytes("text"));
+		assertEquals(Map.of("g/A", List.of("added:I", "make()Lg/A;", "more:I")), RuntimeJar.additions(ours));
+	}
+
+	@Test
+	void whatIsLeftToOurMixinsMustBeThere() {
+		Map<String, Object> listing = Map.of("left-out", List.of(Map.of("key", "g/A#x:I", "reason", "by-hand"), Map.of("key", "g/B#y:I", "reason", "unresolved")));
+		RuntimeJar.requireByHand(listing, Map.of("g/A", List.of("x:I")), Map.of());
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireByHand(listing, Map.of("g/A", List.of("x:J")), Map.of()));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireByHand(listing, Map.of(), Map.of()));
+	}
+
+	@Test
+	void aWrittenConstructorCountsOnceItIsConverted() {
+		Map<String, Object> listing = Map.of("left-out", List.of(Map.of("key", "g/A#<init>(J)V", "reason", "by-hand")));
+		Map<String, byte[]> ours = Map.of(AddedConstructors.carrier("g/A") + ".class", CompileStubsTest.type("c/A", null, List.of(), Map.of("<init>(J)V", 0)));
+		RuntimeJar.requireByHand(listing, Map.of(), ours);
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireByHand(listing, Map.of(), Map.of()));
 	}
 }

@@ -4,43 +4,104 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
-import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.LookupSwitchInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TableSwitchInsnNode;
-import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
 
 /**
  * The first value a platform's field gets in vanilla's constructors or the static initialiser, when it is one a mixin can be
- * given: a constant, one read from a static field, or a new object made of nothing.
+ * given: computed in one piece from nothing, or from what the constructor was given.
  *
- * @param simple false when the field gets a value in another way
- * @param value  the instructions that put the value on the stack; empty when the field's own default is right
+ * @param simple     false when the field gets a value in another way
+ * @param value      the instructions that put the value on the stack; empty when the field's own default is right
+ * @param afterwards the same for values that need the constructor's parameters, by its descriptor, with the place of the
+ *                   store among the constructor's instructions
  */
-record FieldValues(boolean simple, List<AbstractInsnNode> value) {
-	private static final FieldValues NONE = new FieldValues(true, List.of());
-	private static final FieldValues COMPUTED = new FieldValues(false, List.of());
+record FieldValues(boolean simple, List<AbstractInsnNode> value, Map<String, Placed> afterwards) {
+	private static final FieldValues NONE = new FieldValues(true, List.of(), Map.of());
+	private static final FieldValues COMPUTED = new FieldValues(false, List.of(), Map.of());
+
+	record Placed(int place, List<AbstractInsnNode> value) {
+	}
 
 	/**
 	 * What objects made with vanilla's constructors start with on the platform: each is followed through those it hands
 	 * over to. Where the platform replaced a constructor of vanilla's, a source's field initialiser still shows, being
 	 * compiled into every constructor that doesn't hand over.
 	 *
-	 * @param constructors the descriptors of vanilla's constructors, the ones a mixin's values go into
+	 * @param vanilla  the class with its code; its constructors are the ones a mixin's values go into
+	 * @param declared whether the source gives the value where it declares the field, not in a constructor
 	 */
-	static FieldValues of(ClassNode patched, FieldNode field, Set<String> constructors) {
+	static FieldValues of(ClassNode vanilla, ClassNode patched, FieldNode field, boolean declared) {
+		Map<String, MethodNode> constructors = new TreeMap<>();
+		for (MethodNode method : vanilla.methods) {
+			if (method.name.equals("<init>")) constructors.put(method.desc, method);
+		}
+		FieldValues first = first(patched, field, constructors.keySet());
+		if ((field.access & Opcodes.ACC_STATIC) != 0) return first;
+		// A constructor's statement that passes the object on expects what the statements before it set.
+		boolean early = !declared && first.value.stream().anyMatch(Expression::isThis);
+		return first.simple && !early ? reassigned(patched, field, constructors, first) : afterwards(vanilla, patched, field, constructors);
+	}
+
+	/** Adds the values that constructors set after they handed over to the one with the first value. */
+	private static FieldValues reassigned(ClassNode patched, FieldNode field, Map<String, MethodNode> constructors, FieldValues first) {
+		Map<String, Placed> values = new TreeMap<>();
+		for (Map.Entry<String, MethodNode> constructor : constructors.entrySet()) {
+			MethodNode method = constructor(patched, constructor.getKey());
+			if (method == null || handsOverTo(patched, method) == null || puts(patched, method, field).isEmpty()) continue;
+			Placed last = placed(patched, method, field, constructor.getValue());
+			if (last == null) return COMPUTED;
+			values.put(constructor.getKey(), last);
+		}
+		return values.isEmpty() ? first : new FieldValues(true, first.value, values);
+	}
+
+	/** Values the constructors compute from their parameters: they can be set when the constructor is done. */
+	private static FieldValues afterwards(ClassNode vanilla, ClassNode patched, FieldNode field, Map<String, MethodNode> constructors) {
+		Map<String, Placed> values = new TreeMap<>();
+		for (Map.Entry<String, MethodNode> constructor : constructors.entrySet()) {
+			MethodNode method = constructor(patched, constructor.getKey());
+			if (method == null) return COMPUTED;
+			if (puts(patched, method, field).isEmpty()) {
+				// The one it hands over to sets the field, if vanilla's hands over to the same.
+				MethodInsnNode next = handsOverTo(patched, method);
+				MethodInsnNode before = handsOverTo(vanilla, constructor.getValue());
+				if ((next == null) != (before == null) || next != null && !next.desc.equals(before.desc)) return COMPUTED;
+				continue;
+			}
+			Placed placed = placed(patched, method, field, constructor.getValue());
+			if (placed == null) return COMPUTED;
+			values.put(constructor.getKey(), placed);
+		}
+		return new FieldValues(true, List.of(), values);
+	}
+
+	private static MethodNode constructor(ClassNode owner, String desc) {
+		return owner.methods.stream().filter(method -> method.name.equals("<init>") && method.desc.equals(desc)).findFirst().orElse(null);
+	}
+
+	/** The one value a constructor sets, or null; also when it takes other things than vanilla's under the same descriptor. */
+	private static Placed placed(ClassNode owner, MethodNode method, FieldNode field, MethodNode vanilla) {
+		if (!Objects.equals(method.signature, vanilla.signature)) return null;
+		List<FieldInsnNode> puts = puts(owner, method, field);
+		List<AbstractInsnNode> value = puts.size() == 1 ? value(owner, method, puts.get(0), true) : null;
+		return value == null ? null : new Placed(method.instructions.indexOf(puts.get(0)), value);
+	}
+
+	private static FieldValues first(ClassNode patched, FieldNode field, Set<String> constructors) {
 		if ((field.access & Opcodes.ACC_STATIC) != 0) {
 			if (field.value != null) return NONE;
 			return agreed(patched, patched.methods.stream().filter(method -> method.name.equals("<clinit>")).toList(), field);
@@ -81,7 +142,7 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 		FieldValues agreed = null;
 		for (MethodNode method : initialisers) {
 			FieldValues here = value(owner, method, field);
-			if (!here.simple || agreed != null && !describe(agreed).equals(describe(here))) return COMPUTED;
+			if (!here.simple || agreed != null && !canonical(owner, agreed).equals(canonical(owner, here))) return COMPUTED;
 			agreed = here;
 		}
 		return agreed;
@@ -107,37 +168,15 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 
 	private static FieldValues value(ClassNode owner, MethodNode method, FieldNode field) {
 		List<FieldInsnNode> puts = puts(owner, method, field);
-		if (puts.size() != 1) return COMPUTED;
-		AbstractInsnNode put = puts.get(0);
-		List<AbstractInsnNode> value = new ArrayList<>();
-		AbstractInsnNode last = before(put);
-		if (last instanceof MethodInsnNode call && call.name.equals("<init>") && call.desc.equals("()V") && !NestedClasses.isNumbered(call.owner)) {
-			AbstractInsnNode copy = before(call);
-			AbstractInsnNode made = copy == null ? null : before(copy);
-			if (copy == null || copy.getOpcode() != Opcodes.DUP || !(made instanceof TypeInsnNode type) || !type.desc.equals(call.owner)) {
-				return COMPUTED;
-			}
-			value.addAll(List.of(made, copy, call));
-		} else if (last != null && isConstant(last)) {
-			value.add(last);
-		} else {
-			return COMPUTED;
-		}
-		AbstractInsnNode first = value.get(0);
-		if ((field.access & Opcodes.ACC_STATIC) == 0) {
-			AbstractInsnNode self = before(first);
-			if (!(self instanceof VarInsnNode load && load.getOpcode() == Opcodes.ALOAD && load.var == 0)) return COMPUTED;
-			first = self;
-		}
-		if (conditional(method, method.instructions.indexOf(first), method.instructions.indexOf(put))) return COMPUTED;
-		return isDefault(value) ? NONE : new FieldValues(true, value);
+		List<AbstractInsnNode> value = puts.size() == 1 ? value(owner, method, puts.get(0), false) : null;
+		if (value == null) return COMPUTED;
+		return isDefault(value) ? NONE : new FieldValues(true, value, Map.of());
 	}
 
-	private static AbstractInsnNode before(AbstractInsnNode insn) {
-		AbstractInsnNode previous = insn.getPrevious();
-		// Labels and line numbers have no opcode; a jump to one of them is caught by conditional().
-		while (previous != null && previous.getOpcode() < 0) previous = previous.getPrevious();
-		return previous;
+	/** The instructions that compute what is stored, or null when they aren't in one piece or not always run. */
+	private static List<AbstractInsnNode> value(ClassNode owner, MethodNode method, FieldInsnNode put, boolean parameters) {
+		List<AbstractInsnNode> value = Expression.of(owner, method, put, parameters);
+		return value == null || conditional(method, method.instructions.indexOf(value.get(0)), method.instructions.indexOf(put)) ? null : value;
 	}
 
 	/** Whether a jump can skip the instructions between two places, or lands among them. */
@@ -161,28 +200,15 @@ record FieldValues(boolean simple, List<AbstractInsnNode> value) {
 		return false;
 	}
 
-	private static boolean isConstant(AbstractInsnNode insn) {
-		int opcode = insn.getOpcode();
-		return opcode >= Opcodes.ACONST_NULL && opcode <= Opcodes.DCONST_1 || insn instanceof IntInsnNode && opcode != Opcodes.NEWARRAY
-				|| insn instanceof LdcInsnNode || opcode == Opcodes.GETSTATIC;
-	}
-
 	static boolean isDefault(List<AbstractInsnNode> value) {
 		int opcode = value.get(0).getOpcode();
-		return opcode == Opcodes.ACONST_NULL || opcode == Opcodes.ICONST_0 || opcode == Opcodes.LCONST_0 || opcode == Opcodes.FCONST_0
-				|| opcode == Opcodes.DCONST_0;
+		return value.size() == 1 && (opcode == Opcodes.ACONST_NULL || opcode == Opcodes.ICONST_0 || opcode == Opcodes.LCONST_0 || opcode == Opcodes.FCONST_0
+				|| opcode == Opcodes.DCONST_0);
 	}
 
-	private static String describe(FieldValues values) {
-		StringBuilder text = new StringBuilder();
-		for (AbstractInsnNode insn : values.value) {
-			text.append(insn.getOpcode());
-			if (insn instanceof LdcInsnNode ldc) text.append(' ').append(ldc.cst);
-			else if (insn instanceof IntInsnNode number) text.append(' ').append(number.operand);
-			else if (insn instanceof TypeInsnNode type) text.append(' ').append(type.desc);
-			else if (insn instanceof FieldInsnNode read) text.append(' ').append(read.owner).append('.').append(read.name);
-			text.append(';');
-		}
-		return text.toString();
+	private static List<String> canonical(ClassNode owner, FieldValues values) {
+		MethodNode code = new MethodNode(0, "value", "()V", null, null);
+		values.value.forEach(insn -> code.instructions.add(insn.clone(Map.of())));
+		return CanonicalCode.withoutLocals(owner, code);
 	}
 }

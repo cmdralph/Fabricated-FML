@@ -21,13 +21,13 @@ final class MembersGame {
 	}
 
 	/** Takes the members of this game, with the patches written to the folder. */
-	static AddedMembers.Result take(Path patches) throws IOException, MetadataException {
+	static AddedMembers.Result take(Path patches, String... byHand) throws IOException, MetadataException {
 		Fixtures game = fixtures();
 		Map<String, byte[]> vanilla = game.vanilla();
 		Map<String, byte[]> patched = game.patched();
 		var server = new java.util.HashSet<>(vanilla.keySet());
 		server.remove("net/minecraft/t/Screen.class");
-		return AddedMembers.take(new Platform(vanilla, server, patched, Fixtures.platformJar(patched, "", "{}"), game.patches(patches)));
+		return AddedMembers.take(new Platform(vanilla, server, patched, Fixtures.platformJar(patched, "", "{}"), game.patches(patches)), java.util.Set.of(byHand));
 	}
 
 	static Fixtures fixtures() {
@@ -44,6 +44,7 @@ final class MembersGame {
 				-	public final void done() {}
 				+	public void done() {}
 					public static int seed() { return 4; }
+					public int weight() { return 1; }
 				+
 					public Base() {}
 				+
@@ -139,6 +140,12 @@ final class MembersGame {
 				+	@Override
 				+	public void done() {}
 				+
+				+	@Override
+				+	public int weight() { return 2; }
+				+
+				+	@Override
+				+	public String toString() { return "thing"; }
+				+
 				+	public Object anonymous() {
 				+		return new Object() {
 				+			@Override
@@ -200,6 +207,21 @@ final class MembersGame {
 				+		return a * 2;
 				+	}
 					void run();
+					default int once(int a) { return a; }
+				}
+				""").add("net/minecraft/t/Acting", """
+				package net.minecraft.t;
+				public class Acting implements Action {
+					public void run() {}
+				+
+				+	@Override
+				+	public int once(int a) { return 3; }
+				}
+				""").add("net/minecraft/t/Resting", """
+				package net.minecraft.t;
+				public class Resting extends Acting {
+				+	@Override
+				+	public int once(int a) { return 4; }
 				}
 				""").add("net/minecraft/t/Shape", """
 				package net.minecraft.t;
@@ -304,7 +326,7 @@ final class MembersGame {
 				package net.minecraft.t;
 				public class Listed {
 					private final java.util.List<String> list = new java.util.ArrayList<>();
-				+	public static Object UNSET = String.valueOf(1);
+				+	public static Object UNSET = Integer.parseInt("1") > 0 ? "a" : "b";
 
 					public Listed() {}
 
@@ -408,6 +430,47 @@ final class MembersGame {
 				+		this.owner = Integer.valueOf(age);
 					}
 				}
+				""").add("net/minecraft/t/Given", """
+				package net.minecraft.t;
+				public class Given {
+					private final String name;
+				+	private final String shout;
+				+	private final java.util.function.Supplier<String> later;
+				+	public final Object holder = new java.util.concurrent.atomic.AtomicReference<>(this);
+				+	public final Object seen;
+				+	public final Object watcher = new Object() {
+				+		public String toString() { return "watcher"; }
+				+	};
+				+	public String changed;
+				+	public Object sometimes;
+
+					public Given(long skipped, String name) {
+						this.name = name;
+				+		this.shout = name.concat("!").concat(this.name);
+				+		this.seen = String.valueOf(this);
+				+		this.later = () -> name;
+				+		if (skipped > 0) this.sometimes = name;
+				+		skipped = 1;
+				+		this.changed = Long.toString(skipped);
+					}
+
+					public Given(String name) {
+						this(0, name);
+					}
+
+					public String toString() { return "Given " + name; }
+				+
+				+	public String shout() { return shout + later.get(); }
+				}
+				""").add("net/minecraft/t/Retold", """
+				package net.minecraft.t;
+				public class Retold {
+				+	public Object first;
+				-	public Retold(java.util.List<String> names) {
+				+	public Retold(java.util.List<Integer> numbers) {
+				+		this.first = numbers.get(0);
+					}
+				}
 				""").add("net/minecraft/t/Secrets", """
 				package net.minecraft.t;
 				public class Secrets {
@@ -419,6 +482,39 @@ final class MembersGame {
 				+	private void quiet() {}
 
 					public Secrets() {}
+				}
+				""").add("net/minecraft/t/Needs", """
+				package net.minecraft.t;
+				public class Needs {
+				+	public int late = Integer.parseInt("1") > 0 ? 1 : 2;
+					public java.util.function.Supplier<Object> make(Object seen) {
+				-		return new java.util.function.Supplier<Object>() {
+				-			public Object get() { return null; }
+				+		Object extra = String.valueOf(seen);
+				+		return new java.util.function.Supplier<Object>() {
+				+			public Object get() { return null; }
+				+			public Object captured() { return extra; }
+						};
+					}
+				+
+				+	public int direct() {
+				+		return late;
+				+	}
+				+
+				+	public int through() {
+				+		return direct();
+				+	}
+				+
+				+	public java.util.function.IntSupplier inside() {
+				+		return new java.util.function.IntSupplier() {
+				+			public int getAsInt() { return late; }
+				+		};
+				+	}
+				+
+				+	public java.util.function.IntSupplier kept() {
+				+		int four = 4;
+				+		return () -> four;
+				+	}
 				}
 				""").add("net/minecraft/t/Tight", """
 				package net.minecraft.t;

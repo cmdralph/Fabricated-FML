@@ -33,6 +33,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
 class AddedMembersTest {
 	private static final String THING = "net/minecraft/t/Thing";
+	private static final String GIVEN = "net/minecraft/t/Given";
 	private static final String MIXIN = MixinWriter.PACKAGE + "net/minecraft/t/ThingMembers";
 	private static AddedMembers.Result result;
 	private static Map<String, String> leftOut;
@@ -64,8 +65,8 @@ class AddedMembersTest {
 
 	@Test
 	void takesWhatThePatchWritesWhole() {
-		assertTrue(methods().containsAll(List.of("added", "ticker", "helper", "sealed", "anonymous", "pick")), methods().toString());
-		assertEquals(List.of("plain", "names", "SHARED", "seven"), mixin(MIXIN).fields.stream().map(field -> field.name).toList());
+		assertTrue(methods().containsAll(List.of("added", "ticker", "helper", "sealed", "anonymous", "pick", "toString")), methods().toString());
+		assertEquals(List.of("plain", "names", "SHARED", "seven", "computed"), mixin(MIXIN).fields.stream().map(field -> field.name).toList());
 		assertEquals("net/minecraft/t/Base", mixin(MIXIN).superName);
 		assertEquals(List.of("value", List.of(Type.getObjectType(THING))), mixin(MIXIN).invisibleAnnotations.get(0).values);
 	}
@@ -77,15 +78,31 @@ class AddedMembersTest {
 		assertEquals("vanilla-code", leftOut.get(THING + "#renamed(I)I"));
 		assertEquals("not-wholly-added", leftOut.get(THING + "#partial(I)I"));
 		assertEquals("final-in-superclass", leftOut.get(THING + "#done()V"));
+		assertEquals("overrides-vanilla", leftOut.get(THING + "#weight()I"));
+		assertEquals("overrides-vanilla", leftOut.get("net/minecraft/t/Acting#once(I)I"));
+		assertEquals("overrides-vanilla", leftOut.get("net/minecraft/t/Resting#once(I)I"));
 		assertEquals("assertion", leftOut.get(THING + "#check(I)V"));
 		assertEquals("serializable-lambda", leftOut.get(THING + "#serializable()Ljava/lang/Object;"));
 		assertEquals("would-not-verify", leftOut.get(THING + "#hold()V"));
 		assertEquals("retyped-field", leftOut.get(THING + "#retyped:Ljava/lang/String;"));
-		assertEquals("needs-initialiser", leftOut.get(THING + "#computed:I"));
 		assertEquals("needs-initialiser", leftOut.get(THING + "#either:Ljava/lang/String;"));
 		assertEquals("interface-field", leftOut.get("net/minecraft/t/Action#LIMIT:I"));
 		assertEquals("abstract-in-concrete-class", leftOut.get("net/minecraft/t/Shape#area()I"));
 		assertFalse(methods().stream().anyMatch(name -> List.of("renamed", "partial", "done", "check", "serializable", "hold").contains(name)));
+	}
+
+	@Test
+	void leavesOutMethodsThatNeedWhatIsNotThere() {
+		String needs = "net/minecraft/t/Needs";
+		assertEquals("needs-initialiser", leftOut.get(needs + "#late:I"));
+		assertEquals("unresolved", leftOut.get(needs + "#direct()I"));
+		assertEquals("unresolved", leftOut.get(needs + "#through()I"));
+		assertEquals("unresolved", leftOut.get(needs + "#inside()Ljava/util/function/IntSupplier;"));
+		// It reads a variable the patch hands to a class that is vanilla's.
+		assertEquals("unresolved", leftOut.get(needs + "$1#captured()Ljava/lang/Object;"));
+		List<MethodNode> left = mixin(MixinWriter.PACKAGE + needs + "Members").methods;
+		assertEquals(2, left.size(), () -> left.stream().map(method -> method.name).toList().toString());
+		assertEquals("kept", left.get(0).name);
 	}
 
 	@Test
@@ -126,8 +143,34 @@ class AddedMembersTest {
 				if (insn instanceof FieldInsnNode field) puts.add(initialiser + " " + field.owner + "." + field.name);
 			}
 		}
-		assertEquals(List.of("<init> " + THING + ".names", "<init> " + THING + ".seven", "<clinit> " + THING + ".SHARED"), puts);
+		assertEquals(List.of("<init> " + THING + ".names", "<init> " + THING + ".seven", "<init> " + THING + ".computed",
+				"<clinit> " + THING + ".SHARED"), puts);
 		assertFalse(mixin(MixinWriter.PACKAGE + "net/minecraft/t/ScreenMembers").methods.stream().anyMatch(method -> method.name.startsWith("<")));
+	}
+
+	@Test
+	void setsValuesThatNeedAConstructorsParametersWhenItIsDone() {
+		ClassNode given = mixin(MixinWriter.PACKAGE + GIVEN + "Members");
+		assertEquals(Map.of("shout", Opcodes.ACC_PUBLIC, "later", Opcodes.ACC_PUBLIC, "holder", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+				"seen", Opcodes.ACC_PUBLIC, "watcher", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL),
+				given.fields.stream().collect(Collectors.toMap(field -> field.name, field -> field.access)), "only a constructor may set a final field");
+		assertEquals(List.of("holder", "watcher"), stored(method(given, "<init>")));
+		List<MethodNode> setters = given.methods.stream().filter(method -> method.visibleAnnotations != null).toList();
+		assertEquals(1, setters.size(), "the other constructor hands over to the one that sets them");
+		assertEquals(List.of("shout", "seen", "later"), stored(setters.get(0)));
+		assertEquals("(JLjava/lang/String;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", setters.get(0).desc);
+		assertEquals(List.of("<init>(JLjava/lang/String;)V"), setters.get(0).visibleAnnotations.get(0).values.get(1));
+		assertEquals("needs-initialiser", leftOut.get(GIVEN + "#changed:Ljava/lang/String;"), "it needs a parameter's later value");
+		assertEquals("needs-initialiser", leftOut.get(GIVEN + "#sometimes:Ljava/lang/Object;"));
+		assertEquals("needs-initialiser", leftOut.get("net/minecraft/t/Retold#first:Ljava/lang/Object;"), "vanilla hands it other things");
+	}
+
+	private static List<String> stored(MethodNode method) {
+		List<String> names = new ArrayList<>();
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTFIELD) names.add(field.name);
+		}
+		return names;
 	}
 
 	@Test
@@ -183,7 +226,7 @@ class AddedMembersTest {
 	@Test
 	void splitsMixinsBySide() {
 		assertEquals(List.of("net.minecraft.t.ScreenMembers"), result.config().get("client"));
-		assertEquals(Stream.of("Action", "Built", "Chain", "Kind", "Loose", "Named", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
+		assertEquals(Stream.of("Action", "Built", "Chain", "Given", "Kind", "Loose", "Named", "Needs", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
 				.map(name -> "net.minecraft.t." + name + "Members").toList(), result.config().get("mixins"));
 		assertTrue((mixin(MixinWriter.PACKAGE + "net/minecraft/t/ActionMembers").access & Opcodes.ACC_INTERFACE) != 0);
 		assertEquals(Boolean.TRUE, result.config().get("required"));

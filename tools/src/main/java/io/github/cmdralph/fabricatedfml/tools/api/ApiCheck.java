@@ -60,7 +60,7 @@ public final class ApiCheck {
 
 		ClassBytesSource game = shapes.over(inputs.game()::get);
 		ClassIndex world = new ClassIndex(game.or(inputs.api()::get).or(inputs.platform()::get).or(inputs.libraries()::get),
-				tweaks, additions);
+				tweaks, shapes.withConstructors(additions));
 		LinkChecker checker = new LinkChecker(world);
 		Findings findings = new Findings(world, inputs, platformName);
 		int checked = 0;
@@ -137,13 +137,16 @@ public final class ApiCheck {
 
 	/** {@link ClassShapes#parse} ignores what it does not know, which would turn a wrong file into an empty table. */
 	private static ClassShapes shapes(Path file) throws InputException {
-		if (file == null) return new ClassShapes(Map.of(), Set.of());
+		if (file == null) return new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of());
 		String text = text(file);
 		try {
 			for (Map.Entry<String, Object> each : Json.parseObject(text).entrySet()) {
-				boolean known = each.getKey().equals("unsealed") ? strings(each.getValue())
-						: each.getKey().equals("superclasses") && each.getValue() instanceof Map<?, ?> map
-								&& map.values().stream().allMatch(String.class::isInstance);
+				boolean known = switch (each.getKey()) {
+					case "unsealed" -> strings(each.getValue());
+					case "superclasses" -> each.getValue() instanceof Map<?, ?> map && map.values().stream().allMatch(String.class::isInstance);
+					case "constructors", "nested" -> each.getValue() instanceof Map<?, ?> map && map.values().stream().allMatch(ApiCheck::strings);
+					default -> false;
+				};
 				if (!known) throw new InputException("Not a table of class shapes: " + file + " (" + each.getKey() + ")");
 			}
 			return ClassShapes.parse(text);

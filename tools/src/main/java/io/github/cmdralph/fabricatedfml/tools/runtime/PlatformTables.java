@@ -30,8 +30,8 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
- * it changes and the classes it unseals; {@code data/additions.json}, the members it adds; and in {@code classes/} the
- * empty mixins that name the classes to reshape, with their config.
+ * it changes, the classes it unseals and the constructors it adds; and in {@code classes/} the empty mixins that name the
+ * classes to reshape, with their config.
  *
  * <p>Arguments: the output folder, the listing of added members, the game's server jar, its patched jar, the platform's
  * jars separated by commas, then the game's jars.
@@ -41,8 +41,11 @@ public final class PlatformTables {
 	private static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/shapes/";
 	private static final String PLUGIN = "io.github.cmdralph.fabricatedfml.neoforge.ShapePlugin";
 
-	/** @param unfit the classes whose new superclass takes other constructor arguments, which stay as they are */
-	record Found(ClassShapes shapes, Set<String> unfit) {
+	/**
+	 * @param interfaces those of the classes that are interfaces
+	 * @param unfit      the classes whose new superclass takes other constructor arguments, which stay as they are
+	 */
+	record Found(ClassShapes shapes, Set<String> interfaces, Set<String> unfit) {
 	}
 
 	private PlatformTables() {
@@ -55,17 +58,11 @@ public final class PlatformTables {
 		ClassBytesSource platform = Jars.classes(Jars.read(Stream.of(args[4].split(",")).map(Path::of).toList()));
 		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(5).map(Path::of).toList());
 
-		Found found = shapes(game, Jars.classes(patched).or(platform));
+		Found found = shapes(game, Jars.classes(patched).or(platform), Files.readString(Path.of(args[1])));
 		write(out.resolve("data/shapes.json"), found.shapes().write().getBytes(StandardCharsets.UTF_8));
-		String members = Files.readString(Path.of(args[1]));
-		Map<String, List<String>> additions = additions(members);
-		write(out.resolve("data/additions.json"), Json.write(new TreeMap<>(additions), true).getBytes(StandardCharsets.UTF_8));
-		Set<String> constructed = new TreeSet<>();
-		additions.forEach((target, added) -> {
-			if (added.stream().anyMatch(member -> member.startsWith("<init>"))) constructed.add(target);
-		});
-		for (Map.Entry<String, byte[]> file : mixins(found.shapes(), constructed, server.keySet()).entrySet()) write(out.resolve("classes").resolve(file.getKey()), file.getValue());
-		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, not possible: "
+		for (Map.Entry<String, byte[]> file : mixins(found, server.keySet()).entrySet()) write(out.resolve("classes").resolve(file.getKey()), file.getValue());
+		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, "
+				+ found.shapes().nested().size() + " with new nested classes, not possible: "
 				+ found.unfit());
 	}
 
@@ -74,7 +71,7 @@ public final class PlatformTables {
 		Files.write(file, data);
 	}
 
-	static Found shapes(Map<String, byte[]> game, ClassBytesSource patched) {
+	static Found shapes(Map<String, byte[]> game, ClassBytesSource patched, String listing) throws JsonException {
 		Map<String, String> superclasses = new TreeMap<>();
 		Set<String> unsealed = new TreeSet<>();
 		Set<String> unfit = new TreeSet<>();
@@ -91,7 +88,13 @@ public final class PlatformTables {
 			if (fits(before, patched.readNode(after.superName, ClassReader.SKIP_CODE))) superclasses.put(name, after.superName);
 			else unfit.add(name);
 		}
-		return new Found(new ClassShapes(superclasses, unsealed), unfit);
+		ClassShapes shapes = new ClassShapes(superclasses, unsealed, constructors(listing), nested(listing, patched));
+		Set<String> interfaces = new TreeSet<>();
+		for (String target : targets(shapes)) {
+			ClassNode node = vanilla.readNode(target, ClassReader.SKIP_CODE);
+			if (node != null && (node.access & Opcodes.ACC_INTERFACE) != 0) interfaces.add(target);
+		}
+		return new Found(shapes, interfaces, unfit);
 	}
 
 	/** Whether every constructor of the class can call the new superclass's instead of the old one's. */
@@ -107,40 +110,65 @@ public final class PlatformTables {
 		return true;
 	}
 
-	/** The members by class, as {@code ClassIndex} takes them, from a listing that writes them {@code class#member}. */
-	static Map<String, List<String>> additions(String listing) throws JsonException {
-		Map<String, List<String>> additions = new LinkedHashMap<>();
-		if (!(Json.parseObject(listing, Integer.MAX_VALUE).get("classes") instanceof List<?> classes)) throw new JsonException("The listing has no classes");
+	/**
+	 * The descriptors of the added constructors by class, generated and by hand, from a listing that writes them
+	 * {@code class#<init>descriptor}.
+	 */
+	static Map<String, List<String>> constructors(String text) throws JsonException {
+		Map<String, List<String>> constructors = new TreeMap<>();
+		Map<String, Object> listing = Json.parseObject(text, Integer.MAX_VALUE);
+		if (!(listing.get("classes") instanceof List<?> classes)) throw new JsonException("The listing has no classes");
 		for (Object one : classes) {
-			if (!(one instanceof Map<?, ?> target)) throw new JsonException("A class of the listing is not an object");
-			List<String> members = new ArrayList<>();
-			for (String kind : List.of("constructors", "methods", "fields")) {
-				if (!(target.get(kind) instanceof List<?> list)) throw new JsonException("A class of the listing has no " + kind);
-				list.forEach(member -> members.add(String.valueOf(member).substring(String.valueOf(member).indexOf('#') + 1)));
+			if (!(one instanceof Map<?, ?> target) || !(target.get("constructors") instanceof List<?> list)) throw new JsonException("A class of the listing has no constructors");
+			String prefix = target.get("target") + "#<init>";
+			List<String> descriptors = new ArrayList<>();
+			for (Object constructor : list) {
+				if (!(constructor instanceof String key) || !key.startsWith(prefix)) throw new JsonException("Not a constructor of " + target.get("target") + ": " + constructor);
+				descriptors.add(key.substring(prefix.length()));
 			}
-			additions.put(String.valueOf(target.get("target")), members);
+			if (!descriptors.isEmpty()) constructors.put(String.valueOf(target.get("target")), descriptors);
 		}
-		return additions;
+		ByHand.of(listing).forEach((target, members) -> {
+			for (String member : members) {
+				if (member.startsWith("<init>")) constructors.computeIfAbsent(target, name -> new ArrayList<>()).add(member.substring("<init>".length()));
+			}
+		});
+		return constructors;
+	}
+
+	/** The classes the listing adds, by the outermost class each is written in. */
+	static Map<String, List<String>> nested(String text, ClassBytesSource patched) throws JsonException {
+		if (!(Json.parseObject(text, Integer.MAX_VALUE).get("added-classes") instanceof List<?> added)) throw new JsonException("The listing has no added classes");
+		Map<String, List<String>> nested = new TreeMap<>();
+		for (Object one : added) {
+			if (!(one instanceof Map<?, ?> entry) || !(entry.get("class") instanceof String name)) throw new JsonException("An added class has no name");
+			ClassNode node = patched.readNode(name, ClassReader.SKIP_CODE);
+			if (node != null && node.nestHostClass != null) nested.computeIfAbsent(node.nestHostClass, host -> new ArrayList<>()).add(name);
+		}
+		return nested;
+	}
+
+	private static Set<String> targets(ClassShapes shapes) {
+		Set<String> targets = new TreeSet<>(shapes.superclasses().keySet());
+		targets.addAll(shapes.unsealed());
+		targets.addAll(shapes.constructors().keySet());
+		targets.addAll(shapes.nested().keySet());
+		return targets;
 	}
 
 	/**
 	 * One empty mixin for each class to reshape, and their config.
 	 *
-	 * @param constructed the classes that get constructors
-	 * @param server      the files of the dedicated server's classes
+	 * @param server the files of the dedicated server's classes
 	 */
-	static Map<String, byte[]> mixins(ClassShapes shapes, Set<String> constructed, Set<String> server) {
-		Set<String> targets = new TreeSet<>(shapes.superclasses().keySet());
-		targets.addAll(shapes.unsealed());
-		targets.addAll(constructed);
+	static Map<String, byte[]> mixins(Found found, Set<String> server) {
 		Map<String, byte[]> files = new TreeMap<>();
 		List<String> common = new ArrayList<>();
 		List<String> client = new ArrayList<>();
-		for (String target : targets) {
+		for (String target : targets(found.shapes())) {
 			String simple = target.replace('/', '_').replace('$', '_');
 			ClassNode mixin = new ClassNode();
-			boolean isInterface = shapes.unsealed().contains(target) && !shapes.superclasses().containsKey(target) && !constructed.contains(target);
-			mixin.visit(Opcodes.V21, Opcodes.ACC_ABSTRACT | (isInterface ? Opcodes.ACC_INTERFACE : Opcodes.ACC_SUPER), PACKAGE + simple, null, "java/lang/Object", null);
+			mixin.visit(Opcodes.V21, Opcodes.ACC_ABSTRACT | (found.interfaces().contains(target) ? Opcodes.ACC_INTERFACE : Opcodes.ACC_SUPER), PACKAGE + simple, null, "java/lang/Object", null);
 			AnnotationNode annotation = new AnnotationNode("Lorg/spongepowered/asm/mixin/Mixin;");
 			annotation.values = new ArrayList<>(List.of("value", List.of(Type.getObjectType(target))));
 			mixin.invisibleAnnotations = new ArrayList<>(List.of(annotation));

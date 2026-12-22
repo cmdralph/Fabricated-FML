@@ -13,13 +13,15 @@ record LeftOut(String key, Reason reason, String detail) {
 		NOT_WHOLLY_ADDED("the patch doesn't write its whole declaration and body"),
 		VANILLA_CODE("it repeats vanilla code"),
 		FINAL_IN_SUPERCLASS("vanilla declares it final in a superclass"),
+		OVERRIDES_VANILLA("the game would run it in place of its own, which is for a seam to do"),
 		ASSERTION("it uses an assert, which needs vanilla's class to be set up for it"),
 		SERIALIZABLE_LAMBDA("it makes a serializable lambda, which needs a method the class lacks"),
 		WOULD_NOT_VERIFY("it would not verify without the platform's other changes"),
 		NEEDS_INITIALISER("its first value is computed in a way a mixin can't be given"),
 		NEEDS_INNER_CLASS("a constructor that needs an anonymous class or a switch table can't be carried"),
 		VANILLA_INITIALISER("it holds the first values vanilla gives its fields"),
-		UNRESOLVED("it needs something that isn't there after the change");
+		UNRESOLVED("it needs something that isn't there after the change"),
+		BY_HAND("our own mixins add it");
 
 		final String text;
 

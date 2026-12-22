@@ -1,0 +1,60 @@
+package io.github.cmdralph.fabricatedfml.tools.runtime;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.SimpleRemapper;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+
+/**
+ * Turns the constructors we write ourselves into ones of the game's classes. In Java they belong to a subclass and call
+ * one of the game's constructors as {@code super(...)}; read as the game's class, that is {@code this(...)}. The subclass
+ * goes, and its constructors join those the runtime copies into the game.
+ */
+final class WrittenConstructors {
+	static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/written/";
+
+	private WrittenConstructors() {
+	}
+
+	static void convert(Map<String, byte[]> ours) {
+		for (String path : List.copyOf(ours.keySet())) {
+			if (!path.startsWith(PACKAGE) || !path.endsWith(".class")) continue;
+			ClassNode written = read(ours.remove(path));
+			String target = written.superName;
+			if (!written.fields.isEmpty()) throw new IllegalStateException(written.name + " has fields; only constructors are carried");
+			Map<String, String> names = new HashMap<>(Map.of(written.name, target));
+			for (MethodNode method : written.methods) {
+				boolean lambda = (method.access & Opcodes.ACC_SYNTHETIC) != 0 && method.name.startsWith("lambda$");
+				if (!lambda && !method.name.equals("<init>")) throw new IllegalStateException(written.name + "." + method.name + " is not a constructor");
+				// The game's class has lambdas of its own, numbered the same way.
+				if (lambda) names.put(written.name + "." + method.name + method.desc, "ffml$written$" + names.size());
+			}
+			ClassNode renamed = new ClassNode();
+			written.accept(new ClassRemapper(renamed, new SimpleRemapper(Opcodes.ASM9, names)));
+
+			String carrier = AddedConstructors.carrier(target) + ".class";
+			ClassNode into = new ClassNode();
+			if (ours.containsKey(carrier)) into = read(ours.get(carrier));
+			else into.visit(written.version, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, AddedConstructors.carrier(target), null, "java/lang/Object", null);
+			AddedConstructors.add(into, renamed);
+			ClassWriter writer = new ClassWriter(0);
+			into.accept(writer);
+			ours.put(carrier, writer.toByteArray());
+		}
+	}
+
+	private static ClassNode read(byte[] data) {
+		ClassNode node = new ClassNode();
+		new ClassReader(data).accept(node, 0);
+		return node;
+	}
+}

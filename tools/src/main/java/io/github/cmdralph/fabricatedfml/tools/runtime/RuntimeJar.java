@@ -5,44 +5,58 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
+import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.mixin.Additions;
+import io.github.cmdralph.fabricatedfml.tools.Jars;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
-
-import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
-import io.github.cmdralph.fabricatedfml.tools.Jars;
+import org.objectweb.asm.tree.ClassNode;
 
 /**
  * Puts the runtime library together: our own classes, then the platform's jars as they are published, less what only its
- * own launcher uses. Calls that need the platform's class loading go to ours instead.
+ * own launcher uses. Calls that need the platform's class loading go to ours instead. What our mixins add to the game is
+ * listed in {@code fabricated-fml/additions.json}, for the checks of mods.
  *
- * <p>Arguments: the output, the file of rules, the folders of our classes and resources, and single files for the
+ * <p>Arguments: the output, the file of rules, the listing of the generated members, the folders of our classes and resources, and single files for the
  * top, separated by commas, then the jars.
  */
 public final class RuntimeJar {
 	private static final String SERVICES = "META-INF/services/";
+	private static final String EXTENSIONS = "fabricated-fml.extensions.mixins.json";
+	static final String ADDITIONS = "fabricated-fml/additions.json";
 
 	private RuntimeJar() {
 	}
 
-	public static void main(String[] args) throws IOException {
+	public static void main(String[] args) throws IOException, JsonException {
 		Rules rules = Rules.parse(Files.readAllLines(Path.of(args[1])));
 		Map<String, byte[]> ours = new TreeMap<>();
-		for (String one : args[2].split(",")) {
+		for (String one : args[3].split(",")) {
 			Path path = Path.of(one);
 			if (Files.isRegularFile(path)) ours.put(path.getFileName().toString(), Files.readAllBytes(path));
 			else ours.putAll(folder(path));
 		}
+		WrittenConstructors.convert(ours);
+		OurMixins.list(ours, EXTENSIONS);
+		OurMixins.openStatics(ours);
+		Map<String, Object> additions = additions(ours);
+		requireByHand(Json.parseObject(Files.readString(Path.of(args[2])), Integer.MAX_VALUE), additions, ours);
+		ours.put(ADDITIONS, Json.write(additions, true).getBytes(StandardCharsets.UTF_8));
 		List<Map<String, byte[]>> jars = new ArrayList<>();
-		for (int i = 3; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
+		for (int i = 4; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
 		Path out = Path.of(args[0]);
 		Files.createDirectories(out.toAbsolutePath().getParent());
 		DeterministicJarWriter.write(out, merge(ours, jars, rules));
@@ -57,6 +71,38 @@ public final class RuntimeJar {
 			}
 		}
 		return files;
+	}
+
+	/** The members our mixins add to the game's classes, by class, as {@code ClassIndex} takes them. */
+	static Map<String, Object> additions(Map<String, byte[]> ours) {
+		Map<String, TreeSet<String>> additions = new TreeMap<>();
+		ours.forEach((path, data) -> {
+			if (!path.endsWith(".class") || !OurMixins.isMixin(read(data))) return;
+			Additions.of(path.substring(0, path.length() - ".class".length()), data).forEach((target, members) -> {
+				if (!members.isEmpty()) additions.computeIfAbsent(target, key -> new TreeSet<>()).addAll(members);
+			});
+		});
+		Map<String, Object> json = new LinkedHashMap<>();
+		additions.forEach((target, members) -> json.put(target, List.copyOf(members)));
+		return json;
+	}
+
+	/** The generator relied on our own code adding what the listing leaves to it. */
+	static void requireByHand(Map<String, Object> listing, Map<String, Object> additions, Map<String, byte[]> ours) {
+		List<String> missing = new ArrayList<>();
+		ByHand.of(listing).forEach((target, members) -> {
+			List<Object> there = new ArrayList<>(additions.get(target) instanceof List<?> list ? list : List.of());
+			byte[] carrier = ours.get(AddedConstructors.carrier(target) + ".class");
+			if (carrier != null) read(carrier).methods.forEach(method -> there.add(method.name + method.desc));
+			members.stream().filter(member -> !there.contains(member)).forEach(member -> missing.add(target + "#" + member));
+		});
+		if (!missing.isEmpty()) throw new IllegalStateException("Nothing of ours adds " + missing);
+	}
+
+	private static ClassNode read(byte[] data) {
+		ClassNode node = new ClassNode();
+		new ClassReader(data).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
+		return node;
 	}
 
 	static Map<String, byte[]> merge(Map<String, byte[]> ours, List<Map<String, byte[]>> jars, Rules rules) {

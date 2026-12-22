@@ -40,7 +40,7 @@ class PlatformTablesTest {
 	}
 
 	@Test
-	void findsNewSuperclassesAndOpenedClasses() {
+	void findsNewSuperclassesAndOpenedClasses() throws JsonException {
 		Map<String, byte[]> game = new TreeMap<>();
 		Map<String, byte[]> patched = new TreeMap<>();
 		add(game, "g/Same", "java/lang/Object", "()V");
@@ -56,7 +56,16 @@ class PlatformTablesTest {
 		add(patched, "p/Base", "java/lang/Object", "()V");
 		add(patched, "p/Picky", "java/lang/Object", "(I)V");
 
-		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched));
+		ClassWriter nested = new ClassWriter(0);
+		nested.visit(Opcodes.V21, Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE, "g/Same$In$New", null, "java/lang/Object", null);
+		nested.visitNestHost("g/Same");
+		nested.visitEnd();
+		patched.put("g/Same$In$New.class", nested.toByteArray());
+
+		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched),
+				"{\"classes\": [], \"left-out\": [], \"added-classes\": [{\"class\": \"g/Same$In$New\", \"side\": \"common\"}]}");
+		assertEquals(Map.of("g/Same", List.of("g/Same$In$New")), found.shapes().nested());
+		assertEquals(Set.of(), found.interfaces());
 		assertEquals(Map.of("g/Moved", "p/Base"), found.shapes().superclasses());
 		assertEquals(Set.of("g/Sealed"), found.shapes().unsealed());
 		assertEquals(Set.of("g/Other"), found.unfit());
@@ -64,23 +73,26 @@ class PlatformTablesTest {
 
 	@Test
 	void namesEachClassInAMixinForItsSide() throws JsonException {
-		Map<String, byte[]> files = PlatformTables.mixins(new ClassShapes(Map.of("g/Both", "p/Base", "g/Screen$Row", "p/Base"), Set.of()),
-				Set.of("g/Built"), Set.of("g/Both.class", "g/Built.class"));
+		Map<String, byte[]> files = PlatformTables.mixins(new PlatformTables.Found(new ClassShapes(Map.of("g/Both", "p/Base", "g/Screen$Row", "p/Base"), Set.of("g/Face"),
+				Map.of("g/Built", List.of("(J)V")), Map.of("g/Host", List.of("g/Host$New"))), Set.of("g/Face"), Set.of()), Set.of("g/Both.class", "g/Built.class", "g/Face.class", "g/Host.class"));
 		Map<String, Object> config = Json.parseObject(new String(files.get(PlatformTables.CONFIG), StandardCharsets.UTF_8));
-		assertEquals(List.of("g_Both", "g_Built"), config.get("mixins"));
+		assertEquals(List.of("g_Both", "g_Built", "g_Face", "g_Host"), config.get("mixins"));
 		assertEquals(List.of("g_Screen_Row"), config.get("client"));
 		ClassNode mixin = new ClassNode();
 		new ClassReader(files.get("io/github/cmdralph/fabricatedfml/neoforge/shapes/g_Screen_Row.class")).accept(mixin, 0);
 		assertEquals(List.of("value", List.of(Type.getObjectType("g/Screen$Row"))), mixin.invisibleAnnotations.get(0).values);
 		assertTrue(mixin.methods.isEmpty());
+		assertEquals(0, mixin.access & Opcodes.ACC_INTERFACE);
+		assertTrue((new ClassReader(files.get("io/github/cmdralph/fabricatedfml/neoforge/shapes/g_Face.class")).getAccess() & Opcodes.ACC_INTERFACE) != 0);
 	}
 
 	@Test
-	void takesMembersFromTheListing() throws JsonException {
-		assertEquals(Map.of("g/A", List.of("<init>(J)V", "run(I)V", "count:I")), PlatformTables.additions(
-				"{\"classes\": [{\"target\": \"g/A\", \"constructors\": [\"g/A#<init>(J)V\"], "
-						+ "\"methods\": [\"g/A#run(I)V\"], \"fields\": [\"g/A#count:I\"]}]}"));
-		assertThrows(JsonException.class, () -> PlatformTables.additions("{}"));
-		assertThrows(JsonException.class, () -> PlatformTables.additions("{\"classes\": [{\"target\": \"g/A\"}]}"));
+	void takesConstructorsFromTheListing() throws JsonException {
+		assertEquals(Map.of("g/A", List.of("(J)V"), "g/C", List.of("()V")), PlatformTables.constructors("{\"classes\": ["
+				+ "{\"target\": \"g/A\", \"constructors\": [\"g/A#<init>(J)V\"]}, {\"target\": \"g/B\", \"constructors\": []}], \"left-out\": ["
+				+ "{\"key\": \"g/C#<init>()V\", \"reason\": \"by-hand\"}, {\"key\": \"g/C#x:I\", \"reason\": \"by-hand\"}, {\"key\": \"g/D#<init>()V\", \"reason\": \"unresolved\"}]}"));
+		assertThrows(JsonException.class, () -> PlatformTables.constructors("{}"));
+		assertThrows(JsonException.class, () -> PlatformTables.constructors("{\"classes\": [{\"target\": \"g/A\"}]}"));
+		assertThrows(JsonException.class, () -> PlatformTables.constructors("{\"classes\": [{\"target\": \"g/A\", \"constructors\": [\"g/B#<init>()V\"]}]}"));
 	}
 }

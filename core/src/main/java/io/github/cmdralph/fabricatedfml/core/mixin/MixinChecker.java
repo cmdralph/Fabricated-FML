@@ -194,7 +194,7 @@ public final class MixinChecker {
 	private void collectAdditions(CheckContext context, MixinClass mixin) {
 		for (String name : mixin.targets()) {
 			TargetClass target = context.target(name);
-			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, target));
+			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, name, target.isInterface()));
 		}
 	}
 

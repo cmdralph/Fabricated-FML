@@ -82,11 +82,7 @@ final class RecordComponents {
 		members.fields.add(field);
 		members.take(accessor, code, used, tables);
 		members.accessors.put(name, accessor);
-		if (!first.value.isEmpty()) {
-			List<AbstractInsnNode> value = new ArrayList<>(List.of(new VarInsnNode(Opcodes.ALOAD, 0)));
-			value.addAll(first.value);
-			members.values.put(name, value);
-		}
+		if (!first.value.isEmpty()) members.values.put(name, first.value);
 	}
 
 	/** Whether an accessor is the one a compiler writes: it returns the field. */

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -187,13 +188,19 @@ class AddedConstructorsTest {
 	@Test
 	void keepsADeclarationsValueWhereAConstructorAssignsAgain() {
 		ClassNode stacked = NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Stacked")), 0);
-		assertEquals(List.of("life"), stacked.fields.stream().map(field -> field.name).toList());
+		assertEquals(List.of("life", "owner"), stacked.fields.stream().map(field -> field.name).toList());
 		List<Integer> numbers = new ArrayList<>();
 		for (AbstractInsnNode insn : method(stacked, "<init>", "()V").instructions) {
 			if (insn instanceof IntInsnNode number) numbers.add(number.operand);
 		}
 		assertEquals(List.of(6000), numbers);
-		assertEquals("needs-initialiser", LEFT_OUT.get("Stacked#owner:Ljava/lang/Object;"), "only the delegating constructor gives it one");
+		MethodNode setter = stacked.methods.stream().filter(method -> method.visibleAnnotations != null).findFirst().orElseThrow();
+		assertEquals("(ILorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", setter.desc);
+		List<String> stored = new ArrayList<>();
+		for (AbstractInsnNode insn : setter.instructions) {
+			if (insn instanceof FieldInsnNode field) stored.add(field.name);
+		}
+		assertEquals(List.of("life", "owner"), stored);
 	}
 
 	@Test
@@ -201,5 +208,22 @@ class AddedConstructorsTest {
 		AddedMembers.Result again = MembersGame.take(temp.resolve("again"));
 		result.classes().forEach((name, bytes) -> assertArrayEquals(bytes, again.classes().get(name), name));
 		assertEquals(result.listing().toString(), again.listing().toString());
+	}
+
+	@Test
+	void takesWhatNeedsAMemberOfOurs(@TempDir Path patches) throws IOException, MetadataException {
+		String derived = PACKAGE + "Quad#derived:Ljava/lang/String;";
+		String constructor = PACKAGE + "Quad#<init>(ILjava/lang/String;Ljava/util/List;ILjava/lang/String;)V";
+		AddedMembers.Result helped = MembersGame.take(patches, derived);
+		Map<Object, Object> reasons = new java.util.HashMap<>();
+		((List<?>) helped.listing().get("left-out")).forEach(left -> reasons.put(((Map<?, ?>) left).get("key"), ((Map<?, ?>) left).get("reason")));
+		assertEquals("by-hand", reasons.get(derived));
+		assertNull(reasons.get(constructor));
+	}
+
+	@Test
+	void readsTheListOfOurMembers() {
+		assertEquals(java.util.Set.of("a/B#c:I", "a/B#d()V"), AddedMembers.byHand("// why\na/B#c:I // this\n\na/B#d()V\n"));
+		assertThrows(IllegalArgumentException.class, () -> AddedMembers.byHand("a/B"));
 	}
 }

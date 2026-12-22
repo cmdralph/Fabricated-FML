@@ -1,9 +1,12 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -38,11 +41,13 @@ import org.objectweb.asm.tree.VarInsnNode;
  * reads it from outside the target, and nothing else can clash with a name the platform added;</li>
  * <li>anonymous classes and switch tables become the mixin's inner classes, which Mixin moves next to the target and
  * into its nest;</li>
- * <li>first values of fields go in a constructor, or the static initialiser, which Mixin merges into the target's.</li>
+ * <li>first values of fields go in a constructor, or the static initialiser, which Mixin merges into the target's;</li>
+ * <li>values that need a constructor's parameters are set by a method injected at its end.</li>
  * </ul>
  */
 final class MixinWriter {
 	static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/members/";
+	private static final String CALLBACK = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;";
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 
 	private MixinWriter() {
@@ -63,25 +68,31 @@ final class MixinWriter {
 
 		ClassNode mixin = new ClassNode();
 		boolean isAbstract = members.methods.stream().anyMatch(method -> (method.access & Opcodes.ACC_ABSTRACT) != 0);
-		int access = Opcodes.ACC_PUBLIC | (isInterface ? Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT
+		int classAccess = Opcodes.ACC_PUBLIC | (isInterface ? Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT
 				: Opcodes.ACC_SUPER | (isAbstract ? Opcodes.ACC_ABSTRACT : 0));
 		// Vanilla's superclass: Mixin wants one in the target's hierarchy, and calls to super stay as written.
-		mixin.visit(members.patched.version, access, name, null, isInterface ? "java/lang/Object" : target.superName, null);
+		mixin.visit(members.patched.version, classAccess, name, null, isInterface ? "java/lang/Object" : target.superName, null);
 		AnnotationNode annotation = new AnnotationNode(MIXIN);
 		annotation.values = List.of("value", List.of(Type.getObjectType(target.name)));
 		mixin.invisibleAnnotations = new ArrayList<>(List.of(annotation));
 		helpers.values().forEach(helper -> mixin.innerClasses.add(new InnerClassNode(helper, null, null, Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC)));
 
+		Set<FieldNode> setLater = new HashSet<>();
+		members.afterwards.values().forEach(assigned -> assigned.values().forEach(entry -> setLater.add(entry.field())));
 		for (FieldNode field : members.fields) {
-			FieldNode copy = new FieldNode(fieldAccess(field.access), field.name, field.desc, field.signature, field.value);
+			// Only a constructor may set a final field.
+			int access = fieldAccess(field.access) & (setLater.contains(field) ? ~Opcodes.ACC_FINAL : -1);
+			FieldNode copy = new FieldNode(access, field.name, field.desc, field.signature, field.value);
 			copy.visibleAnnotations = field.visibleAnnotations;
 			copy.invisibleAnnotations = field.invisibleAnnotations;
 			mixin.fields.add(copy);
 		}
 		for (MethodNode method : members.methods) mixin.methods.add(copy(members, method, name, methodAccess(method.access, isInterface)));
 		for (MethodNode lambda : members.lambdas) mixin.methods.add(copy(members, lambda, name, lambda.access));
-		if (!members.values.isEmpty()) mixin.methods.add(constructor(members, mixin.superName));
-		if (!members.staticValues.isEmpty()) mixin.methods.add(staticInitialiser(members));
+		if (!members.values.isEmpty()) mixin.methods.add(copy(members, constructor(members, mixin.superName), name, Opcodes.ACC_PUBLIC));
+		if (!members.staticValues.isEmpty()) mixin.methods.add(copy(members, staticInitialiser(members), name, Opcodes.ACC_STATIC));
+		members.afterwards.forEach((desc, assigned) ->
+				mixin.methods.add(copy(members, afterwards(members, desc, assigned.values(), "ffml$set" + mixin.methods.size()), name, Opcodes.ACC_PRIVATE)));
 
 		Map<String, byte[]> classes = new LinkedHashMap<>();
 		classes.put(name, write(mixin, helpers));
@@ -144,6 +155,26 @@ final class MixinWriter {
 		return method;
 	}
 
+	/** Its parameters are the constructor's, in the same places, and what Mixin adds. */
+	private static MethodNode afterwards(ClassMembers members, String constructor, Collection<ClassMembers.Assigned> values, String name) {
+		String desc = constructor.substring(0, constructor.indexOf(')')) + CALLBACK + ")V";
+		MethodNode method = new MethodNode(Opcodes.ACC_PRIVATE, name, desc, null, null);
+		AnnotationNode at = new AnnotationNode("Lorg/spongepowered/asm/mixin/injection/At;");
+		at.values = List.of("value", "TAIL");
+		AnnotationNode inject = new AnnotationNode("Lorg/spongepowered/asm/mixin/injection/Inject;");
+		inject.values = List.of("method", List.of("<init>" + constructor), "at", List.of(at));
+		method.visibleAnnotations = new ArrayList<>(List.of(inject));
+		for (ClassMembers.Assigned assigned : values) {
+			method.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
+			assigned.value().forEach(insn -> method.instructions.add(insn.clone(Map.of())));
+			method.instructions.add(new FieldInsnNode(Opcodes.PUTFIELD, members.vanilla.name, assigned.field().name, assigned.field().desc));
+		}
+		method.instructions.add(new InsnNode(Opcodes.RETURN));
+		method.maxStack = stack(values.stream().mapToInt(assigned -> assigned.value().size()).max().orElse(0));
+		method.maxLocals = Type.getArgumentsAndReturnSizes(desc) >> 2;
+		return method;
+	}
+
 	private static MethodNode staticInitialiser(ClassMembers members) {
 		MethodNode method = new MethodNode(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
 		for (Map.Entry<String, List<AbstractInsnNode>> value : members.staticValues.entrySet()) {
@@ -156,7 +187,11 @@ final class MixinWriter {
 
 	/** A bound on the stack the values need: two slots for every instruction of the longest. */
 	private static int stack(Map<String, List<AbstractInsnNode>> values) {
-		return 2 + 2 * values.values().stream().mapToInt(List::size).max().orElse(0);
+		return stack(values.values().stream().mapToInt(List::size).max().orElse(0));
+	}
+
+	static int stack(int instructions) {
+		return 2 + 2 * instructions;
 	}
 
 	private static void line(MethodNode method, int line) {

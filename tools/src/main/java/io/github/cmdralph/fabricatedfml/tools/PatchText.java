@@ -141,7 +141,16 @@ final class PatchText {
 
 	/** Whether the patch writes this field's declaration. */
 	boolean writesField(String name) {
-		Pattern pattern = Pattern.compile("(?<![\\w.$])" + Pattern.quote(name) + "(?![\\w$])\\s*(?:\\[\\s*]\\s*)?([=;,])");
+		return declares(name, "=;,");
+	}
+
+	/** Whether the patch writes this field's declaration, and a value in it. */
+	boolean declaresValue(String name) {
+		return declares(name, "=");
+	}
+
+	private boolean declares(String name, String followedBy) {
+		Pattern pattern = Pattern.compile("(?<![\\w.$])" + Pattern.quote(name) + "(?![\\w$])\\s*(?:\\[\\s*]\\s*)?([" + followedBy + "])");
 		for (String block : blocks) {
 			Matcher matcher = pattern.matcher(block);
 			while (matcher.find()) {

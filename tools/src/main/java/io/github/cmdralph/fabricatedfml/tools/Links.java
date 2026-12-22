@@ -5,8 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
-import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
@@ -19,19 +20,24 @@ final class Links {
 	private final Platform platform;
 	private final List<ClassMembers> classes;
 	private final Set<String> added;
+	private final Set<String> byHand;
 
 	private ClassIndex index;
 	private Map<String, ClassMembers> byName;
 
-	/** @param added the whole classes that are copied into the game */
-	private Links(Platform platform, List<ClassMembers> classes, Set<String> added) {
+	/**
+	 * @param added  the whole classes that are copied into the game
+	 * @param byHand the members our own mixins add
+	 */
+	private Links(Platform platform, List<ClassMembers> classes, Set<String> added, Set<String> byHand) {
 		this.platform = platform;
 		this.classes = classes;
 		this.added = added;
+		this.byHand = byHand;
 	}
 
-	static void prune(Platform platform, List<ClassMembers> classes, Set<String> added) {
-		Links links = new Links(platform, classes, added);
+	static void prune(Platform platform, List<ClassMembers> classes, Set<String> added, Set<String> byHand) {
+		Links links = new Links(platform, classes, added, byHand);
 		boolean changed = true;
 		while (changed) changed = links.pass();
 	}
@@ -46,6 +52,7 @@ final class Links {
 			taken.fields.forEach(field -> names.add(field.name + ":" + field.desc));
 			members.put(taken.vanilla.name, names);
 		}
+		for (String key : byHand) members.computeIfAbsent(key.substring(0, key.indexOf('#')), name -> new ArrayList<>()).add(key.substring(key.indexOf('#') + 1));
 		index = platform.atRuntime(added, members);
 		boolean changed = false;
 		for (ClassMembers taken : classes) {
@@ -61,23 +68,46 @@ final class Links {
 					changed = true;
 				}
 			}
-			changed |= values(taken, taken.values) | values(taken, taken.staticValues);
+			changed |= values(taken) | methods(taken);
 		}
 		return changed;
 	}
 
-	private boolean values(ClassMembers taken, Map<String, List<AbstractInsnNode>> values) {
+	/** A method that would only fail inside is better missing: then what calls it can be told. */
+	private boolean methods(ClassMembers taken) {
 		boolean changed = false;
-		for (Map.Entry<String, List<AbstractInsnNode>> value : List.copyOf(values.entrySet())) {
-			MethodNode code = new MethodNode();
-			value.getValue().forEach(insn -> code.instructions.add(insn.clone(Map.of())));
-			String missing = missing(taken, List.of(), References.of(code));
+		for (MethodNode method : List.copyOf(taken.methods)) {
+			// Its bridges have gone with a method that was dropped before them.
+			if (!taken.methods.contains(method)) continue;
+			String missing = missing(taken, References.withLambdas(taken.patched, method));
 			if (missing == null) continue;
-			values.remove(value.getKey());
-			taken.drop(value.getKey(), "its value needs " + missing + ", which isn't there");
+			taken.drop(method, missing);
 			changed = true;
 		}
 		return changed;
+	}
+
+	private boolean values(ClassMembers taken) {
+		boolean changed = false;
+		for (FieldNode field : List.copyOf(taken.fields)) {
+			String missing = taken.valueCode(field.name).stream().map(code -> missing(taken, code)).filter(found -> found != null).findFirst().orElse(null);
+			if (missing == null) continue;
+			taken.drop(field.name, "its value needs " + missing + ", which isn't there");
+			changed = true;
+		}
+		return changed;
+	}
+
+	/** The first thing a method, its lambdas or the classes they bring along need that isn't there, or null. */
+	private String missing(ClassMembers taken, List<MethodNode> code) {
+		Set<String> used = new TreeSet<>();
+		taken.collect(code, used, new TreeMap<>());
+		List<MethodNode> all = new ArrayList<>(code);
+		for (String helper : used) {
+			if (!NestedClasses.isSwitchMap(taken.helper(helper))) all.addAll(taken.helper(helper).methods);
+		}
+		return all.stream().map(body -> missing(taken, code.subList(1, code.size()), References.of(body).stream()
+				.filter(reference -> !used.contains(reference.owner())).toList())).filter(found -> found != null).findFirst().orElse(null);
 	}
 
 	/** The first of the references that leads nowhere, or null. */

@@ -185,8 +185,10 @@ final class Launch {
 		List<Path> all = new ArrayList<>(mods.stream().map(ModJar::path).toList());
 		all.addAll(libraries);
 		try (OpenJars jars = new OpenJars(all); OpenJars platformJar = new OpenJars(List.of(runtime)); LoaderBridge.Libraries classPath = loader.libraries()) {
-			World world = new World(ClassShapes.parse(text("shapes.json")).over(loader.gameClasses()).memoised(), platformJar.or(classPath), loader.modClasses().or(jars),
-					ClassTweaks.read(platformJar.get(runtime).readText(FILES + "runtime.classtweaker")), additions());
+			ClassShapes shapes = ClassShapes.parse(text("shapes.json"));
+			World world = new World(shapes.over(loader.gameClasses()).memoised(), platformJar.or(classPath), loader.modClasses().or(jars),
+					ClassTweaks.read(platformJar.get(runtime).readText(FILES + "runtime.classtweaker")),
+					shapes.withConstructors(additions(platformJar.get(runtime).readText(FILES + "additions.json"))));
 			List<Translated> result = translator.translate(mods, jars, world, ids);
 			for (Translated one : result) {
 				if (!one.fromCache()) translated.add(one.mod().sha256());
@@ -196,9 +198,9 @@ final class Launch {
 		}
 	}
 
-	private Map<String, List<String>> additions() throws IOException, JsonException {
+	private static Map<String, List<String>> additions(String text) throws JsonException {
 		Map<String, List<String>> additions = new HashMap<>();
-		Json.parseObject(text("additions.json"), Integer.MAX_VALUE).forEach((target, members) -> {
+		Json.parseObject(text, Integer.MAX_VALUE).forEach((target, members) -> {
 			if (members instanceof List<?> list) additions.put(target, list.stream().map(String::valueOf).toList());
 		});
 		return additions;

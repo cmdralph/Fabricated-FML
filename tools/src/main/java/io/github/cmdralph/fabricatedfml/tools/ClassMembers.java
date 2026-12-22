@@ -1,10 +1,13 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,12 +18,16 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
@@ -39,6 +46,10 @@ final class ClassMembers {
 	/** The instructions that give a field its first value, by field name; static fields apart. */
 	final Map<String, List<AbstractInsnNode>> values = new LinkedHashMap<>();
 	final Map<String, List<AbstractInsnNode>> staticValues = new LinkedHashMap<>();
+	/** The values set when a constructor of vanilla's is done, by its descriptor and in the order it sets them. */
+	final Map<String, Map<Integer, Assigned>> afterwards = new TreeMap<>();
+	/** The code of each field's value as a method, with the lambdas it makes. */
+	private final Map<String, List<List<MethodNode>>> valueCode = new LinkedHashMap<>();
 	/** The anonymous and local classes and switch tables the taken code uses. */
 	final Set<String> helpers = new TreeSet<>();
 	/** The fields of each switch table that the taken code reads. */
@@ -49,6 +60,10 @@ final class ClassMembers {
 	private final Platform platform;
 	private final CopiedCode copied;
 	private final Map<String, ClassNode> helperNodes = new HashMap<>();
+
+	/** A field and the instructions that compute its value. */
+	record Assigned(FieldNode field, List<AbstractInsnNode> value) {
+	}
 
 	private ClassMembers(Platform platform, ClassNode vanilla, ClassNode patched) throws IOException {
 		this.platform = platform;
@@ -94,11 +109,42 @@ final class ClassMembers {
 	void drop(String name, String why) {
 		FieldNode field = fields.stream().filter(candidate -> candidate.name.equals(name)).findFirst().orElseThrow();
 		fields.remove(field);
+		values.remove(name);
+		staticValues.remove(name);
+		afterwards.values().forEach(assigned -> assigned.values().removeIf(entry -> entry.field().name.equals(name)));
+		afterwards.values().removeIf(Map::isEmpty);
+		valueCode.remove(name);
+		recount();
 		leave(key(name + ":" + field.desc), LeftOut.Reason.NEEDS_INITIALISER, why);
 		MethodNode accessor = accessors.remove(name);
 		if (accessor != null) {
 			methods.remove(accessor);
 			leave(key(name + accessor.desc), LeftOut.Reason.NEEDS_INITIALISER, why);
+		}
+	}
+
+	/** Takes back a method, with its bridges and what only it used. */
+	void drop(MethodNode method, String missing) {
+		methods.remove(method);
+		methods.removeIf(bridge -> (bridge.access & Opcodes.ACC_BRIDGE) != 0 && References.of(bridge).stream().anyMatch(reference ->
+				method.name.equals(reference.name()) && method.desc.equals(reference.desc()) && vanilla.name.equals(reference.owner())));
+		leave(key(method.name + method.desc), LeftOut.Reason.UNRESOLVED, missing);
+		recount();
+	}
+
+	/** Works out again which lambdas and classes go along. */
+	private void recount() {
+		lambdas.clear();
+		helpers.clear();
+		switches.clear();
+		List<List<MethodNode>> all = new ArrayList<>();
+		methods.forEach(method -> all.add(References.withLambdas(patched, method)));
+		valueCode.values().forEach(all::addAll);
+		for (List<MethodNode> code : all) {
+			Set<String> used = new TreeSet<>();
+			Map<String, Set<String>> tables = new TreeMap<>();
+			collect(code, used, tables);
+			carry(code, used, tables);
 		}
 	}
 
@@ -121,18 +167,58 @@ final class ClassMembers {
 		else if (vanilla.fields.stream().anyMatch(other -> other.name.equals(field.name))) leave(key, LeftOut.Reason.RETYPED_FIELD, null);
 		else if (!patch.writesField(field.name)) leave(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
 		else {
-			Set<String> constructors = new HashSet<>();
-			for (MethodNode method : vanilla.methods) {
-				if (method.name.equals("<init>")) constructors.add(method.desc);
-			}
-			FieldValues value = FieldValues.of(patched, field, constructors);
-			if (!value.simple() || !value.value().isEmpty() && !patch.assigns(field.name)) {
-				leave(key, LeftOut.Reason.NEEDS_INITIALISER, null);
-				return;
-			}
-			fields.add(field);
-			if (!value.value().isEmpty()) ((field.access & Opcodes.ACC_STATIC) != 0 ? staticValues : values).put(field.name, value.value());
+			ClassNode code = NestedClasses.node(platform.vanilla.get(vanilla.name + ".class"), 0);
+			FieldValues value = FieldValues.of(code, patched, field, patch.declaresValue(field.name));
+			boolean isDefault = value.value().isEmpty() && value.afterwards().isEmpty();
+			if (!value.simple() || !isDefault && !patch.assigns(field.name)) leave(key, LeftOut.Reason.NEEDS_INITIALISER, null);
+			else if (value(key, field, value)) fields.add(field);
 		}
+	}
+
+	/** Takes what gives a field its value, or says why not. */
+	private boolean value(String key, FieldNode field, FieldValues value) {
+		List<List<MethodNode>> all = new ArrayList<>();
+		if (!value.value().isEmpty()) all.add(References.withLambdas(patched, setter(field, "()V", value.value())));
+		value.afterwards().forEach((desc, placed) -> all.add(References.withLambdas(patched, setter(field, desc, placed.value()))));
+		for (List<MethodNode> code : all) {
+			Set<String> used = new TreeSet<>();
+			collect(code, used, new TreeMap<>());
+			LeftOut refusal = refusal(key, code.get(0), code, used);
+			String error = refusal == null ? verify(code, used) : null;
+			if (error != null) refusal = new LeftOut(key, LeftOut.Reason.WOULD_NOT_VERIFY, error);
+			if (refusal != null) {
+				leftOut.add(refusal);
+				return false;
+			}
+		}
+		if (!value.value().isEmpty()) ((field.access & Opcodes.ACC_STATIC) != 0 ? staticValues : values).put(field.name, value.value());
+		value.afterwards().forEach((desc, placed) ->
+				afterwards.computeIfAbsent(desc, ignored -> new TreeMap<>()).put(placed.place(), new Assigned(field, placed.value())));
+		if (!all.isEmpty()) valueCode.put(field.name, all);
+		recount();
+		return true;
+	}
+
+	/** A method that does nothing but give a field its value. */
+	MethodNode setter(FieldNode field, String desc, List<AbstractInsnNode> value) {
+		boolean isStatic = (field.access & Opcodes.ACC_STATIC) != 0;
+		MethodNode setter = new MethodNode(isStatic ? Opcodes.ACC_STATIC : 0, "ffml$" + field.name, desc, null, null);
+		if (!isStatic) setter.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
+		value.forEach(insn -> setter.instructions.add(insn.clone(Map.of())));
+		setter.instructions.add(new FieldInsnNode(isStatic ? Opcodes.PUTSTATIC : Opcodes.PUTFIELD, vanilla.name, field.name, field.desc));
+		setter.instructions.add(new InsnNode(Opcodes.RETURN));
+		setter.maxStack = MixinWriter.stack(value.size());
+		setter.maxLocals = Type.getArgumentsAndReturnSizes(desc) >> 2;
+		return setter;
+	}
+
+	/** The code that gives a field its value, once for each constructor that has its own. */
+	List<List<MethodNode>> valueCode(String field) {
+		List<List<MethodNode>> code = valueCode.get(field);
+		if (code != null) return code;
+		List<AbstractInsnNode> value = values.get(field);
+		return value == null ? List.of()
+				: List.of(List.of(setter(fields.stream().filter(candidate -> candidate.name.equals(field)).findFirst().orElseThrow(), "()V", value)));
 	}
 
 	private void leave(String key, LeftOut.Reason reason, String detail) {
@@ -154,8 +240,7 @@ final class ClassMembers {
 		Map<String, Set<String>> tables = new TreeMap<>();
 		collect(code, used, tables);
 		LeftOut refusal = refusal(key, method, code, used);
-		String overridden = finalInSuperclass(method);
-		if (refusal == null && overridden != null) refusal = new LeftOut(key, LeftOut.Reason.FINAL_IN_SUPERCLASS, overridden);
+		if (refusal == null) refusal = overriding(key, method);
 		if (refusal == null) {
 			String error = verify(code, used);
 			if (error != null) refusal = new LeftOut(key, LeftOut.Reason.WOULD_NOT_VERIFY, error);
@@ -183,6 +268,10 @@ final class ClassMembers {
 	/** Adds a method that passed, with its lambdas and the classes it uses. */
 	void take(MethodNode method, List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
 		methods.add(method);
+		carry(code, used, tables);
+	}
+
+	private void carry(List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
 		for (MethodNode lambda : code.subList(1, code.size())) {
 			if (!lambdas.contains(lambda)) lambdas.add(lambda);
 		}
@@ -209,14 +298,22 @@ final class ClassMembers {
 		}
 	}
 
-	private String finalInSuperclass(MethodNode method) {
+	/** Refuses to replace what a class above has: a method the game calls would change what the game does, mod or no mod. */
+	private LeftOut overriding(String key, MethodNode method) {
 		if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0) return null;
-		for (String name = vanilla.superName; name != null; ) {
+		Set<String> above = new LinkedHashSet<>();
+		Deque<String> waiting = new ArrayDeque<>(platform.tweaked.supertypes(vanilla.name));
+		while (!waiting.isEmpty()) {
+			String name = waiting.remove();
+			List<String> further = above.add(name) ? platform.tweaked.supertypes(name) : null;
+			if (further != null) waiting.addAll(further);
+		}
+		for (String name : above) {
 			ClassIndex.ClassInfo info = platform.tweaked.get(name);
-			if (info == null) return null;
-			Integer access = info.methodAccess(method.name + method.desc);
-			if (access != null && (access & Opcodes.ACC_FINAL) != 0 && (access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0) return name;
-			name = info.superName();
+			Integer access = info == null ? null : info.methodAccess(method.name + method.desc);
+			if (access == null || (access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0) continue;
+			if ((access & Opcodes.ACC_FINAL) != 0) return new LeftOut(key, LeftOut.Reason.FINAL_IN_SUPERCLASS, name);
+			if (platform.vanilla.containsKey(name + ".class")) return new LeftOut(key, LeftOut.Reason.OVERRIDES_VANILLA, name);
 		}
 		return null;
 	}
