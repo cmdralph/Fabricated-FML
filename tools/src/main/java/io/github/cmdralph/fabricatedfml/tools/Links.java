@@ -128,12 +128,36 @@ final class Links {
 				ClassMembers target = byName.get(owner);
 				found = info != null && info.methods().containsKey(name + reference.desc()) || target != null
 						&& target.constructors.keySet().stream().anyMatch(constructor -> constructor.desc.equals(reference.desc()));
-			} else if (reference.desc().startsWith("(")) {
-				found = index.resolveMethod(owner, name + reference.desc()) != ClassIndex.Resolution.MISSING;
 			} else {
-				found = index.resolveField(owner, name + ":" + reference.desc()) != ClassIndex.Resolution.MISSING;
+				boolean method = reference.desc().startsWith("(");
+				String member = name + (method ? "" : ":") + reference.desc();
+				ClassIndex.Resolution resolution = method ? index.resolveMethod(owner, member) : index.resolveField(owner, member);
+				// A supertype nothing here knows could have anything, but not what the platform added to a class of the game.
+				found = resolution == ClassIndex.Resolution.FOUND || resolution == ClassIndex.Resolution.UNKNOWN && !ofTheGame(owner, member);
 			}
 			if (!found) return name == null ? owner : owner + "." + name + (reference.desc().startsWith("(") ? "" : ":") + reference.desc();
+		}
+		return null;
+	}
+
+	/** Whether the patched game has the member, and declares it in a class of the game. */
+	private boolean ofTheGame(String owner, String member) {
+		String declarer = declarer(platform.patchedGame, owner, member);
+		return declarer != null && PlatformTweaks.TWEAKABLE.test(declarer);
+	}
+
+	/** The class that declares the member, looked for from the owner up; null when no class that is known does. */
+	static String declarer(ClassIndex classes, String owner, String member) {
+		ClassIndex.ClassInfo info = classes.get(owner);
+		if (info == null) return null;
+		boolean method = member.indexOf('(') >= 0;
+		if ((method ? info.methods() : info.fields()).containsKey(member)) return owner;
+		// The JVM looks for a method in the superclasses first, and for a field in the interfaces.
+		List<String> above = new ArrayList<>(info.interfaces());
+		if (info.superName() != null) above.add(method ? 0 : above.size(), info.superName());
+		for (String type : above) {
+			String found = declarer(classes, type, member);
+			if (found != null) return found;
 		}
 		return null;
 	}
