@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -38,16 +39,19 @@ public final class MixinChecker {
 	/** Members and interfaces the jar's mixins give their targets, counted for each target; large mods give thousands. */
 	private final Budget adding = new Budget(200_000);
 	private final ClassBytesSource mod;
+	private final Predicate<String> packages;
 	private final boolean client;
 
 	/**
 	 * @param world  the game as it will be: class tweaks applied, other mods' classes too
 	 * @param mod    the jar's own classes
+	 * @param packages whether the game, its libraries or the platform have classes in a package, or in one below it
 	 * @param client which side's mixins count
 	 */
-	public MixinChecker(ClassIndex world, ClassBytesSource mod, boolean client) {
+	public MixinChecker(ClassIndex world, ClassBytesSource mod, Predicate<String> packages, boolean client) {
 		this.world = world;
 		this.mod = mod;
+		this.packages = packages;
 		this.client = client;
 	}
 
@@ -85,6 +89,11 @@ public final class MixinChecker {
 			return new Result(List.of(new MixinProblem(false, configName, "", "", TOO_MUCH)), Map.of(), Set.of());
 		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			return unusable(configName, "the mixin config can't be read: " + e.getMessage());
+		}
+		String covered = written.mixinPackage().endsWith(".") ? written.mixinPackage().substring(0, written.mixinPackage().length() - 1)
+				: written.mixinPackage();
+		if (!covered.isEmpty() && packages.test(covered)) {
+			return unusable(configName, "the config claims the package " + covered + " for mixins, so no class of the game in it could be loaded");
 		}
 		List<String> parentProblems = new ArrayList<>();
 		MixinConfig config = inherit(configName, written, resources, parentProblems);

@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.regex.Pattern;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
@@ -45,6 +46,8 @@ import net.fabricmc.loader.impl.metadata.VersionOverrides;
  * the time, so {@link #add} puts a new one in its place.
  */
 public final class LoaderBridge {
+	private static final Pattern PACKAGE = Pattern.compile("[\\w$]+(\\.[\\w$]+)*+");
+
 	/** A mod for Loader to load: its {@code fabric.mod.json}, and its jars, the first one's files winning. */
 	public record Addition(String metadata, List<Path> jars) {
 		public Addition {
@@ -149,6 +152,17 @@ public final class LoaderBridge {
 		return roots(FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getRootPaths());
 	}
 
+	/** Whether the game has classes in a package, or in one below it. */
+	public boolean gameHasPackage(String name) {
+		return hasPackage(FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getRootPaths(), name);
+	}
+
+	/** A mod chose the name, so it may be anything. */
+	static boolean hasPackage(List<Path> roots, String name) {
+		if (!PACKAGE.matcher(name).matches()) return false;
+		return roots.stream().anyMatch(root -> Files.isDirectory(root.resolve(name.replace('.', '/'))));
+	}
+
 	/** The classes of every installed Fabric mod. */
 	public ClassBytesSource modClasses() {
 		List<Path> roots = new ArrayList<>();
@@ -196,6 +210,16 @@ public final class LoaderBridge {
 					// Not a jar: the game's own class loader finds no class in it either.
 				}
 			}
+		}
+
+		/** The internal names of all classes. */
+		public Set<String> names() {
+			Set<String> names = new HashSet<>();
+			for (ZipFile jar : jars) {
+				jar.stream().map(ZipEntry::getName).filter(name -> name.endsWith(".class"))
+						.forEach(name -> names.add(name.substring(0, name.length() - ".class".length())));
+			}
+			return names;
 		}
 
 		@Override

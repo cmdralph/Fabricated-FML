@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
@@ -37,18 +38,20 @@ final class Verifier {
 	private final Platform platform;
 	private final Seams seams;
 	private final ClassIndex world;
+	private final Predicate<String> packages;
 	private final boolean client;
 
-	Verifier(Platform platform, Seams seams, ClassIndex world, boolean client) {
+	Verifier(Platform platform, Seams seams, ClassIndex world, Predicate<String> packages, boolean client) {
 		this.platform = platform;
 		this.seams = seams;
 		this.world = world;
+		this.packages = packages;
 		this.client = client;
 	}
 
 	/** What the mod's mixins add to other classes. */
 	Map<String, List<String>> additions(SafeArchive jar, List<MixinConfig> configs) {
-		MixinChecker mixins = new MixinChecker(world, name -> read(jar, name + ".class"), client);
+		MixinChecker mixins = new MixinChecker(world, name -> read(jar, name + ".class"), packages, client);
 		Map<String, List<String>> additions = new HashMap<>();
 		for (MixinConfig config : configs) {
 			mixins.additions(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name))
@@ -72,7 +75,7 @@ final class Verifier {
 		};
 
 		ClassIndex index = world.view(Map.of(), outside);
-		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), client);
+		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
 		for (MixinConfig config : configs) {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),

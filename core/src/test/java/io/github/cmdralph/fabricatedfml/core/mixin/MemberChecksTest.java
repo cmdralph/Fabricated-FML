@@ -84,7 +84,7 @@ class MemberChecksTest {
 	void aShadowSeesWhatTheWorldsAdditionsAndTweaksGiveItsTarget() {
 		MixinFixture fixture = MixinFixture.of(MixinFixture.thingMixin("@Shadow private static int extra;"));
 		ClassIndex world = new ClassIndex(fixture::bytes, new ClassTweaks(), Map.of(MixinFixture.THING, List.of("extra:I")));
-		MixinChecker checker = new MixinChecker(world, fixture::bytes, true);
+		MixinChecker checker = new MixinChecker(world, fixture::bytes, name -> false, true);
 		// Whether another mod's addition is static isn't known.
 		assertWarning(checker.check("mod.mixins.json", config("M").getBytes(StandardCharsets.UTF_8), name -> null),
 				"a mixin adds that member");
@@ -97,7 +97,7 @@ class MemberChecksTest {
 				Map.of(MixinFixture.THING, List.of("cache:I", "extra()V")));
 		String config = "{\"required\": true, \"package\": \"mod\", \"mixins\": [\"M\"], "
 				+ "\"overwrites\": {\"requireAnnotations\": true}}";
-		assertClean(new MixinChecker(world, fixture::bytes, true)
+		assertClean(new MixinChecker(world, fixture::bytes, name -> false, true)
 				.check("mod.mixins.json", config.getBytes(StandardCharsets.UTF_8), name -> null));
 	}
 

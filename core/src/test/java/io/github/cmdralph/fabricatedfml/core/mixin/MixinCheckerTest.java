@@ -30,7 +30,7 @@ class MixinCheckerTest {
 	private static MixinChecker.Result unchecked(String config) {
 		ClassIndex world = new ClassIndex(ClassBytesSource.EMPTY);
 		byte[] json = config == null ? null : config.getBytes(StandardCharsets.UTF_8);
-		return new MixinChecker(world, ClassBytesSource.EMPTY, true).check("mod.mixins.json", json, name -> null);
+		return new MixinChecker(world, ClassBytesSource.EMPTY, name -> false, true).check("mod.mixins.json", json, name -> null);
 	}
 
 	@Test
@@ -157,7 +157,7 @@ class MixinCheckerTest {
 		ClassIndex world = new ClassIndex(ClassBytesSource.EMPTY);
 		for (byte[] data : new byte[][] {{1, 2, 3}, TestJars.classWithAnOversizedAttribute("mod/M"), TestJars.emptyClass("mod/Other",
 				"java/lang/Object")}) {
-			MixinChecker checker = new MixinChecker(world, name -> data, true);
+			MixinChecker checker = new MixinChecker(world, name -> data, name -> false, true);
 			assertBroken(checker.check("mod.mixins.json", config, name -> null), "corrupt");
 		}
 	}
@@ -262,7 +262,7 @@ class MixinCheckerTest {
 		byte[] loop = TestJars.emptyClass("game/Loop", "game/Loop2");
 		byte[] back = TestJars.emptyClass("game/Loop2", "game/Loop");
 		ClassIndex world = new ClassIndex(name -> name.equals("game/Loop") ? loop : name.equals("game/Loop2") ? back : null);
-		MixinChecker checker = new MixinChecker(world, name -> fixture.bytes(name), true);
+		MixinChecker checker = new MixinChecker(world, name -> fixture.bytes(name), name -> false, true);
 		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertBroken(
 				checker.check("mod.mixins.json", config("M").getBytes(StandardCharsets.UTF_8), name -> null), "superclass"));
 	}

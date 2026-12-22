@@ -106,7 +106,7 @@ public final class Translator {
 				.collect(Collectors.joining("\n")));
 
 		Map<String, String> hashes = new ConcurrentHashMap<>();
-		Verifier alone = new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions()), client);
+		Verifier alone = new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions()), world.packages(), client);
 		int round = rounds++;
 		List<Job> jobs = new ArrayList<>();
 		for (ModJar mod : mods) {
@@ -143,7 +143,7 @@ public final class Translator {
 			prepared.add(one);
 			all.addAll(one.tweaks());
 		}
-		Verifier verifier = new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), all, added), client);
+		Verifier verifier = new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), all, added), world.packages(), client);
 		try {
 			return prepared.parallelStream().map(one -> {
 				Job job = one.job();

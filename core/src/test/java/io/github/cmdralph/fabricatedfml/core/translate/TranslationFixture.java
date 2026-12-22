@@ -31,6 +31,8 @@ final class TranslationFixture {
 	final Map<String, byte[]> fabric = new HashMap<>();
 	final ClassTweaks tweaks = new ClassTweaks();
 	final Map<String, List<String>> additions = new HashMap<>();
+	/** The packages of the game, its libraries and the platform, each with those above it. */
+	final Set<String> packages = Set.of("game", "game.world");
 
 	TranslationFixture() {
 		game.put("game/Level", type("game/Level", null, writer -> {
@@ -106,7 +108,7 @@ final class TranslationFixture {
 		Map<String, Translator.Translated> results = new LinkedHashMap<>();
 		List<Path> all = Stream.concat(discovery.mods().stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList();
 		try (OpenJars open = new OpenJars(all)) {
-			World world = new World(game::get, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions);
+			World world = new World(game::get, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions, packages::contains);
 			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts);
 			for (Translator.Translated one : translator.translate(discovery.mods(), libraries, open, world, Set.of())) {
 				results.put(one.mod().file().first().id(), one);

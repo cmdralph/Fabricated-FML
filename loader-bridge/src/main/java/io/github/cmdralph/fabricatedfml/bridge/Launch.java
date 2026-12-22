@@ -215,7 +215,8 @@ final class Launch {
 			tweaks.addAll(InstalledMods.tweaks(fabric));
 			Map<String, List<String>> added = additions(Json.parseObject(platformJar.get(runtime).readText(FILES + "additions.json"), Integer.MAX_VALUE));
 			fabricAdditions.forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
-			World world = new World(game, platformJar.or(classPath), loader.modClasses().or(jars), tweaks, shapes.withConstructors(added));
+			World world = new World(game, platformJar.or(classPath), loader.modClasses().or(jars), tweaks, shapes.withConstructors(added),
+					new Packages(loader::gameHasPackage, () -> Stream.of(platformJar.names(), classPath.names())));
 			List<Translated> result = translator.translate(mods, libraries, jars, world, ids);
 			for (Translated one : result) {
 				if (!one.fromCache()) translated.add(one.mod().sha256());

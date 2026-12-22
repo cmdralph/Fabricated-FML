@@ -449,7 +449,7 @@ class InjectorCheckTest {
 	void aMethodTheWorldsAdditionsGiveTheTargetIsNotJudged() {
 		MixinFixture fixture = MixinFixture.of(thingMixin(inject("added", "private void on(CallbackInfo info) {}")));
 		ClassIndex world = new ClassIndex(fixture::bytes, new ClassTweaks(), Map.of(MixinFixture.THING, List.of("added()V")));
-		MixinChecker checker = new MixinChecker(world, fixture::bytes, true);
+		MixinChecker checker = new MixinChecker(world, fixture::bytes, name -> false, true);
 		assertWarning(checker.check("mod.mixins.json", config("M").getBytes(StandardCharsets.UTF_8), name -> null), "a mixin adds it");
 	}
 

@@ -4,9 +4,11 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
@@ -37,6 +39,11 @@ public final class OpenJars implements ClassBytesSource, Closeable {
 	/** One of the jars given at the start. */
 	public SafeArchive get(Path jar) {
 		return byPath.get(jar);
+	}
+
+	/** The internal names of all classes. */
+	public Set<String> names() {
+		return Collections.unmodifiableSet(classes.keySet());
 	}
 
 	@Override

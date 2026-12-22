@@ -247,6 +247,19 @@ class HostileModTest {
 		assertTrue(says(verdict.broken(), "not in the jar"), verdict.broken().toString());
 	}
 
+	/** Mixin lets nobody load a class whose name starts with a config's package. */
+	@Test
+	void aMixinPackageThatCoversTheGameIsBroken() throws IOException {
+		for (String covering : List.of("game", "game.world", "game.")) {
+			Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"").text("h.json", "{\"package\": \"" + covering + "\"}"));
+			assertTrue(verdict.broken().toString().contains("no class of the game"), covering + ": " + verdict.broken());
+		}
+		for (String apart : List.of("gam", "game.mixin", "hostile.game", "", ".")) {
+			Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"").text("h.json", "{\"package\": \"" + apart + "\"}"));
+			assertEquals(List.of(), verdict.broken(), apart);
+		}
+	}
+
 	/** Every mixin names every target, so what they add is the product of the two. */
 	@Test
 	void whatMixinsAddWithoutEndIsNotAllKept() throws IOException {
@@ -314,7 +327,7 @@ class HostileModTest {
 
 	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery) throws IOException {
 		try (OpenJars open = new OpenJars(discovery.mods().stream().map(ModJar::path).toList())) {
-			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>());
+			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture.packages::contains);
 			return new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false))
 					.translate(discovery.mods(), List.of(), open, world, Set.of());
 		}

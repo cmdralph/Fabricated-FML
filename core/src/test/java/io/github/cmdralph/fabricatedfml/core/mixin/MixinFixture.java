@@ -147,7 +147,7 @@ final class MixinFixture {
 
 	MixinChecker checker(boolean client) {
 		ClassIndex world = new ClassIndex(name -> name.startsWith("game/") ? classes.get(name) : null);
-		return new MixinChecker(world, name -> name.startsWith("mod/") ? classes.get(name) : null, client);
+		return new MixinChecker(world, name -> name.startsWith("mod/") ? classes.get(name) : null, name -> false, client);
 	}
 
 	MixinChecker.Result check(String config) {
