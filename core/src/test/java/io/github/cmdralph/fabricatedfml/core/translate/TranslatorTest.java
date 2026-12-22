@@ -10,16 +10,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -94,10 +97,11 @@ class TranslatorTest {
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
 		for (Path jar : jars) discovery.add(jar);
 		assertEquals(List.of(), discovery.refused());
-		try (OpenJars open = new OpenJars(List.of(jars))) {
+		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>());
+		try (OpenJars open = new OpenJars(Stream.concat(Stream.of(jars), libraries.stream().map(Discovery.Library::path)).toList())) {
 			ClassBytesSource mods = ((ClassBytesSource) fabric::get).or(open);
 			List<Translator.Translated> result = new Translator(TestPlatform.PLATFORM, SEAMS, client, cache, List.of("build 1"))
-					.translate(discovery.mods(), open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of()), Set.of());
+					.translate(discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of()), Set.of());
 			cache.finish(3);
 			return result;
 		}
@@ -177,5 +181,97 @@ class TranslatorTest {
 	@Test
 	void aBrokenAccessTransformerDisablesTheMod() throws IOException {
 		assertEquals(1, translate(mod("bad", "nonsense game.Level secret\n")).get(0).verdict().broken().size());
+	}
+
+	@Test
+	void anAccessTransformerThatCantBeReadDisablesTheMod() throws IOException {
+		Path jar = mod("torn", "public game.Level secret\n".repeat(50));
+		byte[] data = Files.readAllBytes(jar);
+		byte[] name = "META-INF/accesstransformer.cfg".getBytes(StandardCharsets.UTF_8);
+		int at = 0;
+		while (!Arrays.equals(data, at, at + name.length, name, 0, name.length)) at++;
+		data[at + name.length] = (byte) 0xff; // a deflate block type that doesn't exist
+		Files.write(jar, data);
+		List<String> broken = translate(jar).get(0).verdict().broken();
+		assertEquals(1, broken.size());
+		assertTrue(broken.get(0).startsWith("its access transformer can't be read: "), broken.get(0));
+	}
+
+	@Test
+	void anAccessTransformerThatIsAFolderIsNone() throws IOException {
+		Path jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("folder", "[[accessTransformers]]\nfile = \"at/\"")).text("at/", "")
+				.write(folder.resolve("folder.jar"));
+		assertEquals(List.of(), translate(jar).get(0).verdict().broken());
+	}
+
+	@Test
+	void aDamagedClassStopsNothing() throws IOException {
+		byte[] whole = type("damaged/Unused", null, writer -> uses(writer, "ask", "game/Level", "open"));
+		for (int i = 10; i < whole.length; i++) {
+			byte[] data = whole.clone();
+			data[i] = 0;
+			Path jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("damaged", "")).bytes("damaged/Unused.class", data)
+					.write(folder.resolve("damaged.jar"));
+			assertEquals(List.of(), translate(jar).get(0).verdict().broken(), "byte " + i);
+		}
+	}
+
+	private static String bundle(String path) {
+		return "{\"jars\": [{\"identifier\": {\"group\": \"lib\", \"artifact\": \"x\"}, \"version\": {\"range\": \"[1,)\", "
+				+ "\"artifactVersion\": \"1.0\"}, \"path\": \"" + path + "\"}]}";
+	}
+
+	@Test
+	void aBundledLibraryCountsForItsMod() throws IOException {
+		byte[] library = TestJars.create()
+				.bytes("lib/Listener.class", type("lib/Listener", null, writer -> uses(writer, "listen", "game/Level", "open")))
+				.bytes("lib/Late.class", type("lib/Late", "Lapi/Mod;", writer -> uses(writer, "ask", "game/Level", "gone")))
+				.bytes("lib/Optional.class", type("lib/Optional", null, writer -> uses(writer, "ask", "absent/Library", "x"))).toBytes();
+		Path jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("outer", "")).text("META-INF/jarjar/metadata.json", bundle("x.jar"))
+				.bytes("x.jar", library).write(folder.resolve("outer.jar"));
+		Verdict verdict = translate(jar).get(0).verdict();
+		assertEquals(Set.of("game/Level"), verdict.triggers());
+		assertEquals(List.of(), verdict.broken());
+		assertEquals(1, verdict.unproven().size());
+		assertTrue(verdict.unproven().get(0).startsWith("a library it bundles: ") && verdict.unproven().get(0).contains("gone"), verdict.unproven().get(0));
+	}
+
+	/** A mod whose mixin gives the game's level a static-looking method of this name. */
+	private Path adder(String method) throws IOException {
+		byte[] mixin = type("adder/LevelMixin", null, writer -> {
+			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+			AnnotationVisitor targets = marker.visitArray("targets");
+			targets.visit(null, "game/Level");
+			targets.visitEnd();
+			marker.visitEnd();
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC, method, "()V", null, null);
+			code.visitCode();
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(0, 1);
+			code.visitEnd();
+		});
+		return TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("adder", "[[mixins]]\nconfig = \"adder.json\""))
+				.text("adder.json", "{\"required\": true, \"package\": \"adder\", \"mixins\": [\"LevelMixin\"]}")
+				.bytes("adder/LevelMixin.class", mixin).write(folder.resolve("adder.jar"));
+	}
+
+	@Test
+	void whatOneModsMixinsAddIsThereForAnother() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> {
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+			code.visitCode();
+			code.visitInsn(Opcodes.ACONST_NULL);
+			code.visitTypeInsn(Opcodes.CHECKCAST, "game/Level");
+			code.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "game/Level", "added", "()V", false);
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(1, 0);
+			code.visitEnd();
+		}));
+		assertEquals(1, translate(user).get(0).verdict().broken().size());
+		assertEquals(List.of(), translate(user, adder("added")).get(0).verdict().broken());
+		List<Translator.Translated> again = translate(user, adder("added"));
+		assertTrue(again.stream().allMatch(Translator.Translated::fromCache));
+		// The other mod no longer adds it: what was fine isn't now, though the mod itself is the same.
+		assertEquals(1, translate(user, adder("other")).get(0).verdict().broken().size());
 	}
 }

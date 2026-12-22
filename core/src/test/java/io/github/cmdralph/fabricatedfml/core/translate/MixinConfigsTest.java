@@ -1,0 +1,42 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+
+class MixinConfigsTest {
+	private static ModJar mod(String id, String config, String more) throws MetadataException {
+		String toml = TestPlatform.toml(id, "[[mixins]]\nconfig = \"" + config + "\"\n" + more);
+		return new ModJar(new Candidate(ModsTomlParser.parse(toml, null), id + ".jar", false), Path.of(id + ".jar"), "");
+	}
+
+	private static Map<Candidate, String> unfit(ModJar... mods) {
+		return MixinConfigs.unfit(List.of(mods), TestPlatform.PLATFORM, Set.of(), Map.of("fabric.json", "some_fabric_mod"), List.of("runtime.json"));
+	}
+
+	@Test
+	void aConfigNameIsUsedOnce() throws MetadataException {
+		ModJar first = mod("first", "a.json", "");
+		ModJar second = mod("second", "a.json", "");
+		ModJar fabric = mod("third", "fabric.json", "");
+		ModJar ours = mod("fourth", "runtime.json", "");
+		assertEquals(Map.of(second.candidate(), "its mixin config a.json has the same name as one of first",
+				fabric.candidate(), "its mixin config fabric.json has the same name as one of some_fabric_mod",
+				ours.candidate(), "its mixin config runtime.json has the same name as one of Test Platform"), unfit(first, second, fabric, ours));
+	}
+
+	@Test
+	void aMixinLevelThePlatformDroppedMakesTheModUnfit() throws MetadataException {
+		ModJar old = mod("old", "a.json", "behaviorVersion = \"0.16.0\"\n");
+		assertEquals(Set.of(old.candidate()), unfit(old).keySet());
+	}
+}

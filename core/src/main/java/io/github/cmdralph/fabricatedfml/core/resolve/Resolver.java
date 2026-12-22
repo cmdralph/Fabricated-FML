@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
@@ -26,14 +27,17 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 public final class Resolver {
 	/** Longer versions and ranges are refused: comparing them recurses, and describing a range backtracks. */
 	private static final int MAX_VERSION_LENGTH = 256;
+	/** What Fabric Loader has under ids of its own. */
+	private static final Set<String> RESERVED = Set.of("java", "fabricloader");
 	private static final Comparator<Candidate> BY_ID = Comparator.<Candidate, String>comparing(c -> c.file().first().id())
 			.thenComparing(Candidate::source);
 
 	private Resolver() {
 	}
 
-	public static Resolution resolve(List<Candidate> candidates, Environment environment) {
-		Map<Candidate, String> excluded = new LinkedHashMap<>();
+	/** @param unusable jars that are there but won't load whatever the others are, with the reason; not among the candidates */
+	public static Resolution resolve(List<Candidate> candidates, Map<Candidate, String> unusable, Environment environment) {
+		Map<Candidate, String> excluded = new LinkedHashMap<>(unusable);
 		List<Candidate> usable = new ArrayList<>();
 		for (Candidate candidate : candidates.stream().sorted(BY_ID).toList()) {
 			if (tooLong(candidate.file())) {
@@ -47,7 +51,7 @@ public final class Resolver {
 				.thenComparing(Candidate::nested)
 				.thenComparing(Candidate::source)
 				.thenComparing(c -> c.file().toString()));
-		Names names = Names.of(candidates.stream().sorted(BY_ID).toList());
+		Names names = Names.of(Stream.concat(candidates.stream(), unusable.keySet().stream()).sorted(BY_ID).toList());
 		usable.removeIf(candidate -> {
 			String reason = replaced(candidate, environment, names);
 			if (reason != null) excluded.put(candidate, reason);
@@ -106,12 +110,12 @@ public final class Resolver {
 	/** Why the game or a Fabric mod takes this jar's place, or null. */
 	private static String replaced(Candidate candidate, Environment environment, Names names) {
 		for (Mod mod : candidate.file().mods()) {
-			if (environment.provided().containsKey(mod.id())) {
+			if (environment.provided().containsKey(mod.id()) || RESERVED.contains(mod.id())) {
 				return names.label(mod.id()) + " has the id of something the game already provides";
 			}
 		}
 		for (Mod mod : candidate.file().mods()) {
-			if (environment.fabric().containsKey(mod.id())) {
+			if (environment.fabricVersion(mod.id()) != null) {
 				return "the Fabric version is used: " + names.label(mod.id()) + " is also installed as a Fabric mod";
 			}
 		}

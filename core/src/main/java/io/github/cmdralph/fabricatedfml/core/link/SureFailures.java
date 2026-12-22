@@ -28,15 +28,16 @@ public final class SureFailures {
 	}
 
 	/**
-	 * Problems that certainly hit when the class is loaded, initialised and constructed by the platform's mod loader: every
+	 * Problems that certainly hit when the platform's mod loader loads and initialises the class, and constructs it: every
 	 * broken link to a supertype, its supertypes' own included, and those of {@code problems} that the static initialiser
 	 * or the constructor reaches unconditionally. The loader picks one of the public constructors (of all, if none is
 	 * public); where there are several, only what each of them meets counts.
 	 *
-	 * @param problems what {@link LinkChecker#check} found in the class
+	 * @param problems    what {@link LinkChecker#check} found in the class
+	 * @param constructed whether the loader makes an instance; if not, the constructors don't count
 	 * @throws IllegalArgumentException if the world does not hold the class
 	 */
-	public static List<LinkProblem> of(ClassNode entryClass, List<LinkProblem> problems, ClassIndex world) {
+	public static List<LinkProblem> of(ClassNode entryClass, List<LinkProblem> problems, ClassIndex world, boolean constructed) {
 		MemberResolver resolver = new MemberResolver(world);
 		Hierarchy self = resolver.checked(entryClass.name);
 		Set<LinkProblem> sure = new LinkedHashSet<>();
@@ -51,7 +52,7 @@ public final class SureFailures {
 		List<MethodNode> constructors = new ArrayList<>();
 		for (MethodNode method : entryClass.methods) {
 			if (method.name.equals("<clinit>")) sure.addAll(reached(resolver, self, entryClass, method, known));
-			else if (method.name.equals("<init>")) constructors.add(method);
+			else if (constructed && method.name.equals("<init>")) constructors.add(method);
 		}
 		List<MethodNode> open = constructors.stream().filter(method -> (method.access & Opcodes.ACC_PUBLIC) != 0).toList();
 		List<List<LinkProblem>> each = (open.isEmpty() ? constructors : open).stream()

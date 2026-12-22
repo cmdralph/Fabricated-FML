@@ -61,12 +61,8 @@ final class Survivors {
 	Present find(String id) {
 		String provided = environment.provided().get(id);
 		if (provided != null) return new Present(provided, provided);
-		String fabric = environment.fabric().get(id);
-		if (fabric != null) {
-			// Fabric's versions are semantic ones, where what follows a plus doesn't count.
-			int build = fabric.indexOf('+');
-			return new Present(build < 0 ? fabric : fabric.substring(0, build), fabric);
-		}
+		String fabric = environment.fabricVersion(id);
+		if (fabric != null) return new Present(Environment.comparable(fabric), fabric);
 		String version = versions.get(id);
 		return version == null ? null : new Present(version, version);
 	}

@@ -56,6 +56,8 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  */
 public final class TranslationCache {
 	public static final String LAYOUT_VERSION = "v1";
+	/** For the files written here: an entry lists every class of other mods it depends on. */
+	private static final int MAX_RECORD_LENGTH = 64 << 20;
 	private static final Pattern SAFE_NAME = Pattern.compile("[a-z0-9_.-]{1,160}");
 	private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 	private static final String ENTRY_FILE = "entry.json";
@@ -184,7 +186,7 @@ public final class TranslationCache {
 		String text = null;
 		try {
 			text = Files.readString(entryJson, StandardCharsets.UTF_8);
-			Map<String, Object> meta = Json.parseObject(text);
+			Map<String, Object> meta = Json.parseObject(text, MAX_RECORD_LENGTH);
 			if (!(meta.get("files") instanceof Map<?, ?> files)) throw new JsonException("missing files");
 			for (String required : requiredFiles) {
 				if (!files.containsKey(required)) throw new JsonException("missing " + required);
@@ -270,7 +272,7 @@ public final class TranslationCache {
 	/** The entry at {@code dir} when it holds exactly the files {@code hashes} lists, each intact. */
 	private Optional<Entry> sameEntry(Path dir, Map<String, Object> hashes) {
 		try {
-			Map<String, Object> meta = Json.parseObject(Files.readString(dir.resolve(ENTRY_FILE), StandardCharsets.UTF_8));
+			Map<String, Object> meta = Json.parseObject(Files.readString(dir.resolve(ENTRY_FILE), StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
 			if (!hashes.equals(meta.get("files"))) return Optional.empty();
 			for (Map.Entry<String, Object> h : hashes.entrySet()) {
 				Path file = dir.resolve(h.getKey());
@@ -287,7 +289,7 @@ public final class TranslationCache {
 		Map<String, Object> copy = new LinkedHashMap<>(meta);
 		copy.remove("millis");
 		try {
-			return Json.parseObject(Json.write(copy, false));
+			return Json.parseObject(Json.write(copy, false), MAX_RECORD_LENGTH);
 		} catch (JsonException e) {
 			return Map.of();
 		}
@@ -623,7 +625,7 @@ public final class TranslationCache {
 		if (!Files.isRegularFile(index, LinkOption.NOFOLLOW_LINKS)) return 0;
 		try {
 			// The cache's own file, which grows with the number of mods: not held to the cap for mod-supplied JSON.
-			Map<String, Object> json = Json.parseObject(Files.readString(index, StandardCharsets.UTF_8), 64 << 20);
+			Map<String, Object> json = Json.parseObject(Files.readString(index, StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
 			if (json.get("lastUsed") instanceof Map<?, ?> m) {
 				for (Map.Entry<?, ?> e : m.entrySet()) {
 					if (e.getValue() instanceof Number n) lastUsed.merge(String.valueOf(e.getKey()), n.longValue(), Math::max);

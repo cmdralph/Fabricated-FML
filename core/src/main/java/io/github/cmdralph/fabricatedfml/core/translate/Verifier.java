@@ -43,51 +43,79 @@ final class Verifier {
 		this.client = client;
 	}
 
+	/** What the mod's mixins add to other classes. */
+	Map<String, List<String>> additions(SafeArchive jar, List<MixinConfig> configs) {
+		MixinChecker mixins = new MixinChecker(world, name -> read(jar, name + ".class"), client);
+		Map<String, List<String>> additions = new HashMap<>();
+		for (MixinConfig config : configs) {
+			mixins.additions(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name))
+					.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
+		}
+		return additions;
+	}
+
 	/**
-	 * @param configs the mixin configs that will be applied
-	 * @param reads   is told each class outside the jar that the result depends on, there or not
+	 * @param libraries the jars it bundles that are used
+	 * @param configs   the mixin configs that will be applied
+	 * @param reads     is told each class outside the jar that the result depends on, there or not
 	 */
-	Verdict verify(SafeArchive jar, List<MixinConfig> configs, Consumer<String> reads) {
+	Verdict verify(SafeArchive jar, List<SafeArchive> libraries, List<MixinConfig> configs, Consumer<String> reads) {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
 		Consumer<String> outside = name -> {
-			if (!jar.contains(name + ".class")) reads.accept(name);
+			String entry = name + ".class";
+			if (!jar.contains(entry) && libraries.stream().noneMatch(library -> library.contains(entry))) reads.accept(name);
 		};
 
-		ClassBytesSource own = name -> read(jar, name + ".class");
-		MixinChecker mixins = new MixinChecker(world.view(Map.of(), outside), own, client);
-		Map<String, List<String>> additions = new HashMap<>();
+		ClassIndex index = world.view(Map.of(), outside);
+		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), client);
 		for (MixinConfig config : configs) {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
 					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
-			result.additions().forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 			for (MixinProblem problem : result.problems()) (problem.broken() ? broken : unproven).add(describe(problem));
 		}
 
-		ClassIndex index = world.view(additions, outside);
 		LinkChecker links = new LinkChecker(index);
-		for (String entry : jar.classEntryNames()) {
-			if (entry.startsWith("META-INF/")) continue;
-			ClassNode node = own.readNode(entry.substring(0, entry.length() - ".class".length()), ClassReader.SKIP_FRAMES);
-			if (node == null || !entry.equals(node.name + ".class")) {
-				unproven.add(entry + " can't be read as a class");
-				continue;
-			}
+		eachClass(jar, unproven, node -> {
 			seams.collect(node, triggers);
 			// A mixin's code runs in its target; the mixin check knows what it can reach there.
-			if (isMixin(node)) continue;
+			if (isMixin(node)) return;
 			List<LinkProblem> problems = links.check(node).stream().filter(this::counts).toList();
 			for (LinkProblem problem : problems) unproven.add(problem.describe());
-			if (loadedByPlatform(node)) {
-				for (LinkProblem problem : SureFailures.of(node, problems, index)) {
+			boolean constructed = loadedFor(node, platform.modMarkers());
+			if (constructed || loadedFor(node, platform.hookMarkers())) {
+				for (LinkProblem problem : SureFailures.of(node, problems, index, constructed)) {
 					if (counts(problem)) broken.add(problem.describe());
 				}
 			}
+		});
+		for (SafeArchive library : libraries) {
+			eachClass(library, unproven, node -> {
+				seams.collect(node, triggers);
+				// Libraries often name others that are optional; only what the game lacks says something about this mod.
+				for (LinkProblem problem : links.check(node)) {
+					if (counts(problem) && platform.isTweakable(problem.owner())) unproven.add("a library it bundles: " + problem.describe());
+				}
+			});
 		}
 		unproven.removeAll(broken);
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
+	}
+
+	/** A class too broken to look at must not stop the launch: the game may never load it. */
+	private static void eachClass(SafeArchive jar, Set<String> unproven, Consumer<ClassNode> check) {
+		ClassBytesSource classes = name -> read(jar, name + ".class");
+		for (String entry : jar.classEntryNames()) {
+			try {
+				ClassNode node = classes.readNode(entry.substring(0, entry.length() - ".class".length()), ClassReader.SKIP_FRAMES);
+				if (node == null || !entry.equals(node.name + ".class")) unproven.add(entry + " can't be read as a class");
+				else check.accept(node);
+			} catch (RuntimeException | StackOverflowError e) {
+				unproven.add(entry + " can't be checked: it is damaged, or something it uses is");
+			}
+		}
 	}
 
 	/** On a dedicated server, code for the client is never run and its classes aren't there. */
@@ -100,11 +128,11 @@ final class Verifier {
 		return "mixin " + where + (problem.target().isEmpty() ? "" : " into " + problem.target()) + ": " + problem.message();
 	}
 
-	/** Whether the platform loads the class on this side because of an annotation. */
-	private boolean loadedByPlatform(ClassNode node) {
+	/** Whether the platform loads the class on this side because of one of these annotations. */
+	private boolean loadedFor(ClassNode node, List<String> markers) {
 		if (node.visibleAnnotations == null) return false;
 		for (AnnotationNode annotation : node.visibleAnnotations) {
-			if ((platform.modMarkers().contains(annotation.desc) || platform.hookMarkers().contains(annotation.desc)) && onThisSide(annotation)) return true;
+			if (markers.contains(annotation.desc) && onThisSide(annotation)) return true;
 		}
 		return false;
 	}

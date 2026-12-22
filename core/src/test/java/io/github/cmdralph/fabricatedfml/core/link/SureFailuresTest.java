@@ -28,6 +28,7 @@ import org.objectweb.asm.Type;
 
 class SureFailuresTest {
 	private final World world = new World();
+	private boolean constructed = true;
 
 	private static void need(MethodVisitor code, String type) {
 		code.visitTypeInsn(NEW, "gone/" + type);
@@ -43,7 +44,7 @@ class SureFailuresTest {
 	}
 
 	private List<String> sure() {
-		return SureFailures.of(world.node("mod/Entry"), world.check("mod/Entry"), world.index()).stream()
+		return SureFailures.of(world.node("mod/Entry"), world.check("mod/Entry"), world.index(), constructed).stream()
 				.map(problem -> problem.owner().replace("gone/", "") + (problem.member() == null ? "" : "." + problem.member()))
 				.toList();
 	}
@@ -67,6 +68,22 @@ class SureFailuresTest {
 		});
 
 		assertEquals(List.of("Static", "Built"), sure());
+	}
+
+	@Test
+	void aClassThatIsOnlyLoadedNeedsNoWorkingConstructor() {
+		world.add(PUBLIC, "mod/Entry", OBJECT, List.of(), writer -> {
+			method(writer, STATIC, "<clinit>", "()V", code -> {
+				need(code, "Static");
+				code.visitInsn(RETURN);
+			});
+			method(writer, PUBLIC, "<init>", "()V", code -> {
+				need(code, "Built");
+				code.visitInsn(RETURN);
+			});
+		});
+		constructed = false;
+		assertEquals(List.of("Static"), sure());
 	}
 
 	@Test
@@ -233,6 +250,6 @@ class SureFailuresTest {
 			code.visitInsn(RETURN);
 		}));
 
-		assertEquals(List.of(), SureFailures.of(world.node("mod/Entry"), List.of(), world.index()));
+		assertEquals(List.of(), SureFailures.of(world.node("mod/Entry"), List.of(), world.index(), true));
 	}
 }

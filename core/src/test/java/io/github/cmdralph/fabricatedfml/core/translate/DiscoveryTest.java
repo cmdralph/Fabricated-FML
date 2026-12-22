@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,44 @@ class DiscoveryTest {
 	}
 
 	@Test
+	void anUnsafeJarForThePlatformIsReportedNotPassedOver() throws IOException {
+		Path jar = jar("blank.jar", mod("blank", "").bytes("data/blank.nbt", new byte[2 << 20]));
+		assertTrue(Discovery.isCandidate(jar, TestPlatform.PLATFORM));
+		discovery.add(jar);
+		assertEquals(List.of(), ids());
+		assertTrue(discovery.refused().get(0).reason().contains("data/blank.nbt"), discovery.refused().get(0).reason());
+	}
+
+	@Test
+	void aJarForBothSaysWhichModsOfThePlatformItStandsFor() throws IOException {
+		Path both = jar("both.jar", mod("my_lib", "").fabricModJson(TestJars.modJson("my-library", "1", "")));
+		assertEquals(Map.of("my_lib", "1.0"), Discovery.alsoFor(both, TestPlatform.PLATFORM));
+		assertEquals(Map.of(), Discovery.alsoFor(jar("fabric.jar", TestJars.create().fabricModJson(TestJars.modJson("a", "1", ""))), TestPlatform.PLATFORM));
+		assertEquals(Map.of(), Discovery.alsoFor(jar("broken.jar", TestJars.create().text(TestPlatform.METADATA, "no [").fabricModJson("{}")), TestPlatform.PLATFORM));
+		assertEquals(Map.of(), Discovery.alsoFor(Files.writeString(folder.resolve("text.jar"), "no jar"), TestPlatform.PLATFORM));
+	}
+
+	@Test
+	void aBundledJarForBothIsAModOfThePlatform() throws IOException {
+		byte[] both = mod("inner", "").fabricModJson(TestJars.modJson("inner", "1", "")).toBytes();
+		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", both)));
+		assertEquals(List.of("outer", "inner"), ids());
+	}
+
+	@Test
+	void jarsThatBundleEachOtherOverAndOverAreRefused() throws IOException {
+		String entry = bundled("inner", "inner.jar").replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", "");
+		String many = "{\"jars\": [" + String.join(",", Collections.nCopies(100, entry)) + "]}";
+		byte[] jar = TestJars.create().text("library", "x").toBytes();
+		for (int depth = 0; depth < 3; depth++) jar = TestJars.create().text(BUNDLE, many).bytes("inner.jar", jar).toBytes();
+		discovery.add(jar("bomb.jar", mod("bomb", "").text(BUNDLE, many).bytes("inner.jar", jar)));
+		assertEquals(List.of(), ids());
+		assertTrue(discovery.refused().get(0).reason().contains("more than 1024 jars"), discovery.refused().get(0).reason());
+		discovery.add(jar("fine.jar", mod("fine", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", TestJars.create().text("a", "b").toBytes())));
+		assertEquals(List.of("fine"), ids());
+	}
+
+	@Test
 	void modsInAJarAreFoundAndTheJarStaysAsItWas() throws IOException {
 		Path outer = jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "META-INF/jarjar/inner.jar"))
 				.bytes("META-INF/jarjar/inner.jar", mod("inner", "").toBytes()));
@@ -75,8 +114,9 @@ class DiscoveryTest {
 		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", library)));
 		assertEquals(List.of("outer"), ids());
 		Map<Candidate, String> broken = new HashMap<>();
-		List<Path> libraries = discovery.libraries(List.of(discovery.mods().get(0).candidate()), broken);
-		assertArrayEquals(library, Files.readAllBytes(libraries.get(0)));
+		List<Discovery.Library> libraries = discovery.libraries(List.of(discovery.mods().get(0).candidate()), broken);
+		assertArrayEquals(library, Files.readAllBytes(libraries.get(0).path()));
+		assertEquals(discovery.mods().get(0).candidate(), libraries.get(0).parent());
 		assertEquals(List.of(), discovery.libraries(List.of(), broken));
 		assertEquals(Map.of(), broken);
 	}
@@ -93,9 +133,10 @@ class DiscoveryTest {
 		discovery.add(jar("toml.jar", TestJars.create().text(TestPlatform.METADATA, "not toml [")));
 		discovery.add(jar("evil.jar", mod("evil", "").text("../../evil", "x")));
 		discovery.add(jar("missing.jar", mod("missing", "").text(BUNDLE, bundled("inner", "nowhere.jar"))));
-		assertEquals(List.of("processor.jar", "toml.jar", "evil.jar", "missing.jar"), discovery.refused().stream().map(Discovery.Refused::file).toList());
-		assertEquals("it changes classes itself", discovery.refused().get(0).reason());
-		assertTrue(discovery.refused().get(3).reason().contains("nowhere.jar"), discovery.refused().get(3).reason());
+		assertEquals(List.of("toml.jar", "evil.jar", "missing.jar"), discovery.refused().stream().map(Discovery.Refused::file).toList());
+		assertEquals(List.of("processor.jar"), discovery.unsupported().keySet().stream().map(Candidate::source).toList());
+		assertEquals(List.of("it changes classes itself"), List.copyOf(discovery.unsupported().values()));
+		assertTrue(discovery.refused().get(2).reason().contains("nowhere.jar"), discovery.refused().get(2).reason());
 		assertEquals(List.of(), ids());
 		assertFalse(Files.exists(folder.resolve("evil")));
 	}

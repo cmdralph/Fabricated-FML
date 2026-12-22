@@ -105,8 +105,8 @@ class ResolverOrderTest {
 				jar(mod("c", "0.9")), jar("d", requires("missing")), jar("e", requires("d")), jar("f", after("g")),
 				jar("g", after("f")), jar("bundle.jar", false, mod("h", "1.0"), mod("c", "1.0")),
 				jar("dup.jar", false, mod("i", "1.0")), jar("dup2.jar", false, mod("i", "1.0")), jar("j", after("a")));
-		Resolution expected = Resolver.resolve(candidates, server());
-		for (long seed = 0; seed < 50; seed++) assertEquals(expected, Resolver.resolve(shuffled(candidates, seed), server()));
+		Resolution expected = Resolver.resolve(candidates, Map.of(), server());
+		for (long seed = 0; seed < 50; seed++) assertEquals(expected, Resolver.resolve(shuffled(candidates, seed), Map.of(), server()));
 	}
 
 	@Test
@@ -142,11 +142,11 @@ class ResolverOrderTest {
 			circle.add(jar("m" + i, new Dependency[] { after("m" + ((i + 1) % size)) }));
 		}
 		assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
-			Resolution broken = Resolver.resolve(chain, server());
+			Resolution broken = Resolver.resolve(chain, Map.of(), server());
 			assertEquals(size, broken.disabled().size());
 			assertTrue(broken.disabled().stream().allMatch(r -> r.reason().length() < 300));
-			assertEquals(size, Resolver.resolve(mutual, server()).loaded().size());
-			Resolution caught = Resolver.resolve(circle, server());
+			assertEquals(size, Resolver.resolve(mutual, Map.of(), server()).loaded().size());
+			Resolution caught = Resolver.resolve(circle, Map.of(), server());
 			assertEquals(size, caught.disabled().size());
 			assertTrue(caught.disabled().get(0).reason().endsWith(" and " + (size - 5) + " more"));
 		});

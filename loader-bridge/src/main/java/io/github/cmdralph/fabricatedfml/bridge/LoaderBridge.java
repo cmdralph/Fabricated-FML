@@ -24,6 +24,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.game.GameProvider;
 import net.fabricmc.loader.impl.ModContainerImpl;
@@ -89,6 +90,16 @@ public final class LoaderBridge {
 	/** The jar a mod was installed as. */
 	public Path jar(String modId) {
 		return FabricLoader.getInstance().getModContainer(modId).orElseThrow().getOrigin().getPaths().get(0);
+	}
+
+	/** The jars of the installed mods that aren't inside another. */
+	public Set<Path> jars() throws IOException {
+		Set<Path> jars = new HashSet<>();
+		for (ModContainer mod : loader.getAllMods()) {
+			if (mod.getOrigin().getKind() != ModOrigin.Kind.PATH) continue;
+			for (Path path : mod.getOrigin().getPaths()) if (Files.exists(path)) jars.add(path.toRealPath());
+		}
+		return jars;
 	}
 
 	/** The mixin configs of every installed mod, with the mod each belongs to. */

@@ -15,9 +15,6 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Survivors.Present;
 
 /** What FML checks about each dependency on this side, and how a broken one reads. */
 final class Rules {
-	/** The version of a jar that names none; FML takes it to be in every range. */
-	private static final String NO_VERSION = "0.0NONE";
-
 	private Rules() {
 	}
 
@@ -59,7 +56,7 @@ final class Rules {
 		}
 		boolean inRange;
 		try {
-			inRange = present.version().equals(NO_VERSION) || Versions.matches(dependency.range(), present.version());
+			inRange = present.version().equals(Environment.NO_VERSION) || Versions.matches(dependency.range(), present.version());
 		} catch (MetadataException e) {
 			return owner + " has a broken version range for " + target;
 		}

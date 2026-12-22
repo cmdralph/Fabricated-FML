@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
+import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,6 +31,16 @@ class TranslationCacheTest {
 		TranslationCache.Entry entry = cache.lookup(name).orElseThrow();
 		assertArrayEquals(new byte[] {1, 2, 3}, Files.readAllBytes(entry.file("overlay.jar")));
 		assertEquals("my_mod", entry.metadata().get("modId"));
+	}
+
+	@Test
+	void findsAnEntryWithALongRecordAgain(@TempDir Path game) throws Exception {
+		TranslationCache cache = new TranslationCache(game, true, true);
+		String name = TranslationCache.entryName("my_mod", "ab".repeat(32));
+		Map<String, Object> reads = new TreeMap<>();
+		for (int i = 0; i < 20_000; i++) reads.put("some/other/mods/package/Class" + i, "0".repeat(64));
+		cache.store(name, Map.of("overlay.jar", new byte[] {1}), Map.of("reads", reads));
+		assertEquals(reads, cache.lookup(name).orElseThrow().metadata().get("reads"));
 	}
 
 	@Test

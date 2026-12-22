@@ -16,6 +16,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.FMLVersion;
 import net.neoforged.fml.IBindingsProvider;
 import net.neoforged.fml.jarcontents.JarContents;
+import net.neoforged.fml.loading.moddiscovery.FabricMods;
 import net.neoforged.fml.loading.moddiscovery.ModFile;
 import net.neoforged.fml.loading.moddiscovery.locators.MinecraftFile;
 import net.neoforged.fml.loading.moddiscovery.readers.JarModsDotTomlModFileReader;
@@ -54,6 +55,7 @@ public final class FMLLoader implements AutoCloseable {
 		List<ModFile> files = new ArrayList<>();
 		files.add((ModFile) MinecraftFile.create(state.minecraft()));
 		files.add(read(state.runtime()));
+		if (!state.fabricMods().isEmpty()) files.add((ModFile) FabricMods.create(state.fabricMods()));
 		for (Path mod : state.mods()) files.add(read(mod));
 		loadingModList = ModSorter.sort(files, new ArrayList<>());
 		languageProviderLoader = new LanguageProviderLoader(new LaunchContext());

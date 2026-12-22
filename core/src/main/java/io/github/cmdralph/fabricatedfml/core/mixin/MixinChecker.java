@@ -106,6 +106,21 @@ public final class MixinChecker {
 		return result(findings, context, targets);
 	}
 
+	/** What the mixins of one config add, as {@link Result#additions}, without checking them. */
+	public Map<String, List<String>> additions(String configName, byte[] configJson, Function<String, byte[]> resources) {
+		if (configJson == null) return Map.of();
+		MixinConfig config;
+		try {
+			config = inherit(configName, MixinConfig.parse(configJson), resources, new ArrayList<>());
+		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
+			return Map.of();
+		}
+		Findings ignored = new Findings(configName, false, false);
+		CheckContext context = new CheckContext(world, ignored, this::targetsOf);
+		for (MixinClass mixin : read(config, resources, ignored)) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
+		return context.additions();
+	}
+
 	private static Result unusable(String configName, String message) {
 		return new Result(List.of(new MixinProblem(true, configName, "", "", Findings.clip(message))), Map.of(), Set.of());
 	}

@@ -32,6 +32,10 @@ public final class ModsTomlParser {
 	private ModsTomlParser() {
 	}
 
+	public static boolean isModId(String id) {
+		return MOD_ID.matcher(id).matches();
+	}
+
 	/** @param jarVersion the manifest's {@code Implementation-Version}, or null */
 	public static ModFile parse(String text, String jarVersion) throws MetadataException {
 		if (text.length() > MAX_LENGTH) throw new MetadataException("its mods.toml is larger than 1 MiB");
@@ -63,7 +67,7 @@ public final class ModsTomlParser {
 	private static Mod mod(UnmodifiableConfig file, UnmodifiableConfig entry, UnmodifiableConfig properties, String jarVersion)
 			throws MetadataException {
 		String id = required(entry, "modId", "a mod");
-		if (!MOD_ID.matcher(id).matches()) throw new MetadataException("'" + id + "' is no valid mod id");
+		if (!isModId(id)) throw new MetadataException("'" + id + "' is no valid mod id");
 		String declared = string(entry, "version");
 		String version = declared == null ? "1" : substitute(declared, key -> {
 			if (key.equals("file.jarVersion")) return jarVersion == null ? "0.0NONE" : jarVersion;

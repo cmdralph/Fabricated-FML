@@ -79,7 +79,7 @@ final class Mods {
 	}
 
 	static Resolution resolve(Candidate... candidates) {
-		return Resolver.resolve(Arrays.asList(candidates), server());
+		return Resolver.resolve(Arrays.asList(candidates), Map.of(), server());
 	}
 
 	static List<String> loaded(Resolution resolution) {

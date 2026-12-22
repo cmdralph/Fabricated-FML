@@ -2,7 +2,8 @@
   "seams": [
     {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]},
     {"id": "entityjoin", "configs": ["fabricated-fml.entityjoin.mixins.json"],
-      "triggers": ["net/neoforged/neoforge/event/entity/EntityJoinLevelEvent"]},
+      "triggers": ["net/neoforged/neoforge/event/entity/EntityJoinLevelEvent",
+        "hasCustomEntity(Lnet/minecraft/world/item/ItemStack;)Z", "net/minecraft/world/entity/Mob.setSpawnCancelled"]},
     {"id": "friction", "configs": ["fabricated-fml.friction.mixins.json"],
       "triggers": ["getFriction(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)F"]},
     {"id": "leveltick", "configs": ["fabricated-fml.leveltick.mixins.json"],

@@ -29,7 +29,9 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolution;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
+import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
+import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Platform;
@@ -53,6 +55,7 @@ final class Launch {
 	private Platform platform;
 	private TranslationCache cache;
 	private Discovery discovery;
+	private Seams seams;
 	private Path runtime;
 	private Environment environment;
 	private Translator translator;
@@ -61,7 +64,7 @@ final class Launch {
 	private final Set<String> reused = new HashSet<>();
 
 	/** What is left once every mod that can't work is out. */
-	private record Outcome(Resolution resolution, List<Translated> mods, List<Path> libraries) {
+	private record Outcome(Resolution resolution, List<Translated> mods, List<Library> libraries) {
 	}
 
 	Launch(LoaderBridge loader) {
@@ -83,15 +86,15 @@ final class Launch {
 		Map<String, String> installed = loader.installed();
 		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
 				platform.loaders());
-		Seams seams = Seams.parse(text("seams.json"));
+		seams = Seams.parse(text("seams.json"));
 		translator = new Translator(platform, seams, loader.isClient(), cache, List.of(build, "minecraft " + installed.get("minecraft"),
 				"loader " + installed.get("fabricloader"), "fabric-api " + installed.get("fabric-api"), "java " + Runtime.version().feature(),
 				config.config().fingerprint()));
 
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
-		Outcome outcome = settle(enabled(discovery.mods(), config.config()));
-		add(outcome, seams);
+		Outcome outcome = settle(config.config());
+		add(outcome);
 		write(outcome);
 		cache.finish(config.config().cacheUnusedLaunches());
 		LOGGER.info("{} of {} {} mods loaded in {} ms ({} translated, {} from the cache). Details: {}", outcome.mods().size(),
@@ -104,11 +107,20 @@ final class Launch {
 	}
 
 	private List<Path> candidates() throws IOException {
+		return jars().stream().filter(file -> Discovery.isCandidate(file, platform)).toList();
+	}
+
+	/** The jars in the mods folder that Fabric Loader looks at too. */
+	private List<Path> jars() throws IOException {
 		if (!Files.isDirectory(loader.modsDir())) return List.of();
+		List<Path> jars = new ArrayList<>();
 		try (Stream<Path> files = Files.list(loader.modsDir())) {
-			return files.filter(file -> file.getFileName().toString().endsWith(".jar") && Files.isRegularFile(file)).sorted()
-					.filter(file -> Discovery.isCandidate(file, platform)).toList();
+			for (Path file : files.sorted().toList()) {
+				String name = file.getFileName().toString();
+				if (name.endsWith(".jar") && !name.startsWith(".") && Files.isRegularFile(file) && !Files.isHidden(file)) jars.add(file);
+			}
 		}
+		return jars;
 	}
 
 	/** The runtime library, taken out of our own jar only when a mod needs it. */
@@ -119,32 +131,32 @@ final class Launch {
 	}
 
 	/** Fabric's mods, without the parts of the game and of ourselves. */
-	private static Map<String, String> others(Map<String, String> installed) {
+	private Map<String, String> others(Map<String, String> installed) throws IOException {
 		Map<String, String> others = new HashMap<>(installed);
 		others.keySet().removeAll(Set.of("minecraft", "java", "fabricloader", MOD_ID));
+		// A jar for both platforms may go by another id on each.
+		Set<Path> loaded = loader.jars();
+		for (Path jar : jars()) {
+			if (loaded.contains(jar.toRealPath())) Discovery.alsoFor(jar, platform).forEach(others::putIfAbsent);
+		}
 		return others;
 	}
 
-	private List<ModJar> enabled(List<ModJar> mods, Config config) {
-		List<ModJar> enabled = new ArrayList<>();
-		for (ModJar mod : mods) {
-			if (mod.file().mods().stream().noneMatch(one -> config.disabledMods().contains(one.id()))) enabled.add(mod);
-			else disabled(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
-		}
-		return enabled;
-	}
-
 	/** Drops what can't work, and what needs it, until all that is left can. */
-	private Outcome settle(List<ModJar> mods) throws IOException, JsonException, ReflectiveOperationException {
+	private Outcome settle(Config config) throws IOException, JsonException, ReflectiveOperationException {
+		Map<Candidate, String> unusable = new LinkedHashMap<>(discovery.unsupported());
 		Map<Candidate, ModJar> byCandidate = new HashMap<>();
-		for (ModJar mod : mods) byCandidate.put(mod.candidate(), mod);
-		Resolution resolution = Resolver.resolve(List.copyOf(byCandidate.keySet()), environment);
+		for (ModJar mod : discovery.mods()) {
+			if (mod.file().mods().stream().noneMatch(one -> config.disabledMods().contains(one.id()))) byCandidate.put(mod.candidate(), mod);
+			else unusable.put(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
+		}
+		Resolution resolution = Resolver.resolve(List.copyOf(byCandidate.keySet()), unusable, environment);
 		while (true) {
 			Map<Candidate, String> broken = new LinkedHashMap<>();
 			Set<String> ids = ids(resolution);
 			List<ModJar> loading = resolution.loaded().stream().map(byCandidate::get).toList();
-			List<Path> libraries = discovery.libraries(resolution.loaded(), broken);
-			unfitMixins(loading, ids, broken);
+			List<Library> libraries = discovery.libraries(resolution.loaded(), broken);
+			MixinConfigs.unfit(loading, platform, ids, loader.mixinConfigs(), ourConfigs()).forEach(broken::putIfAbsent);
 			List<Translated> result = List.of();
 			if (broken.isEmpty()) {
 				result = translate(loading, libraries, ids);
@@ -164,32 +176,24 @@ final class Launch {
 		return ids;
 	}
 
-	/** Mixin configs Fabric Loader or Mixin would stop the game for. */
-	private void unfitMixins(List<ModJar> mods, Set<String> ids, Map<Candidate, String> broken) {
-		Map<String, String> owners = new HashMap<>(loader.mixinConfigs());
-		for (ModJar mod : mods) {
-			try {
-				FabricMetadata.write(mod.file(), platform, null, ids);
-			} catch (MetadataException e) {
-				broken.putIfAbsent(mod.candidate(), e.getMessage());
-			}
-			for (ModFile.MixinConfig config : mod.file().mixins()) {
-				String owner = owners.putIfAbsent(config.config(), mod.file().first().id());
-				if (owner != null) broken.putIfAbsent(mod.candidate(), "its mixin config " + config.config() + " has the same name as one of " + owner);
-			}
-		}
+	/** The runtime library's and every seam's. */
+	private List<String> ourConfigs() throws IOException, JsonException {
+		List<String> configs = new ArrayList<>();
+		for (Object config : (List<?>) Json.parseObject(text("runtime.json")).get("mixins")) configs.add(String.valueOf(config));
+		for (Seams.Seam seam : seams.all()) configs.addAll(seam.configs());
+		return configs;
 	}
 
-	private List<Translated> translate(List<ModJar> mods, List<Path> libraries, Set<String> ids)
+	private List<Translated> translate(List<ModJar> mods, List<Library> libraries, Set<String> ids)
 			throws IOException, JsonException, ReflectiveOperationException {
 		List<Path> all = new ArrayList<>(mods.stream().map(ModJar::path).toList());
-		all.addAll(libraries);
+		all.addAll(libraries.stream().map(Library::path).toList());
 		try (OpenJars jars = new OpenJars(all); OpenJars platformJar = new OpenJars(List.of(runtime)); LoaderBridge.Libraries classPath = loader.libraries()) {
 			ClassShapes shapes = ClassShapes.parse(text("shapes.json"));
 			World world = new World(shapes.over(loader.gameClasses()).memoised(), platformJar.or(classPath), loader.modClasses().or(jars),
 					ClassTweaks.read(platformJar.get(runtime).readText(FILES + "runtime.classtweaker")),
 					shapes.withConstructors(additions(platformJar.get(runtime).readText(FILES + "additions.json"))));
-			List<Translated> result = translator.translate(mods, jars, world, ids);
+			List<Translated> result = translator.translate(mods, libraries, jars, world, ids);
 			for (Translated one : result) {
 				if (!one.fromCache()) translated.add(one.mod().sha256());
 				else if (!translated.contains(one.mod().sha256())) reused.add(one.mod().sha256());
@@ -206,7 +210,7 @@ final class Launch {
 		return additions;
 	}
 
-	private void add(Outcome outcome, Seams seams) throws IOException, JsonException, ReflectiveOperationException {
+	private void add(Outcome outcome) throws IOException, JsonException, ReflectiveOperationException {
 		if (outcome.mods().isEmpty()) return;
 		Set<String> triggers = new TreeSet<>();
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
@@ -219,7 +223,7 @@ final class Launch {
 		additions.add(new Addition(Json.write(metadata, true), List.of(runtime)));
 		if (!outcome.libraries().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
-					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries()));
+					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries().stream().map(Library::path).toList()));
 		}
 		Set<String> ids = ids(outcome.resolution());
 		for (Translated mod : outcome.mods()) {
@@ -233,7 +237,7 @@ final class Launch {
 			for (String text : texts) additions.add(new Addition(text, jars));
 		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				outcome.mods().stream().map(mod -> mod.mod().path()).toList()));
+				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods()));
 		loader.add(additions);
 	}
 
@@ -250,20 +254,18 @@ final class Launch {
 						unproven.isEmpty() ? List.of() : List.of(shorten(unproven)));
 			}
 		}
-		for (Rejection rejection : outcome.resolution().disabled()) disabled(rejection.candidate(), rejection.reason());
+		for (Rejection rejection : outcome.resolution().disabled()) {
+			for (ModFile.Mod one : rejection.candidate().file().mods()) {
+				report.mod(Report.Status.DISABLED, one.id(), one.version(), rejection.candidate().source(), List.of(rejection.reason()));
+			}
+			LOGGER.warn("Not loading {}: {}", rejection.candidate().source(), rejection.reason());
+		}
 		for (Discovery.Refused refused : discovery.refused()) {
-			report.mod(Report.Status.DISABLED, refused.id(), refused.version(), refused.file(), List.of(refused.reason()));
+			report.mod(Report.Status.DISABLED, refused.file(), "", refused.file(), List.of(refused.reason()));
 			LOGGER.warn("Not loading {}: {}", refused.file(), refused.reason());
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		report.write(loader.gameDir());
-	}
-
-	private void disabled(Candidate candidate, String reason) {
-		for (ModFile.Mod one : candidate.file().mods()) {
-			report.mod(Report.Status.DISABLED, one.id(), one.version(), candidate.source(), List.of(reason));
-		}
-		LOGGER.warn("Not loading {}: {}", candidate.source(), reason);
 	}
 
 	private static String shorten(List<String> reasons) {
