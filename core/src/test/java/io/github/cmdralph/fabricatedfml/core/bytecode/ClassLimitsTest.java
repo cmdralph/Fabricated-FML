@@ -9,6 +9,8 @@ import java.util.Arrays;
 import java.util.function.Consumer;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Attribute;
+import org.objectweb.asm.ByteVector;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -95,6 +97,37 @@ class ClassLimitsTest {
 		}
 		assertTrue(ClassLimits.allow(code));
 		assertEquals(1, found);
+	}
+
+	/** The JVM only knows it on a method; anywhere else it is passed over like any name it doesn't know. */
+	@Test
+	void anAttributeThatIsOnlyCalledCodeIsNoCode() {
+		Attribute named = new Attribute("Code") {
+			@Override
+			protected ByteVector write(ClassWriter writer, byte[] code, int length, int maxStack, int maxLocals) {
+				return new ByteVector().putInt(-1).putInt(-1).putInt(-1);
+			}
+		};
+		assertTrue(ClassLimits.allow(type(writer -> writer.visitAttribute(named))));
+		assertTrue(ClassLimits.allow(type(writer -> writer.visitField(Opcodes.ACC_PUBLIC, "a", "I", null, null).visitAttribute(named))));
+		assertTrue(ClassLimits.allow(type(writer -> {
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "a", "()V", null, null);
+			code.visitCode();
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(0, 0);
+			code.visitAttribute(new Attribute("Code") {
+				@Override
+				public boolean isCodeAttribute() {
+					return true;
+				}
+
+				@Override
+				protected ByteVector write(ClassWriter writer, byte[] bytes, int length, int maxStack, int maxLocals) {
+					return new ByteVector().putInt(-1).putInt(-1).putInt(-1);
+				}
+			});
+			code.visitEnd();
+		})));
 	}
 
 	@Test

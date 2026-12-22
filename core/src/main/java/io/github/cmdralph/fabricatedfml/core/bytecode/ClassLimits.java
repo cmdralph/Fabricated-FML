@@ -99,20 +99,21 @@ final class ClassLimits {
 	}
 
 	/** ASM makes room for as much as an attribute or a method's code says it takes, so none may claim more than there is. */
-	private boolean attributes(int end) {
+	private boolean attributes(int end, boolean ofMethod) {
 		for (int left = take2(); left > 0; left--) {
 			int name = take2();
 			int size = take4();
 			if (size < 0 || size > end - at) return false;
 			int next = at + size;
-			if (isCode(name)) {
+			// Elsewhere the JVM and ASM take one of that name for an attribute they don't know.
+			if (ofMethod && isCode(name)) {
 				at += 4;
 				int code = take4();
 				if (code < 0 || code > MAX_CODE) return false;
 				at += code;
 				int handlers = take2();
 				at += 8 * handlers;
-				if (!attributes(next)) return false;
+				if (!attributes(next, false)) return false;
 			}
 			at = next;
 		}
@@ -136,9 +137,9 @@ final class ClassLimits {
 				int descriptor = take2();
 				if (!fits(name) || !fits(descriptor)) return false;
 				together += length(name) + length(descriptor);
-				if (!attributes(data.length)) return false;
+				if (!attributes(data.length, kind == 1)) return false;
 			}
 		}
-		return attributes(data.length) && together <= Math.max(ALWAYS, (long) MAX_MEMBERS * data.length);
+		return attributes(data.length, false) && together <= Math.max(ALWAYS, (long) MAX_MEMBERS * data.length);
 	}
 }
