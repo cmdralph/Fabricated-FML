@@ -36,8 +36,17 @@ final class InjectionPoints {
 		budget.spend(method.instructions.size());
 	}
 
+	/** The instructions an {@code @At} picks in the slice it names. */
 	List<AbstractInsnNode> at(AnnotationNode at, List<AnnotationNode> slices) {
-		int[] range = range(Annotations.string(at, "slice", ""), slices);
+		return within(at, range(Annotations.string(at, "slice", ""), slices));
+	}
+
+	/** The same for an injector without slice ids, where the declared slice bounds every point. */
+	List<AbstractInsnNode> atInOnlySlice(AnnotationNode at, List<AnnotationNode> slices) {
+		return within(at, slices.isEmpty() ? whole() : bounds(slices.get(0)));
+	}
+
+	private List<AbstractInsnNode> within(AnnotationNode at, int[] range) {
 		return range == null ? null : match(at, range[0], range[1], "ALL");
 	}
 
@@ -82,14 +91,21 @@ final class InjectionPoints {
 		return insn.getOpcode() == Opcodes.INVOKESPECIAL && insn instanceof MethodInsnNode call && call.name.equals("<init>");
 	}
 
-	/** First and last instruction of the slice an {@code @At} names, or of the method; {@code null} where unknown. */
+	/** First and last instruction of the slice of that id, or of the method; {@code null} where unknown. */
 	private int[] range(String id, List<AnnotationNode> slices) {
 		for (AnnotationNode slice : slices) {
-			if (!Annotations.string(slice, "id", "").equals(id)) continue;
-			int from = end(Annotations.value(slice, "from"), 0);
-			int to = end(Annotations.value(slice, "to"), code.size() - 1);
-			return from < 0 || to < 0 || from > to ? null : new int[] {from, to};
+			if (Annotations.string(slice, "id", "").equals(id)) return bounds(slice);
 		}
+		return whole();
+	}
+
+	private int[] bounds(AnnotationNode slice) {
+		int from = end(Annotations.value(slice, "from"), 0);
+		int to = end(Annotations.value(slice, "to"), code.size() - 1);
+		return from < 0 || to < 0 || from > to ? null : new int[] {from, to};
+	}
+
+	private int[] whole() {
 		return new int[] {0, code.size() - 1};
 	}
 

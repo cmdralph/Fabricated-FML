@@ -36,6 +36,14 @@ enum InjectorType {
 		return OTHER;
 	}
 
+	/**
+	 * Whether an {@code @At} picks its slice by id. Mixin's other injectors have one slice for all their points, whatever
+	 * the slice or the {@code @At} calls it; MixinExtras' have ids.
+	 */
+	boolean hasSliceIds() {
+		return this != REDIRECT && this != MODIFY_ARG && this != MODIFY_ARGS && this != MODIFY_VARIABLE;
+	}
+
 	/** The annotation that makes a method an injector's handler, or {@code null}. */
 	static AnnotationNode annotation(MethodNode method) {
 		AnnotationNode found = annotation(method.visibleAnnotations);

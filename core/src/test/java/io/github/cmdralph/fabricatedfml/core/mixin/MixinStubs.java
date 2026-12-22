@@ -44,10 +44,11 @@ final class MixinStubs {
 				+ "default false; org.spongepowered.asm.mixin.injection.callback.LocalCapture locals() default "
 				+ "org.spongepowered.asm.mixin.injection.callback.LocalCapture.NO_CAPTURE; " + COUNTS));
 		sources.add(annotation(INJECTION, "Redirect", "String[] method(); At at(); Slice slice() default @Slice; " + COUNTS));
-		sources.add(annotation(INJECTION, "ModifyArg", "String[] method(); At at(); int index() default -1; " + COUNTS));
-		sources.add(annotation(INJECTION, "ModifyArgs", "String[] method(); At at(); " + COUNTS));
-		sources.add(annotation(INJECTION, "ModifyVariable",
-				"String[] method(); At at(); int ordinal() default -1; boolean argsOnly() default false; " + COUNTS));
+		sources.add(annotation(INJECTION, "ModifyArg",
+				"String[] method(); At at(); Slice slice() default @Slice; int index() default -1; " + COUNTS));
+		sources.add(annotation(INJECTION, "ModifyArgs", "String[] method(); At at(); Slice slice() default @Slice; " + COUNTS));
+		sources.add(annotation(INJECTION, "ModifyVariable", "String[] method(); At at(); Slice slice() default @Slice; "
+				+ "int ordinal() default -1; boolean argsOnly() default false; " + COUNTS));
 		sources.add(annotation(INJECTION, "ModifyConstant",
 				"String[] method(); Constant[] constant() default {}; Slice[] slice() default {}; " + COUNTS));
 		sources.add("package " + INJECTION + ".callback; public class CallbackInfo {}");
@@ -68,7 +69,8 @@ final class MixinStubs {
 
 	private static String extras(String pack, String name) {
 		return annotation(EXTRAS + "." + pack, name,
-				"String[] method(); org.spongepowered.asm.mixin.injection.At[] at(); " + COUNTS);
+				"String[] method(); org.spongepowered.asm.mixin.injection.At[] at(); "
+				+ "org.spongepowered.asm.mixin.injection.Slice[] slice() default {}; " + COUNTS);
 	}
 
 	private static String annotation(String pack, String name, String body) {

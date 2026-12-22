@@ -144,6 +144,54 @@ class InjectorCheckTest {
 		assertClean(run("@Inject(method = \"<init>\", at = @At(\"TAIL\")) private void on(CallbackInfo info) {}"));
 	}
 
+	private static final String AFTER_MARK = "slice = @Slice(id = \"after\", from = @At(value = \"INVOKE\", target = \"mark\"))";
+
+	/** Checks an injector into methods that touch a field before and after a call of {@code mark()}. */
+	private static MixinChecker.Result sliced(String injector) {
+		return MixinFixture.of("""
+				package game;
+				public class Marked {
+					int value;
+					int seen;
+					void mark() { }
+					void written() { value = 1; mark(); seen = value; }
+					void reread() { seen = value; mark(); seen = value; }
+					void passed() { take(1); mark(); take(2); }
+					void take(int number) { }
+				}
+				""", source("@Mixin(Marked.class)\nabstract class M {\n" + injector + "\n}\n")).check(config("M"));
+	}
+
+	@Test
+	void anInjectorWithoutSliceIdsIsBoundedByItsSliceWhateverEitherIsCalled() {
+		String read = "@Redirect(method = \"written\", " + AFTER_MARK + ", at = @At(value = \"FIELD\", target = \"value\"%s)) "
+				+ "private int on(Marked self) { return 0; }";
+		assertClean(sliced(read.formatted("")));
+		assertClean(sliced(read.formatted(", slice = \"other\"")));
+		String twice = "@Redirect(method = \"reread\", require = 2, " + AFTER_MARK
+				+ ", at = @At(value = \"FIELD\", target = \"value\")) private int on(Marked self) { return 0; }";
+		assertBroken(sliced(twice), "needs 2 injections (require) but finds 1");
+		String call = "at = @At(value = \"INVOKE\", target = \"take\")) ";
+		assertBroken(sliced("@ModifyArg(method = \"passed\", require = 2, " + AFTER_MARK + ", " + call
+				+ "private int on(int number) { return number; }"), "finds 1");
+		assertBroken(sliced("@ModifyArgs(method = \"passed\", require = 2, " + AFTER_MARK + ", " + call
+				+ "private void on(Args args) {}"), "finds 1");
+		assertBroken(sliced("@ModifyVariable(method = \"written\", require = 2, " + AFTER_MARK
+				+ ", at = @At(\"RETURN\"), argsOnly = false) private int on(int number) { return number; }"), "finds 1");
+	}
+
+	@Test
+	void anInjectorWithSliceIdsIsBoundedOnlyByTheSliceItsPointNames() {
+		String point = "at = @At(value = \"FIELD\", target = \"value\"%s)) ";
+		for (String injector : new String[] {
+				"@Inject(method = \"reread\", require = 2, " + AFTER_MARK + ", " + point + "private void on(CallbackInfo info) {}",
+				"@ModifyExpressionValue(method = \"reread\", require = 2, " + AFTER_MARK + ", " + point
+						+ "private int on(int value) { return value; }"}) {
+			assertClean(sliced(injector.formatted("")));
+			assertBroken(sliced(injector.formatted(", slice = \"after\"")), "needs 2 injections (require) but finds 1");
+		}
+	}
+
 	private static String redirect(String point, String handler) {
 		return "@Redirect(method = \"tick()V\", " + point + ") " + handler;
 	}

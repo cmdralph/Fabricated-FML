@@ -157,7 +157,9 @@ final class InjectorCheck {
 		} else {
 			List<AnnotationNode> ats = Annotations.annotations(injector, "at");
 			if (ats.isEmpty()) count.unknown = true;
-			for (AnnotationNode at : ats) add(found, points.at(at, slices()), count);
+			for (AnnotationNode at : ats) {
+				add(found, type.hasSliceIds() ? points.at(at, slices()) : points.atInOnlySlice(at, slices()), count);
+			}
 		}
 		if (found.isEmpty()) return;
 		HandlerSignature signature = new HandlerSignature(mixin, target.name(), handler, method);
