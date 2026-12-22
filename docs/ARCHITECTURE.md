@@ -65,23 +65,27 @@ the build checks that.
 libraries, the settings, the side, every mod's access transformers, the bundled libraries, and other mods' copies of the jar's own
 classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
 mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
-be read. A jar that is replaced or written over while the game starts is left out of that launch, and the settling begins again
-without it. When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
+be read. A jar that is replaced or written over while the game starts is left out of that launch with all it holds, and the settling
+begins again without it. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
+When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
 - `SafeArchive` and `Discovery` limit what a jar and all it bundles may unpack to, list and describe. `ClassLimits` refuses a class
   file whose names or lengths no real one has, before it is parsed.
-- `Fence` runs all work on a jar in the mods folder within 15 seconds of processor time and 64 MB of results. The slowest real mod
-  takes about one second, three on a busy computer, and the largest gives less than 1 MB. When memory runs out, the checks that are
-  left run again one by one, and the jar that fills it alone is refused.
+- `Fence` runs all work on a jar in the mods folder within 15 seconds of processor time and 64 MB of results, which the members of its
+  classes count into. The slowest real mod takes about one second, three on a busy computer, and the largest gives 13 MB. When memory
+  runs out, the checks that are left run again one by one, and the jar that fills it alone is refused.
 - `Budget` ends most needless work earlier, with a warning instead of a refusal.
-- What one jar gives others to look at is limited where it comes from: how many interfaces its mixins give to classes and how many
-  members its classes have; one far past any real jar is refused. A file over 1 MB isn't read as a class. No more than 1024
-  supertypes of a class are followed. Past that nothing counts as missing, and a seam counts as needed.
+- What one jar gives others to look at is limited where it comes from, as is how many interfaces its mixins give to classes. Such
+  interfaces are followed only where something isn't found without them, and no more than 256 for a class; real mods reach 17.
+  Of a class file over 1 MB only the name, superclass and interfaces are read. No more than 1024 supertypes of a class are
+  followed. Past any of these nothing counts as missing, and a seam counts as needed.
 - No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
   jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
+- Each step of the settling has to lead to something better, or it might never end. Maven's comparison of odd versions can go round in
+  a circle, so all versions of a mod are put in one order first (`Releases`).
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 
