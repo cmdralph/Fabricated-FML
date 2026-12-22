@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.core.access;
 
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -118,6 +119,29 @@ public final class ClassTweaks {
 		interfaces.forEach((target, types) -> types.forEach(type ->
 				out.append("inject-interface\t").append(target).append('\t').append(type).append('\n')));
 		return out.toString();
+	}
+
+	/**
+	 * Reads the class tweaker or access widener of a Fabric mod, which Fabric Loader checks itself: what this can't make
+	 * sense of is passed over.
+	 */
+	public static ClassTweaks readFabrics(String text) {
+		ClassTweaks tweaks = new ClassTweaks();
+		text.lines().skip(1).forEach(line -> {
+			int comment = line.indexOf('#');
+			String[] words = (comment < 0 ? line : line.substring(0, comment)).trim().split("\\s+");
+			if (words.length < 3) return;
+			String rest = String.join("\t", Arrays.asList(words).subList(1, words.length));
+			// Transitive ones also count for mods that are compiled against this one, which changes nothing here.
+			switch (words[0].startsWith("transitive-") ? words[0].substring("transitive-".length()) : words[0]) {
+				case "accessible" -> tweaks.accessible.add(rest);
+				case "extendable" -> tweaks.extendable.add(rest);
+				case "mutable" -> tweaks.mutable.add(rest);
+				case "inject-interface" -> tweaks.addInterface(words[1], words[2]);
+				default -> { }
+			}
+		});
+		return tweaks;
 	}
 
 	/** Reads what {@link #write} wrote. */

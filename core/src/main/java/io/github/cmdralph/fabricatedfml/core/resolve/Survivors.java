@@ -61,8 +61,8 @@ final class Survivors {
 	Present find(String id) {
 		String provided = environment.provided().get(id);
 		if (provided != null) return new Present(provided, provided);
-		String fabric = environment.fabricVersion(id);
-		if (fabric != null) return new Present(Environment.comparable(fabric), fabric);
+		String fabric = environment.fabric().get(id);
+		if (fabric != null) return new Present(environment.compared(id), fabric);
 		String version = versions.get(id);
 		return version == null ? null : new Present(version, version);
 	}

@@ -22,7 +22,8 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
 3. `Resolver` picks versions, orders the mods and leaves out what lacks something. Fabric mods count as installed, under ids and
    versions as NeoForge writes them, and FML's own mod list gets the same ones (`FabricMods`).
 4. `Translator` turns each access transformer into a class tweaker in a small jar beside the untouched one, and `Verifier` checks
-   links and mixins, also of the libraries a mod bundles, against everything that will run, with what every mod's mixins add. A mod
+   links and mixins, also of the libraries a mod bundles, against everything that will run, with what every mod's
+   mixins add, Fabric mods' included (`InstalledMods`). A mod
    that would certainly fail is left out, and what needs it; then step 3
    again. Doubts only go into the report.
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
@@ -53,7 +54,8 @@ and in `runtime-<first>-<last>` for a range of Minecraft versions.
 ## The cache
 `.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the settings, the side and every
 mod's access transformers and bundled libraries. The entry lists the classes of other mods it looked at with their hashes, and a hash
-of what all mods' mixins add to the game. Any difference redoes it.
+of what all mods' mixins add to the game. Any difference redoes it. When a broken mod is
+found, the rest is translated again without it; each such round has entries of its own.
 
 ## Building
 `scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>`, then runs Gradle. The

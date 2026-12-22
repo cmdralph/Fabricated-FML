@@ -33,7 +33,8 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
  * Makes what Fabric Loader needs beside each mod's untouched jar, and checks the mod. Both are kept in the cache under
  * everything they depend on: the key covers what is the same for the whole mod, the entry lists the classes of other
  * mods it looked at with their hashes, so another mod's update redoes only what used it. Where that update changes what
- * its mixins add to the game, all are redone.
+ * its mixins add to the game, all are redone. A launch that translates again without a broken mod has entries for each
+ * round, or the rounds would undo each other's work at every launch.
  */
 public final class Translator {
 	private static final String FORMAT = "1";
@@ -50,11 +51,16 @@ public final class Translator {
 	private record Access(List<String> texts, List<String> problems) {
 	}
 
-	/** @param additions what its mixins add to other classes */
+	/**
+	 * @param known     what the cache has for the mod among its present neighbours
+	 * @param additions what its mixins add to other classes
+	 * @param cached    the one of {@code known} that also holds with what all mixins add; null when it has to be redone
+	 */
 	private record Job(ModJar mod, SafeArchive jar, List<SafeArchive> libraries, Access access, List<MixinConfig> configs, String key,
-			TranslationCache.Entry cached, Map<String, List<String>> additions) {
-		Job uncached() {
-			return new Job(mod, jar, libraries, access, configs, key, null, additions);
+			List<TranslationCache.Entry> known, Map<String, List<String>> additions, TranslationCache.Entry cached) {
+		Job in(String state) {
+			TranslationCache.Entry fitting = known.stream().filter(entry -> state.equals(entry.metadata().get(ADDED))).findFirst().orElse(null);
+			return new Job(mod, jar, libraries, access, configs, key, known, additions, fitting);
 		}
 	}
 
@@ -66,6 +72,8 @@ public final class Translator {
 	private final boolean client;
 	private final TranslationCache cache;
 	private final String environment;
+	/** How often this launch has translated: once more each time a mod turned out broken. */
+	private int rounds;
 
 	/** @param environment everything that is the same for all mods and could change a result: versions, this build, settings */
 	public Translator(Platform platform, Seams seams, boolean client, TranslationCache cache, List<String> environment) {
@@ -90,6 +98,7 @@ public final class Translator {
 
 		Map<String, String> hashes = new ConcurrentHashMap<>();
 		Verifier alone = new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions()), client);
+		int round = rounds++;
 		List<Job> jobs = new ArrayList<>();
 		for (ModJar mod : mods) {
 			List<Path> bundled = libraries.stream().filter(library -> library.parent().equals(mod.candidate())).map(Library::path).toList();
@@ -97,18 +106,20 @@ public final class Translator {
 			String key = Hashing.sha256(String.join("\n", FORMAT, environment, client ? "client" : "server", mod.sha256(), opened,
 					configs.toString(), bundled.stream().map(TranslationCache::nestedSha).toList().toString()));
 			String name = TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key);
-			TranslationCache.Entry entry = cache.lookup(name, TWEAKS).filter(found -> unchanged(found, world, hashes)).orElse(null);
+			// Each round has other neighbours, so each keeps an entry of its own; what an earlier one found may still hold.
+			List<TranslationCache.Entry> known = new ArrayList<>();
+			for (int i = round; i >= 0; i--) cache.lookup(inRound(name, i), TWEAKS).filter(found -> unchanged(found, world, hashes)).ifPresent(known::add);
 			SafeArchive jar = jars.get(mod.path());
-			jobs.add(new Job(mod, jar, bundled.stream().map(jars::get).toList(), access.get(mod), configs, name, entry,
-					entry == null ? alone.additions(jar, configs) : additions(entry)));
+			jobs.add(new Job(mod, jar, bundled.stream().map(jars::get).toList(), access.get(mod), configs, inRound(name, round), known,
+					known.isEmpty() ? alone.additions(jar, configs) : additions(known.get(0)), null));
 		}
 		// Any mod may use what another's mixins add to the game, so a result holds only as long as all of that is the same.
 		Map<String, List<String>> added = new TreeMap<>();
 		world.additions().forEach((target, members) -> added.put(target, new ArrayList<>(members)));
 		for (Job job : jobs) job.additions().forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
 		added.replaceAll((target, members) -> members.stream().distinct().sorted().toList());
-		String state = Hashing.sha256(added.toString());
-		jobs.replaceAll(job -> job.cached() == null || state.equals(job.cached().metadata().get(ADDED)) ? job : job.uncached());
+		String state = Hashing.sha256(added + "\n" + world.tweaks().write(platform.namespace()));
+		jobs.replaceAll(job -> job.in(state));
 		if (jobs.stream().allMatch(job -> job.cached() != null)) return jobs.stream().map(job -> result(job.mod(), job.cached(), true)).toList();
 
 		// Each mod's checks need what every mod opens in the game.
@@ -128,6 +139,10 @@ public final class Translator {
 		} catch (UncheckedIOException e) {
 			throw e.getCause();
 		}
+	}
+
+	private static String inRound(String name, int round) {
+		return round == 0 ? name : name + "." + round;
 	}
 
 	/** The mixin configs that will be applied. */

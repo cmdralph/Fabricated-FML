@@ -12,8 +12,8 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
  * @param game      the game's classes, untouched
  * @param base      the platform's runtime library and all libraries
  * @param mods      the classes of all mods, the platform's and Fabric's
- * @param tweaks    what the platform opens in the game
- * @param additions what the platform's mixins add to the game's classes, as {@code ClassIndex} takes it
+ * @param tweaks    what the platform and the Fabric mods open in the game
+ * @param additions what their mixins add to the game's classes, as {@code ClassIndex} takes it
  */
 public record World(ClassBytesSource game, ClassBytesSource base, ClassBytesSource mods, ClassTweaks tweaks, Map<String, List<String>> additions) {
 	public World {

@@ -130,6 +130,15 @@ class ResolverOrderTest {
 	}
 
 	@Test
+	void aCircleThroughAFabricModOrTheGameIsCaught() {
+		List<Candidate> mods = List.of(jar("one", before("jei")), jar("two", after("jei"), before("one")), jar("three", after("jei")),
+				jar("four", before("minecraft"), after("minecraft")));
+		Resolution result = Resolver.resolve(mods, Map.of(), Mods.environment(false, Map.of("jei", "1.0")));
+		assertEquals(List.of("three"), loaded(result));
+		assertEquals("these mods ask to load before one another in a circle: jei, ONE (one), TWO (two)", reason(result, "one"));
+	}
+
+	@Test
 	void longChainsAndLargeCirclesResolveWithoutRecursion() {
 		int size = 20_000;
 		List<Candidate> chain = new ArrayList<>();

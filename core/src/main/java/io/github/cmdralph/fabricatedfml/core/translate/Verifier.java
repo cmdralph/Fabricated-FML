@@ -79,7 +79,7 @@ final class Verifier {
 
 		LinkChecker links = new LinkChecker(index);
 		eachClass(jar, unproven, node -> {
-			seams.collect(node, triggers);
+			seams.collect(node, index, triggers);
 			// A mixin's code runs in its target; the mixin check knows what it can reach there.
 			if (isMixin(node)) return;
 			List<LinkProblem> problems = links.check(node).stream().filter(this::counts).toList();
@@ -93,7 +93,7 @@ final class Verifier {
 		});
 		for (SafeArchive library : libraries) {
 			eachClass(library, unproven, node -> {
-				seams.collect(node, triggers);
+				seams.collect(node, index, triggers);
 				// Libraries often name others that are optional; only what the game lacks says something about this mod.
 				for (LinkProblem problem : links.check(node)) {
 					if (counts(problem) && platform.isTweakable(problem.owner())) unproven.add("a library it bundles: " + problem.describe());

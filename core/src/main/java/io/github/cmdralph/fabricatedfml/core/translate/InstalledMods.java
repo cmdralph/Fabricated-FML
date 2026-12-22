@@ -1,0 +1,56 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
+
+/**
+ * What the installed Fabric mods change in the game's classes. They are not checked, but a mod may use what one of them
+ * adds, and must not be left out for it.
+ */
+public final class InstalledMods {
+	/**
+	 * @param mixinConfigs those for this side
+	 * @param tweaker      the path of its class tweaker or access widener, or null
+	 * @param files        a file of the mod by its path, or null where it has none
+	 */
+	public record Installed(List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
+	}
+
+	private InstalledMods() {
+	}
+
+	/**
+	 * What their mixins add, as {@link World#additions} takes it.
+	 *
+	 * @param world the game's classes and theirs
+	 */
+	public static Map<String, List<String>> additions(List<Installed> mods, ClassIndex world, boolean client) {
+		Map<String, List<String>> additions = new HashMap<>();
+		for (Installed mod : mods) {
+			MixinChecker mixins = new MixinChecker(world, name -> mod.files().apply(name + ".class"), client);
+			for (String config : mod.mixinConfigs()) {
+				mixins.additions(config, mod.files().apply(config), mod.files())
+						.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
+			}
+		}
+		return additions;
+	}
+
+	/** What they open, and the interfaces they give to classes. */
+	public static ClassTweaks tweaks(List<Installed> mods) {
+		ClassTweaks tweaks = new ClassTweaks();
+		for (Installed mod : mods) {
+			byte[] text = mod.tweaker() == null ? null : mod.files().apply(mod.tweaker());
+			if (text != null) tweaks.addAll(ClassTweaks.readFabrics(new String(text, StandardCharsets.UTF_8)));
+		}
+		return tweaks;
+	}
+}

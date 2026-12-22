@@ -6,7 +6,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
@@ -22,8 +25,12 @@ final class LoadOrder {
 	private LoadOrder() {
 	}
 
-	/** The jars with mods that ask to load before one another in a circle, which FML refuses. */
-	static Map<Candidate, String> cycles(Collection<Candidate> jars, Names names) {
+	/**
+	 * The jars with mods that ask to load before one another in a circle, which FML refuses.
+	 *
+	 * @param others the ids of what else is in FML's list, which a circle can go through
+	 */
+	static Map<Candidate, String> cycles(Collection<Candidate> jars, Set<String> others, Names names) {
 		Map<String, Candidate> owners = new TreeMap<>();
 		List<Mod> mods = new ArrayList<>();
 		for (Candidate jar : jars) {
@@ -32,7 +39,9 @@ final class LoadOrder {
 				mods.add(mod);
 			}
 		}
-		List<String> ids = List.copyOf(owners.keySet());
+		Set<String> nodes = new TreeSet<>(others);
+		nodes.addAll(owners.keySet());
+		List<String> ids = List.copyOf(nodes);
 		Map<String, Integer> index = new HashMap<>();
 		for (int i = 0; i < ids.size(); i++) index.put(ids.get(i), i);
 		Graph graph = new Graph(ids.size());
@@ -54,7 +63,7 @@ final class LoadOrder {
 			String listed = circle.stream().limit(NAMED).map(names::label).collect(Collectors.joining(", "));
 			if (circle.size() > NAMED) listed += " and " + (circle.size() - NAMED) + " more";
 			String reason = "these mods ask to load before one another in a circle: " + listed;
-			circle.forEach(id -> caught.putIfAbsent(owners.get(id), reason));
+			circle.stream().map(owners::get).filter(Objects::nonNull).forEach(owner -> caught.putIfAbsent(owner, reason));
 		}
 		return caught;
 	}

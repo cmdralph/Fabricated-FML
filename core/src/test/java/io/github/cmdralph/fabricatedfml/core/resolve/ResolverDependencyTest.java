@@ -166,6 +166,35 @@ class ResolverDependencyTest {
 	}
 
 	@Test
+	void aRangeThatNamesABuildIsComparedWithTheWholeVersion() {
+		Candidate exact = jar("exact", requires("my_lib", "[1.2.3+mc26.3,)"));
+		Candidate other = jar("other", requires("lib", "[1.0,1.2.3]"));
+		Environment fabric = environment(false, Map.of("my-lib", "1.2.3+mc26.3", "lib", "1.2.3+mc26.3"))
+				.askedBy(List.of(exact.file(), other.file()));
+		assertEquals(List.of("exact", "other"), loaded(Resolver.resolve(List.of(exact, other), Map.of(), fabric)));
+		assertEquals(Map.of("my_lib", "1.2.3+mc26.3", "lib", "1.2.3"), fabric.fabricMods());
+	}
+
+	@Test
+	void anIdWithADotIsFoundUnderFabricsDashAndListedToo() {
+		Candidate app = jar("app", requires("my.lib"));
+		Environment fabric = environment(false, Map.of("my-lib", "2.0")).askedBy(List.of(app.file()));
+		assertEquals(List.of("app"), loaded(Resolver.resolve(List.of(app), Map.of(), fabric)));
+		assertEquals(Map.of("my_lib", "2.0", "my.lib", "2.0"), fabric.fabricMods());
+	}
+
+	@Test
+	void whatIsProvidedAnywayIsNotListedAsAFabricMod() {
+		assertEquals(Map.of(), environment(false, Map.of("neoforge", "1.0")).fabricMods());
+	}
+
+	@Test
+	void idsOfOurOwnPartsAreRefused() {
+		Resolution result = resolve(jar("fabricated.fml"), jar("fabricated.fml.runtime"), jar("fabricated_fml"), jar("fabricated.fmlx"));
+		assertEquals(List.of("fabricated.fmlx", "fabricated_fml"), loaded(result));
+	}
+
+	@Test
 	void idsThatFabricLoaderUsesAreRefused() {
 		assertEquals(List.of("fabricloader", "java"), disabled(resolve(jar("java"), jar("fabricloader"))));
 	}

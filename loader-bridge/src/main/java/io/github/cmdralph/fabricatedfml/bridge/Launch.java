@@ -10,11 +10,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
+import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
@@ -31,6 +35,8 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
+import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
+import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
 import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
@@ -58,6 +64,9 @@ final class Launch {
 	private Seams seams;
 	private Path runtime;
 	private Environment environment;
+	private List<String> versions;
+	private List<Installed> fabric;
+	private Map<String, List<String>> fabricAdditions;
 	private Translator translator;
 	// By jar: a mod is looked at again when another turns out broken.
 	private final Set<String> translated = new HashSet<>();
@@ -87,12 +96,14 @@ final class Launch {
 		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
 				platform.loaders());
 		seams = Seams.parse(text("seams.json"));
-		translator = new Translator(platform, seams, loader.isClient(), cache, List.of(build, "minecraft " + installed.get("minecraft"),
-				"loader " + installed.get("fabricloader"), "fabric-api " + installed.get("fabric-api"), "java " + Runtime.version().feature(),
-				config.config().fingerprint()));
+		versions = List.of(build, "minecraft " + installed.get("minecraft"), "loader " + installed.get("fabricloader"),
+				"fabric-api " + installed.get("fabric-api"), "java " + Runtime.version().feature(), config.config().fingerprint());
+		translator = new Translator(platform, seams, loader.isClient(), cache, versions);
+		fabric = loader.mods();
 
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
+		environment = environment.askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome = settle(config.config());
 		add(outcome);
 		write(outcome);
@@ -190,9 +201,13 @@ final class Launch {
 		all.addAll(libraries.stream().map(Library::path).toList());
 		try (OpenJars jars = new OpenJars(all); OpenJars platformJar = new OpenJars(List.of(runtime)); LoaderBridge.Libraries classPath = loader.libraries()) {
 			ClassShapes shapes = ClassShapes.parse(text("shapes.json"));
-			World world = new World(shapes.over(loader.gameClasses()).memoised(), platformJar.or(classPath), loader.modClasses().or(jars),
-					ClassTweaks.read(platformJar.get(runtime).readText(FILES + "runtime.classtweaker")),
-					shapes.withConstructors(additions(platformJar.get(runtime).readText(FILES + "additions.json"))));
+			ClassBytesSource game = shapes.over(loader.gameClasses()).memoised();
+			if (fabricAdditions == null) fabricAdditions = fabricAdditions(game);
+			ClassTweaks tweaks = ClassTweaks.read(platformJar.get(runtime).readText(FILES + "runtime.classtweaker"));
+			tweaks.addAll(InstalledMods.tweaks(fabric));
+			Map<String, List<String>> added = additions(Json.parseObject(platformJar.get(runtime).readText(FILES + "additions.json"), Integer.MAX_VALUE));
+			fabricAdditions.forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
+			World world = new World(game, platformJar.or(classPath), loader.modClasses().or(jars), tweaks, shapes.withConstructors(added));
 			List<Translated> result = translator.translate(mods, libraries, jars, world, ids);
 			for (Translated one : result) {
 				if (!one.fromCache()) translated.add(one.mod().sha256());
@@ -202,10 +217,28 @@ final class Launch {
 		}
 	}
 
-	private static Map<String, List<String>> additions(String text) throws JsonException {
+	/** What the Fabric mods' mixins add to the game, looked at again only when one of the mods changes. */
+	private Map<String, List<String>> fabricAdditions(ClassBytesSource game) throws IOException {
+		List<String> parts = new ArrayList<>(versions);
+		parts.add(loader.isClient() ? "client" : "server");
+		boolean packed = true;
+		for (Path jar : new TreeSet<>(loader.jars())) {
+			// A folder, as in a development environment, may change at any time.
+			if (Files.isDirectory(jar)) packed = false;
+			else parts.add(cache.sha256(jar));
+		}
+		String name = TranslationCache.entryName("fabric-mods", Hashing.sha256(String.join("\n", parts)));
+		TranslationCache.Entry known = packed ? cache.lookup(name).orElse(null) : null;
+		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> found) return additions(found);
+		Map<String, List<String>> additions = InstalledMods.additions(fabric, new ClassIndex(game.or(loader.modClasses())), loader.isClient());
+		if (packed) cache.store(name, Map.of(), Map.of("additions", new TreeMap<>(additions)));
+		return additions;
+	}
+
+	private static Map<String, List<String>> additions(Map<?, ?> json) {
 		Map<String, List<String>> additions = new HashMap<>();
-		Json.parseObject(text, Integer.MAX_VALUE).forEach((target, members) -> {
-			if (members instanceof List<?> list) additions.put(target, list.stream().map(String::valueOf).toList());
+		json.forEach((target, members) -> {
+			if (members instanceof List<?> list) additions.put(String.valueOf(target), new ArrayList<>(list.stream().map(String::valueOf).toList()));
 		});
 		return additions;
 	}

@@ -20,6 +20,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.LanguageAdapter;
@@ -92,11 +93,11 @@ public final class LoaderBridge {
 		return FabricLoader.getInstance().getModContainer(modId).orElseThrow().getOrigin().getPaths().get(0);
 	}
 
-	/** The jars of the installed mods that aren't inside another. */
+	/** The jars of the installed mods that aren't inside another, without the game and Java. */
 	public Set<Path> jars() throws IOException {
 		Set<Path> jars = new HashSet<>();
 		for (ModContainer mod : loader.getAllMods()) {
-			if (mod.getOrigin().getKind() != ModOrigin.Kind.PATH) continue;
+			if (mod.getMetadata().getType().equals("builtin") || mod.getOrigin().getKind() != ModOrigin.Kind.PATH) continue;
 			for (Path path : mod.getOrigin().getPaths()) if (Files.exists(path)) jars.add(path.toRealPath());
 		}
 		return jars;
@@ -109,6 +110,23 @@ public final class LoaderBridge {
 			for (String config : mod.getMetadata().getMixinConfigs(loader.getEnvironmentType())) configs.put(config, mod.getMetadata().getId());
 		}
 		return configs;
+	}
+
+	/** What the checks need of every installed Fabric mod. */
+	public List<Installed> mods() {
+		List<Installed> mods = new ArrayList<>();
+		for (ModContainerImpl mod : loader.getModsInternal()) {
+			if (mod.getMetadata().getType().equals("builtin")) continue;
+			mods.add(new Installed(List.copyOf(mod.getMetadata().getMixinConfigs(loader.getEnvironmentType())), mod.getMetadata().getClassTweaker(), path -> {
+				try {
+					Path file = mod.findPath(path).orElse(null);
+					return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
+				} catch (IOException e) {
+					return null;
+				}
+			}));
+		}
+		return mods;
 	}
 
 	/** The game's classes as they are before any transformation. They can't be loaded yet. */

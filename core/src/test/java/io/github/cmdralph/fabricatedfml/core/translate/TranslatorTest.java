@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -93,17 +94,28 @@ class TranslatorTest {
 	}
 
 	private List<Translator.Translated> translate(Path... jars) throws IOException {
+		return rounds(List.of(jars)).get(0);
+	}
+
+	/** One launch that translates several times, each time with these jars. */
+	@SafeVarargs
+	private List<List<Translator.Translated>> rounds(List<Path>... rounds) throws IOException {
 		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, client, cache, List.of("build 1"));
+		List<List<Translator.Translated>> results = new ArrayList<>();
+		for (List<Path> jars : rounds) results.add(translate(cache, translator, jars));
+		cache.finish(3);
+		return results;
+	}
+
+	private List<Translator.Translated> translate(TranslationCache cache, Translator translator, List<Path> jars) throws IOException {
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
 		for (Path jar : jars) discovery.add(jar);
 		assertEquals(List.of(), discovery.refused());
 		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>());
-		try (OpenJars open = new OpenJars(Stream.concat(Stream.of(jars), libraries.stream().map(Discovery.Library::path)).toList())) {
+		try (OpenJars open = new OpenJars(Stream.concat(jars.stream(), libraries.stream().map(Discovery.Library::path)).toList())) {
 			ClassBytesSource mods = ((ClassBytesSource) fabric::get).or(open);
-			List<Translator.Translated> result = new Translator(TestPlatform.PLATFORM, SEAMS, client, cache, List.of("build 1"))
-					.translate(discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of()), Set.of());
-			cache.finish(3);
-			return result;
+			return translator.translate(discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of()), Set.of());
 		}
 	}
 
@@ -236,6 +248,28 @@ class TranslatorTest {
 		assertTrue(verdict.unproven().get(0).startsWith("a library it bundles: ") && verdict.unproven().get(0).contains("gone"), verdict.unproven().get(0));
 	}
 
+	@Test
+	void aBrokenModLeavesTheOthersInTheCache() throws IOException {
+		Path user = callerOfAdded();
+		// Two rounds, as when the mod that adds something turns out broken: with it, then without.
+		for (int launch = 1; launch <= 3; launch++) {
+			boolean cached = launch > 1;
+			List<List<Translator.Translated>> rounds = rounds(List.of(user, adder("added")), List.of(user));
+			for (List<Translator.Translated> round : rounds) {
+				assertTrue(round.stream().allMatch(one -> one.fromCache() == cached), "launch " + launch + ": " + round);
+			}
+			assertEquals(0, rounds.get(0).get(0).verdict().broken().size());
+			assertEquals(1, rounds.get(1).get(0).verdict().broken().size());
+		}
+	}
+
+	@Test
+	void aRoundUsesWhatAnEarlierOneFound() throws IOException {
+		Path alone = mod("alone", null, type("alone/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "open")));
+		Path broken = mod("broken", null, type("broken/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "gone")));
+		assertTrue(rounds(List.of(alone, broken), List.of(alone)).get(1).get(0).fromCache());
+	}
+
 	/** A mod whose mixin gives the game's level a static-looking method of this name. */
 	private Path adder(String method) throws IOException {
 		byte[] mixin = type("adder/LevelMixin", null, writer -> {
@@ -255,9 +289,9 @@ class TranslatorTest {
 				.bytes("adder/LevelMixin.class", mixin).write(folder.resolve("adder.jar"));
 	}
 
-	@Test
-	void whatOneModsMixinsAddIsThereForAnother() throws IOException {
-		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> {
+	/** A mod that calls game.Level.added() as soon as it is loaded. */
+	private Path callerOfAdded() throws IOException {
+		return mod("user", null, type("user/Main", "Lapi/Mod;", writer -> {
 			MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
 			code.visitCode();
 			code.visitInsn(Opcodes.ACONST_NULL);
@@ -267,6 +301,11 @@ class TranslatorTest {
 			code.visitMaxs(1, 0);
 			code.visitEnd();
 		}));
+	}
+
+	@Test
+	void whatOneModsMixinsAddIsThereForAnother() throws IOException {
+		Path user = callerOfAdded();
 		assertEquals(1, translate(user).get(0).verdict().broken().size());
 		assertEquals(List.of(), translate(user, adder("added")).get(0).verdict().broken());
 		List<Translator.Translated> again = translate(user, adder("added"));

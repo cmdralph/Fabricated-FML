@@ -2,6 +2,8 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +18,7 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
@@ -23,7 +26,7 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  * The seams of this build and what makes a mod need each.
  *
  * <p>A trigger is a class ({@code pkg/Event}: the mod's code names it), a member ({@code pkg/Owner.name}: the code uses
- * it) or an override ({@code name(args)ret}: a class of the mod declares such a method). A seam without triggers is
+ * it, through that class or one below) or an override ({@code name(args)ret}: a class of the mod declares such a method). A seam without triggers is
  * always there, since the platform's own code needs it.
  */
 public final class Seams {
@@ -37,10 +40,16 @@ public final class Seams {
 
 	private final List<Seam> all;
 	private final Set<String> triggers = new TreeSet<>();
+	/** The owners of the triggers that are members, by the member's name. */
+	private final Map<String, List<String>> owners = new HashMap<>();
 
 	private Seams(List<Seam> all) {
 		this.all = List.copyOf(all);
 		for (Seam seam : all) triggers.addAll(seam.triggers());
+		for (String trigger : triggers) {
+			int dot = trigger.indexOf('.');
+			if (dot >= 0) owners.computeIfAbsent(trigger.substring(dot + 1), name -> new ArrayList<>()).add(trigger.substring(0, dot));
+		}
 	}
 
 	public static Seams parse(String text) throws JsonException {
@@ -68,17 +77,21 @@ public final class Seams {
 		return all.stream().filter(seam -> seam.triggers().isEmpty() || seam.triggers().stream().anyMatch(hit::contains)).toList();
 	}
 
-	/** Adds the triggers a class hits to {@code hit}. */
-	public void collect(ClassNode node, Set<String> hit) {
+	/**
+	 * Adds the triggers a class hits to {@code hit}.
+	 *
+	 * @param world tells which class is below which
+	 */
+	public void collect(ClassNode node, ClassIndex world, Set<String> hit) {
 		for (MethodNode method : node.methods) {
 			add(method.name + method.desc, hit);
 			// A listener names its event in its descriptor only, if it never uses it.
 			for (String type : types(method.desc)) add(type, hit);
 			for (AbstractInsnNode insn : method.instructions) {
 				if (insn instanceof MethodInsnNode call) {
-					member(call.owner, call.name, hit);
+					member(call.owner, call.name, world, hit);
 				} else if (insn instanceof FieldInsnNode field) {
-					member(field.owner, field.name, hit);
+					member(field.owner, field.name, world, hit);
 				} else if (insn instanceof TypeInsnNode type) {
 					add(type.desc, hit);
 				} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof org.objectweb.asm.Type type) {
@@ -86,7 +99,7 @@ public final class Seams {
 				} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
 					for (Object argument : dynamic.bsmArgs) {
 						if (argument instanceof org.objectweb.asm.Handle handle) {
-							member(handle.getOwner(), handle.getName(), hit);
+							member(handle.getOwner(), handle.getName(), world, hit);
 							for (String name : types(handle.getDesc())) add(name, hit);
 						}
 					}
@@ -95,9 +108,18 @@ public final class Seams {
 		}
 	}
 
-	private void member(String owner, String name, Set<String> hit) {
+	private void member(String owner, String name, ClassIndex world, Set<String> hit) {
 		add(owner, hit);
-		add(owner + "." + name, hit);
+		for (String declarer : owners.getOrDefault(name, List.of())) {
+			if (isBelow(owner, declarer, world, new HashSet<>())) hit.add(declarer + "." + name);
+		}
+	}
+
+	private static boolean isBelow(String type, String above, ClassIndex world, Set<String> seen) {
+		if (type.equals(above)) return true;
+		if (!seen.add(type)) return false;
+		List<String> supertypes = world.supertypes(type);
+		return supertypes != null && supertypes.stream().anyMatch(one -> isBelow(one, above, world, seen));
 	}
 
 	private void add(String trigger, Set<String> hit) {
