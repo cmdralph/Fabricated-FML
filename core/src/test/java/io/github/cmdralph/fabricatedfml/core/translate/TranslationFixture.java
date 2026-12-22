@@ -18,6 +18,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
@@ -113,6 +114,20 @@ class TranslationFixture {
 			}
 		}, 0);
 		return writer.toByteArray();
+	}
+
+	/** Gives a mixin these interfaces by {@code @Implements}, all with the prefix {@code soft$}. */
+	static void addImplements(ClassWriter writer, List<String> interfaces) {
+		AnnotationVisitor all = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Implements;", false);
+		AnnotationVisitor each = all.visitArray("value");
+		for (String name : interfaces) {
+			AnnotationVisitor one = each.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/Interface;");
+			one.visit("iface", Type.getObjectType(name));
+			one.visit("prefix", "soft$");
+			one.visitEnd();
+		}
+		each.visitEnd();
+		all.visitEnd();
 	}
 
 	/** A mixin into {@code target} that gives it an empty method of this name. */

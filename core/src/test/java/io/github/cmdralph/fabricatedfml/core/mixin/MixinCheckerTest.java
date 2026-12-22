@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
@@ -228,7 +231,7 @@ class MixinCheckerTest {
 	@Test
 	void reportsWhatMixinsAddToTheirTargets() {
 		MixinFixture fixture = MixinFixture.of("""
-				package mod;
+				package other;
 				public interface Extra {
 					void extra();
 					int soft();
@@ -236,7 +239,7 @@ class MixinCheckerTest {
 				""", source("""
 				@Mixin(Thing.class)
 				@Implements(@Interface(iface = Runnable.class, prefix = "soft$"))
-				abstract class M implements Extra {
+				abstract class M implements other.Extra {
 					@Unique private int added;
 					@Unique private M next;
 					@Shadow private int count;
@@ -252,19 +255,85 @@ class MixinCheckerTest {
 		MixinChecker.Result result = fixture.check(config("M", "Getter"));
 		assertClean(result);
 		List<String> added = result.additions().get(THING);
-		assertEquals(Set.of("mod/Extra", "java/lang/Runnable", "added:I", "next:Lgame/Thing;", "extra()V", "soft()I", "run()V",
+		assertEquals(Set.of("other/Extra", "java/lang/Runnable", "added:I", "next:Lgame/Thing;", "extra()V", "soft()I", "run()V",
 				"of(Lgame/Thing;)Lgame/Thing;", "mod/Getter", "getCount()I", "callHelper(I)V"), Set.copyOf(added), added.toString());
 	}
+
+	private static final String GONE = "package gone;\npublic interface Gone { void go(); }\n";
+	/** Mixin only logs what goes wrong with these mixins, but not what the JVM says of their targets. */
+	private static final String NOT_REQUIRED = "{\"package\": \"mod\", \"mixins\": [\"M\"]}";
 
 	/** The JVM refuses the target then, whatever the config says of the mixin. */
 	@Test
 	void anInterfaceThatIsNotThereKeepsTheTargetFromLoading() {
-		String gone = "package other;\npublic interface Gone {}\n";
-		MixinFixture hard = MixinFixture.of(gone, source("@Mixin(Thing.class)\nabstract class M implements other.Gone {}"));
-		assertBroken(hard.check("{\"package\": \"mod\", \"mixins\": [\"M\"]}"), "other/Gone");
-		MixinFixture soft = MixinFixture.of(gone, source("@Mixin(Thing.class)\n@Implements(@Interface(iface = other.Gone.class, prefix = \"soft$\"))\nabstract class M {}"));
-		assertBroken(soft.check(config("M")), "other/Gone");
-		assertWarning(hard.check("{\"package\": \"mod\", \"mixins\": [\"M\"], \"plugin\": \"mod.Plugin\"}"), "other/Gone");
+		MixinFixture hard = MixinFixture.of(GONE, source("@Mixin(Thing.class)\nabstract class M implements gone.Gone {}"));
+		assertBroken(hard.check(NOT_REQUIRED), "gone/Gone");
+		assertWarning(hard.check("{\"package\": \"mod\", \"mixins\": [\"M\"], \"plugin\": \"mod.Plugin\"}"), "gone/Gone");
+	}
+
+	@Test
+	void anInterfaceHasToFitItsTargetAsTheJvmSeesIt() {
+		String more = "package other;\npublic interface More extends gone.Gone {}\n";
+		String most = "package other;\npublic interface Most extends More {}\n";
+		assertBroken(MixinFixture.of(GONE, more, most, source("@Mixin(Thing.class)\nabstract class M implements other.Most {}")).check(NOT_REQUIRED), "gone/Gone");
+		assertBroken(MixinFixture.of(GONE, more, source("@Mixin(Thing.class)\ninterface M extends other.More { @Accessor int getCount(); }")).check(NOT_REQUIRED), "gone/Gone");
+		assertBroken(MixinFixture.of("package mod;\npublic interface Inside {}\n", source("@Mixin(Thing.class)\nabstract class M implements Inside {}"))
+				.check(NOT_REQUIRED), "mod/Inside");
+		assertBroken(MixinFixture.of("package other;\npublic sealed interface Closed permits Only {}\n", "package other;\npublic final class Only implements Closed {}\n",
+				source("@Mixin(Thing.class)\nabstract class M {}")).giving("mod/M", "other/Closed").check(NOT_REQUIRED), "other/Closed");
+		assertBroken(MixinFixture.of("package other;\ninterface Hidden {}\n", source("@Mixin(Thing.class)\nabstract class M {}"))
+				.giving("mod/M", "other/Hidden").check(NOT_REQUIRED), "other/Hidden");
+		assertBroken(MixinFixture.of("package other;\npublic class Solid {}\n", source("@Mixin(Thing.class)\nabstract class M {}"))
+				.giving("mod/M", "other/Solid").check(NOT_REQUIRED), "other/Solid");
+	}
+
+	/** An accessor is in the mixin package and rarely public: Mixin sees to both. */
+	@Test
+	void whatMixinMakesOfAnAccessorFits() {
+		MixinFixture fixture = MixinFixture.of("package game;\ninterface Near {}\n", "package mod;\ninterface Beside {}\n",
+				source("@Mixin(Thing.class)\ninterface First { @Accessor int getCount(); }"),
+				source("@Mixin(Thing.class)\ninterface Second extends First { @Accessor(\"count\") int alsoCount(); }"),
+				source("@Mixin(Thing.class)\nabstract class M implements First {}"),
+				source("@Mixin(Thing.class)\nabstract class ByPackage {}")).giving("mod/ByPackage", "game/Near");
+		assertClean(fixture.check(config("First", "Second", "M", "ByPackage")));
+	}
+
+	/** Mixin fails to prepare such a mixin, says so in the log and leaves it out; the target loads. */
+	@Test
+	void aMixinWhoseSoftInterfaceIsNotThereIsLeftOut() {
+		String soft = "@Implements(@Interface(iface = %s.class, prefix = \"soft$\"))\n";
+		String body = "{\n	@Shadow private int missing;\n	public void soft$go() {}\n	public void added() {}\n}";
+		MixinFixture fixture = MixinFixture.of(GONE, "package other;\npublic interface More extends gone.Gone {}\n",
+				source("@Mixin(Thing.class)\n" + soft.formatted("gone.Gone") + "abstract class M " + body),
+				source("@Mixin(Thing.class)\n" + soft.formatted("other.More") + "abstract class Far " + body));
+		for (String name : List.of("M", "Far")) {
+			MixinChecker.Result result = fixture.check(config(name));
+			assertWarning(result, "gone/Gone");
+			assertEquals(1, result.problems().size(), result.problems().toString());
+			assertEquals(List.of(), result.additions().getOrDefault(THING, List.of()));
+		}
+	}
+
+	/** Mixin refuses to change them; in a required config that ends the launch. */
+	@Test
+	void aClassOfJavaIsNoTarget() {
+		MixinFixture fixture = MixinFixture.of(GONE, source("@Mixin(java.util.ArrayList.class)\nabstract class M implements gone.Gone { @Shadow private int missing; }"));
+		for (String config : List.of(config("M"), NOT_REQUIRED)) {
+			MixinChecker.Result result = fixture.check(config);
+			assertEquals(1, result.problems().size(), result.problems().toString());
+			assertEquals(config.contains("true"), result.problems().get(0).broken());
+			assertTrue(result.problems().get(0).message().contains("class of Java"), result.problems().toString());
+		}
+	}
+
+	/** Fields of NeoForge's that are static carry the mark for Mixin to take them. */
+	@Test
+	void aSyntheticFieldCountsAsAddedUnlessItIsPrivate() {
+		ClassWriter mixin = new ClassWriter(0);
+		new ClassReader(MixinFixture.of(thingMixin("")).bytes("mod/M")).accept(mixin, 0);
+		mixin.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, "OPEN", "I", null, null).visitEnd();
+		mixin.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC, "hidden", "I", null, null).visitEnd();
+		assertEquals(Map.of(THING, List.of("OPEN:I")), Additions.of("mod/M", mixin.toByteArray()));
 	}
 
 	@Test

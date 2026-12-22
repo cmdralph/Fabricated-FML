@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -280,6 +281,24 @@ class SettlingFoldersTest {
 				})));
 		add("ext.jar", TranslationFixture.mod("ext", "[[mixins]]\nconfig = \"ext.json\"", TranslationFixture.mixinAdding("ext/mixin/ApiMixin", "core/Api", "bonus"))
 				.text("ext.json", "{\"package\": \"ext.mixin\", \"mixins\": [\"ApiMixin\"]}"));
+		assertEquals(List.of("core.jar", "ext.jar"), settle());
+	}
+
+	/** While the interface isn't there, Mixin leaves the mixin out. */
+	@Test
+	void whatAMixinAddsIsSeenAgainWhenItsInterfaceIsBack() throws Exception {
+		ClassWriter soft = new ClassWriter(0);
+		soft.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, "core/Soft", null, TranslationFixture.OBJECT, null);
+		add("aaa.jar", broken(TranslationFixture.mod("aaa", "", TranslationFixture.type("core/Api", null, writer -> { })), "aaa"));
+		add("core.jar", TranslationFixture.mod("core", "", TranslationFixture.type("core/Api", null, writer -> TranslationFixture.uses(writer, "own", "game/Level", "open")),
+				soft.toByteArray(), TranslationFixture.type("core/Main", "Lapi/Mod;", writer -> {
+					TranslationFixture.uses(writer, "<clinit>", "core/Api", "own()V");
+					TranslationFixture.uses(writer, "<init>", "game/Level", "bonus()V");
+				})));
+		add("ext.jar", TranslationFixture.mod("ext", "[[mixins]]\nconfig = \"ext.json\"", TranslationFixture.mixin("ext/mixin/LevelMixin", List.of("game/Level"), writer -> {
+			TranslationFixture.addImplements(writer, List.of("core/Soft"));
+			TranslationFixture.uses(writer, "bonus", "game/Level", "open");
+		})).text("ext.json", "{\"package\": \"ext.mixin\", \"mixins\": [\"LevelMixin\"]}"));
 		assertEquals(List.of("core.jar", "ext.jar"), settle());
 	}
 

@@ -53,7 +53,7 @@ final class Workplace implements Closeable {
 			this.tweaks = ClassTweaks.read(jar.readText("fabricated-fml/runtime.classtweaker"));
 			this.tweaks.addAll(tweaks);
 			Map<String, List<String>> added = additions(Json.parseObject(jar.readText("fabricated-fml/additions.json"), Integer.MAX_VALUE));
-			fabric.of(game).forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
+			fabric.of(game.or(classPath)).forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
 			additions = shapes.withConstructors(added);
 			packages = new Packages(loader::gameHasPackage, () -> Stream.of(platform.names(), classPath.names()));
 		} catch (Throwable e) {

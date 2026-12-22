@@ -18,18 +18,24 @@ final class CheckContext {
 	private final Map<String, TargetClass> targets = new HashMap<>();
 	/** By target, then by the mixin that adds them. */
 	private final Map<String, Map<String, Set<String>>> added = new LinkedHashMap<>();
-	private final Function<String, List<String>> mixinTargets;
+	private final Function<String, MixinClass> mixins;
 
-	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, List<String>> mixinTargets) {
+	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, MixinClass> mixins) {
 		this.world = world;
 		this.findings = findings;
 		this.budget = budget;
-		this.mixinTargets = mixinTargets;
+		this.mixins = mixins;
+	}
+
+	/** Another of the mod's mixin classes, listed in this config or another; {@code null} where the class is none. */
+	MixinClass mixin(String name) {
+		return mixins.apply(name);
 	}
 
 	/** The targets of another of the mod's mixin classes; empty where the class is none. */
 	List<String> mixinTargets(String name) {
-		return mixinTargets.apply(name);
+		MixinClass mixin = mixin(name);
+		return mixin == null ? List.of() : mixin.targets();
 	}
 
 	ClassIndex world() {

@@ -41,6 +41,7 @@ public final class InstalledMods {
 						.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 			}
 		}
+		additions.values().removeIf(List::isEmpty);
 		additions.replaceAll((target, added) -> added.stream().distinct().sorted().toList());
 		return additions;
 	}

@@ -26,6 +26,11 @@ import javax.tools.SimpleJavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /** A made-up game in package {@code game} and a mod's mixins in package {@code mod}, compiled when a test runs. */
@@ -141,12 +146,28 @@ final class MixinFixture {
 		return of(thingMixin(members)).check(config("M"));
 	}
 
+	/** Gives a class one more interface, for what the compiler refuses. */
+	MixinFixture giving(String type, String more) {
+		ClassWriter writer = new ClassWriter(0);
+		new ClassReader(classes.get(type)).accept(new ClassVisitor(Opcodes.ASM9, writer) {
+			@Override
+			public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
+				List<String> all = new ArrayList<>(List.of(interfaces));
+				all.add(more);
+				super.visit(version, access, name, signature, superName, all.toArray(String[]::new));
+			}
+		}, 0);
+		classes.put(type, writer.toByteArray());
+		return this;
+	}
+
 	byte[] bytes(String internalName) {
 		return classes.get(internalName);
 	}
 
+	/** The world has the mod's classes as well, but none of package {@code gone}. */
 	MixinChecker checker(boolean client) {
-		ClassIndex world = new ClassIndex(name -> name.startsWith("game/") ? classes.get(name) : null);
+		ClassIndex world = new ClassIndex(name -> name.startsWith("gone/") ? null : classes.get(name));
 		return new MixinChecker(world, name -> name.startsWith("mod/") ? classes.get(name) : null, name -> false, client);
 	}
 
@@ -212,7 +233,7 @@ final class MixinFixture {
 
 	private static JavaFileObject unit(String source) {
 		Matcher pack = Pattern.compile("package ([\\w.]+);").matcher(source);
-		Matcher type = Pattern.compile("^\\s*(?:public |abstract |final )*(?:class|@?interface|enum) (\\w+)", Pattern.MULTILINE)
+		Matcher type = Pattern.compile("^\\s*(?:public |abstract |final |sealed )*(?:class|@?interface|enum) (\\w+)", Pattern.MULTILINE)
 				.matcher(source);
 		Matcher oneLine = Pattern.compile("public (?:class|@interface|interface|enum) (\\w+)").matcher(source);
 		assertTrue(pack.find(), source);

@@ -102,18 +102,20 @@ public final class MixinChecker {
 		for (String problem : parentProblems) findings.add(Failure.WARNING, "", "", problem);
 		if (isItsOwnParent(configName, config)) {
 			findings.add(Failure.INJECTION, "", "", "the config names itself as its parent");
-			return result(findings, new CheckContext(world, findings, checking, this::targetsOf), Set.of());
+			return result(findings, new CheckContext(world, findings, checking, this::mixin), Set.of());
 		}
-		CheckContext context = new CheckContext(world, findings, checking, this::targetsOf);
+		CheckContext context = new CheckContext(world, findings, checking, this::mixin);
 		if (config.needsNewerMixin()) {
 			findings.add(Failure.MIXIN, "", "", "the config needs Mixin " + config.minVersion() + ", newer than " + MixinConfig.MIXIN_VERSION);
 			return result(findings, context, Set.of());
 		}
 		Set<String> targets = new LinkedHashSet<>();
-		List<MixinClass> mixins = read(config, resources, findings);
-		for (MixinClass mixin : mixins) {
+		List<MixinClass> mixins = new ArrayList<>();
+		for (MixinClass mixin : read(config, resources, findings)) {
 			targets.addAll(mixin.targets());
-			guard(findings, mixin.name(), "", () -> collectAdditions(context, mixin));
+			guard(findings, mixin.name(), "", () -> {
+				if (collectAdditions(context, mixin)) mixins.add(mixin);
+			});
 		}
 		InjectorGroups groups = new InjectorGroups();
 		for (MixinClass mixin : mixins) {
@@ -137,7 +139,7 @@ public final class MixinChecker {
 			return Map.of();
 		}
 		Findings ignored = new Findings(configName, false, false);
-		CheckContext context = new CheckContext(world, ignored, checking, this::targetsOf);
+		CheckContext context = new CheckContext(world, ignored, checking, this::mixin);
 		for (MixinClass mixin : read(config, resources, ignored)) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
 		return context.additions();
 	}
@@ -234,20 +236,24 @@ public final class MixinChecker {
 		return Refmap.NONE;
 	}
 
-	/** The targets of one of the jar's mixin classes, listed in this config or another. */
-	private List<String> targetsOf(String name) {
+	private MixinClass mixin(String name) {
 		try {
 			byte[] data = mod.read(name);
-			if (data == null) return List.of();
+			if (data == null) return null;
 			reading.spend(data.length);
-			MixinClass mixin = MixinClass.read(name, data, Refmap.NONE, new Findings("", false, false));
-			return mixin == null ? List.of() : mixin.targets();
+			return MixinClass.read(name, data, Refmap.NONE, new Findings("", false, false));
 		} catch (IOException e) {
-			return List.of();
+			return null;
 		}
 	}
 
-	private void collectAdditions(CheckContext context, MixinClass mixin) {
+	/** @return whether Mixin uses the mixin at all */
+	private boolean collectAdditions(CheckContext context, MixinClass mixin) {
+		String missing = InterfaceChecks.missingSoft(context, mixin);
+		if (missing != null) {
+			context.findings().add(Failure.WARNING, mixin.name(), "", "Mixin leaves it out, as its @Implements needs " + missing + ", which isn't there");
+			return false;
+		}
 		for (String name : mixin.targets()) {
 			// Loaded before there are any mixins.
 			if (name.startsWith("java/")) continue;
@@ -255,6 +261,7 @@ public final class MixinChecker {
 			// One that isn't there is listed all the same: with it the mixin may add something.
 			context.add(name, mixin.name(), target == null ? List.of() : Additions.of(mixin, name, target.isInterface(), adding, context.budget()));
 		}
+		return true;
 	}
 
 	private static int members(MixinClass mixin) {
@@ -268,8 +275,12 @@ public final class MixinChecker {
 			if (!mixin.pseudo()) missingTarget(context.findings(), config, mixin, name, mustExist);
 			return;
 		}
+		if (name.startsWith("java/")) {
+			context.findings().add(Failure.MIXIN, mixin.name(), name, "Mixin can't change a class of Java itself");
+			return;
+		}
 		HierarchyCheck.check(context, mixin, target);
-		checkInterfaces(context, mixin, name);
+		InterfaceChecks.check(context, config, mixin, name);
 		MemberChecks.check(context, config, mixin, target);
 		for (MethodNode method : mixin.node().methods) {
 			AnnotationNode injector = InjectorType.annotation(method);
@@ -278,27 +289,9 @@ public final class MixinChecker {
 		}
 	}
 
-	/** The JVM loads no class one of whose interfaces is missing. */
-	private void checkInterfaces(CheckContext context, MixinClass mixin, String target) {
-		for (String name : mixin.interfaces()) {
-			context.budget().spend(1);
-			if (context.world().contains(name) || isInJar(name)) continue;
-			context.findings().add(Failure.INJECTION, mixin.name(), target, "the mixin gives it the interface " + name + ", which isn't there");
-		}
-	}
-
-	private boolean isInJar(String name) {
-		try {
-			return mod.read(name) != null;
-		} catch (IOException e) {
-			return false;
-		}
-	}
-
 	private static void missingTarget(Findings findings, MixinConfig config, MixinClass mixin, String target, boolean mustExist) {
 		findings.add(mustExist && config.isRequired() ? Failure.MIXIN : Failure.WARNING, mixin.name(), target, "the game has no class " + target);
 	}
-
 
 	/** Runs a part of the check; input too strange or too large for it is a warning, never an exception. */
 	private static void guard(Findings findings, String mixin, String target, Runnable part) {
