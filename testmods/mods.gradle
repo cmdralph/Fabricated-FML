@@ -1,8 +1,9 @@
-// The test mods of one Minecraft version: ffmltest, and three broken mods that the translator has to disable.
+// The test mods of one Minecraft version: ffmltest, one that needs a Fabric mod, and three broken ones that the translator
+// has to disable.
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/src"
-def brokenMods = [brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep']
+def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
@@ -31,7 +32,7 @@ tasks.named('jar', Jar) {
 	archiveBaseName = 'ffmltest'
 }
 
-brokenMods.each { setName, id ->
+otherMods.each { setName, id ->
 	def set = sourceSets.create(setName) {
 		java.srcDirs = ["${shared}/${id}/java"]
 		resources.srcDirs = ["${shared}/${id}/resources"]
