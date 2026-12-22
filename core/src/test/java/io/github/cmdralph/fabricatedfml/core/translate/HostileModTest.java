@@ -447,6 +447,21 @@ class HostileModTest {
 		}
 	}
 
+	/** What is known of it from the launch before is of no use beside another mod that adds to the game, and isn't kept. */
+	@Test
+	void whatIsKnownFromBeforeIsNotCountedWhereItIsOfNoUse() throws IOException {
+		Path large = jar("large", mod("large", "", type("large/Main", null, writer -> {
+			for (int i = 0; i < 2500; i++) uses(writer, "m" + i, "gone/N" + i, "x()V");
+		})));
+		Path adder = jar("adder", mod("adder", "[[mixins]]\nconfig = \"adder.json\"", TranslationFixture.mixinAdding("adder/mixin/LevelMixin", "game/Level", "more"))
+				.text("adder.json", "{\"package\": \"adder.mixin\", \"mixins\": [\"LevelMixin\"]}"));
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 700 << 10);
+		assertEquals(List.of(), launch(large).get("large").verdict().broken());
+		assertEquals(List.of(), launch(large, adder).get("large").verdict().broken());
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 350 << 10);
+		assertEquals(List.of(Fence.TOO_LARGE), launch(large, adder).get("large").verdict().broken(), "it is too small to tell");
+	}
+
 	/** What it opens in the game has to be kept for the others' checks as well. */
 	@Test
 	void whatAnAccessTransformerOpensCountsAtTheNextLaunchToo() throws IOException {
@@ -581,7 +596,7 @@ class HostileModTest {
 		Files.write(jars.get(1), Arrays.copyOf(Files.readAllBytes(jars.get(1)), 40));
 		List<Translator.Translated> results = translate(cache, discovery, jars.get(3));
 		assertEquals(List.of("deleted", "cut", "late"), results.stream().map(one -> one.mod().file().first().id()).toList());
-		assertTrue(results.stream().allMatch(one -> one.isReplaced() && says(one.verdict().broken(), "changed")));
+		assertTrue(results.stream().allMatch(one -> one.lost() && says(one.verdict().broken(), "changed")));
 	}
 
 	/** The game's file system takes some names for others and throws at some. */

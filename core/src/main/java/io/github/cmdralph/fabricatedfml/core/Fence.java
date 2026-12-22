@@ -72,6 +72,16 @@ public final class Fence {
 		if (refused.containsKey(jar) && forgiven.add(jar)) refused.remove(jar);
 	}
 
+	/** Why a jar gets no result, whatever its other parts gave; null when it may have one. */
+	public String refusal(Object jar) {
+		return refused.get(jar);
+	}
+
+	/** Whether a jar ran out once more after it was forgiven, so that nothing beside it can be told any more. */
+	public boolean isRefusedForGood(Object jar) {
+		return refused.containsKey(jar) && forgiven.contains(jar);
+	}
+
 	/** Ends the work of a jar that has been given up. Called wherever work goes on for long. */
 	public static void check() {
 		if (Thread.currentThread() instanceof Worker worker && worker.stopped) throw new Stopped();

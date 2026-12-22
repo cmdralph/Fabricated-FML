@@ -527,6 +527,15 @@ public final class TranslationCache {
 		return sha;
 	}
 
+	/** Whether the file is there and has the hash it had when it was found. */
+	public boolean isStill(Path file, String sha) {
+		try {
+			return sha256(file).equals(sha);
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
 	/** Records the hash of a file this cache just wrote, so the next launch doesn't hash it again. */
 	private void remember(Path file, String sha) throws IOException {
 		hashMemo.put(memoKey(file), new Memo(stamp(file), sha, launch));

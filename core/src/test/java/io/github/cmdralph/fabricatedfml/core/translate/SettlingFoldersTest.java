@@ -6,16 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -51,6 +54,7 @@ class SettlingFoldersTest {
 	private Settling.Outcome outcome;
 	private int looks;
 	private IntConsumer beforeLook = look -> { };
+	private Consumer<String> beforeRead = type -> { };
 	private Fence.Limits limits = Fence.Limits.DEFAULT;
 
 	@BeforeEach
@@ -66,6 +70,7 @@ class SettlingFoldersTest {
 	/** Settles some of the jars, found in this order, and returns the names of those of which something loads. */
 	private List<String> settle(List<String> names) throws Exception {
 		TranslationFixture fixture = new TranslationFixture();
+		for (String type : List.of("game/First", "game/Last")) fixture.game.put(type, fixture.game.get("game/Level"));
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
 		for (String name : names) {
 			Path file = temp.resolve(name);
@@ -81,11 +86,21 @@ class SettlingFoldersTest {
 				assertTrue(++looks < 1000, "it never ends");
 				beforeLook.accept(looks);
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
-				World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
+				ClassBytesSource game = type -> {
+					beforeRead.accept(type);
+					return fixture.game.get(type);
+				};
+				World world = new World(game, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 				return translator.translate(mods, checked, libraries, open, world, ids);
 			});
 		}
 		return outcome.resolution().loaded().stream().map(one -> one.source()).sorted().toList();
+	}
+
+	private List<String> nextLaunch() throws Exception {
+		cache.finish(5);
+		start();
+		return settle();
 	}
 
 	private List<String> settle() throws Exception {
@@ -302,6 +317,125 @@ class SettlingFoldersTest {
 			TranslationFixture.uses(writer, "bonus", "game/Level", "open");
 		})).text("ext.json", "{\"package\": \"ext.mixin\", \"mixins\": [\"LevelMixin\"]}"));
 		assertEquals(List.of("core.jar", "ext.jar"), settle());
+	}
+
+	/** The bundled mod is quick, so what is known of it from the launch before is no reason to keep it. */
+	@Test
+	void aModThatTakesTooLongTakesItsWholeJarWithItAtEveryLaunch() throws Exception {
+		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
+		beforeRead = type -> {
+			while (type.equals("game/Slow")) Fence.check();
+		};
+		add("aaa.jar", broken(TranslationFixture.mod("aaa", "", TranslationFixture.type("good/Api", null, writer -> { })), "aaa"));
+		add("good.jar", TranslationFixture.mod("good", "", TranslationFixture.type("good/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")),
+				TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "good/Api", "hello()V"))));
+		add("slow.jar", TranslationFixture.mod("slow", "", TranslationFixture.type("slow/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Slow", "open")))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("quick", "1", "quick.jar")).bytes("quick.jar", mod("quick", "1", "").toBytes()));
+		assertEquals(List.of("good.jar"), settle());
+		for (int launch = 2; launch < 5; launch++) {
+			assertEquals(List.of("good.jar"), nextLaunch(), "launch " + launch);
+			assertEquals(Fence.TOO_LONG, reason("slow.jar"));
+			assertEquals(Fence.TOO_LONG, reason("slow.jar > quick.jar"));
+		}
+	}
+
+	/** Its main mod is tried again beside each that comes back, and the bundled one is there meanwhile. */
+	@Test
+	void aJarThatRunsOutForGoodIsNoFaultOfWhatIsTriedNext() throws Exception {
+		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
+		beforeRead = type -> {
+			while (type.equals("game/Slow") && looks > 1) Fence.check();
+		};
+		TestJars copies = mod("aaa", "1", "");
+		for (String id : List.of("slow", "yak", "zoo")) copies.bytes(id + "/Api.class", TranslationFixture.type(id + "/Api", null, writer -> { }));
+		add("aaa.jar", broken(copies, "aaa"));
+		add("slow.jar", using("slow", "game/Slow", "open", "slow/Api").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("quick", "1", "quick.jar"))
+				.bytes("quick.jar", mod("quick", "1", "").toBytes()));
+		add("yak.jar", using("yak", "zoo/Api", "hello()V", "yak/Api"));
+		add("zoo.jar", using("zoo", "game/Level", "open", "zoo/Api"));
+		assertEquals(List.of("yak.jar", "zoo.jar"), settle());
+		assertEquals(Fence.TOO_LONG, reason("slow.jar"));
+	}
+
+	/** A mod that needs its own copy of {@code api} and this member, and adds to the game. */
+	private static TestJars using(String id, String owner, String member, String api) {
+		return TranslationFixture.mod(id, "[[mixins]]\nconfig = \"" + id + ".json\"", TranslationFixture.mixinAdding(id + "/mixin/LevelMixin", "game/Level", id),
+				TranslationFixture.type(api, null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")),
+				TranslationFixture.type(id + "/Main", "Lapi/Mod;", writer -> {
+					TranslationFixture.uses(writer, "<clinit>", api, "hello()V");
+					TranslationFixture.uses(writer, "<init>", owner, member);
+				})).text(id + ".json", "{\"package\": \"" + id + ".mixin\", \"mixins\": [\"LevelMixin\"]}");
+	}
+
+	/** What was read of it then must not be kept for the jar it was before, which may come back. */
+	@Test
+	void aJarWrittenOverWhileOthersAreCheckedLeavesNoTrace() throws Exception {
+		add("core.jar", TranslationFixture.mod("core", "", TranslationFixture.type("core/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"))));
+		add("user.jar", TranslationFixture.mod("user", needs("user", "core", ""), TranslationFixture.type("user/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", "core/Api", "hello()V"))));
+		assertEquals(List.of("core.jar", "user.jar"), settle());
+		add("zoo.jar", using("zoo", "game/Level", "open", "zoo/Api"));
+		byte[] before = jars.get("core.jar");
+		beforeRead = type -> write("core.jar", new byte[before.length]);
+		assertEquals(List.of("zoo.jar"), nextLaunch());
+		assertTrue(reason("core.jar").contains("changed while the game was starting"), reason("core.jar"));
+		beforeRead = type -> { };
+		write("core.jar", before);
+		for (int launch = 3; launch < 5; launch++) assertEquals(List.of("core.jar", "user.jar", "zoo.jar"), nextLaunch(), "launch " + launch);
+	}
+
+	/** It is the same as before when all is done, but was not when it was read. */
+	@Test
+	void aJarWrittenAnewWhileItIsCheckedLeavesNoTrace() throws Exception {
+		add("good.jar", TranslationFixture.mod("good", "[[mixins]]\nconfig = \"good.json\"", TranslationFixture.mixinAdding("good/mixin/LevelMixin", "game/Level", "good"),
+				TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Last", "open")))
+				.text("META-INF/accesstransformer.cfg", "public game.First open\n").text("good.json", "{\"package\": \"good.mixin\", \"mixins\": [\"LevelMixin\"]}"));
+		byte[] before = jars.get("good.jar");
+		byte[] damaged = before.clone();
+		String text = new String(before, StandardCharsets.ISO_8859_1);
+		int name = text.indexOf("good.json");
+		while (!text.startsWith("PK\3\4", name - 30)) name = text.indexOf("good.json", name + 1);
+		Arrays.fill(damaged, name + "good.json".length(), text.indexOf("PK", name), (byte) 0x55);
+		List<String> reads = new ArrayList<>();
+		beforeRead = type -> {
+			if (type.equals("game/First") && !reads.contains(type)) write("good.jar", damaged);
+			if (type.equals("game/Last")) write("good.jar", before);
+			reads.add(type);
+		};
+		assertEquals(List.of(), settle());
+		assertTrue(reads.indexOf("game/First") < reads.indexOf("game/Last"), reads.toString());
+		beforeRead = type -> { };
+		assertEquals(List.of("good.jar"), nextLaunch());
+	}
+
+	/** The last look is at the newer copy, without the older one that is loaded in the end. */
+	@Test
+	void whatIsLoadedIsWhatWasChecked() throws Exception {
+		for (int when = 1; when < 10; when++) {
+			jars.clear();
+			String at = when + "-";
+			add(at + "lib-1.jar", mod("lib", "1", ""));
+			add(at + "lib-2.jar", broken(mod("lib", "2", ""), "lib"));
+			int look = when;
+			beforeLook = now -> {
+				if (now == look) replace(at + "lib-1.jar");
+			};
+			List<String> loaded = settle();
+			if (looks < when) {
+				assertTrue(when > 3, "it was never replaced after the first look");
+				return;
+			}
+			assertEquals(List.of(), loaded, "replaced before look " + when);
+		}
+	}
+
+	/** In place, as a program does that doesn't make a new file. */
+	private void write(String name, byte[] content) {
+		try {
+			Files.write(temp.resolve(name), content);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	private void replace(String name) {

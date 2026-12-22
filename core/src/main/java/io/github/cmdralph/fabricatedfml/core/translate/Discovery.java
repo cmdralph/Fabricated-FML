@@ -132,6 +132,11 @@ public final class Discovery {
 		}
 	}
 
+	/** Whether the mod's jar is still the one that was found. */
+	boolean isAsFound(ModJar mod) {
+		return cache.isStill(mod.path(), mod.sha256());
+	}
+
 	/** Adds a jar from the mods folder that {@link #isCandidate}. */
 	public void add(Path jar) {
 		try {

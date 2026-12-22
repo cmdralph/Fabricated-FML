@@ -86,11 +86,11 @@ public final class Settling {
 
 	/** Ends the settling, which has to begin again without these. */
 	private static final class Changed extends RuntimeException {
-		private final transient Map<Candidate, String> jars;
+		private final transient List<Translated> lost;
 
-		private Changed(Map<Candidate, String> jars) {
+		private Changed(List<Translated> lost) {
 			super(null, null, false, false);
-			this.jars = jars;
+			this.lost = lost;
 		}
 	}
 
@@ -106,11 +106,22 @@ public final class Settling {
 			try {
 				return settle();
 			} catch (Changed changed) {
-				unusable.putAll(changed.jars);
-				mods.keySet().removeAll(changed.jars.keySet());
+				leaveOut(changed.lost);
 				faults.clear();
 			}
 		}
+	}
+
+	/** With all else their jars hold. */
+	private void leaveOut(List<Translated> lost) {
+		lost.forEach(one -> unusable.put(one.mod().candidate(), reason(one)));
+		for (Translated one : lost) {
+			Candidate broken = one.mod().candidate();
+			for (Candidate candidate : mods.keySet()) {
+				if (candidate.jar().equals(broken.jar())) unusable.putIfAbsent(candidate, Resolver.alsoHolding(broken, reason(one)));
+			}
+		}
+		mods.keySet().removeAll(unusable.keySet());
 	}
 
 	private Outcome settle() throws IOException, JsonException, ReflectiveOperationException {
@@ -121,6 +132,9 @@ public final class Settling {
 		if (!Set.copyOf(expected).equals(Set.copyOf(best.loaded())) && !releases.isBetter(best.loaded(), expected)) {
 			best = withOthers(attempt(null, innocent, true, faults).orElseThrow());
 		}
+		// The last look may have been at others.
+		List<Translated> replaced = best.loaded().stream().map(mods::get).filter(mod -> !discovery.isAsFound(mod)).map(Translated::replaced).toList();
+		if (!replaced.isEmpty()) throw new Changed(replaced);
 		Set<Candidate> others = new LinkedHashSet<>(unusable.keySet());
 		out(best).forEach(others::addAll);
 		Map<Candidate, String> refused = new HashMap<>();
@@ -243,11 +257,8 @@ public final class Settling {
 		List<Translated> result = List.of();
 		if (broken.isEmpty()) {
 			result = translation.translate(loading, checked, libraries, ids);
-			Map<Candidate, String> changed = new HashMap<>();
-			for (Translated one : result) {
-				if (one.isReplaced()) changed.put(one.mod().candidate(), reason(one));
-			}
-			if (!changed.isEmpty()) throw new Changed(changed);
+			List<Translated> lost = result.stream().filter(Translated::lost).toList();
+			if (!lost.isEmpty()) throw new Changed(lost);
 			for (Translated one : result) {
 				if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), reason(one));
 			}
