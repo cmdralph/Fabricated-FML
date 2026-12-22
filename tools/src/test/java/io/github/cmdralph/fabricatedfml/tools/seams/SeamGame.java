@@ -151,6 +151,10 @@ final class SeamGame {
 
 				+	public Object getTag() { return tag; }
 				+
+					public void mark() {}
+				+
+				+	public void mark(Object value) { this.tag = value; }
+				+
 					public void save() {
 				+		Object saved = this.tag;
 					}

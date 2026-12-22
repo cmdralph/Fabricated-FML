@@ -11,7 +11,7 @@ import java.util.Set;
  *
  * @param named      every class they refer to
  * @param listened   the classes a listener of theirs takes or is registered for
- * @param members    the classes they use a member of, by the member's name
+ * @param members    the classes they use a member of, by the member's name, and a method also by {@code name(args)ret}
  * @param methods    the classes of theirs that declare an overriding method, by {@code name(args)ret}
  * @param supertypes each class of theirs with its superclass and interfaces
  * @param data       what their data files ask of the platform, by {@link DataFiles#trigger}

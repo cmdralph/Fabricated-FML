@@ -182,7 +182,7 @@ class SeamsTest {
 		assertTrue(list(CAPABILITY, "triggers", "type").contains("key"), list(CAPABILITY, "triggers", "type").toString());
 		assertEquals(List.of("fluid.jar"), list("api:fluids", "reachedBy", "mod"));
 		assertEquals(List.of("tags.jar"), list("member:Entity.tag", "reachedBy", "mod"));
-		assertEquals(List.of("state"), list("member:Entity.tag", "triggers", "type"));
+		assertEquals(List.of("state", "state"), list("member:Entity.tag", "triggers", "type"), "both added accessors of the field");
 	}
 
 	@Test
@@ -294,6 +294,20 @@ class SeamsTest {
 		Map<String, Object> found = seams(List.of(data), "large-data");
 
 		assertEquals(List.of("large-data.jar: data/m/recipe/large.json"), ((Map<?, ?>) found.get("skipped")).get("files"));
+	}
+
+	@Test
+	void tellsAnAddedOverloadFromVanillasOwn() throws Exception {
+		List<Path> jars = List.of(
+				mod("vanillaCall", "void run(net.minecraft.Entity entity) { entity.mark(); }", ""),
+				mod("vanillaHandle", "Runnable run(net.minecraft.Entity entity) { return entity::mark; }", ""),
+				mod("addedCall", "void run(net.minecraft.Entity entity) { entity.mark(\"x\"); }", ""),
+				mod("addedHandle", "java.util.function.Consumer<Object> run(net.minecraft.Entity entity) { return entity::mark; }", ""));
+
+		Map<String, Object> found = seams(jars, "overloads");
+
+		assertEquals(List.of("addedCall.jar", "addedHandle.jar"), list(found, "member:Entity.tag", "reachedBy", "mod"));
+		assertTrue(list(found, "member:Entity.tag", "triggers", "name").contains("net/minecraft/Entity.mark(Ljava/lang/Object;)V"));
 	}
 
 	@Test

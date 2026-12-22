@@ -157,17 +157,29 @@ final class ModScan {
 
 	private static void read(AbstractInsnNode insn, ModFacts facts) {
 		if (insn instanceof MethodInsnNode call) {
-			member(call.owner, call.name, facts);
+			method(call.owner, call.name, call.desc, facts);
 		} else if (insn instanceof FieldInsnNode field) {
 			member(field.owner, field.name, facts);
 		} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof Type type && type.getSort() == Type.OBJECT) {
 			facts.listened().add(type.getInternalName());
 		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
 			for (Object argument : dynamic.bsmArgs) {
-				if (argument instanceof Handle handle) member(handle.getOwner(), handle.getName(), facts);
+				if (argument instanceof Handle handle) handle(handle, facts);
 				else if (argument instanceof Type type && type.getSort() == Type.METHOD) listened(type, facts);
 			}
 		}
+	}
+
+	private static void handle(Handle handle, ModFacts facts) {
+		// A field's handle has its type for a descriptor.
+		if (handle.getDesc().startsWith("(")) method(handle.getOwner(), handle.getName(), handle.getDesc(), facts);
+		else member(handle.getOwner(), handle.getName(), facts);
+	}
+
+	/** A method is kept by its name, and with its descriptor to tell one overload from another. */
+	private static void method(String owner, String name, String desc, ModFacts facts) {
+		member(owner, name, facts);
+		member(owner, name + desc, facts);
 	}
 
 	private static void member(String owner, String name, ModFacts facts) {
