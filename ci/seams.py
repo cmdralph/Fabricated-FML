@@ -162,7 +162,7 @@ def page(results):
         counts = " | ".join(str(row["mods"].get(minecraft, "-")) for minecraft in versions)
         out.append("| %d | `%s` | %s | %d | %s | %s |" % (rank, row["id"], counts, row["points"], row["side"], row["status"]))
     out += ["", "## Mods this build can't translate", "",
-            "Mods that bring class processors, coremods or a loader of their own."]
+            "Mods that add values to enums or bring class processors, coremods or a loader of their own."]
     for minecraft in versions:
         found = results[minecraft]["unsupported"]
         out += ["", "### %s: %d" % (minecraft, len(found))]

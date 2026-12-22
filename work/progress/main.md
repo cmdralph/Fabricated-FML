@@ -17,10 +17,10 @@
 | World guard | runs `guard`, `guard-confirmed`, `guard-client` |
 
 ## The corpus on 26.3, all mods in one server (22 December 2026)
-44 of 60 mods load without C2ME, which stops the game; translating takes 7 s, 0.7 s from the cache. What stops the rest:
+44 of 61 load without C2ME, which stops the game (bundled mods and refused jars count); translating takes 7 s, 0.7 s from the cache. What stops the rest:
 - Enum values added by a mod: Friends&Foes, Paraglider, Raided, SecurityCraft, Sophisticated Backpacks (and three that need them).
 - Mixins whose target only NeoForge has: ArPhEx, CreativeCore (PlayerRevive needs it), Stardew Fishing.
-- Its own mod language: Kotlin for Forge. Class processors: LibX.
+- Their own mod language: Kotlin for Forge, KotlinLangForge. Class processors: LibX.
 - C2ME fails in its config class while Mixin prepares; its parts name a parent config in the outer jar, which the checker looks for in
   their own jar only.
 - LDLib2 passes with a doubt (its config has a plugin), then its mixin into a lambda of `ServerPlayer.openMenu` stops the server.
