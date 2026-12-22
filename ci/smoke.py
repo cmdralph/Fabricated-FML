@@ -5,6 +5,7 @@ Without run names it makes the runs ci/runs.tsv marks as default. Each run has i
 anew every time. Exit status 1 means a check failed. Use scripts/boot.sh, which holds the heavy-job lock.
 """
 import argparse
+import functools
 import glob
 import hashlib
 import json
@@ -45,9 +46,16 @@ def build_command(pattern, minecraft):
     """What builds the jars a run's file pattern names."""
     if pattern.startswith("neoforge/"):
         return "scripts/build.sh %s" % minecraft
-    if pattern.startswith("testmods/"):
-        return "scripts/heavy.sh scripts/testmods.sh :%s:build" % minecraft
-    return "scripts/heavy.sh scripts/gradle.sh -Pffml.mc=%s :harness:%s:build" % (minecraft, minecraft)
+    return "scripts/heavy.sh scripts/testmods.sh :%s:build" % minecraft
+
+
+@functools.lru_cache(maxsize=None)
+def build_harness(minecraft):
+    """An old harness would fail checks that are newer. This takes two seconds when nothing changed."""
+    script = os.path.join(game.ROOT, "scripts", "gradle.sh")
+    command = [script, "-Pffml.mc=" + minecraft, "-q", ":harness:%s:build" % minecraft]
+    if subprocess.run(command, stdout=sys.stderr).returncode:
+        raise game.GameError("The harness for %s doesn't build" % minecraft)
 
 
 def resolve_mods(minecraft, spec, options):
@@ -59,6 +67,8 @@ def resolve_mods(minecraft, spec, options):
         if word.startswith("pinned:"):
             paths.append(pinned_mod(word.partition(":")[2]))
             continue
+        if word == "harness":
+            build_harness(minecraft)
         pattern = "harness/{mc}/build/libs/*.jar" if word == "harness" else word.partition(":")[2]
         found = [p for p in glob.glob(os.path.join(game.ROOT, pattern.format(mc=minecraft)))
                  if not p.endswith("-sources.jar")]

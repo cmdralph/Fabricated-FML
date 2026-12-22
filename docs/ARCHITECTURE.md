@@ -61,9 +61,11 @@ is in the jar itself, not in the runtime library, so it also works once the last
 the build checks that.
 
 ## The cache
-`.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the settings, the side and every
-mod's access transformers and bundled libraries. The entry lists the classes of other mods it looked at with their hashes, and a hash
-of what all mods' mixins add to the game. Any difference redoes it. When a broken mod is
+`.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the launcher's
+libraries, the settings, the side, every mod's access transformers, the bundled libraries, and other mods' copies of the jar's own
+classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
+mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
+be read. When a broken mod is
 found, the rest is translated again without it; each such round has entries of its own.
 
 ## Building

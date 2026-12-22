@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_log  # noqa: E402
@@ -45,7 +46,24 @@ class BuildCommandTest(unittest.TestCase):
     def test_every_file_a_run_needs_names_what_builds_it(self):
         self.assertEqual("scripts/build.sh 26.3", smoke.build_command("neoforge/{mc}/build/libs/*.jar", "26.3"))
         self.assertIn("testmods.sh :26.3:build", smoke.build_command("testmods/{mc}/build/libs/ffmltest-*.jar", "26.3"))
-        self.assertIn(":harness:26.3:build", smoke.build_command("harness/{mc}/build/libs/*.jar", "26.3"))
+
+
+class HarnessTest(unittest.TestCase):
+    def setUp(self):
+        smoke.build_harness.cache_clear()
+        self.addCleanup(smoke.build_harness.cache_clear)
+
+    def test_the_harness_is_built_once_before_it_is_used(self):
+        with mock.patch.object(smoke.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(smoke.glob, "glob", return_value=["harness.jar"]):
+            self.assertEqual(["harness.jar"], smoke.resolve_mods("26.3", "harness", None))
+            smoke.resolve_mods("26.3", "harness", None)
+        self.assertEqual(1, run.call_count)
+        self.assertIn(":harness:26.3:build", run.call_args[0][0])
+
+    def test_an_old_harness_is_not_used_when_the_new_one_does_not_build(self):
+        with mock.patch.object(smoke.subprocess, "run", return_value=mock.Mock(returncode=1)):
+            self.assertRaises(smoke.game.GameError, smoke.resolve_mods, "26.3", "harness", None)
 
 
 # A server that is ready, prints a line half a second later, and says what it was told before it ends.
