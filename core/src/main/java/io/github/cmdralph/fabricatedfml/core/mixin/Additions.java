@@ -52,14 +52,19 @@ public final class Additions {
 		for (MethodNode method : mixin.node().methods) {
 			if (!isAdded(method)) continue;
 			work.spend(1L + soft.size());
-			length.spend(1L + method.name.length());
-			String name = method.name;
-			for (MixinClass.SoftInterface one : soft) {
-				if (!one.prefix().isEmpty() && name.startsWith(one.prefix())) name = name.substring(one.prefix().length());
-			}
-			additions.add(name + mixin.retypeMethod(method.desc, target, length));
+			additions.add(entry(mixin, soft, method, target, length));
 		}
 		return additions;
+	}
+
+	/** What a method of the mixin is in its target, as {@link #of} writes it. */
+	static String entry(MixinClass mixin, List<MixinClass.SoftInterface> soft, MethodNode method, String target, Budget length) {
+		length.spend(1L + method.name.length());
+		String name = method.name;
+		for (MixinClass.SoftInterface one : soft) {
+			if (!one.prefix().isEmpty() && name.startsWith(one.prefix())) name = name.substring(one.prefix().length());
+		}
+		return name + mixin.retypeMethod(method.desc, target, length);
 	}
 
 	/** A lambda and the like. A synthetic member that isn't private is one marked so for Mixin to take it although it is static. */
@@ -67,7 +72,8 @@ public final class Additions {
 		return (access & Opcodes.ACC_SYNTHETIC) != 0 && (access & Opcodes.ACC_PRIVATE) != 0;
 	}
 
-	private static boolean isAdded(MethodNode method) {
+	/** Whether the target gets the method as it is. */
+	static boolean isAdded(MethodNode method) {
 		return !isCompilers(method.access) && !method.name.startsWith("<") && InjectorType.annotation(method) == null
 				&& Annotations.mixin(method, "Shadow") == null && Annotations.mixin(method, "Overwrite") == null;
 	}

@@ -19,12 +19,38 @@ final class CheckContext {
 	/** By target, then by the mixin that adds them. */
 	private final Map<String, Map<String, Set<String>>> added = new LinkedHashMap<>();
 	private final Function<String, MixinClass> mixins;
+	private final Listed listed;
 
-	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, MixinClass> mixins) {
+	/** @param listed what all the mod's configs say */
+	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, MixinClass> mixins, Listed listed) {
 		this.world = world;
 		this.findings = findings;
 		this.budget = budget;
 		this.mixins = mixins;
+		this.listed = listed;
+	}
+
+	/**
+	 * What configs take for mixins, by internal name.
+	 *
+	 * @param packages from which nothing else can be loaded, each with a slash at its end
+	 * @param mixins   those for this side
+	 */
+	record Listed(Set<String> packages, Set<String> mixins) {
+		void add(MixinConfig config, boolean client) {
+			if (config.mixinPackage().isEmpty()) return;
+			packages.add(config.internalName(""));
+			for (String mixin : config.mixinsFor(client)) mixins.add(config.internalName(mixin));
+		}
+	}
+
+	boolean isInMixinPackage(String name) {
+		return listed.packages().stream().anyMatch(name::startsWith);
+	}
+
+	/** Whether one of the mod's configs lists the class for this side. */
+	boolean isListed(String name) {
+		return listed.mixins().contains(name);
 	}
 
 	/** Another of the mod's mixin classes, listed in this config or another; {@code null} where the class is none. */

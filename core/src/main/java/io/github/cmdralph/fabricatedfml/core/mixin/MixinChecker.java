@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ public final class MixinChecker {
 	/** Characters of the members and interfaces the jar's mixins give their targets, for each target; the cache keeps them. */
 	private final Budget adding = new Budget(4L << 20);
 	private final Budget checking = new Budget();
+	private final CheckContext.Listed listed = new CheckContext.Listed(new HashSet<>(), new HashSet<>());
 	private final ClassBytesSource mod;
 	private final Predicate<String> packages;
 	private final boolean client;
@@ -78,6 +80,17 @@ public final class MixinChecker {
 		return check(configName, configJson, resources, false);
 	}
 
+	/** Has to be told of all the mod's configs that will be applied, before one is checked; {@code null} for one that isn't there. */
+	public void expect(byte[] configJson) {
+		if (configJson == null) return;
+		try {
+			reading.spend(configJson.length);
+			listed.add(MixinConfig.parse(configJson), client);
+		} catch (JsonException | RuntimeException | StackOverflowError e) {
+			// Its own check says so.
+		}
+	}
+
 	/**
 	 * @param targetsMustExist whether Mixin stops on a required mixin whose target class is missing, rather than logging
 	 *                         it: it does from the behaviour level {@link #TARGETS_MUST_EXIST} on
@@ -102,9 +115,10 @@ public final class MixinChecker {
 		for (String problem : parentProblems) findings.add(Failure.WARNING, "", "", problem);
 		if (isItsOwnParent(configName, config)) {
 			findings.add(Failure.INJECTION, "", "", "the config names itself as its parent");
-			return result(findings, new CheckContext(world, findings, checking, this::mixin), Set.of());
+			return result(findings, new CheckContext(world, findings, checking, this::mixin, listed), Set.of());
 		}
-		CheckContext context = new CheckContext(world, findings, checking, this::mixin);
+		listed.add(config, client);
+		CheckContext context = new CheckContext(world, findings, checking, this::mixin, listed);
 		if (config.needsNewerMixin()) {
 			findings.add(Failure.MIXIN, "", "", "the config needs Mixin " + config.minVersion() + ", newer than " + MixinConfig.MIXIN_VERSION);
 			return result(findings, context, Set.of());
@@ -139,7 +153,7 @@ public final class MixinChecker {
 			return Map.of();
 		}
 		Findings ignored = new Findings(configName, false, false);
-		CheckContext context = new CheckContext(world, ignored, checking, this::mixin);
+		CheckContext context = new CheckContext(world, ignored, checking, this::mixin, listed);
 		for (MixinClass mixin : read(config, resources, ignored)) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
 		return context.additions();
 	}
@@ -249,9 +263,9 @@ public final class MixinChecker {
 
 	/** @return whether Mixin uses the mixin at all */
 	private boolean collectAdditions(CheckContext context, MixinClass mixin) {
-		String missing = InterfaceChecks.missingSoft(context, mixin);
-		if (missing != null) {
-			context.findings().add(Failure.WARNING, mixin.name(), "", "Mixin leaves it out, as its @Implements needs " + missing + ", which isn't there");
+		String problem = InterfaceChecks.softProblem(context, mixin);
+		if (problem != null) {
+			context.findings().add(Failure.WARNING, mixin.name(), "", "Mixin leaves it out for what it has by @Implements: " + problem);
 			return false;
 		}
 		for (String name : mixin.targets()) {
@@ -280,11 +294,13 @@ public final class MixinChecker {
 			return;
 		}
 		HierarchyCheck.check(context, mixin, target);
-		InterfaceChecks.check(context, config, mixin, name);
-		if (target.info().isPartial()) {
-			context.findings().add(Failure.WARNING, mixin.name(), name, "not checked, the class is too large to look into");
-			return;
-		}
+		if (target.info().isPartial()) context.findings().add(Failure.WARNING, mixin.name(), name, "not checked, the class is too large to look into");
+		else checkMembers(context, config, groups, mixin, target);
+		InterfaceChecks.check(context, mixin, name);
+		OverrideCheck.check(context, mixin, target);
+	}
+
+	private static void checkMembers(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, TargetClass target) {
 		MemberChecks.check(context, config, mixin, target);
 		for (MethodNode method : mixin.node().methods) {
 			AnnotationNode injector = InjectorType.annotation(method);

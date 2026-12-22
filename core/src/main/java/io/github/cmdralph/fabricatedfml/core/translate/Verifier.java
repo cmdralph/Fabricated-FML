@@ -80,6 +80,7 @@ final class Verifier {
 
 		ClassIndex index = world.view(Map.of(), outside);
 		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
+		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
 		for (MixinConfig config : configs) {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
