@@ -174,6 +174,9 @@ final class InjectorCheck {
 			}
 		}
 		if (found.isEmpty()) return;
+		if (type == InjectorType.INJECT && Annotations.flag(injector, "cancellable") && method.name.equals("<init>")) {
+			report(Failure.MIXIN, name() + " is cancellable, which Mixin refuses in a constructor", null);
+		}
 		HandlerSignature signature = new HandlerSignature(mixin, target.name(), handler, method);
 		for (AbstractInsnNode insn : found) {
 			context.budget().spend(1);

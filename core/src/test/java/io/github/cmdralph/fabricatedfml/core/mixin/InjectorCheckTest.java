@@ -180,6 +180,21 @@ class InjectorCheckTest {
 		assertBroken(overloads(members.formatted(4)), "needs 4 injections (require) but finds 3");
 	}
 
+	@Test
+	void aCancellableInjectIntoAConstructorFails() {
+		String members = "@Inject(method = \"<init>\", cancellable = %s, at = @At(\"TAIL\")) private %s void on(CallbackInfo info) {}";
+		assertBroken(run(members.formatted(true, "")), "cancellable");
+		assertBroken(run(members.formatted(true, "static")), "cancellable");
+		assertClean(run(members.formatted(false, "")));
+		assertClean(run("@Inject(method = \"tick()V\", cancellable = true, " + HEAD + ") private void on(CallbackInfo info) {}"));
+		// Mixin only refuses it where there is something to inject into.
+		assertWarning(run("@Inject(method = \"<init>\", cancellable = true, require = 0, "
+				+ "at = @At(value = \"INVOKE\", target = \"gone\")) private void on(CallbackInfo info) {}"), "finds nothing to inject into");
+		String optional = members.formatted(true, "");
+		assertWarning(MixinFixture.of(thingMixin(optional)).check(OPTIONAL), "cancellable");
+		assertWarning(run("@Dynamic " + optional), "cancellable");
+	}
+
 	private static final String AFTER_MARK = "slice = @Slice(id = \"after\", from = @At(value = \"INVOKE\", target = \"mark\"))";
 
 	/** Checks an injector into methods that touch a field before and after a call of {@code mark()}. */
