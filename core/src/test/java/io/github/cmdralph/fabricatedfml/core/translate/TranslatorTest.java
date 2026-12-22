@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -31,6 +32,7 @@ import org.objectweb.asm.Opcodes;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -118,6 +120,18 @@ class TranslatorTest {
 			ClassBytesSource mods = ((ClassBytesSource) fabric::get).or(open);
 			return translator.translate(discovery.mods(), discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of(), name -> false, name -> false), Set.of());
 		}
+	}
+
+	/** All mods would be left out otherwise, each with a reason that isn't its own. */
+	@Test
+	void aCacheThatCantBeWrittenIsNoFaultOfTheMods() throws IOException {
+		Path jar = mod("opener", "public game.Level secret\n");
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, cache, TestPlatform.parts(client));
+		Path entries = folder.resolve("game/.fabricated-fml/cache/v1/entries");
+		Files.delete(entries);
+		Files.writeString(entries, "in the way");
+		assertThrows(CacheException.class, () -> translate(cache, translator, List.of(jar)));
 	}
 
 	@Test

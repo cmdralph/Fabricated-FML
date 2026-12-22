@@ -15,6 +15,8 @@ import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
 
+import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
+
 /**
  * Runs the work on each jar so that one made to use up time or memory only loses itself, whatever in it does so. Each jar
  * has an amount of processor time for all its parts. Memory belongs to all of them, so when it runs out the rest is done
@@ -80,7 +82,8 @@ public final class Fence {
 	 *
 	 * @param jars for each part, the jar in the mods folder it belongs to
 	 * @param size about how many bytes what a part gives takes
-	 * @throws IOException the first a part throws
+	 * @throws IOException    the first a part throws
+	 * @throws CacheException the same: no jar is to blame for either
 	 */
 	public <S, T> List<Outcome<T>> run(List<?> jars, Supplier<S> shared, Work<S, T> work, ToLongFunction<T> size) throws IOException {
 		if (jars.isEmpty()) return List.of();
@@ -124,7 +127,7 @@ public final class Fence {
 		private final List<Worker> workers = new ArrayList<>();
 		/** Why all of them end early, whichever jar is at fault; empty while there is no reason to. */
 		private String trouble = "";
-		private IOException failure;
+		private Exception failure;
 
 		Round(List<?> jars, List<Outcome<T>> outcomes, List<Integer> parts, S shared, Work<S, T> work, ToLongFunction<T> size) {
 			this.jars = jars;
@@ -156,18 +159,18 @@ public final class Fence {
 				// By number, as there may be no memory left to ask for.
 				for (int i = 0; i < hired.size(); i++) hired.get(i).stopped = true;
 			}
-			if (!trouble.isEmpty()) {
-				long end = System.nanoTime() + STOP_MILLIS * 1_000_000;
-				for (Worker worker : hired) {
-					try {
-						worker.join(Math.max(1, (end - System.nanoTime()) / 1_000_000));
-					} catch (InterruptedException e) {
-						interrupted = true;
-					}
+			// One that was stopped may still hold much memory, which what comes next would be blamed for.
+			long end = System.nanoTime() + STOP_MILLIS * 1_000_000;
+			for (int i = 0; i < hired.size() && failure == null; i++) {
+				try {
+					hired.get(i).join(Math.max(1, (end - System.nanoTime()) / 1_000_000));
+				} catch (InterruptedException e) {
+					interrupted = true;
 				}
 			}
 			if (interrupted) Thread.currentThread().interrupt();
-			if (failure != null) throw failure;
+			if (failure instanceof IOException e) throw e;
+			if (failure instanceof CacheException e) throw e;
 			return trouble;
 		}
 
@@ -227,7 +230,7 @@ public final class Fence {
 			if (kept.merge(jar, bytes, Long::sum) > limits.kept()) giveUp(jar, TOO_LARGE);
 		}
 
-		private synchronized void failed(Worker worker, IOException e) {
+		private synchronized void failed(Worker worker, Exception e) {
 			if (!worker.stopped && failure == null) failure = e;
 			notifyAll();
 		}
@@ -237,25 +240,27 @@ public final class Fence {
 			notifyAll();
 		}
 
+		/** However it ends, whoever waits for it is told: memory may run out anywhere in it. */
 		void work(Worker worker) {
-			for (int part = next(worker); part >= 0; part = next(worker)) {
-				try {
-					T value = work.of(shared, part);
-					done(worker, new Outcome<>(value, null), size.applyAsLong(value));
-				} catch (Stopped e) {
-					return;
-				} catch (OutOfMemoryError e) {
-					ranOut(worker);
-					return;
-				} catch (IOException e) {
-					failed(worker, e);
-					return;
-				} catch (UncheckedIOException e) {
-					failed(worker, e.getCause());
-					return;
-				} catch (RuntimeException | StackOverflowError e) {
-					done(worker, new Outcome<>(null, "it can't be checked: " + e.getClass().getSimpleName()), 0);
+			try {
+				for (int part = next(worker); part >= 0; part = next(worker)) {
+					try {
+						T value = work.of(shared, part);
+						done(worker, new Outcome<>(value, null), size.applyAsLong(value));
+					} catch (Stopped | OutOfMemoryError | CacheException e) {
+						throw e;
+					} catch (UncheckedIOException e) {
+						throw e.getCause();
+					} catch (RuntimeException | Error e) {
+						done(worker, new Outcome<>(null, "it can't be checked: " + e.getClass().getSimpleName()), 0);
+					}
 				}
+			} catch (Stopped e) {
+				// Its jar was given up, and another took its place.
+			} catch (IOException | CacheException e) {
+				failed(worker, e);
+			} catch (OutOfMemoryError e) {
+				ranOut(worker);
 			}
 		}
 	}

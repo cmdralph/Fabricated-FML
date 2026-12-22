@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
@@ -155,6 +156,14 @@ class FenceTest {
 		}
 	}
 
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException e) {
+			throw new AssertionError(e);
+		}
+	}
+
 	private static void await(CountDownLatch latch) {
 		try {
 			latch.await();
@@ -170,11 +179,7 @@ class FenceTest {
 		List<Outcome<String>> outcomes = run(fence, List.of("bad", "fine"), (shared, part) -> {
 			for (int i = 0; part == 0 && i < 100; i++) {
 				Fence.check();
-				try {
-					Thread.sleep(100);
-				} catch (InterruptedException e) {
-					throw new AssertionError(e);
-				}
+				sleep(100);
 			}
 			return "ok";
 		});
@@ -184,12 +189,37 @@ class FenceTest {
 
 	@Test
 	void anUnexpectedExceptionIsTheProblemOfItsJar() {
-		List<Outcome<String>> outcomes = run(new Fence(SHORT), List.of("bad", "deep", "fine"), (shared, part) -> {
+		List<Outcome<String>> outcomes = run(new Fence(SHORT), List.of("bad", "deep", "odd", "fine"), (shared, part) -> {
 			if (part == 0) throw new IllegalStateException("no");
 			if (part == 1) throw new StackOverflowError();
+			if (part == 2) throw new NoClassDefFoundError("gone");
 			return "ok";
 		});
-		assertEquals(List.of(refused("it can't be checked: IllegalStateException"), refused("it can't be checked: StackOverflowError"), done("ok")), outcomes);
+		assertEquals(List.of(refused("it can't be checked: IllegalStateException"), refused("it can't be checked: StackOverflowError"),
+				refused("it can't be checked: NoClassDefFoundError"), done("ok")), outcomes);
+	}
+
+	/** It still holds its memory while it ends, which the next one must not pay for. */
+	@Test
+	void aJarThatIsStoppedIsGoneBeforeTheNextIsTriedAlone() {
+		AtomicBoolean gone = new AtomicBoolean();
+		List<Outcome<String>> outcomes = run(new Fence(SHORT), List.of("full", "slow", "next"), (shared, part) -> {
+			if (shared == 1) {
+				if (part == 0) throw new OutOfMemoryError("made up");
+				busyUntilStopped();
+			}
+			if (part == 1) {
+				try {
+					busyUntilStopped();
+				} finally {
+					sleep(400);
+					gone.set(true);
+				}
+			}
+			if (part == 2 && !gone.get()) throw new OutOfMemoryError("made up");
+			return "ok";
+		});
+		assertEquals(List.of(done("ok"), refused(Fence.TOO_LONG), done("ok")), outcomes);
 	}
 
 	/** The game's files can't be read, or the cache can't be written: no jar's fault. */
