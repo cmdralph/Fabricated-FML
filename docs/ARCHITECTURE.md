@@ -65,8 +65,17 @@ the build checks that.
 libraries, the settings, the side, every mod's access transformers, the bundled libraries, and other mods' copies of the jar's own
 classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
 mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
-be read. When a broken mod is
-found, the rest is translated again without it; each such round has entries of its own.
+be read. When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
+
+## Damaged and crafted jars
+A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
+- `SafeArchive` and `Discovery` limit what a jar and all it bundles may unpack to, list and describe. `ClassLimits` refuses a class
+  file whose names or lengths no real one has, before it is parsed.
+- `Fence` runs the checks of each jar in the mods folder within 15 seconds of processor time, which is thirty times what the slowest
+  real mod takes. When memory runs out, the checks that are left run again one by one, and the jar that fills it alone is refused.
+- `Budget` ends most needless work earlier, with a warning instead of a refusal.
+
+This protects the launch from what a jar holds. It is no sandbox: a mod that loads can do what any mod can.
 
 ## Building
 `scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>`, then runs Gradle. The

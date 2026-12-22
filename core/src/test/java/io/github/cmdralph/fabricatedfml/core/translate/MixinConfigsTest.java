@@ -16,7 +16,8 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 class MixinConfigsTest {
 	private static ModJar mod(String id, String config, String more) throws MetadataException {
 		String toml = TestPlatform.toml(id, "[[mixins]]\nconfig = \"" + config + "\"\n" + more);
-		return new ModJar(new Candidate(ModsTomlParser.parse(toml, null), id + ".jar", false), Path.of(id + ".jar"), "");
+		Candidate candidate = new Candidate(ModsTomlParser.parse(toml, null), id + ".jar", false);
+		return new ModJar(candidate, Path.of(id + ".jar"), "", candidate);
 	}
 
 	private static Map<Candidate, String> unfit(ModJar... mods) {

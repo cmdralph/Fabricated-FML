@@ -22,14 +22,20 @@ public final class NestedJars {
 	private static final int MAX_PATH = 512;
 	/** Distinct versions times distinct ranges of one library; past it the copies are refused instead of compared. */
 	private static final long MAX_COMPARISONS = 100_000;
+	/** How many different versions and ranges of one library a jar and all it bundles may ask for. */
+	private static final int MAX_WISHES = 16;
+
+	private record Wish(String owner, String range) {
+	}
 
 	/**
 	 * A bundled jar that was found.
 	 *
 	 * @param source what the player sees, e.g. {@code example-1.0.jar > library.jar}
+	 * @param owner  the jar in the mods folder that brings it
 	 * @param handle the caller's own: where the jar is, or which jar bundles it
 	 */
-	public record Found<T>(NestedJar jar, String source, T handle) {
+	public record Found<T>(NestedJar jar, String source, String owner, T handle) {
 	}
 
 	/** A copy whose range the chosen version of its library misses, so the jar bundling it can't load. */
@@ -85,10 +91,18 @@ public final class NestedJars {
 		return new Selection<>(chosen, unmet);
 	}
 
-	/** @param copies newest first */
-	private static <T> void choose(String name, List<Found<T>> copies, List<Found<T>> chosen, List<Unmet<T>> unmet) {
-		Map<String, Long> ranges = copies.stream()
-				.collect(Collectors.groupingBy(c -> c.jar().range(), TreeMap::new, Collectors.counting()));
+	/** @param all newest first */
+	private static <T> void choose(String name, List<Found<T>> all, List<Found<T>> chosen, List<Unmet<T>> unmet) {
+		Map<String, Long> wishes = all.stream().map(c -> List.of(c.owner(), c.jar().version(), c.jar().range())).distinct()
+				.collect(Collectors.groupingBy(wish -> wish.get(0), Collectors.counting()));
+		List<Found<T>> copies = new ArrayList<>();
+		for (Found<T> copy : all) {
+			if (wishes.get(copy.owner()) <= MAX_WISHES) copies.add(copy);
+			else unmet.add(new Unmet<>(copy, copy.owner() + " bundles too many different versions of " + name));
+		}
+		// Each jar counts once for a range, or listing it again and again would decide for all others.
+		List<Wish> asked = copies.stream().map(c -> new Wish(c.owner(), c.jar().range())).distinct().toList();
+		Map<String, Long> ranges = asked.stream().collect(Collectors.groupingBy(Wish::range, TreeMap::new, Collectors.counting()));
 		List<String> versions = copies.stream().map(c -> c.jar().version()).distinct().toList();
 		if ((long) versions.size() * ranges.size() > MAX_COMPARISONS) {
 			copies.forEach(c -> unmet.add(new Unmet<>(c, "too many different versions of " + name + " are bundled")));
@@ -105,7 +119,7 @@ public final class NestedJars {
 				best = version;
 				most = held;
 			}
-			if (most == copies.size()) break;
+			if (most == asked.size()) break;
 		}
 		for (Found<T> copy : copies) {
 			if (best != null && copy.jar().version().equals(best)) {

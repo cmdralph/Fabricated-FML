@@ -11,6 +11,7 @@ import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /**
@@ -54,6 +55,7 @@ public final class LinkChecker {
 		for (MethodNode method : node.methods) {
 			CodeChecks code = new CodeChecks(resolver, self, node.version, method.name, method.desc, found);
 			for (AbstractInsnNode instruction : method.instructions) {
+				Fence.check();
 				code.instruction(instruction);
 				if (instruction instanceof InvokeDynamicInsnNode dynamic) code.lambda(dynamic);
 			}

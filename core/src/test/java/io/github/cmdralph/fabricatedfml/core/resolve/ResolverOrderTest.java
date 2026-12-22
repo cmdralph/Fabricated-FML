@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -134,8 +135,31 @@ class ResolverOrderTest {
 		List<Candidate> mods = List.of(jar("one", before("jei")), jar("two", after("jei"), before("one")), jar("three", after("jei")),
 				jar("four", before("minecraft"), after("minecraft")));
 		Resolution result = Resolver.resolve(mods, Map.of(), Mods.environment(false, Map.of("jei", "1.0")));
-		assertEquals(List.of("three"), loaded(result));
-		assertEquals("these mods ask to load before one another in a circle: jei, ONE (one), TWO (two)", reason(result, "one"));
+		assertEquals(Set.of("one", "three"), Set.copyOf(loaded(result)));
+		assertEquals("these mods ask to load before one another in a circle: jei, ONE (one), TWO (two)", reason(result, "two"));
+	}
+
+	/** Or any mod could turn off two others by asking to load between them. */
+	@Test
+	void aModThatClosesACircleByItselfGoesAlone() {
+		Resolution result = resolve(jar("app", after("lib")), jar("lib"), jar("evil", after("app"), before("lib")), jar("user", requires("app")));
+		assertEquals(Set.of("app", "lib", "user"), Set.copyOf(loaded(result)));
+		assertEquals("these mods ask to load before one another in a circle: APP (app), EVIL (evil), LIB (lib)", reason(result, "evil"));
+		Resolution between = resolve(jar("a", after("b")), jar("b", after("a")), jar("c", after("a"), before("b")));
+		assertEquals(List.of(), loaded(between), "without c the other two still ask for a circle");
+	}
+
+	/** Taking them out one by one would take as many looks at all of them. */
+	@Test
+	void manyCirclesInARowEndSoon() {
+		int size = 5_000;
+		List<Candidate> mods = new ArrayList<>();
+		for (int i = 0; i < size; i++) {
+			mods.add(i == 0 ? jar("m0") : jar("m" + i, new Dependency[] { after("m" + (i - 1)), before("m" + (i - 1)) }));
+		}
+		Resolution result = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> Resolver.resolve(mods, Map.of(), server()));
+		assertEquals(size, result.loaded().size() + result.disabled().size());
+		assertTrue(!result.disabled().isEmpty());
 	}
 
 	@Test

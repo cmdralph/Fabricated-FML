@@ -23,6 +23,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 
 /**
@@ -131,6 +132,7 @@ public final class ClassIndex {
 
 	/** @return class info, or {@code null} if the class is not in the source */
 	public ClassInfo get(String internalName) {
+		Fence.check();
 		reads.accept(internalName);
 		if (shared != null && !additions.containsKey(internalName)) return shared.get(internalName);
 		ClassInfo info = cache.computeIfAbsent(internalName, this::load);
@@ -169,7 +171,7 @@ public final class ClassIndex {
 		} catch (IOException e) {
 			return MISSING;
 		}
-		if (data == null) return MISSING;
+		if (data == null || !ClassLimits.allow(data)) return MISSING;
 		try {
 			Collector collector = new Collector();
 			new ClassReader(data).accept(collector, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -195,7 +197,7 @@ public final class ClassIndex {
 			return new ClassInfo(tweaks.classAccess(internalName, collector.access), collector.superName, List.copyOf(interfaces),
 					Collections.unmodifiableMap(collector.methods), Collections.unmodifiableMap(collector.fields),
 					collector.nestHost, List.copyOf(collector.nestMembers), permitted, Set.copyOf(added));
-		} catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (RuntimeException | StackOverflowError e) {
 			// Corrupt class files are treated as absent (ClassBytesSource.readNode); callers report the consequence.
 			return MISSING;
 		}

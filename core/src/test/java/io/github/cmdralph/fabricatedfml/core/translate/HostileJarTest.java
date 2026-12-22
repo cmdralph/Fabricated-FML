@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -323,6 +324,20 @@ class HostileJarTest {
 		assertEquals(List.of(), discovery.refused());
 		add("many.jar", mod("many", "").text(BUNDLE, "{\"jars\": [" + String.join(",", Collections.nCopies(1000, entry("a", "in.jar"))) + "]}").bytes("in.jar", wordy).toBytes());
 		assertTrue(discovery.refused().get(0).reason().contains("descriptions of the jars it bundles are too long"), discovery.refused().toString());
+	}
+
+	/** All bundled jars are open at once while the mods are checked, each with the names of its files. */
+	@Test
+	void bundledJarsWithMoreFilesThanAnyRealOnesAreRefused() throws IOException {
+		TestJars jar = mod("full", "");
+		List<String> listed = new ArrayList<>();
+		for (int number = 0; number < 5; number++) {
+			TestJars library = TestJars.create();
+			for (int i = 0; i < 60_000; i++) library.bytes(number + "/" + i, new byte[0]);
+			jar.bytes("lib" + number + ".jar", library.toBytes());
+			listed.add(entry("lib" + number, "lib" + number + ".jar"));
+		}
+		refused(jar.text(BUNDLE, list(listed.toArray(String[]::new))).toBytes(), "hold too many files");
 	}
 
 	@Test

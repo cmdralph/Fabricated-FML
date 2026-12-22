@@ -1,5 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
+
 /** A limit on the work a jar may cause, so that none can keep the check busy without end. */
 final class Budget {
 	private long left;
@@ -14,6 +16,7 @@ final class Budget {
 	}
 
 	void spend(long amount) {
+		Fence.check();
 		left -= amount;
 		if (left < 0) throw new Exhausted();
 	}

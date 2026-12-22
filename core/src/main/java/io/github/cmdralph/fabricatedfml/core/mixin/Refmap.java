@@ -11,6 +11,8 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 final class Refmap {
 	static final Refmap NONE = new Refmap(Map.of());
 	private static final int MAX_LENGTH = 16 << 20;
+	/** For one reference: real ones reach 493. */
+	private static final int MAX_REFERENCE = 8192;
 
 	private final Map<String, Map<?, ?>> mappings;
 
@@ -23,7 +25,11 @@ final class Refmap {
 		if (!(value instanceof Map<?, ?> classes)) return NONE;
 		Map<String, Map<?, ?>> mappings = new HashMap<>();
 		classes.forEach((name, references) -> {
-			if (references instanceof Map<?, ?> map) mappings.put(String.valueOf(name).replace('.', '/'), map);
+			if (!(references instanceof Map<?, ?> map)) return;
+			for (Object reference : map.values()) {
+				if (reference instanceof String text && text.length() > MAX_REFERENCE) throw new IllegalArgumentException("a reference is too long");
+			}
+			mappings.put(String.valueOf(name).replace('.', '/'), map);
 		});
 		return new Refmap(mappings);
 	}

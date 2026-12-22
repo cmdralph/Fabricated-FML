@@ -15,6 +15,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -40,6 +41,8 @@ final class TranslationFixture {
 			writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd();
 		}));
 	}
+
+	Fence.Limits limits = Fence.Limits.DEFAULT;
 
 	/** A class of the game that can't be read, or null. */
 	String unreadable;
@@ -121,7 +124,7 @@ final class TranslationFixture {
 		List<Path> all = Stream.concat(discovery.mods().stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList();
 		try (OpenJars open = new OpenJars(all)) {
 			World world = new World(this::gameClass, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions, this::fabricHas, packages::contains);
-			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts);
+			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts, limits);
 			for (Translator.Translated one : translator.translate(discovery.mods(), libraries, open, world, Set.of())) {
 				results.put(one.mod().file().first().id(), one);
 			}

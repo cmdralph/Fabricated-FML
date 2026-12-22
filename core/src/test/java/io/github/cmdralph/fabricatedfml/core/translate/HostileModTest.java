@@ -32,10 +32,12 @@ import org.objectweb.asm.Attribute;
 import org.objectweb.asm.ByteVector;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -298,7 +300,7 @@ class HostileModTest {
 			targets.forEach(target -> names.visit(null, target));
 			names.visitEnd();
 			marker.visitEnd();
-			for (int i = 0; i < 30; i++) writer.visitField(Opcodes.ACC_PUBLIC, i + noise(30_000), "I", null, null).visitEnd();
+			for (int i = 0; i < 115; i++) writer.visitField(Opcodes.ACC_PUBLIC, i + noise(8_000), "I", null, null).visitEnd();
 		});
 		Path hostile = jar("hostile", mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin)
 				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Everywhere\"]}"));
@@ -313,7 +315,7 @@ class HostileModTest {
 		for (int number = 0; number < classes.length; number++) {
 			String prefix = "gone/N" + number;
 			classes[number] = type("hostile/Main" + number, null, writer -> {
-				for (int i = 0; i < 19; i++) uses(writer, "m" + i, prefix + i + noise(50_000), "x()V");
+				for (int i = 0; i < 119; i++) uses(writer, "m" + i, prefix + i + noise(8_000), "x()V");
 			});
 		}
 		Path hostile = jar("hostile", mod("hostile", "", classes));
@@ -424,7 +426,7 @@ class HostileModTest {
 			writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd();
 			for (int i = 0; i < 1000; i++) uses(writer, "m" + i, "game/Level", "open");
 		}));
-		assertStopsChecking("(" + "I".repeat(60_000) + ")V", IntStream.range(0, 1000).mapToObj(i -> "m" + i).toList(), 40);
+		assertStopsChecking("(" + ("L" + "x".repeat(28) + ";").repeat(255) + ")V", IntStream.range(0, 1000).mapToObj(i -> "m" + i).toList(), 40);
 	}
 
 	/** What @Implements adds counts too, for every target. */
@@ -439,8 +441,10 @@ class HostileModTest {
 	/** A mixin's own type becomes the target's, so a short descriptor may turn into a very long one. */
 	@Test
 	void aMixinNamedAgainAndAgainInADescriptorIsNotAllKept() throws IOException {
-		List<String> targets = targets(1, "x".repeat(60_000));
-		assertTooMuch(mixin("m/A", targets, writer -> writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "add", "(" + "Lm/A;".repeat(12_000) + ")V", null, null).visitEnd()));
+		List<String> targets = targets(1, "x".repeat(8_000));
+		assertTooMuch(mixin("m/A", targets, writer -> {
+			for (int i = 0; i < 10; i++) writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "add" + i, "(" + "Lm/A;".repeat(255) + ")V", null, null).visitEnd();
+		}));
 	}
 
 	@Test
@@ -573,5 +577,89 @@ class HostileModTest {
 		few.set(11, Verdict.MORE);
 		assertTrue(Verdict.shorten(few).startsWith("more than 11 problems, among them: p0; p1; "), Verdict.shorten(few));
 		assertEquals("p0; p1", Verdict.shorten(few.subList(0, 2)));
+	}
+
+	/** The verdict of a jar whose checks go on far longer than a mod's do, and is the same at the next launch. */
+	private void assertTakesTooLong(TestJars hostile) throws IOException {
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(30));
+		for (int launch = 0; launch < 2; launch++) assertEquals(List.of(Fence.TOO_LONG), beside(hostile).broken());
+	}
+
+	/** Each entry of the table is one line of code to follow. */
+	@Test
+	void aLongTableOfHandlersTakesTooLong() throws IOException {
+		TestJars jar = mod("hostile", "");
+		for (int number = 0; number < 4; number++) {
+			String name = "hostile/Main" + number;
+			jar.bytes(name + ".class", type(name, "Lapi/Mod;", writer -> {
+				MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+				code.visitCode();
+				Label start = new Label();
+				Label end = new Label();
+				Label handler = new Label();
+				for (int i = 0; i < 60_000; i++) code.visitTryCatchBlock(start, end, handler, null);
+				code.visitLabel(start);
+				code.visitInsn(Opcodes.NOP);
+				code.visitLabel(end);
+				code.visitInsn(Opcodes.ACONST_NULL);
+				code.visitLabel(handler);
+				for (int i = 0; i < 60_000; i++) code.visitInsn(Opcodes.NOP);
+				code.visitInsn(Opcodes.POP);
+				code.visitInsn(Opcodes.RETURN);
+				code.visitMaxs(1, 0);
+				code.visitEnd();
+			}));
+		}
+		assertTakesTooLong(jar);
+	}
+
+	@Test
+	void aLongAccessTransformerTakesTooLong() throws IOException {
+		fixture.game.put("game/Wide", type("game/Wide", null, writer -> {
+			for (int i = 0; i < 5_000; i++) writer.visitField(Opcodes.ACC_PRIVATE, "f" + i, "I", null, null).visitEnd();
+		}));
+		StringBuilder lines = new StringBuilder();
+		for (int i = 0; i < 90_000; i++) lines.append("public game.Wide n").append(i).append(random.nextInt(1 << 20)).append('\n');
+		assertTakesTooLong(mod("hostile", "[[accessTransformers]]\nfile = \"at.cfg\"").text("at.cfg", lines.toString()));
+	}
+
+	/** Parsed, a mixin takes forty times what it does in its file, and those of a config are all kept at once. */
+	@Test
+	void manyLargeMixinsAreNotAllParsed() throws IOException {
+		byte[][] mixins = new byte[12][];
+		for (int number = 0; number < mixins.length; number++) {
+			mixins[number] = mixin("m/M" + number, targets(1, ""), writer -> {
+				MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "a", "()V", null, null);
+				code.visitCode();
+				code.visitInsn(Opcodes.RETURN);
+				code.visitMaxs(0, 0);
+				code.visitAttribute(new Attribute("Filler") {
+					@Override
+					protected ByteVector write(ClassWriter owner, byte[] bytes, int length, int maxStack, int maxLocals) {
+						byte[] filler = new byte[900_000];
+						random.nextBytes(filler);
+						return new ByteVector().putByteArray(filler, 0, filler.length);
+					}
+				});
+				code.visitEnd();
+			});
+		}
+		assertTooMuch(mixins);
+	}
+
+	@Test
+	void aRefmapWithAReferenceLongerThanAnyNameIsNotUsed() throws IOException {
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin("m/A", List.of("k"), writer -> { }))
+				.text("h.json", "{\"package\": \"m\", \"refmap\": \"r.json\", \"mixins\": [\"A\"]}")
+				.text("r.json", "{\"mappings\": {\"m/A\": {\"k\": \"game/" + "x".repeat(9_000) + "\"}}}"));
+		assertTrue(says(verdict.unproven(), "a reference is too long"), verdict.unproven().toString());
+	}
+
+	@Test
+	void aMixinPackageLongerThanAnyFileNameIsRefused() throws IOException {
+		String names = IntStream.range(0, 5_000).mapToObj(i -> "\"M" + i + "\"").collect(Collectors.joining(","));
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"")
+				.text("h.json", "{\"package\": \"" + "x".repeat(300_000) + "\", \"mixins\": [" + names + "]}"));
+		assertTrue(says(verdict.broken(), "its package is too long"), verdict.broken().toString());
 	}
 }

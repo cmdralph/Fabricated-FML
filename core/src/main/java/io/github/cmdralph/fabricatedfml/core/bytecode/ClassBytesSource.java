@@ -33,11 +33,11 @@ public interface ClassBytesSource {
 	default ClassNode readNode(String internalName, int parsingOptions) {
 		try {
 			byte[] data = read(internalName);
-			if (data == null || data.length > MAX_PARSED) return null;
+			if (data == null || data.length > MAX_PARSED || !ClassLimits.allow(data)) return null;
 			ClassNode node = new ClassNode();
 			new ClassReader(data).accept(node, parsingOptions);
 			return node;
-		} catch (IOException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (IOException | RuntimeException | StackOverflowError e) {
 			return null;
 		}
 	}

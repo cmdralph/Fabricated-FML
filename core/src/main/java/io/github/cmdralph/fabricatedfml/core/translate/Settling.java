@@ -79,18 +79,21 @@ public final class Settling {
 			}
 			if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));
 			if (broken.isEmpty()) return new Outcome(resolution, result, libraries, ids);
-			addTheirJars(broken, resolution.loaded(), brokenRounds);
+			addTheirJars(broken, loading, brokenRounds);
 			resolution = Resolver.without(resolution, broken, environment);
 		}
 	}
 
-	private void addTheirJars(Map<Candidate, String> broken, List<Candidate> loaded, Map<Candidate, Integer> brokenRounds) {
+	private static void addTheirJars(Map<Candidate, String> broken, List<ModJar> loading, Map<Candidate, Integer> brokenRounds) {
 		Map<Candidate, String> jars = new LinkedHashMap<>();
-		broken.forEach((one, reason) -> jars.putIfAbsent(discovery.outermost(one), "its jar also holds " + one.file().first().id() + ", which can't be loaded: " + reason));
+		for (ModJar mod : loading) {
+			String reason = broken.get(mod.candidate());
+			if (reason != null) jars.putIfAbsent(mod.outermost(), "its jar also holds " + mod.file().first().id() + ", which can't be loaded: " + reason);
+		}
 		jars.keySet().removeIf(jar -> brokenRounds.merge(jar, 1, Integer::sum) <= PATIENCE);
-		for (Candidate candidate : loaded) {
-			String reason = jars.get(discovery.outermost(candidate));
-			if (reason != null) broken.putIfAbsent(candidate, reason);
+		for (ModJar mod : loading) {
+			String reason = jars.get(mod.outermost());
+			if (reason != null) broken.putIfAbsent(mod.candidate(), reason);
 		}
 	}
 

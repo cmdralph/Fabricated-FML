@@ -17,6 +17,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TableSwitchInsnNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /**
@@ -93,6 +94,7 @@ public final class SureFailures {
 		BitSet line = line(method, instructions, 0).visited();
 		BitSet certain = (BitSet) line.clone();
 		for (TryCatchBlockNode block : method.tryCatchBlocks) {
+			Fence.check();
 			int start = method.instructions.indexOf(block.start);
 			int end = method.instructions.indexOf(block.end);
 			if (start < 0 || end < start) return new BitSet();

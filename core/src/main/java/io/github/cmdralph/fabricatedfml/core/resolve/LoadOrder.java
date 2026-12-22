@@ -3,6 +3,8 @@ package io.github.cmdralph.fabricatedfml.core.resolve;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,8 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 final class LoadOrder {
 	/** A circle's message names this many of its mods. */
 	private static final int NAMED = 5;
+	/** How often jars that close a circle by themselves are taken out before all that are left in one go. */
+	private static final int MAX_STEPS = 8;
 
 	private LoadOrder() {
 	}
@@ -31,6 +35,45 @@ final class LoadOrder {
 	 * @param others the ids of what else is in FML's list, which a circle can go through
 	 */
 	static Map<Candidate, String> cycles(Collection<Candidate> jars, Set<String> others, Names names) {
+		Map<Candidate, String> caught = new LinkedHashMap<>();
+		List<Candidate> left = new ArrayList<>(jars);
+		for (int i = 0; ; i++) {
+			Map<Candidate, List<String>> circles = circles(left, others);
+			if (circles.isEmpty()) return caught;
+			// One that no other in its circle asks for closed it by itself, and the rest are fine without it.
+			Set<Candidate> alone = i < MAX_STEPS ? unasked(circles) : Set.of();
+			circles.forEach((jar, circle) -> {
+				if (alone.isEmpty() || alone.contains(jar)) caught.put(jar, reason(circle, names));
+			});
+			left.removeAll(caught.keySet());
+		}
+	}
+
+	private static String reason(List<String> circle, Names names) {
+		String listed = circle.stream().limit(NAMED).map(names::label).collect(Collectors.joining(", "));
+		if (circle.size() > NAMED) listed += " and " + (circle.size() - NAMED) + " more";
+		return "these mods ask to load before one another in a circle: " + listed;
+	}
+
+	/** The jars none of whose mods another jar in the same circle names. */
+	private static Set<Candidate> unasked(Map<Candidate, List<String>> circles) {
+		Map<List<String>, Map<String, Set<Candidate>>> naming = new IdentityHashMap<>();
+		circles.forEach((jar, circle) -> {
+			Map<String, Set<Candidate>> named = naming.computeIfAbsent(circle, key -> new HashMap<>());
+			for (Mod mod : jar.file().mods()) {
+				for (Dependency dependency : mod.dependencies()) named.computeIfAbsent(dependency.id(), key -> new HashSet<>()).add(jar);
+			}
+		});
+		Set<Candidate> unasked = new HashSet<>();
+		circles.forEach((jar, circle) -> {
+			Map<String, Set<Candidate>> named = naming.get(circle);
+			if (jar.file().mods().stream().allMatch(mod -> Set.of(jar).containsAll(named.getOrDefault(mod.id(), Set.of())))) unasked.add(jar);
+		});
+		return unasked;
+	}
+
+	/** The jars with mods in a circle, each with the ids in it. */
+	private static Map<Candidate, List<String>> circles(Collection<Candidate> jars, Set<String> others) {
 		Map<String, Candidate> owners = new TreeMap<>();
 		List<Mod> mods = new ArrayList<>();
 		for (Candidate jar : jars) {
@@ -57,13 +100,10 @@ final class LoadOrder {
 		int[] component = graph.components();
 		Map<Integer, List<String>> circles = new LinkedHashMap<>();
 		for (int i = 0; i < ids.size(); i++) circles.computeIfAbsent(component[i], c -> new ArrayList<>()).add(ids.get(i));
-		Map<Candidate, String> caught = new LinkedHashMap<>();
+		Map<Candidate, List<String>> caught = new LinkedHashMap<>();
 		for (List<String> circle : circles.values()) {
 			if (circle.size() < 2) continue;
-			String listed = circle.stream().limit(NAMED).map(names::label).collect(Collectors.joining(", "));
-			if (circle.size() > NAMED) listed += " and " + (circle.size() - NAMED) + " more";
-			String reason = "these mods ask to load before one another in a circle: " + listed;
-			circle.stream().map(owners::get).filter(Objects::nonNull).forEach(owner -> caught.putIfAbsent(owner, reason));
+			circle.stream().map(owners::get).filter(Objects::nonNull).forEach(owner -> caught.putIfAbsent(owner, circle));
 		}
 		return caught;
 	}

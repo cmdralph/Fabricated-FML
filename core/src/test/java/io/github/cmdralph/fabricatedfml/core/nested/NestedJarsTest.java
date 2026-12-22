@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Random;
 
 import org.junit.jupiter.api.Test;
@@ -22,7 +24,7 @@ class NestedJarsTest {
 	}
 
 	private static Found<String> found(String artifact, String range, String version, String source) {
-		return new Found<>(new NestedJar("g", artifact, range, version, "META-INF/jarjar/" + artifact + ".jar"), source, source);
+		return new Found<>(new NestedJar("g", artifact, range, version, "META-INF/jarjar/" + artifact + ".jar"), source, source, source);
 	}
 
 	private static List<String> chosen(Selection<String> selection) {
@@ -109,5 +111,29 @@ class NestedJarsTest {
 			Collections.shuffle(copies, new Random(seed));
 			assertEquals(expected, NestedJars.select(copies));
 		}
+	}
+
+	private static Found<String> from(String owner, int entry, String range, String version) {
+		return new Found<>(new NestedJar("g", "a", range, version, "META-INF/jarjar/a" + entry + ".jar"), owner + " > a" + entry + ".jar", owner, owner);
+	}
+
+	/** Its author could otherwise turn off every mod that bundles the library. */
+	@Test
+	void aJarCountsOnceForARangeHoweverOftenItListsIt() {
+		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5")));
+		for (int i = 0; i < 5; i++) copies.add(from("evil", i, "[0,1)", "0.4"));
+		Selection<String> selection = NestedJars.select(copies);
+		assertEquals(List.of("good"), selection.chosen().stream().map(Found::handle).toList());
+		assertEquals(Set.of("evil"), selection.unmet().stream().map(unmet -> unmet.request().handle()).collect(Collectors.toSet()));
+	}
+
+	@Test
+	void onlyTheJarThatListsALibraryInTooManyVersionsIsRefused() {
+		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5"), from("other", 0, "[1,2)", "1.6")));
+		for (int i = 0; i < 400; i++) copies.add(from("evil", i, "[0," + (i + 1) + ")", "0." + i));
+		Selection<String> selection = NestedJars.select(copies);
+		assertEquals(List.of("other"), selection.chosen().stream().map(Found::handle).toList());
+		assertEquals(400, selection.unmet().size());
+		assertTrue(selection.unmet().stream().allMatch(unmet -> unmet.reason().equals("evil bundles too many different versions of g:a")));
 	}
 }

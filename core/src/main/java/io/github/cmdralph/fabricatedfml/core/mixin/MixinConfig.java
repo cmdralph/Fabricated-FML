@@ -18,12 +18,16 @@ record MixinConfig(String mixinPackage, List<String> common, List<String> client
 		String minVersion) {
 	/** The Mixin version Fabric's fork reports. */
 	static final String MIXIN_VERSION = "0.8.7";
+	private static final int MAX_PACKAGE = 1024;
 
 	static MixinConfig parse(byte[] json) throws JsonException {
 		String text = new String(json, StandardCharsets.UTF_8);
 		if (text.startsWith("\uFEFF")) text = text.substring(1);
 		Map<String, Object> root = Json.parseObject(text);
-		return new MixinConfig(orEmpty(string(root, "package")), strings(root, "mixins"), strings(root, "client"),
+		String mixinPackage = orEmpty(string(root, "package"));
+		// It goes before each mixin's name; no jar can hold a class with a longer one.
+		if (mixinPackage.length() > MAX_PACKAGE) throw new IllegalArgumentException("its package is too long");
+		return new MixinConfig(mixinPackage, strings(root, "mixins"), strings(root, "client"),
 				strings(root, "server"), string(root, "refmap"), bool(root, "required"), string(root, "plugin") != null,
 				integer(object(root, "injectors"), "defaultRequire"), bool(object(root, "overwrites"), "requireAnnotations"),
 				string(root, "parent"), string(root, "minVersion"));

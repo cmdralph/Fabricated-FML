@@ -27,6 +27,8 @@ import io.github.cmdralph.fabricatedfml.core.mixin.Findings.Failure;
 public final class MixinChecker {
 	/** The most mixins of one config that are read; a config listing more is hostile or broken. */
 	private static final int MAX_MIXINS = 5_000;
+	/** Bytes of one config's mixin classes, which are all parsed at once and then take forty times that. */
+	private static final long MAX_PARSED = 8L << 20;
 
 	/** The Mixin behaviour level from which on a missing target class is an error. */
 	public static final String TARGETS_MUST_EXIST = "0.17.4";
@@ -88,7 +90,7 @@ public final class MixinChecker {
 			written = MixinConfig.parse(configJson);
 		} catch (Budget.Exhausted e) {
 			return new Result(List.of(new MixinProblem(false, configName, "", "", TOO_MUCH)), Map.of(), Set.of());
-		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (JsonException | RuntimeException | StackOverflowError e) {
 			return unusable(configName, "the mixin config can't be read: " + e.getMessage());
 		}
 		if (coversTheGame(written)) {
@@ -131,7 +133,7 @@ public final class MixinChecker {
 			reading.spend(configJson.length);
 			config = inherit(configName, MixinConfig.parse(configJson), resources, new ArrayList<>());
 			if (coversTheGame(config) || isItsOwnParent(configName, config) || config.needsNewerMixin()) return Map.of();
-		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (JsonException | RuntimeException | StackOverflowError e) {
 			return Map.of();
 		}
 		Findings ignored = new Findings(configName, false, false);
@@ -167,7 +169,7 @@ public final class MixinChecker {
 			byte[] data = resources.apply(parent);
 			if (data != null) return config.withParent(MixinConfig.parse(data));
 			problems.add("the parent config " + parent + " is not in the jar, so its settings are not known");
-		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (JsonException | RuntimeException | StackOverflowError e) {
 			problems.add("the parent config " + parent + " can't be read: " + e.getMessage());
 		}
 		return config;
@@ -185,20 +187,21 @@ public final class MixinChecker {
 			names = names.subList(0, MAX_MIXINS);
 		}
 		Refmap refmap = refmap(config, resources, findings);
+		Budget parsed = new Budget(MAX_PARSED);
 		List<MixinClass> mixins = new ArrayList<>(names.size());
 		Set<String> seen = new LinkedHashSet<>();
 		for (String entry : names) {
 			String name = config.internalName(entry);
 			if (!seen.add(name)) continue;
 			guard(findings, name, "", () -> {
-				MixinClass mixin = read(name, refmap, findings);
+				MixinClass mixin = read(name, refmap, parsed, findings);
 				if (mixin != null) mixins.add(mixin);
 			});
 		}
 		return mixins;
 	}
 
-	private MixinClass read(String name, Refmap refmap, Findings findings) {
+	private MixinClass read(String name, Refmap refmap, Budget parsed, Findings findings) {
 		byte[] data;
 		try {
 			data = mod.read(name);
@@ -210,6 +213,7 @@ public final class MixinChecker {
 			return null;
 		}
 		reading.spend(data.length);
+		parsed.spend(data.length);
 		return MixinClass.read(name, data, refmap, findings);
 	}
 
@@ -224,7 +228,7 @@ public final class MixinChecker {
 			if (config.refmap() != null) findings.add(Failure.WARNING, "", "", "the refmap " + name + " is not in the jar");
 		} catch (Budget.Exhausted e) {
 			findings.add(Failure.WARNING, "", "", TOO_MUCH);
-		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (JsonException | RuntimeException | StackOverflowError e) {
 			findings.add(Failure.WARNING, "", "", "the refmap " + name + " can't be read: " + e.getMessage());
 		}
 		return Refmap.NONE;
@@ -281,7 +285,7 @@ public final class MixinChecker {
 			part.run();
 		} catch (Budget.Exhausted e) {
 			findings.add(Failure.WARNING, mixin, target, TOO_MUCH);
-		} catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
+		} catch (RuntimeException | StackOverflowError e) {
 			findings.add(Failure.WARNING, mixin, target, "not checked, it can't be read: " + e.getClass().getSimpleName());
 		}
 	}
