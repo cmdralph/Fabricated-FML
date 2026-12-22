@@ -80,7 +80,10 @@ final class Walk {
 		Collection<Ref> refs = new LinkedHashSet<>();
 		for (Ref used : Refs.of(game.node(owner), method, game::addedAnonymous)) {
 			if (!game.leadsToPlatform(used)) continue;
-			if (used.isMethod() && used.owner().equals(owner) && used.name().equals(name)) refs.addAll(body(owner, name, used.desc(), seen));
+			// An overload a superclass declares has no body here: it is followed like any other call.
+			boolean overload = used.isMethod() && used.owner().equals(owner) && used.name().equals(name)
+					&& game.method(owner, name, used.desc()) != null;
+			if (overload) refs.addAll(body(owner, name, used.desc(), seen));
 			else refs.add(used);
 		}
 		return refs;

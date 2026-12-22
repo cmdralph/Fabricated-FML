@@ -50,6 +50,24 @@ final class SeamGame {
 					public static class Post extends TickEvent {}
 				}
 				""");
+		sources.put("net/neoforged/neoforge/event/BootEvent", """
+				package net.neoforged.neoforge.event;
+				public class BootEvent extends net.neoforged.bus.api.Event {}
+				""");
+		sources.put("net/neoforged/neoforge/loading/CommonLoader", """
+				package net.neoforged.neoforge.loading;
+				public class CommonLoader {
+					protected static void load(Runnable first) {
+						net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.BootEvent());
+					}
+				}
+				""");
+		sources.put("net/neoforged/neoforge/loading/ServerLoader", """
+				package net.neoforged.neoforge.loading;
+				public class ServerLoader extends CommonLoader {
+					public static void load(boolean dedicated) { load((Runnable) null); }
+				}
+				""");
 		sources.put("net/neoforged/neoforge/common/extensions/IBlockExtension", """
 				package net.neoforged.neoforge.common.extensions;
 				public interface IBlockExtension {
@@ -179,6 +197,14 @@ final class SeamGame {
 					public Object pull(Object at) {
 				-		return null;
 				+		return net.neoforged.neoforge.capabilities.Capabilities.ITEM.find(at);
+					}
+				}
+				""");
+		sources.put("net/minecraft/Main", """
+				package net.minecraft;
+				public class Main {
+					public static void main() {
+				+		net.neoforged.neoforge.loading.ServerLoader.load(true);
 					}
 				}
 				""");

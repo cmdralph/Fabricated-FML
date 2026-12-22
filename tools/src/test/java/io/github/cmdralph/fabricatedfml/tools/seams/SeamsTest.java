@@ -141,6 +141,11 @@ class SeamsTest {
 	}
 
 	@Test
+	void followsACallToAnOverloadThatASuperclassDeclares() {
+		assertEquals(List.of("net/minecraft/Main#main()V"), list("event:BootEvent", "points", "at"));
+	}
+
+	@Test
 	void findsAHookThroughAnInjectedInterfaceAndItsBlocksOverride() {
 		assertEquals(List.of("net/neoforged/neoforge/common/extensions/IBlockStateExtension.getFriction(I)F"), list(FRICTION, "points", "hook"));
 		assertEquals(List.of("extension", "extension"), list(FRICTION, "triggers", "type"));
