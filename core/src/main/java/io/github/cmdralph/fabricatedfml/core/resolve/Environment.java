@@ -18,9 +18,8 @@ import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
  * @param fabric   id to version, as Fabric writes it, of the installed Fabric mods; an id with a dash is there with an
  *                 underscore too
  * @param loaders  language loader name to version
- * @param builds   the ids in {@code fabric} whose versions are compared with the build they name
  */
-public record Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders, Set<String> builds) {
+public record Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders) {
 	/** The version of a jar that names none; FML takes it to be in every range. */
 	static final String NO_VERSION = "0.0NONE";
 
@@ -31,31 +30,23 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 		new TreeMap<>(fabric).forEach((id, version) -> both.putIfAbsent(id.replace('-', '_'), version));
 		fabric = Map.copyOf(both);
 		loaders = Map.copyOf(loaders);
-		builds = Set.copyOf(builds);
-	}
-
-	public Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders) {
-		this(client, provided, fabric, loaders, Set.of());
 	}
 
 	/**
 	 * The same as these mods see it. An id with a dot is another spelling of Fabric's with a dash, and is there only where
-	 * a mod asks for it. A range that names a build ({@code 1.2+mc26.3}) is meant for whole versions.
+	 * a mod asks for it.
 	 */
 	public Environment askedBy(Collection<ModFile> files) {
 		Map<String, String> spelled = new HashMap<>(fabric);
-		Set<String> named = new HashSet<>(builds);
 		for (ModFile file : files) {
 			for (ModFile.Mod mod : file.mods()) {
 				for (ModFile.Dependency dependency : mod.dependencies()) {
 					String version = fabricVersion(dependency.id());
-					if (version == null) continue;
-					spelled.put(dependency.id(), version);
-					if (dependency.range().indexOf('+') >= 0) named.add(dependency.id());
+					if (version != null) spelled.put(dependency.id(), version);
 				}
 			}
 		}
-		return new Environment(client, provided, spelled, loaders, named);
+		return new Environment(client, provided, spelled, loaders);
 	}
 
 	/** The version of the Fabric mod that stands for a mod of the platform, as Fabric writes it, or null. */
@@ -67,9 +58,9 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 	/** The Fabric mods as the platform lists mods: under ids it accepts, with versions it can compare. */
 	public Map<String, String> fabricMods() {
 		Map<String, String> mods = new TreeMap<>();
-		for (String id : fabric.keySet()) {
-			if (ModsTomlParser.isModId(id) && !provided.containsKey(id)) mods.put(id, compared(id));
-		}
+		fabric.forEach((id, version) -> {
+			if (ModsTomlParser.isModId(id) && !provided.containsKey(id)) mods.put(id, compared(version, ""));
+		});
 		return mods;
 	}
 
@@ -82,12 +73,12 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 
 	/**
 	 * A Fabric mod's version for the platform to compare: Fabric's are semantic ones, where what follows a plus doesn't
-	 * count, and one that starts with no digit can't be compared, so it is in every range.
+	 * count, but for a range that names a build itself ({@code 1.2+mc26.3}). One that starts with no digit can't be
+	 * compared, so it is in every range.
 	 */
-	String compared(String id) {
-		String version = fabric.get(id);
+	static String compared(String version, String range) {
 		int build = version.indexOf('+');
-		if (build >= 0 && !builds.contains(id)) version = version.substring(0, build);
+		if (build >= 0 && range.indexOf('+') < 0) version = version.substring(0, build);
 		return version.isEmpty() || version.charAt(0) < '0' || version.charAt(0) > '9' ? NO_VERSION : version;
 	}
 }

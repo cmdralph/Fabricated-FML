@@ -12,12 +12,13 @@ import org.junit.jupiter.api.Test;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.resolve.Fault;
 
 class MixinConfigsTest {
 	private static ModJar mod(String id, String config, String more) throws MetadataException {
 		String toml = TestPlatform.toml(id, "[[mixins]]\nconfig = \"" + config + "\"\n" + more);
-		Candidate candidate = new Candidate(ModsTomlParser.parse(toml, null), id + ".jar", false);
-		return new ModJar(candidate, Path.of(id + ".jar"), "", candidate);
+		Candidate candidate = new Candidate(ModsTomlParser.parse(toml, null), id + ".jar", false, id + ".jar");
+		return new ModJar(candidate, Path.of(id + ".jar"), "");
 	}
 
 	private static Map<Candidate, String> unfit(ModJar... mods) {
@@ -30,7 +31,7 @@ class MixinConfigsTest {
 		ModJar second = mod("second", "a.json", "");
 		ModJar fabric = mod("third", "fabric.json", "");
 		ModJar ours = mod("fourth", "runtime.json", "");
-		assertEquals(Map.of(second.candidate(), "its mixin config a.json has the same name as one of first"),
+		assertEquals(Map.of(second.candidate(), new Fault("its mixin config a.json has the same name as one of first", Set.of(first.candidate()))),
 				MixinConfigs.clashes(List.of(first, second, fabric, ours), Set.of()));
 		assertEquals(Map.of(fabric.candidate(), "its mixin config fabric.json has the same name as one of some_fabric_mod",
 				ours.candidate(), "its mixin config runtime.json has the same name as one of Test Platform"), unfit(first, second, fabric, ours));

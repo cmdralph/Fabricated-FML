@@ -68,6 +68,14 @@ public final class ClassTweaks {
 		return accessible.isEmpty() && extendable.isEmpty() && mutable.isEmpty() && interfaces.isEmpty();
 	}
 
+	/** All directives, without what they do. */
+	public List<String> lines() {
+		List<String> lines = new ArrayList<>();
+		for (Set<String> some : List.of(accessible, extendable, mutable)) lines.addAll(some);
+		interfaces.values().forEach(lines::addAll);
+		return lines;
+	}
+
 	/** The interfaces added to a class, by internal name. */
 	public List<String> interfacesOf(String target) {
 		List<String> names = new ArrayList<>();

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -338,6 +339,49 @@ class HostileJarTest {
 			listed.add(entry("lib" + number, "lib" + number + ".jar"));
 		}
 		refused(jar.text(BUNDLE, list(listed.toArray(String[]::new))).toBytes(), "hold too many files");
+	}
+
+	/** The list of an open jar's files stays in memory, whatever is in it, and so do those of all jars around it. */
+	@Test
+	void bundledJarsWithLongListsOfFilesAreRefused() throws IOException {
+		TestJars jar = mod("wide", "");
+		List<String> listed = new ArrayList<>();
+		Random random = new Random(3);
+		for (int number = 0; number < 20; number++) {
+			TestJars library = TestJars.create();
+			for (int i = 0; i < 1000; i++) library.bytes(new BigInteger(4500, random).toString(32), new byte[0]);
+			jar.bytes("lib" + number + ".jar", library.toBytes());
+			listed.add(entry("lib" + number, "lib" + number + ".jar"));
+		}
+		refused(jar.text(BUNDLE, list(listed.toArray(String[]::new))).toBytes(), "hold too many files");
+	}
+
+	/** Each gets its lines in the report, with the same long reason. */
+	@Test
+	void moreModsThanAnyRealJarHasAreRefused() throws IOException {
+		StringBuilder more = new StringBuilder();
+		for (int i = 0; i < 600; i++) more.append("[[mods]]\nmodId = \"m").append(i).append("\"\n");
+		add("some.jar", mod("some", more.toString()).toBytes());
+		assertEquals(601, discovery.mods().get(0).file().mods().size());
+		TestJars jar = mod("many", more.toString()).text(BUNDLE, list(entry("a", "in.jar"))).bytes("in.jar", mod("inner", more.toString()).toBytes());
+		add("many.jar", jar.toBytes());
+		assertTrue(reason("many.jar").contains("more than 1024 mods"), reason("many.jar"));
+		assertEquals(List.of("some.jar"), discovery.mods().stream().map(mod -> mod.candidate().source()).toList());
+	}
+
+	/** Written out, a table takes the square of its depth, and a dotted key nests as deep as it has parts. */
+	@Test
+	void tablesInPlaceOfTextsAreRefused() throws IOException {
+		String deep = "{a" + ".a".repeat(5000) + " = 1}";
+		String many = "[\"a\"" + ("," + deep).repeat(90) + "]";
+		refused(mod("listed", "[[mixins]]\nconfig = \"a.json\"\nrequiredMods = " + many).toBytes(), "is no text");
+		for (String value : new String[] { many, deep, "[]" }) {
+			String name = "property" + value.length() + ".jar";
+			add(name, toml("license = \"MIT\"\nproperties.p = " + value + "\n[[mods]]\nmodId = \"prop\"\nversion = \"1${file.p}\"\n").toBytes());
+			assertTrue(reason(name).contains("names a property that is no text"), reason(name));
+		}
+		add("number.jar", toml("license = \"MIT\"\nproperties.p = 7\n[[mods]]\nmodId = \"prop\"\nversion = \"1${file.p}\"\n").toBytes());
+		assertEquals("17", discovery.mods().get(discovery.mods().size() - 1).file().first().version());
 	}
 
 	@Test

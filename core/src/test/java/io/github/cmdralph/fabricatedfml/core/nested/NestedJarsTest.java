@@ -128,6 +128,23 @@ class NestedJarsTest {
 	}
 
 	@Test
+	void aJarHasOneVoteHoweverManyRangesItAsksFor() {
+		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5"), from("other", 0, "[1.5,2)", "1.5")));
+		for (int i = 0; i < 16; i++) copies.add(from("evil", i, "[0.4,0." + (50 + i) + ")", "0.4"));
+		Selection<String> selection = NestedJars.select(copies);
+		assertEquals("1.5", selection.chosen().get(0).jar().version());
+		assertEquals(Set.of("evil"), selection.unmet().stream().map(unmet -> unmet.request().handle()).collect(Collectors.toSet()));
+	}
+
+	/** Two mods in one jar can want different versions, of which one can be had. */
+	@Test
+	void aJarOfTwoRangesThatDontOverlapGetsOneOfThem() {
+		Selection<String> selection = NestedJars.select(List.of(from("bundle", 0, "[1,2)", "1.5"), from("bundle", 1, "[2,3)", "2.5")));
+		assertEquals("2.5", selection.chosen().get(0).jar().version());
+		assertEquals(List.of("[1,2)"), selection.unmet().stream().map(unmet -> unmet.request().jar().range()).toList());
+	}
+
+	@Test
 	void onlyTheJarThatListsALibraryInTooManyVersionsIsRefused() {
 		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5"), from("other", 0, "[1,2)", "1.6")));
 		for (int i = 0; i < 400; i++) copies.add(from("evil", i, "[0," + (i + 1) + ")", "0." + i));

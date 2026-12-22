@@ -37,16 +37,18 @@ public final class SafeArchive implements Closeable {
 	private final ZipFile zip;
 	private final Map<String, ZipEntry> entries;
 	private final long declaredSize;
+	private final int listBytes;
 	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
 	private final Set<String> counted = new HashSet<>();
 	private long totalRead;
 
-	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, long declaredSize) {
+	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, long declaredSize, int listBytes) {
 		this.path = path;
 		this.limits = limits;
 		this.zip = zip;
 		this.entries = entries;
 		this.declaredSize = declaredSize;
+		this.listBytes = listBytes;
 	}
 
 	public static SafeArchive open(Path path, ArchiveLimits limits) throws ArchiveException {
@@ -77,12 +79,15 @@ public final class SafeArchive implements Closeable {
 			long declaredTotal = 0;
 			// Every entry counts, a repeated directory's too.
 			int count = 0;
+			long listed = 0;
 			Enumeration<? extends ZipEntry> en = zip.entries();
 			while (en.hasMoreElements()) {
 				ZipEntry entry = en.nextElement();
 				if (count++ >= limits.maxEntries()) {
 					throw new ArchiveException("Archive has more than " + limits.maxEntries() + " entries");
 				}
+				listed += listed(entry);
+				if (listed > limits.maxListBytes()) throw new ArchiveException("Archive has a list of entries longer than " + limits.maxListBytes() + " bytes");
 				String name = entry.getName();
 				validateName(name);
 				ZipEntry first = entries.putIfAbsent(name, entry);
@@ -108,7 +113,7 @@ public final class SafeArchive implements Closeable {
 					throw new ArchiveException("Entry '" + name + "' has a suspicious compression ratio of " + declared / compressed + ":1");
 				}
 			}
-			return new SafeArchive(path, limits, zip, entries, declaredTotal);
+			return new SafeArchive(path, limits, zip, entries, declaredTotal, (int) listed);
 		} catch (ArchiveException e) {
 			closeQuietly(zip, e);
 			throw e;
@@ -118,6 +123,21 @@ public final class SafeArchive implements Closeable {
 			closeQuietly(zip, ex);
 			throw ex;
 		}
+	}
+
+	/** About what an entry takes in the archive's list: a fixed part, its name, and what else is said about it. */
+	private static long listed(ZipEntry entry) {
+		return ZipFile.CENHDR + bytes(entry.getName()) + (entry.getExtra() == null ? 0 : entry.getExtra().length)
+				+ (entry.getComment() == null ? 0 : bytes(entry.getComment()));
+	}
+
+	/** How many bytes a text has at most as UTF-8. */
+	private static int bytes(String text) {
+		int bytes = text.length();
+		for (int i = 0; i < text.length(); i++) {
+			if (text.charAt(i) >= 0x80) bytes += 2;
+		}
+		return bytes;
 	}
 
 	/** A directory's entry (its name ends in {@code /}) declaring no content. */
@@ -168,6 +188,11 @@ public final class SafeArchive implements Closeable {
 	/** The uncompressed size the archive's entries declare (unchecked until read, but within the limits). */
 	public long declaredUncompressedSize() {
 		return declaredSize;
+	}
+
+	/** About how long the archive's list of entries is, which stays in memory while it is open. */
+	public int listBytes() {
+		return listBytes;
 	}
 
 	/** All entry names (including directories) in archive order. */

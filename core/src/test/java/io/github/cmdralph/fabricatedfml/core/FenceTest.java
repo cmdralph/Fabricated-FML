@@ -20,11 +20,11 @@ import org.junit.jupiter.api.Test;
 import io.github.cmdralph.fabricatedfml.core.Fence.Outcome;
 
 class FenceTest {
-	private static final Fence.Limits SHORT = new Fence.Limits(Duration.ofMillis(300), Duration.ofSeconds(20));
+	private static final Fence.Limits SHORT = new Fence.Limits(Duration.ofMillis(300), Duration.ofSeconds(20), 1000);
 	private final AtomicInteger made = new AtomicInteger();
 
 	private <T> List<Outcome<T>> run(Fence fence, List<String> jars, Fence.Work<Integer, T> work) {
-		return assertTimeoutPreemptively(Duration.ofSeconds(60), () -> fence.run(jars, made::incrementAndGet, work));
+		return assertTimeoutPreemptively(Duration.ofSeconds(60), () -> fence.run(jars, made::incrementAndGet, work, value -> 1));
 	}
 
 	private static Outcome<String> done(String value) {
@@ -132,6 +132,29 @@ class FenceTest {
 		assertEquals(done("ok"), outcomes.get(2));
 	}
 
+	/** What finished parts gave stays until all are done, so together it may fill the memory although no part does. */
+	@Test
+	void limitsWhatTheResultsOfAJarTakeTogether() {
+		Fence fence = new Fence(SHORT);
+		List<String> jars = IntStream.range(0, 40).mapToObj(i -> i % 4 == 0 ? "good" + i : "bad").toList();
+		for (int pass = 0; pass < 2; pass++) {
+			List<Outcome<Integer>> outcomes = assertTimeoutPreemptively(Duration.ofSeconds(60),
+					() -> fence.run(jars, () -> 1, (shared, part) -> part, part -> part % 4 == 0 ? 1000 : 34));
+			for (int i = 0; i < 40; i++) assertEquals(i % 4 == 0 ? new Outcome<>(i, null) : new Outcome<>(null, Fence.TOO_LARGE), outcomes.get(i));
+			fence.restart();
+		}
+	}
+
+	@Test
+	void aNewPassGivesRoomAgain() {
+		Fence fence = new Fence(SHORT);
+		for (int pass = 0; pass < 3; pass++) {
+			fence.restart();
+			assertEquals(List.of(new Outcome<>(0, null)), assertTimeoutPreemptively(Duration.ofSeconds(60),
+					() -> fence.run(List.of("jar"), () -> 1, (shared, part) -> part, part -> 900)));
+		}
+	}
+
 	private static void await(CountDownLatch latch) {
 		try {
 			latch.await();
@@ -143,7 +166,7 @@ class FenceTest {
 	/** With memory nearly full nothing fails, but hardly anything moves on. */
 	@Test
 	void aStandstillEndsLikeAFullMemory() {
-		Fence fence = new Fence(new Fence.Limits(Duration.ofSeconds(30), Duration.ofMillis(300)));
+		Fence fence = new Fence(new Fence.Limits(Duration.ofSeconds(30), Duration.ofMillis(300), 1000));
 		List<Outcome<String>> outcomes = run(fence, List.of("bad", "fine"), (shared, part) -> {
 			for (int i = 0; part == 0 && i < 100; i++) {
 				Fence.check();
@@ -175,9 +198,9 @@ class FenceTest {
 		Fence fence = new Fence(SHORT);
 		assertEquals("disk", assertThrows(IOException.class, () -> fence.run(List.of("a", "b"), () -> 1, (shared, part) -> {
 			throw new IOException("disk");
-		})).getMessage());
+		}, value -> 1)).getMessage());
 		assertEquals("disk", assertThrows(IOException.class, () -> fence.run(List.of("a"), () -> 1, (shared, part) -> {
 			throw new UncheckedIOException(new IOException("disk"));
-		})).getMessage());
+		}, value -> 1)).getMessage());
 	}
 }

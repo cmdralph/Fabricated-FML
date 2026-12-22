@@ -27,7 +27,7 @@ final class Mods {
 	}
 
 	static Candidate jar(String source, boolean nested, Mod... mods) {
-		return new Candidate(new ModFile("javafml", "[1,)", "MIT", List.of(mods), List.of(), List.of()), source, nested);
+		return new Candidate(new ModFile("javafml", "[1,)", "MIT", List.of(mods), List.of(), List.of()), source, nested, source.split(" > ")[0]);
 	}
 
 	static Candidate jar(String id, Dependency... dependencies) {
@@ -35,7 +35,7 @@ final class Mods {
 	}
 
 	static Candidate withLoader(String id, String loader, String range) {
-		return new Candidate(new ModFile(loader, range, "MIT", List.of(mod(id, "1.0")), List.of(), List.of()), id + ".jar", false);
+		return new Candidate(new ModFile(loader, range, "MIT", List.of(mod(id, "1.0")), List.of(), List.of()), id + ".jar", false, id + ".jar");
 	}
 
 	static Dependency requires(String id) {

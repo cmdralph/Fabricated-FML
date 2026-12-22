@@ -38,13 +38,13 @@ public final class Resolver {
 	private Resolver() {
 	}
 
-	/** @param unusable jars that are there but won't load whatever the others are, with the reason; not among the candidates */
-	public static Resolution resolve(List<Candidate> candidates, Map<Candidate, String> unusable, Environment environment) {
-		Map<Candidate, String> excluded = new LinkedHashMap<>(unusable);
+	/** @param unusable jars that are there but won't load, with the reason; not among the candidates */
+	public static Resolution resolve(List<Candidate> candidates, Map<Candidate, Fault> unusable, Environment environment) {
+		Map<Candidate, Fault> excluded = new LinkedHashMap<>(unusable);
 		List<Candidate> usable = new ArrayList<>();
 		for (Candidate candidate : candidates.stream().sorted(BY_ID).toList()) {
 			if (tooLong(candidate.file())) {
-				excluded.put(candidate, "its mods.toml has a version or version range that is too long");
+				excluded.put(candidate, new Fault("its mods.toml has a version or version range that is too long"));
 			} else {
 				usable.add(candidate);
 			}
@@ -57,42 +57,43 @@ public final class Resolver {
 		Names names = Names.of(Stream.concat(candidates.stream(), unusable.keySet().stream()).sorted(BY_ID).toList());
 		usable.removeIf(candidate -> {
 			String reason = replaced(candidate, environment, names);
-			if (reason != null) excluded.put(candidate, reason);
+			if (reason != null) excluded.put(candidate, new Fault(reason));
 			return reason != null;
 		});
 		Set<String> warnings = new TreeSet<>();
-		List<Candidate> unique = withoutSharedIds(newest(usable, names, warnings), names, excluded);
+		Map<Candidate, Set<Candidate>> because = new HashMap<>();
+		List<Candidate> unique = withoutSharedIds(newest(usable, names, warnings, because), names, excluded);
 		unique.removeIf(candidate -> {
 			String reason = languageProblem(candidate.file(), environment, names);
-			if (reason != null) excluded.put(candidate, reason);
+			if (reason != null) excluded.put(candidate, new Fault(reason));
 			return reason != null;
 		});
 
-		Survivors survivors = new Survivors(unique, environment, names, excluded);
+		Survivors survivors = new Survivors(unique, environment, names, excluded, because);
 		survivors.remove(Rules.broken(survivors, Type.REQUIRED));
 		survivors.remove(Rules.broken(survivors, Type.OPTIONAL));
 		survivors.remove(Rules.broken(survivors, Type.INCOMPATIBLE));
 		survivors.remove(LoadOrder.cycles(survivors.alive(), environment.listed(), names));
 		warnings.addAll(Rules.discouraged(survivors));
 		return new Resolution(LoadOrder.sort(survivors.alive(), environment.client()), sorted(survivors.rejected()),
-				List.copyOf(warnings));
+				List.copyOf(warnings), survivors.because());
 	}
 
 	/** Removes these (broken) and everything that needs them, each with a reason naming the cause. */
-	public static Resolution without(Resolution resolution, Map<Candidate, String> broken, Environment environment) {
+	public static Resolution without(Resolution resolution, Map<Candidate, Fault> broken, Environment environment) {
 		List<Candidate> all = new ArrayList<>(resolution.loaded());
 		resolution.disabled().forEach(rejection -> all.add(rejection.candidate()));
 		all.sort(BY_ID);
-		Survivors survivors = new Survivors(resolution.loaded(), environment, Names.of(all), Map.of());
-		Map<Candidate, String> found = new LinkedHashMap<>();
+		Survivors survivors = new Survivors(resolution.loaded(), environment, Names.of(all), Map.of(), resolution.because());
+		Map<Candidate, Fault> found = new LinkedHashMap<>();
 		for (Candidate candidate : resolution.loaded()) {
-			String reason = broken.get(candidate);
-			if (reason != null) found.put(candidate, reason);
+			Fault fault = broken.get(candidate);
+			if (fault != null) found.put(candidate, fault);
 		}
 		survivors.remove(found);
 		List<Rejection> disabled = new ArrayList<>(resolution.disabled());
 		disabled.addAll(survivors.rejected());
-		return new Resolution(List.copyOf(survivors.alive()), sorted(disabled), resolution.warnings());
+		return new Resolution(List.copyOf(survivors.alive()), sorted(disabled), resolution.warnings(), survivors.because());
 	}
 
 	private static List<Rejection> sorted(Collection<Rejection> rejections) {
@@ -130,9 +131,10 @@ public final class Resolver {
 	 * One jar for each first mod id, the newest. As in FML, a bundled jar gives way to one in the mods folder with the same
 	 * mods, whatever their versions.
 	 *
-	 * @param usable sorted by id, then newest first
+	 * @param usable  sorted by id, then newest first
+	 * @param because gets each of the others, with the one that is used
 	 */
-	private static List<Candidate> newest(List<Candidate> usable, Names names, Set<String> warnings) {
+	private static List<Candidate> newest(List<Candidate> usable, Names names, Set<String> warnings, Map<Candidate, Set<Candidate>> because) {
 		Map<String, List<Candidate>> byId = new TreeMap<>();
 		for (Candidate candidate : usable) byId.computeIfAbsent(candidate.file().first().id(), id -> new ArrayList<>()).add(candidate);
 		List<Candidate> winners = new ArrayList<>();
@@ -142,8 +144,10 @@ public final class Resolver {
 			winners.add(winner);
 			String used = winner.file().first().version();
 			for (Candidate other : copies) {
+				if (other == winner) continue;
+				because.put(other, Set.of(winner));
 				String version = other.file().first().version();
-				if (other == winner || (other.nested() && Versions.compare(version, used) <= 0)) continue;
+				if (other.nested() && Versions.compare(version, used) <= 0) continue;
 				warnings.add(names.label(id) + " is there more than once: " + winner.source() + " (" + used + ") is used and "
 						+ other.source() + " (" + version + ") is ignored");
 			}
@@ -156,7 +160,7 @@ public final class Resolver {
 	}
 
 	/** Leaves out a jar whose second or later mod is already in another one, which FML refuses. */
-	private static List<Candidate> withoutSharedIds(List<Candidate> winners, Names names, Map<Candidate, String> excluded) {
+	private static List<Candidate> withoutSharedIds(List<Candidate> winners, Names names, Map<Candidate, Fault> excluded) {
 		Map<String, Candidate> owners = new HashMap<>();
 		for (Candidate winner : winners) owners.put(winner.file().first().id(), winner);
 		List<Candidate> kept = new ArrayList<>();
@@ -168,8 +172,8 @@ public final class Resolver {
 				winner.file().mods().forEach(mod -> owners.put(mod.id(), winner));
 				kept.add(winner);
 			} else {
-				excluded.put(winner, names.label(shared.id()) + " is also in " + owners.get(shared.id()).source()
-						+ ", and only one jar can provide it");
+				Candidate owner = owners.get(shared.id());
+				excluded.put(winner, new Fault(names.label(shared.id()) + " is also in " + owner.source() + ", and only one jar can provide it", Set.of(owner)));
 				owners.remove(winner.file().first().id());
 			}
 		}

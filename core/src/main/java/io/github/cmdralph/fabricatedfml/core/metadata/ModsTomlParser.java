@@ -3,7 +3,6 @@ package io.github.cmdralph.fabricatedfml.core.metadata;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -75,14 +74,7 @@ public final class ModsTomlParser {
 		String declared = string(entry, "version");
 		// Before the placeholders are looked for, which takes the square of the length where one is never closed.
 		if (declared != null) bounded(declared.length(), id);
-		String version = declared == null ? "1" : substitute(declared, key -> {
-			if (key.equals("file.jarVersion")) return jarVersion == null ? "0.0NONE" : jarVersion;
-			if (key.startsWith("file.")) {
-				Object value = properties == null ? null : properties.get(List.of(key.substring("file.".length())));
-				return String.valueOf(value);
-			}
-			return key;
-		}, id);
+		String version = declared == null ? "1" : substitute(declared, properties, jarVersion, id);
 		if (!VERSION.matcher(version).matches()) throw new MetadataException("the version '" + version + "' of " + id + " doesn't start with a number");
 		List<Dependency> dependencies = new ArrayList<>();
 		if (file.get(List.of("dependencies")) instanceof UnmodifiableConfig all) {
@@ -108,7 +100,12 @@ public final class ModsTomlParser {
 		List<MixinConfig> configs = new ArrayList<>();
 		for (UnmodifiableConfig entry : listed(file, "mixins")) {
 			List<String> needed = new ArrayList<>();
-			if (entry.get(List.of("requiredMods")) instanceof List<?> list) list.forEach(id -> needed.add(String.valueOf(id)));
+			if (entry.get(List.of("requiredMods")) instanceof List<?> list) {
+				for (Object id : list) {
+					if (!(id instanceof String text)) throw new MetadataException("a mod that a mixin entry in its mods.toml requires is no text");
+					needed.add(text);
+				}
+			}
 			String behaviour = string(entry, "behaviorVersion");
 			if (behaviour != null && behaviour.length() > MAX_VERSION) throw new MetadataException("a behaviorVersion in its mods.toml is too long");
 			configs.add(new MixinConfig(required(entry, "config", "a mixin entry"), needed, behaviour));
@@ -157,11 +154,20 @@ public final class ModsTomlParser {
 		return value == null ? other : value;
 	}
 
-	private static String substitute(String text, Function<String, String> values, String id) throws MetadataException {
+	/** The value of a placeholder. A table's text would take the square of its depth to write, and is no version. */
+	private static String value(String key, UnmodifiableConfig properties, String jarVersion, String id) throws MetadataException {
+		if (key.equals("file.jarVersion")) return jarVersion == null ? "0.0NONE" : jarVersion;
+		if (!key.startsWith("file.")) return key;
+		Object value = properties == null ? null : properties.get(List.of(key.substring("file.".length())));
+		if (value instanceof UnmodifiableConfig || value instanceof List<?>) throw new MetadataException("the version of " + id + " names a property that is no text");
+		return String.valueOf(value);
+	}
+
+	private static String substitute(String text, UnmodifiableConfig properties, String jarVersion, String id) throws MetadataException {
 		Matcher matcher = PLACEHOLDER.matcher(text);
 		StringBuilder out = new StringBuilder();
 		while (matcher.find()) {
-			String value = values.apply(matcher.group(1));
+			String value = value(matcher.group(1), properties, jarVersion, id);
 			// Each may be as long as the file, and there may be many.
 			bounded(out.length() + value.length(), id);
 			matcher.appendReplacement(out, Matcher.quoteReplacement(value));

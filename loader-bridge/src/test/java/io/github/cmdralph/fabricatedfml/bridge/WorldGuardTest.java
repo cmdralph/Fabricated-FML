@@ -38,7 +38,7 @@ class WorldGuardTest {
 
 	private static Candidate jar(String id) {
 		return new Candidate(new ModFile("javafml", "", "MIT", List.of(new ModFile.Mod(id, "1", id, "", "", "", null, null, List.of())), List.of(), List.of()),
-				id + ".jar", false);
+				id + ".jar", false, id + ".jar");
 	}
 
 	private WorldGuard with(String... ids) {

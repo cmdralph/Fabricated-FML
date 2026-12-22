@@ -173,7 +173,19 @@ class ResolverDependencyTest {
 		Environment fabric = environment(false, Map.of("my-lib", "1.2.3+mc26.3", "lib", "1.2.3+mc26.3"))
 				.askedBy(List.of(exact.file(), other.file()));
 		assertEquals(List.of("exact", "other"), loaded(Resolver.resolve(List.of(exact, other), Map.of(), fabric)));
-		assertEquals(Map.of("my_lib", "1.2.3+mc26.3", "lib", "1.2.3"), fabric.fabricMods());
+		assertEquals(Map.of("my_lib", "1.2.3", "lib", "1.2.3"), fabric.fabricMods());
+	}
+
+	/** One mod's range would otherwise turn off another that asks for the same Fabric mod. */
+	@Test
+	void aRangeThatNamesABuildSaysNothingAboutTheOthers() {
+		Candidate exact = jar("exact", requires("lib", "[1.2+mc26.3,)"));
+		Candidate plain = jar("plain", requires("lib", "[1.0,1.2]"));
+		Candidate later = jar("later", requires("lib", "[1.2+mc26.4,)"));
+		Environment fabric = environment(false, Map.of("lib", "1.2+mc26.3")).askedBy(List.of(exact.file(), plain.file(), later.file()));
+		Resolution result = Resolver.resolve(List.of(exact, plain, later), Map.of(), fabric);
+		assertEquals(List.of("exact", "plain"), loaded(result));
+		assertEquals(List.of("later"), disabled(result));
 	}
 
 	@Test
@@ -202,7 +214,7 @@ class ResolverDependencyTest {
 
 	@Test
 	void whatNeedsAnUnusableModIsToldWhy() {
-		Resolution result = Resolver.resolve(List.of(jar("app", requires("core"))), Map.of(jar("core"), "it changes classes itself"), Mods.server());
+		Resolution result = Resolver.resolve(List.of(jar("app", requires("core"))), Map.of(jar("core"), new Fault("it changes classes itself")), Mods.server());
 		assertEquals(List.of("app", "core"), disabled(result));
 		assertEquals("it changes classes itself", reason(result, "core"));
 		assertEquals("APP (app) needs CORE (core), which is disabled: it changes classes itself", reason(result, "app"));

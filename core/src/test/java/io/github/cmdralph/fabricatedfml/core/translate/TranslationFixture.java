@@ -23,7 +23,7 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 /** A made-up game, classes for mods of {@link TestPlatform}, and one launch over them. */
-final class TranslationFixture {
+class TranslationFixture {
 	static final String OBJECT = "java/lang/Object";
 
 	/** The game, untouched. */

@@ -7,7 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -21,7 +23,9 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -37,6 +41,7 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 
 /**
@@ -58,8 +63,27 @@ public final class Translator {
 	/** In an entry: the hash of what all mixins together add to the game. */
 	private static final String ADDED = "allAdditions";
 
-	/** @param tweaker the class tweaker's path in the overlay; null, as is the overlay, when the mod needs none */
-	public record Translated(ModJar mod, Path overlay, String tweaker, Verdict verdict, boolean fromCache) {
+	/** What a text takes in memory besides its characters. */
+	private static final int TEXT = 64;
+
+	/**
+	 * @param tweaker the class tweaker's path in the overlay; null, as is the overlay, when the mod needs none
+	 * @param copied  the other mods that have a class of this one too, but not the same, and whose copy is the one used
+	 */
+	public record Translated(ModJar mod, Path overlay, String tweaker, Verdict verdict, boolean fromCache, Set<Candidate> copied) {
+		private Translated(ModJar mod, List<String> broken) {
+			this(mod, null, null, new Verdict(broken, List.of(), Set.of()), false, Set.of());
+		}
+	}
+
+	/**
+	 * What decides whether an earlier translation still holds, besides the mod's jar itself.
+	 *
+	 * @param access    the hashes of its access transformers
+	 * @param contested the hash of {@link #contested}
+	 * @param copied    as in {@link Translated}
+	 */
+	private record Surroundings(List<String> access, String contested, Set<Candidate> copied) {
 	}
 
 	/** @param problems why some of its access transformers can't be read */
@@ -71,23 +95,31 @@ public final class Translator {
 	 * @param additions what its mixins add to other classes; null until that is known
 	 * @param cached    the one of {@code known} that also holds with what all mixins add; null when it has to be redone
 	 */
-	private record Job(ModJar mod, SafeArchive jar, List<SafeArchive> libraries, Access access, List<MixinConfig> configs, String key,
+	private record Job(ModJar mod, SafeArchive jar, List<SafeArchive> libraries, Set<Candidate> copied, List<MixinConfig> configs, String key,
 			List<TranslationCache.Entry> known, Map<String, List<String>> additions, TranslationCache.Entry cached) {
 		Job in(String state) {
 			TranslationCache.Entry fitting = known.stream().filter(entry -> state.equals(entry.metadata().get(ADDED))).findFirst().orElse(null);
-			return new Job(mod, jar, libraries, access, configs, key, known, additions, fitting);
+			return new Job(mod, jar, libraries, copied, configs, key, known, additions, fitting);
+		}
+
+		Job knowing(List<TranslationCache.Entry> entries) {
+			return new Job(mod, jar, libraries, copied, configs, key, entries, entries.isEmpty() ? null : Translator.additions(entries.get(0)), null);
 		}
 
 		Job adding(Map<String, List<String>> found) {
-			return new Job(mod, jar, libraries, access, configs, key, known, found, null);
+			return new Job(mod, jar, libraries, copied, configs, key, known, found, null);
 		}
 	}
 
 	private record Prepared(Job job, ClassTweaks tweaks, List<String> broken, List<String> notes) {
 	}
 
-	private interface OnJob<S, T> {
-		T of(S shared, Job job) throws IOException;
+	/** @param reads the classes of other mods it depends on, which the cache keeps with it */
+	private record Stored(Translated translated, Map<String, String> reads) {
+	}
+
+	private interface OnEach<S, O, T> {
+		T of(S shared, O one) throws IOException;
 	}
 
 	private final Platform platform;
@@ -153,32 +185,46 @@ public final class Translator {
 
 	private List<Translated> translate(List<ModJar> mods, List<Library> libraries, OpenJars jars, World world, Set<String> loaded, Reads failed)
 			throws IOException {
-		Map<ModJar, Access> access = new HashMap<>();
-		for (ModJar mod : mods) access.put(mod, accessTransformers(mod, jars.get(mod.path())));
-		String opened = Hashing.sha256(access.values().stream().flatMap(one -> one.texts().stream()).map(Hashing::sha256).sorted()
-				.collect(Collectors.joining("\n")));
-
 		Map<String, String> hashes = new ConcurrentHashMap<>();
+		Map<ModJar, String> refused = new HashMap<>();
 		fence.restart();
 		int round = rounds++;
+		Map<Candidate, List<SafeArchive>> bundled = new HashMap<>();
+		Map<SafeArchive, Candidate> owners = new HashMap<>();
+		for (Library library : libraries) bundled.computeIfAbsent(library.parent(), parent -> new ArrayList<>()).add(jars.get(library.path()));
+		bundled.forEach((parent, some) -> some.forEach(library -> owners.putIfAbsent(library, parent)));
+		for (ModJar mod : mods) owners.put(jars.get(mod.path()), mod.candidate());
+
+		List<Surroundings> surroundings = fenced(mods, mod -> mod, () -> null, (none, mod) -> {
+			List<String> access = accessTransformers(mod, jars.get(mod.path())).texts().stream().map(Hashing::sha256).toList();
+			List<SafeArchive> own = Stream.concat(Stream.of(jars.get(mod.path())), bundled.getOrDefault(mod.candidate(), List.of()).stream()).toList();
+			Set<Candidate> copied = new HashSet<>();
+			String contested = contested(own, jars, world, hashes, from -> copied.add(owners.get(from)));
+			copied.remove(mod.candidate());
+			return new Surroundings(access, contested, copied);
+		}, one -> size(one.access()) + (long) TEXT * one.copied().size(), refused);
+		if (!refused.isEmpty()) return without(mods, refused);
+		String opened = Hashing.sha256(surroundings.stream().flatMap(one -> one.access().stream()).sorted().collect(Collectors.joining("\n")));
+
 		List<Job> jobs = new ArrayList<>();
-		for (ModJar mod : mods) {
-			List<Path> bundled = libraries.stream().filter(library -> library.parent().equals(mod.candidate())).map(Library::path).toList();
+		for (int i = 0; i < mods.size(); i++) {
+			ModJar mod = mods.get(i);
 			List<MixinConfig> configs = MixinConfigs.applied(mod.file(), loaded);
-			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(),
-					bundled.stream().map(TranslationCache::nestedSha).toList().toString(),
-					contested(Stream.concat(Stream.of(mod.path()), bundled.stream()).map(jars::get).toList(), jars, world, hashes).toString()));
-			String name = TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key);
-			// Each round has other neighbours, so each keeps an entry of its own; what an earlier one found may still hold.
-			List<TranslationCache.Entry> known = new ArrayList<>();
-			for (int i = round; i >= 0; i--) cache.lookup(inRound(name, i), TWEAKS).filter(found -> unchanged(found, world, hashes)).ifPresent(known::add);
-			SafeArchive jar = jars.get(mod.path());
-			jobs.add(new Job(mod, jar, bundled.stream().map(jars::get).toList(), access.get(mod), configs, inRound(name, round), known,
-					known.isEmpty() ? null : additions(known.get(0)), null));
+			List<String> own = libraries.stream().filter(library -> library.parent().equals(mod.candidate())).map(Library::path)
+					.map(TranslationCache::nestedSha).toList();
+			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(), own.toString(),
+					surroundings.get(i).contested()));
+			jobs.add(new Job(mod, jars.get(mod.path()), bundled.getOrDefault(mod.candidate(), List.of()), surroundings.get(i).copied(), configs,
+					TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key), List.of(), null, null));
 		}
-		Map<ModJar, String> refused = new HashMap<>();
-		List<Map<String, List<String>>> found = fenced(jobs.stream().filter(job -> job.additions() == null).toList(),
-				() -> verifier(world, world.tweaks(), world.additions()), (verifier, job) -> verifier.additions(job.jar(), job.configs()), refused);
+		List<List<TranslationCache.Entry>> known = fenced(jobs, Job::mod, () -> null, (none, job) -> known(job.key(), round, world, hashes),
+				entries -> entries.stream().mapToLong(entry -> size(entry.metadata())).sum(), refused);
+		if (!refused.isEmpty()) return without(mods, refused);
+		for (int i = 0; i < jobs.size(); i++) jobs.set(i, jobs.get(i).knowing(known.get(i)));
+
+		List<Map<String, List<String>>> found = fenced(jobs.stream().filter(job -> job.additions() == null).toList(), Job::mod,
+				() -> verifier(world, world.tweaks(), world.additions()), (verifier, job) -> verifier.additions(job.jar(), job.configs()),
+				Translator::size, refused);
 		if (!refused.isEmpty()) return without(mods, refused);
 		Iterator<Map<String, List<String>>> next = found.iterator();
 		jobs.replaceAll(job -> job.additions() == null ? job.adding(next.next()) : job);
@@ -190,7 +236,7 @@ public final class Translator {
 		String state = state(added, world.tweaks());
 		jobs.replaceAll(job -> job.in(state));
 		if (jobs.stream().allMatch(job -> job.cached() != null)) {
-			return jobs.stream().map(job -> result(job.mod(), job.cached(), true)).toList();
+			return jobs.stream().map(job -> result(job, job.cached(), true)).toList();
 		}
 
 		// Each mod's checks need what every mod opens in the game.
@@ -200,18 +246,20 @@ public final class Translator {
 			if (job.cached() != null) all.addAll(ClassTweaks.read(Files.readString(job.cached().file(TWEAKS))));
 		}
 		List<Job> open = jobs.stream().filter(job -> job.cached() == null).toList();
-		List<Prepared> prepared = fenced(open, () -> new ClassIndex(world.game()), (game, job) -> prepare(job, game), refused);
+		List<Prepared> prepared = fenced(open, Job::mod, () -> new ClassIndex(world.game()), (game, job) -> prepare(job, game),
+				one -> size(one.tweaks().lines()) + size(one.broken()) + size(one.notes()), refused);
 		if (!refused.isEmpty()) return without(mods, refused);
 		prepared.forEach(one -> all.addAll(one.tweaks()));
 		Map<Job, Prepared> byJob = new IdentityHashMap<>();
 		prepared.forEach(one -> byJob.put(one.job(), one));
-		List<Translated> stored = fenced(open, () -> verifier(world, all, added),
-				(verifier, job) -> store(byJob.get(job), verifier, state, world, hashes, failed), refused);
+		List<Stored> stored = fenced(open, Job::mod, () -> verifier(world, all, added),
+				(verifier, job) -> store(byJob.get(job), verifier, inRound(job.key(), round), state, world, hashes, failed),
+				one -> size(one.reads()) + size(one.translated().verdict().broken()) + size(one.translated().verdict().unproven()), refused);
 		Map<ModJar, Translated> results = new HashMap<>();
 		for (Job job : jobs) {
-			if (job.cached() != null) results.put(job.mod(), result(job.mod(), job.cached(), true));
+			if (job.cached() != null) results.put(job.mod(), result(job, job.cached(), true));
 		}
-		stored.stream().filter(Objects::nonNull).forEach(one -> results.put(one.mod(), one));
+		stored.stream().filter(Objects::nonNull).map(Stored::translated).forEach(one -> results.put(one.mod(), one));
 		refused.forEach((mod, reason) -> results.put(mod, refused(mod, reason)));
 		return mods.stream().map(results::get).toList();
 	}
@@ -220,44 +268,76 @@ public final class Translator {
 		return new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), tweaks, additions), world.packages(), client);
 	}
 
-	/** @param refused gets the mods that took too much, whose results are null */
-	private <S, T> List<T> fenced(List<Job> jobs, Supplier<S> shared, OnJob<S, T> work, Map<ModJar, String> refused) throws IOException {
-		List<Fence.Outcome<T>> outcomes = fence.run(jobs.stream().map(job -> job.mod().outermost()).toList(), shared,
-				(common, i) -> work.of(common, jobs.get(i)));
+	/**
+	 * Works on each behind the {@link Fence}.
+	 *
+	 * @param size    about how many bytes a result takes
+	 * @param refused gets the mods that took too much, whose results are null
+	 */
+	private <S, O, T> List<T> fenced(List<O> all, Function<O, ModJar> mod, Supplier<S> shared, OnEach<S, O, T> work, ToLongFunction<T> size,
+			Map<ModJar, String> refused) throws IOException {
+		List<Fence.Outcome<T>> outcomes = fence.run(all.stream().map(one -> mod.apply(one).candidate().jar()).toList(), shared,
+				(common, i) -> work.of(common, all.get(i)), size);
 		List<T> values = new ArrayList<>();
-		for (int i = 0; i < jobs.size(); i++) {
-			if (outcomes.get(i).problem() != null) refused.put(jobs.get(i).mod(), outcomes.get(i).problem());
+		for (int i = 0; i < all.size(); i++) {
+			if (outcomes.get(i).problem() != null) refused.put(mod.apply(all.get(i)), outcomes.get(i).problem());
 			values.add(outcomes.get(i).value());
 		}
 		return values;
 	}
 
+	/** About how many bytes texts, and maps and lists of them, take. */
+	private static long size(Object value) {
+		if (value instanceof Map<?, ?> map) return map.entrySet().stream().mapToLong(one -> size(one.getKey()) + size(one.getValue())).sum();
+		if (value instanceof Collection<?> all) return TEXT + all.stream().mapToLong(Translator::size).sum();
+		return TEXT + (value instanceof String text ? text.length() : 0);
+	}
+
+	/** What the cache has for a mod among its present neighbours, the latest first. Each round has other ones, so each keeps an entry of its own. */
+	private List<TranslationCache.Entry> known(String name, int round, World world, Map<String, String> hashes) {
+		List<TranslationCache.Entry> known = new ArrayList<>();
+		for (int i = round; i >= 0; i--) {
+			TranslationCache.Entry entry = cache.lookup(inRound(name, i), TWEAKS).orElse(null);
+			if (entry == null || !unchanged(entry, world, hashes)) continue;
+			Map<String, Object> rest = new HashMap<>(entry.metadata());
+			rest.remove("reads");
+			known.add(new TranslationCache.Entry(entry.dir(), rest));
+		}
+		return known;
+	}
+
 	private static Translated refused(ModJar mod, String reason) {
-		return new Translated(mod, null, null, new Verdict(List.of(reason), List.of(), Set.of()), false);
+		return new Translated(mod, List.of(reason));
 	}
 
 	private static List<Translated> without(List<ModJar> mods, Map<ModJar, String> refused) {
-		return mods.stream().map(mod -> refused.containsKey(mod) ? refused(mod, refused.get(mod))
-				: new Translated(mod, null, null, new Verdict(List.of(), List.of(), Set.of()), false)).toList();
+		return mods.stream().map(mod -> refused.containsKey(mod) ? refused(mod, refused.get(mod)) : new Translated(mod, List.of())).toList();
 	}
 
 	/**
-	 * Those classes in a mod's jars of which another mod may have a copy, with the hash of the copy that will be used.
+	 * The hash of those classes in a mod's jars of which another mod may have a copy, each with the copy that will be used.
 	 * There are hardly ever any.
+	 *
+	 * @param others is told the jar a class is taken from that isn't the same as the mod's own
 	 */
-	private static Map<String, String> contested(List<SafeArchive> own, OpenJars jars, World world, Map<String, String> hashes) {
+	private static String contested(List<SafeArchive> own, OpenJars jars, World world, Map<String, String> hashes, Consumer<SafeArchive> others)
+			throws IOException {
 		Map<String, String> contested = new TreeMap<>();
 		Map<String, Boolean> inFabric = new HashMap<>();
 		for (SafeArchive jar : own) {
 			for (String entry : jar.classEntryNames()) {
+				Fence.check();
 				String name = entry.substring(0, entry.length() - ".class".length());
 				String folder = name.substring(0, Math.max(0, name.lastIndexOf('/')));
-				if (!jars.isFrom(jar, name) || inFabric.computeIfAbsent(folder, one -> one.isEmpty() || world.fabric().test(one.replace('/', '.')))) {
-					contested.put(name, hash(world, name, hashes));
-				}
+				SafeArchive from = jars.from(name);
+				boolean inFabricToo = inFabric.computeIfAbsent(folder, one -> one.isEmpty() || world.fabric().test(one.replace('/', '.')));
+				if (from == jar && !inFabricToo) continue;
+				String used = hash(world, name, hashes);
+				contested.put(name, used);
+				if (from != jar && !used.equals(hash(jar, entry)) && used.equals(hash(from, entry))) others.accept(from);
 			}
 		}
-		return contested;
+		return Hashing.sha256(contested.toString());
 	}
 
 	/** The hash of what is open in the game and added to it, taken piece by piece: together it may be very long. */
@@ -292,9 +372,10 @@ public final class Translator {
 
 	private Prepared prepare(Job job, ClassIndex game) {
 		ClassTweaks tweaks = new ClassTweaks();
-		List<String> broken = new ArrayList<>(job.access().problems());
+		Access access = accessTransformers(job.mod(), job.jar());
+		List<String> broken = new ArrayList<>(access.problems());
 		List<String> notes = new ArrayList<>();
-		for (String text : job.access().texts()) {
+		for (String text : access.texts()) {
 			try {
 				AccessTransformer.parse(text).convert(game, platform::isTweakable, tweaks, notes);
 			} catch (MetadataException e) {
@@ -304,14 +385,14 @@ public final class Translator {
 		return new Prepared(job, tweaks, broken, notes);
 	}
 
-	private Translated store(Prepared one, Verifier verifier, String state, World world, Map<String, String> hashes, Reads failed)
+	private Stored store(Prepared one, Verifier verifier, String name, String state, World world, Map<String, String> hashes, Reads failed)
 			throws IOException {
 		Job job = one.job();
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
-		Consumer<String> note = name -> {
-			if (name.startsWith("java/") || reads.containsKey(name) || length.get() > MAX_READS) return;
-			if (!inBase(world, name) && reads.put(name, hash(world, name, hashes)) == null) length.addAndGet(name.length());
+		Consumer<String> note = type -> {
+			if (type.startsWith("java/") || reads.containsKey(type) || length.get() > MAX_READS) return;
+			if (!inBase(world, type) && reads.put(type, hash(world, type, hashes)) == null) length.addAndGet(type.length());
 		};
 		Verdict found = verifier.verify(job.jar(), job.libraries(), job.configs(), note);
 		List<String> broken = new ArrayList<>(one.broken());
@@ -335,17 +416,17 @@ public final class Translator {
 			DeterministicJarWriter.write(jar, Map.of(tweakerPath(job.mod()), text));
 			files.put(OVERLAY, jar.toByteArray());
 		}
-		return result(job.mod(), cache.store(job.key(), files, metadata), false);
+		return new Stored(result(job, cache.store(name, files, metadata), false), reads);
 	}
 
 	private static String tweakerPath(ModJar mod) {
 		return "fabricated-fml/" + FabricMetadata.fabricId(mod.file().first().id()) + ".classtweaker";
 	}
 
-	private static Translated result(ModJar mod, TranslationCache.Entry entry, boolean fromCache) {
+	private static Translated result(Job job, TranslationCache.Entry entry, boolean fromCache) {
 		boolean overlay = entry.has(OVERLAY);
-		return new Translated(mod, overlay ? entry.file(OVERLAY) : null, overlay ? tweakerPath(mod) : null,
-				new Verdict(strings(entry, "broken"), strings(entry, "unproven"), Set.copyOf(strings(entry, "triggers"))), fromCache);
+		return new Translated(job.mod(), overlay ? entry.file(OVERLAY) : null, overlay ? tweakerPath(job.mod()) : null,
+				new Verdict(strings(entry, "broken"), strings(entry, "unproven"), Set.copyOf(strings(entry, "triggers"))), fromCache, job.copied());
 	}
 
 	private static List<String> strings(TranslationCache.Entry entry, String key) {
@@ -374,6 +455,14 @@ public final class Translator {
 			return world.game().read(name) != null || world.base().read(name) != null;
 		} catch (IOException e) {
 			return false;
+		}
+	}
+
+	private static String hash(SafeArchive jar, String entry) {
+		try {
+			return Hashing.sha256(jar.read(entry));
+		} catch (IOException e) {
+			return "unreadable";
 		}
 	}
 

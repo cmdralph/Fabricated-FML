@@ -71,9 +71,15 @@ be read. When a broken mod is found, the rest is translated again without it (`S
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
 - `SafeArchive` and `Discovery` limit what a jar and all it bundles may unpack to, list and describe. `ClassLimits` refuses a class
   file whose names or lengths no real one has, before it is parsed.
-- `Fence` runs the checks of each jar in the mods folder within 15 seconds of processor time, which is thirty times what the slowest
-  real mod takes. When memory runs out, the checks that are left run again one by one, and the jar that fills it alone is refused.
+- `Fence` runs all work on a jar in the mods folder within 15 seconds of processor time and 64 MB of results. The slowest real mod
+  takes about one second, three on a busy computer, and the largest gives less than 1 MB. When memory runs out, the checks that are
+  left run again one by one, and the jar that fills it alone is refused.
 - `Budget` ends most needless work earlier, with a warning instead of a refusal.
+- No mod stays out because of another jar's that isn't there itself. What leaves a mod out on account of another (a newer copy, a
+  shared id or config name, a library's version, a copy of a class) names that other in its `Fault`. Once that one is out, `Settling`
+  lets the first try again. `Substitutes` finds the ones that stand in for what a mod brings or asks for.
+- A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
+  version, however many ranges it names (`NestedJars`).
 
 This protects the launch from what a jar holds. It is no sandbox: a mod that loads can do what any mod can.
 

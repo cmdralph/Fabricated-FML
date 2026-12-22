@@ -54,7 +54,7 @@ class SafeArchiveTest {
 	void anEntryReadAgainCountsOnce() throws Exception {
 		Path jar = TestJars.create().text("a", "123456").text("b", "123456").write(tmp.resolve("twice.jar"));
 		// Room for both entries once.
-		try (SafeArchive archive = SafeArchive.open(jar, new ArchiveLimits(1 << 20, 100, 12, 10, 100, 1))) {
+		try (SafeArchive archive = SafeArchive.open(jar, new ArchiveLimits(1 << 20, 100, 12, 10, 1 << 20, 100, 1))) {
 			for (int i = 0; i < 5; i++) {
 				assertEquals("123456", archive.readText("a"));
 				assertEquals("123456", archive.readText("b"));
@@ -160,7 +160,7 @@ class SafeArchiveTest {
 			assertNull(archive.read("assets/"));
 			assertEquals("1", archive.readText("assets/x/a.txt"));
 		}
-		ArchiveLimits twoEntries = new ArchiveLimits(1 << 20, 1 << 20, 1 << 20, 2, 100, 1);
+		ArchiveLimits twoEntries = new ArchiveLimits(1 << 20, 1 << 20, 1 << 20, 2, 1 << 20, 100, 1);
 		ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, twoEntries));
 		assertTrue(e.getMessage().contains("more than 2 entries"), e.getMessage());
 	}
@@ -193,13 +193,32 @@ class SafeArchiveTest {
 
 	@Test
 	void enforcesLimitsOnActualBytes() throws Exception {
-		ArchiveLimits tight = new ArchiveLimits(1 << 20, 1024, 1 << 20, 100, 100, 1);
+		ArchiveLimits tight = new ArchiveLimits(1 << 20, 1024, 1 << 20, 100, 1 << 20, 100, 1);
 		Path jar = TestJars.create().bytes("big.bin", new byte[4096]).write(tmp.resolve("big.jar"));
 		assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, tight));
 
-		ArchiveLimits fewEntries = new ArchiveLimits(1 << 20, 1 << 20, 1 << 20, 2, 100, 1);
+		ArchiveLimits fewEntries = new ArchiveLimits(1 << 20, 1 << 20, 1 << 20, 2, 1 << 20, 100, 1);
 		Path many = TestJars.create().text("1", "a").text("2", "b").text("3", "c").write(tmp.resolve("many.jar"));
 		assertThrows(ArchiveException.class, () -> SafeArchive.open(many, fewEntries));
+	}
+
+	/** A comment or a name costs nothing in the archive, where it compresses, but all of them stay in memory. */
+	@Test
+	void refusesAnEndlessListOfEntries() throws Exception {
+		Path jar = tmp.resolve("comments.jar");
+		try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar))) {
+			for (int i = 0; i < 300; i++) {
+				java.util.zip.ZipEntry entry = new java.util.zip.ZipEntry("e" + i);
+				entry.setComment("\u4e00".repeat(20_000));
+				out.putNextEntry(entry);
+			}
+		}
+		ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
+		assertTrue(e.getMessage().contains("list of entries longer than"), e.getMessage());
+		Path fine = TestJars.create().text("name", "a").write(tmp.resolve("short.jar"));
+		try (SafeArchive archive = SafeArchive.open(fine, ArchiveLimits.DEFAULTS)) {
+			assertTrue(archive.listBytes() >= 50 && archive.listBytes() < 150, "" + archive.listBytes());
+		}
 	}
 
 	/**

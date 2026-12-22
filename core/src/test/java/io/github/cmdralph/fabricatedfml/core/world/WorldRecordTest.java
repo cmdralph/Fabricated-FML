@@ -35,7 +35,7 @@ class WorldRecordTest {
 	private static Candidate jar(String source, boolean nested, String... ids) {
 		List<ModFile.Mod> mods = java.util.Arrays.stream(ids)
 				.map(id -> new ModFile.Mod(id, "1.2", id.toUpperCase(java.util.Locale.ROOT), "", "", "", null, null, List.of())).toList();
-		return new Candidate(new ModFile("javafml", "", "MIT", mods, List.of(), List.of()), source, nested);
+		return new Candidate(new ModFile("javafml", "", "MIT", mods, List.of(), List.of()), source, nested, source.split(" > ")[0]);
 	}
 
 	private static List<String> ids(List<Missing> missing) {

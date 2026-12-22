@@ -10,25 +10,28 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
 
 /**
  * Runs the work on each jar so that one made to use up time or memory only loses itself, whatever in it does so. Each jar
  * has an amount of processor time for all its parts. Memory belongs to all of them, so when it runs out the rest is done
- * again one by one, and the one that fills it alone is at fault.
+ * again one by one, and the one that fills it alone is at fault. What the parts give stays there until all are done, so
+ * each jar may only have so much of it.
  */
 public final class Fence {
 	public static final String TOO_LONG = "checking it takes too long";
-	public static final String TOO_LARGE = "checking it takes more memory than the game has";
+	public static final String TOO_LARGE = "checking it takes too much memory";
 
 	/**
-	 * @param work  processor time for one jar and all it bundles, in one pass over the mods; the slowest of 221 real ones
-	 *              takes half a second
+	 * @param work  processor time for one jar and all it bundles, in one pass over the mods; at a first launch the slowest
+	 *              of 221 real ones takes about one second, and three where other programs keep the computer busy
 	 * @param stuck how long one part may take by the clock before those left are done one by one: with memory nearly full
 	 *              nothing fails, but collecting garbage takes most of the time
+	 * @param kept  bytes of what the parts of one jar give, in one pass over the mods
 	 */
-	public record Limits(Duration work, Duration stuck) {
-		public static final Limits DEFAULT = new Limits(Duration.ofSeconds(15), Duration.ofSeconds(60));
+	public record Limits(Duration work, Duration stuck, long kept) {
+		public static final Limits DEFAULT = new Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 64 << 20);
 	}
 
 	/** @param problem why there is no value; null when there is one */
@@ -47,14 +50,16 @@ public final class Fence {
 	private final Limits limits;
 	private final Map<Object, String> refused = new HashMap<>();
 	private final Map<Object, Long> spent = new HashMap<>();
+	private final Map<Object, Long> kept = new HashMap<>();
 
 	public Fence(Limits limits) {
 		this.limits = limits;
 	}
 
-	/** Starts a pass over all mods: each jar has its whole time again, except those that ran out of it before. */
+	/** Starts a pass over all mods: each jar has its whole time and room again, except those that ran out of one before. */
 	public void restart() {
 		spent.clear();
+		kept.clear();
 	}
 
 	/** Ends the work of a jar that has been given up. Called wherever work goes on for long. */
@@ -66,16 +71,18 @@ public final class Fence {
 	 * Does all parts, several at once.
 	 *
 	 * @param jars for each part, the jar in the mods folder it belongs to
+	 * @param size about how many bytes what a part gives takes
 	 * @throws IOException the first a part throws
 	 */
-	public <S, T> List<Outcome<T>> run(List<?> jars, Supplier<S> shared, Work<S, T> work) throws IOException {
+	public <S, T> List<Outcome<T>> run(List<?> jars, Supplier<S> shared, Work<S, T> work, ToLongFunction<T> size) throws IOException {
 		if (jars.isEmpty()) return List.of();
 		List<Outcome<T>> outcomes = new ArrayList<>();
 		for (Object jar : jars) outcomes.add(refused.containsKey(jar) ? new Outcome<>(null, refused.get(jar)) : null);
-		if (!new Round<>(jars, outcomes, open(outcomes), shared.get(), work).finish().isEmpty()) {
+		if (!new Round<>(jars, outcomes, open(outcomes), shared.get(), work, size).finish().isEmpty()) {
 			for (int part : open(outcomes)) {
 				if (outcomes.get(part) != null) continue;
-				String trouble = new Round<>(jars, outcomes, List.of(part), shared.get(), work).finish();
+				String known = refused.get(jars.get(part));
+				String trouble = known != null ? known : new Round<>(jars, outcomes, List.of(part), shared.get(), work, size).finish();
 				if (!trouble.isEmpty()) refuse(jars, outcomes, jars.get(part), trouble);
 			}
 		}
@@ -86,10 +93,12 @@ public final class Fence {
 		return IntStream.range(0, outcomes.size()).filter(part -> outcomes.get(part) == null).boxed().toList();
 	}
 
+	/** Also lets go of what its other parts gave. */
 	private <T> void refuse(List<?> jars, List<Outcome<T>> outcomes, Object jar, String reason) {
 		refused.put(jar, reason);
-		for (int part : open(outcomes)) {
-			if (jars.get(part).equals(jar)) outcomes.set(part, new Outcome<>(null, reason));
+		Outcome<T> outcome = new Outcome<>(null, reason);
+		for (int part = 0; part < outcomes.size(); part++) {
+			if (jars.get(part).equals(jar)) outcomes.set(part, outcome);
 		}
 	}
 
@@ -100,40 +109,48 @@ public final class Fence {
 		private final List<Integer> waiting;
 		private final S shared;
 		private final Work<S, T> work;
+		private final ToLongFunction<T> size;
 		private final Clock clock = new Clock();
+		/** All there have been, and those of them that still work. */
+		private final List<Worker> hired = new ArrayList<>();
 		private final List<Worker> workers = new ArrayList<>();
-		private final List<Worker> stopped = new ArrayList<>();
 		/** Why all of them end early, whichever jar is at fault; empty while there is no reason to. */
 		private String trouble = "";
 		private IOException failure;
 
-		Round(List<?> jars, List<Outcome<T>> outcomes, List<Integer> parts, S shared, Work<S, T> work) {
+		Round(List<?> jars, List<Outcome<T>> outcomes, List<Integer> parts, S shared, Work<S, T> work, ToLongFunction<T> size) {
 			this.jars = jars;
 			this.outcomes = outcomes;
 			this.waiting = new ArrayList<>(parts);
 			this.shared = shared;
 			this.work = work;
+			this.size = size;
 		}
 
 		/** @return why it ended before all was done; empty when it is */
 		String finish() throws IOException {
 			boolean interrupted = false;
 			synchronized (this) {
-				int threads = Math.min(waiting.size(), Runtime.getRuntime().availableProcessors());
-				for (int i = 0; i < threads; i++) hire();
-				while (failure == null && trouble.isEmpty() && !workers.isEmpty()) {
-					try {
-						wait(CHECK_MILLIS);
-					} catch (InterruptedException e) {
-						interrupted = true;
+				try {
+					int threads = Math.min(waiting.size(), Runtime.getRuntime().availableProcessors());
+					for (int i = 0; i < threads; i++) hire();
+					while (failure == null && trouble.isEmpty() && !workers.isEmpty()) {
+						try {
+							wait(CHECK_MILLIS);
+						} catch (InterruptedException e) {
+							interrupted = true;
+						}
+						watch();
 					}
-					watch();
+				} catch (OutOfMemoryError e) {
+					trouble = TOO_LARGE;
 				}
-				for (Worker worker : List.copyOf(workers)) dismiss(worker);
+				// By number, as there may be no memory left to ask for.
+				for (int i = 0; i < hired.size(); i++) hired.get(i).stopped = true;
 			}
 			if (!trouble.isEmpty()) {
 				long end = System.nanoTime() + STOP_MILLIS * 1_000_000;
-				for (Worker worker : stopped) {
+				for (Worker worker : hired) {
 					try {
 						worker.join(Math.max(1, (end - System.nanoTime()) / 1_000_000));
 					} catch (InterruptedException e) {
@@ -148,6 +165,7 @@ public final class Fence {
 
 		private void hire() {
 			Worker worker = new Worker(this);
+			hired.add(worker);
 			workers.add(worker);
 			worker.start();
 		}
@@ -155,7 +173,6 @@ public final class Fence {
 		private void dismiss(Worker worker) {
 			worker.stopped = true;
 			workers.remove(worker);
-			stopped.add(worker);
 		}
 
 		private void watch() {
@@ -166,14 +183,17 @@ public final class Fence {
 				if (System.nanoTime() - worker.beganAt > limits.stuck().toNanos()) trouble = TOO_LONG;
 			}
 			now.forEach((jar, time) -> {
-				if (time <= limits.work().toNanos() || refused.containsKey(jar)) return;
-				refuse(jars, outcomes, jar, TOO_LONG);
-				for (Worker worker : List.copyOf(workers)) {
-					if (worker.part < 0 || !jars.get(worker.part).equals(jar)) continue;
-					dismiss(worker);
-					hire();
-				}
+				if (time > limits.work().toNanos() && !refused.containsKey(jar)) giveUp(jar, TOO_LONG);
 			});
+		}
+
+		private void giveUp(Object jar, String reason) {
+			refuse(jars, outcomes, jar, reason);
+			for (Worker worker : List.copyOf(workers)) {
+				if (worker.part < 0 || !jars.get(worker.part).equals(jar)) continue;
+				dismiss(worker);
+				hire();
+			}
 		}
 
 		/** The next part, or -1 when there is none. */
@@ -190,11 +210,13 @@ public final class Fence {
 			return -1;
 		}
 
-		private synchronized void done(Worker worker, Outcome<T> outcome) {
+		private synchronized void done(Worker worker, Outcome<T> outcome, long bytes) {
 			if (worker.stopped) return;
-			spent.merge(jars.get(worker.part), clock.of(worker) - worker.began, Long::sum);
+			Object jar = jars.get(worker.part);
+			spent.merge(jar, clock.of(worker) - worker.began, Long::sum);
 			outcomes.set(worker.part, outcome);
 			worker.part = -1;
+			if (kept.merge(jar, bytes, Long::sum) > limits.kept()) giveUp(jar, TOO_LARGE);
 		}
 
 		private synchronized void failed(Worker worker, IOException e) {
@@ -210,7 +232,8 @@ public final class Fence {
 		void work(Worker worker) {
 			for (int part = next(worker); part >= 0; part = next(worker)) {
 				try {
-					done(worker, new Outcome<>(work.of(shared, part), null));
+					T value = work.of(shared, part);
+					done(worker, new Outcome<>(value, null), size.applyAsLong(value));
 				} catch (Stopped e) {
 					return;
 				} catch (OutOfMemoryError e) {
@@ -223,7 +246,7 @@ public final class Fence {
 					failed(worker, e.getCause());
 					return;
 				} catch (RuntimeException | StackOverflowError e) {
-					done(worker, new Outcome<>(null, "it can't be checked: " + e.getClass().getSimpleName()));
+					done(worker, new Outcome<>(null, "it can't be checked: " + e.getClass().getSimpleName()), 0);
 				}
 			}
 		}

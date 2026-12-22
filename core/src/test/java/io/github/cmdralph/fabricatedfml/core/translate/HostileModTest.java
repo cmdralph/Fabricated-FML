@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -347,6 +348,32 @@ class HostileModTest {
 		assertTrue(says(verdict.unproven(), "too much"), verdict.unproven().stream().limit(3).toList().toString());
 	}
 
+	/** Within every limit of its own, but a jar of a hundred such mods would keep it all at once. */
+	@Test
+	void whatIsKeptOfAJarIsLimited() throws IOException {
+		TestJars jar = mod("hostile", "");
+		List<String> bundled = new ArrayList<>();
+		for (int number = 0; number < 4; number++) {
+			String id = "part" + number;
+			byte[] mixin = type(id + "/mixin/Wide", null, writer -> {
+				AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+				AnnotationVisitor names = marker.visitArray("targets");
+				names.visit(null, "game/Level");
+				names.visitEnd();
+				marker.visitEnd();
+				for (int i = 0; i < 5000; i++) writer.visitField(Opcodes.ACC_PRIVATE, id + "_" + i, "I", null, null).visitEnd();
+			});
+			jar.bytes(id + ".jar", mod(id, "[[mixins]]\nconfig = \"" + id + ".json\"", mixin)
+					.text(id + ".json", "{\"package\": \"" + id + ".mixin\", \"mixins\": [\"Wide\"]}").toBytes());
+			bundled.add("{\"identifier\": {\"group\": \"g\", \"artifact\": \"" + id + "\"}, \"version\": {\"range\": \"[1,)\", \"artifactVersion\": \"1\"}, \"path\": \""
+					+ id + ".jar\"}");
+		}
+		jar.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", bundled) + "]}");
+		assertEquals(List.of(), beside(jar).broken());
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1 << 20);
+		assertEquals(List.of(Fence.TOO_LARGE), beside(jar).broken());
+	}
+
 	/** Many configs that name the same classes and one large refmap read them once for each. */
 	@Test
 	void manyConfigsOfTheSameMixinsEnd() throws IOException {
@@ -581,7 +608,7 @@ class HostileModTest {
 
 	/** The verdict of a jar whose checks go on far longer than a mod's do, and is the same at the next launch. */
 	private void assertTakesTooLong(TestJars hostile) throws IOException {
-		fixture.limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(30));
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(30), 64 << 20);
 		for (int launch = 0; launch < 2; launch++) assertEquals(List.of(Fence.TOO_LONG), beside(hostile).broken());
 	}
 
@@ -621,6 +648,26 @@ class HostileModTest {
 		StringBuilder lines = new StringBuilder();
 		for (int i = 0; i < 90_000; i++) lines.append("public game.Wide n").append(i).append(random.nextInt(1 << 20)).append('\n');
 		assertTakesTooLong(mod("hostile", "[[accessTransformers]]\nfile = \"at.cfg\"").text("at.cfg", lines.toString()));
+	}
+
+	/** So too is finding out which of a jar's classes another has a copy of, before anything is translated and at every launch. */
+	@Test
+	void lookingForCopiesOfClassesIsWorkOnTheJar() throws IOException {
+		Set<String> threads = ConcurrentHashMap.newKeySet();
+		TranslationFixture watched = new TranslationFixture() {
+			@Override
+			boolean fabricHas(String name) {
+				threads.add(Thread.currentThread().getName());
+				return super.fabricHas(name);
+			}
+		};
+		List<Path> jars = List.of(fine());
+		for (int launch = 0; launch < 2; launch++) {
+			Map<String, Translator.Translated> results = watched.launch(folder.resolve("game"), TestPlatform.parts(false), jars);
+			assertEquals(launch == 1, results.get("fine").fromCache());
+			assertEquals(Set.of("Fabricated-FML check"), threads);
+			threads.clear();
+		}
 	}
 
 	/** Parsed, a mixin takes forty times what it does in its file, and those of a config are all kept at once. */

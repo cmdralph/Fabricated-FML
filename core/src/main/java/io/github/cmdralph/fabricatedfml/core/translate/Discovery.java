@@ -43,6 +43,10 @@ public final class Discovery {
 	private static final long MAX_BUNDLED_BYTES = 1L << 30;
 	/** Files in them, whose names stay in memory while the mods are checked: the fullest real jar has 60,412 with its own. */
 	private static final int MAX_ENTRIES = 1 << 18;
+	/** For what their lists of files take, names and all: real jars' take 7 MB at most, their own included. */
+	private static final int MAX_LISTS = 16 << 20;
+	/** Mods in one jar and all it bundles, each of which gets its lines in the report: 47 at most in a real one. */
+	private static final int MAX_MODS = 1024;
 	/** For the descriptions of all these, parsed and kept for as long as the launch takes: real jars' take 154 KB at most. */
 	private static final int MAX_DESCRIPTIONS = 4 << 20;
 	/** For the first section of a manifest: real ones' take 6 KB at most. */
@@ -66,10 +70,11 @@ public final class Discovery {
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
 	private final List<NestedJars.Found<Library>> bundled = new ArrayList<>();
-	/** Of the jar that is being looked into: the one in the mods folder. */
-	private Candidate outermost;
-	private String outermostName;
+	/** Of the jar that is being looked into: the name of the one in the mods folder. */
+	private String outermost;
 	private int entries;
+	private long lists;
+	private int declared;
 	private int bundledJars;
 	private long bundledBytes;
 	private int descriptions;
@@ -142,9 +147,10 @@ public final class Discovery {
 		String name = jar.getFileName().toString();
 		int modsBefore = mods.size();
 		int bundledBefore = bundled.size();
-		outermost = null;
-		outermostName = name;
+		outermost = name;
 		entries = 0;
+		lists = 0;
+		declared = 0;
 		bundledJars = 0;
 		bundledBytes = 0;
 		descriptions = 0;
@@ -158,8 +164,7 @@ public final class Discovery {
 			}
 			Candidate candidate = candidate(archive, name, false);
 			if (candidate == null) return;
-			outermost = candidate;
-			mods.add(new ModJar(candidate, jar, sha, candidate));
+			mods.add(new ModJar(candidate, jar, sha));
 			nested(archive, sha, name, candidate, 1);
 		} catch (IOException e) {
 			// Without all of its parts none of them is used.
@@ -175,7 +180,9 @@ public final class Discovery {
 	private Candidate candidate(SafeArchive archive, String source, boolean nested) throws IOException {
 		try {
 			ModFile file = ModsTomlParser.parse(description(metadata(archive, platform)), jarVersion(archive));
-			Candidate candidate = new Candidate(file, source, nested);
+			declared += file.mods().size();
+			if (declared > MAX_MODS) throw new ArchiveException("it holds more than " + MAX_MODS + " mods");
+			Candidate candidate = new Candidate(file, source, nested, outermost);
 			String reason = unsupportedFile(archive);
 			if (reason == null && file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) reason = ADDS_ENUM_VALUES;
 			if (reason == null) return candidate;
@@ -251,15 +258,16 @@ public final class Discovery {
 			String name = source + " > " + jar.path().substring(jar.path().lastIndexOf('/') + 1);
 			try (SafeArchive inner = SafeArchive.open(stored, ArchiveLimits.DEFAULTS)) {
 				entries += inner.entryNames().size();
-				if (entries > MAX_ENTRIES) throw new ArchiveException("the jars it bundles hold too many files");
+				lists += inner.listBytes();
+				if (entries > MAX_ENTRIES || lists > MAX_LISTS) throw new ArchiveException("the jars it bundles hold too many files");
 				Candidate self = parent;
 				// Even with a Fabric side: Fabric Loader doesn't look into a jar that is no Fabric mod.
 				if (inner.contains(platform.metadataPath())) {
 					self = candidate(inner, name, true);
 					if (self == null) continue;
-					mods.add(new ModJar(self, stored, TranslationCache.nestedSha(stored), outermost));
+					mods.add(new ModJar(self, stored, TranslationCache.nestedSha(stored)));
 				} else {
-					bundled.add(new NestedJars.Found<>(jar, name, outermostName, new Library(stored, parent)));
+					bundled.add(new NestedJars.Found<>(jar, name, outermost, new Library(stored, parent)));
 					String reason = unsupportedFile(inner);
 					if (reason != null) reason = "its bundled jar " + name.substring(name.lastIndexOf(" > ") + 3) + " can't be used: " + reason;
 					if (reason != null && parent == null) {
@@ -298,5 +306,27 @@ public final class Discovery {
 		selection.unmet().forEach(unmet -> broken.putIfAbsent(unmet.request().handle().parent(), unmet.reason()));
 		Set<Path> seen = new HashSet<>();
 		return selection.chosen().stream().map(NestedJars.Found::handle).filter(library -> seen.add(library.path())).toList();
+	}
+
+	/**
+	 * By the name of a jar in the mods folder: the mods of other jars whose copy of a library is used in place of one of
+	 * its own that isn't the same.
+	 *
+	 * @param used what {@link #libraries} gave for these jars
+	 */
+	Map<String, Set<Candidate>> replacedLibraries(List<Candidate> loaded, List<Library> used) {
+		Set<Candidate> alive = new HashSet<>(loaded);
+		Set<Library> chosen = new HashSet<>(used);
+		Map<List<String>, Library> byName = new HashMap<>();
+		for (NestedJars.Found<Library> found : bundled) {
+			if (chosen.contains(found.handle())) byName.put(List.of(found.jar().group(), found.jar().artifact()), found.handle());
+		}
+		Map<String, Set<Candidate>> replaced = new HashMap<>();
+		for (NestedJars.Found<Library> found : bundled) {
+			Library library = byName.get(List.of(found.jar().group(), found.jar().artifact()));
+			if (library == null || !alive.contains(found.handle().parent()) || library.path().equals(found.handle().path())) continue;
+			if (!library.parent().jar().equals(found.owner())) replaced.computeIfAbsent(found.owner(), jar -> new HashSet<>()).add(library.parent());
+		}
+		return replaced;
 	}
 }

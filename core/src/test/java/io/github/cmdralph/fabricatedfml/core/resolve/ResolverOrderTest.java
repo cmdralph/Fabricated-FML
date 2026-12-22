@@ -115,7 +115,7 @@ class ResolverOrderTest {
 		Resolution resolved = resolve(jar("app", requires("lib")), jar("lib"), jar("top", requires("app")), jar("other"),
 				jar("gone", requires("nothing")));
 		Candidate lib = resolved.loaded().stream().filter(c -> c.source().equals("lib-1.0.jar")).findFirst().orElseThrow();
-		Resolution result = Resolver.without(resolved, Map.of(lib, "it calls a method that does not exist"), server());
+		Resolution result = Resolver.without(resolved, Map.of(lib, new Fault("it calls a method that does not exist")), server());
 		assertEquals(List.of("other"), loaded(result));
 		assertEquals(List.of("app", "gone", "lib", "top"), disabled(result));
 		assertEquals("it calls a method that does not exist", reason(result, "lib"));
@@ -127,7 +127,7 @@ class ResolverOrderTest {
 	void withoutNothingBrokenChangesNothing() {
 		Resolution resolved = resolve(jar("app", requires("lib")), jar("lib"));
 		assertEquals(resolved, Resolver.without(resolved, Map.of(), server()));
-		assertEquals(resolved, Resolver.without(resolved, Map.of(jar("unknown"), "broken"), server()));
+		assertEquals(resolved, Resolver.without(resolved, Map.of(jar("unknown"), new Fault("broken")), server()));
 	}
 
 	@Test
@@ -145,8 +145,34 @@ class ResolverOrderTest {
 		Resolution result = resolve(jar("app", after("lib")), jar("lib"), jar("evil", after("app"), before("lib")), jar("user", requires("app")));
 		assertEquals(Set.of("app", "lib", "user"), Set.copyOf(loaded(result)));
 		assertEquals("these mods ask to load before one another in a circle: APP (app), EVIL (evil), LIB (lib)", reason(result, "evil"));
+		// Here c isn't the one: without it the other two still ask for a circle, and without a there is none.
 		Resolution between = resolve(jar("a", after("b")), jar("b", after("a")), jar("c", after("a"), before("b")));
-		assertEquals(List.of(), loaded(between), "without c the other two still ask for a circle");
+		assertEquals(List.of("c", "b"), loaded(between));
+	}
+
+	@Test
+	void twoModsOfOneJarThatCloseACircleGoAlone() {
+		Resolution result = resolve(jar("app", after("lib")), jar("lib"),
+				jar("evil.jar", false, mod("evil", "1.0", after("app"), before("evil_two"))),
+				jar("evil.jar > two.jar", true, mod("evil_two", "1.0", after("evil"), before("lib"))));
+		assertEquals(List.of("lib", "app"), loaded(result));
+	}
+
+	/** Nobody names it, but the circle is there without it. */
+	@Test
+	void aModInTheMiddleOfAnothersCircleStays() {
+		Resolution result = resolve(jar("app", after("lib")), jar("lib"), jar("between", after("lib"), before("app")),
+				jar("evil", after("app"), before("lib")));
+		assertEquals(List.of("lib", "between", "app"), loaded(result));
+	}
+
+	/** An id that others only mention, or ask for without an order, says nothing about who closes the circle. */
+	@Test
+	void aModThatOthersNameWithoutAnOrderStillGoesAlone() {
+		Resolution result = resolve(jar("app", after("lib"), Mods.optional("evil", "")), jar("lib", requires("evil")), jar("other", Mods.optional("evil", "")),
+				jar("evil", after("app"), before("lib")));
+		assertEquals(List.of("evil", "lib"), disabled(result), "lib needs it");
+		assertEquals(List.of("app", "other"), loaded(result));
 	}
 
 	/** Taking them out one by one would take as many looks at all of them. */

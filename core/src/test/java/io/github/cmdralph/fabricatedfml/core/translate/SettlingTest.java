@@ -1,11 +1,13 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -124,6 +126,378 @@ class SettlingTest {
 		Settling.Outcome outcome = settle();
 		assertEquals(List.of("aaa", "honest"), loaded(outcome));
 		assertTrue(disabled(outcome).get("honest_addon").contains("same name as one of aaa"), disabled(outcome).get("honest_addon"));
+	}
+
+	/** A mod that calls a method of a class of its own. */
+	private static TestJars calling(String id, String toml) {
+		return TranslationFixture.mod(id, toml, TranslationFixture.type(id + "/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", id + "/Lib", "hello()V")), TranslationFixture.type(id + "/Lib", null,
+				writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")));
+	}
+
+	/** Loads first, and brings a class of good's without the method that good calls. */
+	private static TestJars copying(String toml, String superName) {
+		return TranslationFixture.mod("aaa", toml, TranslationFixture.type("aaa/Main", superName, "Lapi/Mod;", writer -> { }),
+				TranslationFixture.type("good/Lib", null, writer -> { }));
+	}
+
+	private static String dependency(String owner, String id, String more) {
+		return "[[dependencies." + owner + "]]\nmodId = \"" + id + "\"\n" + more + "\n";
+	}
+
+	/** At runtime there is one class of each name, and the first mod's is it. */
+	@Test
+	void aModThatBreaksWithAnothersCopyOfItsClassSaysWhose() throws Exception {
+		add("good", calling("good", ""));
+		add("evil", copying("", "java/lang/Object"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("aaa"), loaded(outcome));
+		assertTrue(disabled(outcome).get("good").startsWith("other copies of some of its classes are used, from evil.jar: "), disabled(outcome).get("good"));
+		assertTrue(disabled(outcome).get("good").contains("good/Lib.hello"), disabled(outcome).get("good"));
+	}
+
+	@Test
+	void theSameClassInTwoModsIsNobodysFault() throws Exception {
+		TestJars good = calling("good", "");
+		add("good", good);
+		add("same", TranslationFixture.mod("aaa", "", TranslationFixture.type("good/Lib", null,
+				writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"))));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("aaa", "good"), loaded(outcome));
+		assertTrue(outcome.mods().stream().allMatch(mod -> mod.copied().isEmpty()));
+	}
+
+	/** Whatever the copying mod fails for, it isn't there, and neither is its copy. */
+	@Test
+	void aModThatIsNotThereTakesNoneWithIt() throws Exception {
+		add("good", calling("good", ""));
+		add("evil", copying("", "gone/Type"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("good"), loaded(outcome));
+		assertEquals(Set.of("aaa"), disabled(outcome).keySet());
+	}
+
+	@Test
+	void aModThatBreaksTheOneItNeedsGoesInstead() throws Exception {
+		add("good", calling("good", ""));
+		add("evil", copying(dependency("aaa", "good", "ordering = \"BEFORE\""), "java/lang/Object"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("good"), loaded(outcome));
+		assertTrue(disabled(outcome).get("aaa").contains("needs good"), disabled(outcome).get("aaa"));
+	}
+
+	/** Each has a copy of the other's class, but only one of them works without the other. */
+	@Test
+	void ofTwoModsThatBreakEachOtherTheOneThatIsBrokenAnywayGoes() throws Exception {
+		// Good's own class is in a library, and those come after all mods.
+		TestJars good = TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", "good/Lib", "hello()V")), TranslationFixture.type("zzz/Lib", null, writer -> { }))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("lib", "1", "lib.jar"))
+				.bytes("lib.jar", TestJars.create().bytes("good/Lib.class", TranslationFixture.type("good/Lib", null,
+						writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"))).toBytes());
+		TestJars evil = TranslationFixture.mod("zzz", "", TranslationFixture.type("zzz/Main", "gone/Type", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", "zzz/Lib", "hello()V")), TranslationFixture.type("good/Lib", null, writer -> { }),
+				TranslationFixture.type("zzz/Lib", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")));
+		add("good", good);
+		add("evil", evil);
+		assertEquals(List.of("good"), loaded(settle()));
+	}
+
+	@Test
+	void aLibraryOfAModThatIsNotThereDecidesNothing() throws Exception {
+		add("good", TranslationFixture.mod("good", "").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("shared", "1.5", "lib.jar")
+				.replace("[1,)", "[1.5,2)")).bytes("lib.jar", TestJars.create().text("old", "x").toBytes()));
+		add("evil", extending("aaa", "gone/Type").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("shared", "3", "lib.jar")
+				.replace("[1,)", "[3,)")).bytes("lib.jar", TestJars.create().text("new", "x").toBytes()));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("good"), loaded(outcome));
+		assertEquals(1, outcome.libraries().size());
+	}
+
+	@Test
+	void aBrokenModKeepsNoIdFromAnother() throws Exception {
+		add("good", TranslationFixture.mod("good", ""));
+		add("user", TranslationFixture.mod("user", dependency("user", "good", "")));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("good", "").replace("1.0", "99"))
+				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { })));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("good", "user"), loaded(outcome));
+		assertEquals("good.jar", outcome.mods().get(0).mod().candidate().source());
+		assertEquals(List.of("evil.jar"), outcome.resolution().disabled().stream().map(one -> one.candidate().source()).toList());
+		assertEquals(3, rounds, "one with evil, one without it and one with good in its place");
+	}
+
+	/** Nor when that turns out before anything is translated. */
+	@Test
+	void aModThatLacksWhatItNeedsKeepsNoIdFromAnother() throws Exception {
+		add("good", TranslationFixture.mod("good", ""));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("good", dependency("good", "absent", "")).replace("1.0", "99")));
+		assertEquals(List.of("good"), loaded(settle()));
+		assertEquals(1, rounds);
+	}
+
+	@Test
+	void aModIsOnlyOutForOneItCantBeUsedWithWhenThatOneIsThere() throws Exception {
+		add("good", TranslationFixture.mod("good", dependency("good", "aaa", "type = \"incompatible\"")
+				+ dependency("good", "aab", "type = \"optional\"\nversionRange = \"[5,)\"")));
+		add("aaa", extending("aaa", "gone/Type"));
+		add("aab", extending("aab", "gone/Type"));
+		assertEquals(List.of("good"), loaded(settle()));
+		add("real", TranslationFixture.mod("aaa", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("aaa"), loaded(outcome));
+		assertTrue(disabled(outcome).get("good").contains("can't be used with"), disabled(outcome).get("good"));
+	}
+
+	/** Without the one that lost its config's name the first no longer works. */
+	@Test
+	void aConfigNameGoesBackWhenItsHolderIsGone() throws Exception {
+		add("real", TranslationFixture.mod("real", CONFIG, TranslationFixture.type("real/Base", null, writer -> { })).text("shared.json", EMPTY));
+		add("evil", TranslationFixture.mod("aaa", CONFIG, TranslationFixture.type("aaa/Main", "real/Base", "Lapi/Mod;", writer -> { })).text("shared.json", EMPTY));
+		assertEquals(List.of("real"), loaded(settle()));
+	}
+
+	/** One jar's mods take turns: one breaks good while the other isn't there, and that one breaks the first once good is out. */
+	@Test
+	void aModIsBackWhenWhatTookItOutGoesLater() throws Exception {
+		add("good", calling("good", "").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("two", "1", "two.jar"))
+				.bytes("two.jar", TranslationFixture.mod("good_two", "").toBytes()));
+		TestJars second = TranslationFixture.mod("aab", "", TranslationFixture.type("aab/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", "aab/Lib", "hello()V")), TranslationFixture.type("aab/Lib", null,
+				writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")), TranslationFixture.type("good/Lib", null, writer -> { }));
+		add("evil", TranslationFixture.mod("aaa", dependency("aaa", "good", "type = \"incompatible\""), TranslationFixture.type("aab/Lib", null, writer -> { }))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("second", "1", "second.jar")).bytes("second.jar", second.toBytes()));
+		assertEquals(List.of("good", "good_two"), loaded(settle()));
+	}
+
+	@Test
+	void ofModsThatRuleOutOneAnotherInARowEveryOtherLoads() throws Exception {
+		add("a", TranslationFixture.mod("aaa", dependency("aaa", "aab", "type = \"incompatible\"")));
+		add("b", TranslationFixture.mod("aab", dependency("aab", "aac", "type = \"incompatible\"")));
+		add("c", TranslationFixture.mod("aac", dependency("aac", "aad", "type = \"incompatible\"")));
+		add("d", TranslationFixture.mod("aad", ""));
+		assertEquals(List.of("aab", "aad"), loaded(settle()));
+	}
+
+	/** Without the last of them the others change places. */
+	@Test
+	void whatAModThatIsNotThereRuledOutLoads() throws Exception {
+		add("a", TranslationFixture.mod("aaa", dependency("aaa", "aab", "type = \"incompatible\"")));
+		add("b", TranslationFixture.mod("aab", dependency("aab", "aac", "type = \"incompatible\"")));
+		add("c", TranslationFixture.mod("aac", dependency("aac", "aad", "type = \"incompatible\"")));
+		add("d", extending("aad", "gone/Type"));
+		assertEquals(List.of("aaa", "aac"), loaded(settle()));
+	}
+
+	/** There is no answer that is right for all three. */
+	@Test
+	void modsThatRuleOutOneAnotherAllAroundEndSomewhere() throws Exception {
+		add("a", TranslationFixture.mod("aaa", dependency("aaa", "aab", "type = \"incompatible\"")));
+		add("b", TranslationFixture.mod("aab", dependency("aab", "aac", "type = \"incompatible\"")));
+		add("c", TranslationFixture.mod("aac", dependency("aac", "aaa", "type = \"incompatible\"")));
+		add("good", TranslationFixture.mod("good", ""));
+		Settling.Outcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> settle());
+		assertTrue(loaded(outcome).contains("good"));
+		assertEquals(2, loaded(outcome).size(), loaded(outcome).toString());
+	}
+
+	@Test
+	void ofTwoModsThatWantToLoadFirstOneDoes() throws Exception {
+		add("a", TranslationFixture.mod("aaa", dependency("aaa", "aab", "type = \"optional\"\nordering = \"BEFORE\"")));
+		add("b", TranslationFixture.mod("aab", dependency("aab", "aaa", "type = \"optional\"\nordering = \"BEFORE\"")));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("aab"), loaded(outcome));
+		assertTrue(disabled(outcome).get("aaa").contains("in a circle"), disabled(outcome).get("aaa"));
+	}
+
+	/** The second mod of a jar counts too. */
+	@Test
+	void aBrokenModKeepsNoSecondIdFromAnother() throws Exception {
+		String second = "\n[[mods]]\nmodId = \"shared\"\n";
+		add("good", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("good", "") + second));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("aaa", "") + second)
+				.bytes("aaa/Main.class", TranslationFixture.type("aaa/Main", "gone/Type", "Lapi/Mod;", writer -> { })));
+		assertEquals(List.of("good"), loaded(settle()));
+	}
+
+	/** Nor when its jar lacks what it needs, which shows before anything is translated. */
+	@Test
+	void aModThatLacksWhatItNeedsKeepsNoSecondIdFromAnother() throws Exception {
+		String second = "\n[[mods]]\nmodId = \"shared\"\n";
+		add("good", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("good", "") + second));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("aaa", dependency("aaa", "absent", "")) + second));
+		assertEquals(List.of("good"), loaded(settle()));
+	}
+
+	/** Neither works beside the other: each has a copy of a class of the other that is taken first. */
+	@Test
+	void ofTwoModsThatBreakEachOtherOneLoads() throws Exception {
+		add("a", mutual("aaa", "aab"));
+		add("b", mutual("aab", "aaa"));
+		assertEquals(1, loaded(settle()).size());
+		assertTrue(rounds <= 5, rounds + " rounds");
+	}
+
+	/** Its own class is in a library, and those come after all mods. */
+	private static TestJars mutual(String id, String other) throws IOException {
+		return TranslationFixture.mod(id, "", TranslationFixture.type(id + "/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", id + "/Lib", "hello()V")), TranslationFixture.type(other + "/Lib", null, writer -> { }))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle(id, "1", "lib.jar"))
+				.bytes("lib.jar", TestJars.create().bytes(id + "/Lib.class", TranslationFixture.type(id + "/Lib", null,
+						writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"))).toBytes());
+	}
+
+	/** One after the other they break good, and then break without it. */
+	@Test
+	void aModIsBackHoweverManyOfAJarTookItOut() throws Exception {
+		add("good", TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", "good/Lib", "hello()V")), TranslationFixture.type("good/Lib", null,
+				writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")), TranslationFixture.type("good/Other", null,
+				writer -> TranslationFixture.uses(writer, "ping", "game/Level", "open")))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("two", "1", "two.jar"))
+				.bytes("two.jar", TranslationFixture.mod("good_two", "").toBytes()));
+		TestJars evil = TestJars.create();
+		List<String> entries = new ArrayList<>();
+		for (int i = 0; i < 5; i++) {
+			StringBuilder earlier = new StringBuilder();
+			for (int j = 0; j < i; j++) earlier.append(dependency("aa" + i, "aa" + j, "type = \"incompatible\""));
+			evil.bytes(i + ".jar", TranslationFixture.mod("aa" + i, earlier.toString(), TranslationFixture.type("aa" + i + "/Main", "Lapi/Mod;",
+					writer -> TranslationFixture.uses(writer, "<clinit>", "good/Other", "ping()V")), TranslationFixture.type("good/Lib", null, writer -> { }))
+					.toBytes());
+			entries.add(TranslationFixture.bundle("a" + i, "1", i + ".jar").replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", ""));
+		}
+		add("evil", evil.text(TestPlatform.METADATA, TestPlatform.toml("aa", "")).text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
+		assertEquals(List.of("good", "good_two"), loaded(settle()));
+	}
+
+	/** Leaving out every other one of a thousand would mean deciding all again five hundred times. */
+	@Test
+	void aJarOfModsThatRuleOutOneAnotherIsGivenUp() throws Exception {
+		add("good", TranslationFixture.mod("good", ""));
+		TestJars evil = TranslationFixture.mod("aaa", "");
+		List<String> entries = new ArrayList<>();
+		for (int i = 10; i < 30; i++) {
+			evil.bytes(i + ".jar", TranslationFixture.mod("evil" + i, dependency("evil" + i, "evil" + (i + 1), "type = \"incompatible\"")).toBytes());
+			entries.add(TranslationFixture.bundle("a" + i, "1", i + ".jar").replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", ""));
+		}
+		add("evil", evil.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
+		assertEquals(List.of("good"), loaded(settle()));
+	}
+
+	/** Mods often bundle the same library, so that alone is no reason to look at a broken one again. */
+	@Test
+	void theSameLibraryFromAnotherModIsNoExcuse() throws Exception {
+		byte[] library = TestJars.create().text("library", "x").toBytes();
+		for (String id : List.of("aaa", "aab")) {
+			add(id, extending(id, "gone/Type").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("lib", "1", "lib.jar")).bytes("lib.jar", library));
+		}
+		add("good", TranslationFixture.mod("good", ""));
+		assertEquals(List.of("good"), loaded(settle()));
+		assertEquals(2, rounds);
+	}
+
+	/** What needs the copy that is used is only out until the other copy takes its place. */
+	@Test
+	void whatNeedsABrokenCopyGetsTheOther() throws Exception {
+		add("lib", TranslationFixture.mod("lib", ""));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("lib", "").replace("1.0", "99"))
+				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { })));
+		add("app", TranslationFixture.mod("app", dependency("app", "lib", "")));
+		add("other", TranslationFixture.mod("other", dependency("other", "app", "type = \"incompatible\"")));
+		assertEquals(List.of("lib", "app"), loaded(settle()));
+	}
+
+	/** The same where it shows before anything is translated. */
+	@Test
+	void whatNeedsACopyThatLacksWhatItNeedsGetsTheOther() throws Exception {
+		add("lib", TranslationFixture.mod("lib", ""));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("lib", dependency("lib", "absent", "")).replace("1.0", "99")));
+		add("app", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("app", dependency("app", "lib", "")).replace("1.0", "2.0")));
+		add("old", TranslationFixture.mod("app", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("lib", "app"), loaded(outcome));
+		assertEquals("app.jar", outcome.mods().get(1).mod().candidate().source());
+	}
+
+	@Test
+	void whatCantUseABrokenCopyGetsTheOther() throws Exception {
+		add("lib", TranslationFixture.mod("lib", ""));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("lib", "").replace("1.0", "99"))
+				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { })));
+		add("app", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("app", dependency("app", "lib", "versionRange = \"[1,2)\""))
+				.replace("1.0", "2.0")));
+		add("old", TranslationFixture.mod("app", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("lib", "app"), loaded(outcome));
+		assertEquals("app.jar", outcome.mods().get(1).mod().candidate().source());
+	}
+
+	/** Its config is only applied beside the other mod, and that isn't the one it was made for. */
+	@Test
+	void aConfigForAnotherModIsNoFaultWithoutThatMod() throws Exception {
+		add("good", TranslationFixture.mod("good", "[[mixins]]\nconfig = \"good.json\"\nrequiredMods = [\"jei\"]",
+				TranslationFixture.mixinAdding("good/mixin/Wrong", "gone/Type", "added"))
+				.text("good.json", "{\"required\": true, \"package\": \"good.mixin\", \"mixins\": [\"Missing\"]}"));
+		add("evil", extending("jei", "gone/Type"));
+		assertEquals(List.of("good"), loaded(settle()));
+	}
+
+	/** What is broken here is only the copy of a mod that a newer, broken one took the place of. */
+	@Test
+	void aBrokenCopyOfAModIsNoFaultOfItsUser() throws Exception {
+		byte[] calls = TranslationFixture.type("app/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "lib/Api", "hello()V"));
+		byte[] api = TranslationFixture.type("lib/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("lib", "").replace("1.0", "99"))
+				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { }))
+				.bytes("lib/Api.class", TranslationFixture.type("lib/Api", null, writer -> { })));
+		add("lib", TranslationFixture.mod("lib", "", api));
+		add("app", TranslationFixture.mod("app", dependency("app", "lib", ""), calls));
+		assertEquals(List.of("lib", "app"), loaded(settle()));
+	}
+
+	@Test
+	void aBrokenCopyOfABundledModIsNoFaultOfItsUser() throws Exception {
+		byte[] calls = TranslationFixture.type("app/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "lib/Api", "hello()V"));
+		byte[] api = TranslationFixture.type("lib/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"));
+		add("evil", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("lib", "").replace("1.0", "99"))
+				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { }))
+				.bytes("lib/Api.class", TranslationFixture.type("lib/Api", null, writer -> { })));
+		add("app", TranslationFixture.mod("app", "", calls).text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("lib", "1", "lib.jar"))
+				.bytes("lib.jar", TranslationFixture.mod("lib", "", api).toBytes()));
+		assertEquals(Set.of("lib", "app"), Set.copyOf(loaded(settle())));
+	}
+
+	@Test
+	void aBrokenModsLibraryIsNoFaultOfItsUser() throws Exception {
+		TestJars real = TestJars.create().bytes("lib/Api.class", TranslationFixture.type("lib/Api", null,
+				writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")));
+		TestJars fake = TestJars.create().bytes("lib/Api.class", TranslationFixture.type("lib/Api", null, writer -> { }));
+		add("good", TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "<clinit>", "lib/Api", "hello()V")))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("api", "1.5", "lib.jar")).bytes("lib.jar", real.toBytes()));
+		add("evil", extending("aaa", "gone/Type")
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("api", "1.9", "lib.jar")).bytes("lib.jar", fake.toBytes()));
+		assertEquals(List.of("good"), loaded(settle()));
+		// The same from the cache.
+		assertEquals(List.of("good"), loaded(settle()));
+	}
+
+	/** A jar of a thousand mods could otherwise have all decided again a thousand times. */
+	@Test
+	void aJarIsOnlyLeftOutPieceByPieceOnce() throws Exception {
+		add("good", calling("good", ""));
+		TestJars evil = copying("", "gone/Type");
+		List<String> entries = new ArrayList<>();
+		for (int i = 0; i < 30; i++) {
+			String id = "aab" + (char) ('a' + i / 10) + i % 10;
+			evil.bytes(id + ".jar", TranslationFixture.mod(id, "", TranslationFixture.type(id + "/Main", "gone/Type", "Lapi/Mod;", writer -> { }),
+					TranslationFixture.type("good/Lib", null, writer -> { })).toBytes());
+			entries.add(TranslationFixture.bundle(id, "1", id + ".jar").replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", ""));
+		}
+		add("evil", evil.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("good"), loaded(outcome));
+		assertTrue(rounds <= 6, rounds + " rounds");
 	}
 
 	private void addChain() throws IOException {

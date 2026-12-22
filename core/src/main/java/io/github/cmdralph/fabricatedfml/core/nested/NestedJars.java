@@ -24,6 +24,8 @@ public final class NestedJars {
 	private static final long MAX_COMPARISONS = 100_000;
 	/** How many different versions and ranges of one library a jar and all it bundles may ask for. */
 	private static final int MAX_WISHES = 16;
+	/** What a jar's say in the version of a library counts, shared among its ranges: any number of these divides it. */
+	private static final long VOTE = 720_720;
 
 	private record Wish(String owner, String range) {
 	}
@@ -100,9 +102,11 @@ public final class NestedJars {
 			if (wishes.get(copy.owner()) <= MAX_WISHES) copies.add(copy);
 			else unmet.add(new Unmet<>(copy, copy.owner() + " bundles too many different versions of " + name));
 		}
-		// Each jar counts once for a range, or listing it again and again would decide for all others.
+		// Each jar has one vote, or listing a library again and again would decide for all others.
 		List<Wish> asked = copies.stream().map(c -> new Wish(c.owner(), c.jar().range())).distinct().toList();
-		Map<String, Long> ranges = asked.stream().collect(Collectors.groupingBy(Wish::range, TreeMap::new, Collectors.counting()));
+		Map<String, Long> owners = asked.stream().collect(Collectors.groupingBy(Wish::owner, Collectors.counting()));
+		Map<String, Long> ranges = asked.stream().collect(Collectors.groupingBy(Wish::range, TreeMap::new,
+				Collectors.summingLong(wish -> VOTE / owners.get(wish.owner()))));
 		List<String> versions = copies.stream().map(c -> c.jar().version()).distinct().toList();
 		if ((long) versions.size() * ranges.size() > MAX_COMPARISONS) {
 			copies.forEach(c -> unmet.add(new Unmet<>(c, "too many different versions of " + name + " are bundled")));
@@ -119,7 +123,7 @@ public final class NestedJars {
 				best = version;
 				most = held;
 			}
-			if (most == asked.size()) break;
+			if (most == VOTE * owners.size()) break;
 		}
 		for (Found<T> copy : copies) {
 			if (best != null && copy.jar().version().equals(best)) {
