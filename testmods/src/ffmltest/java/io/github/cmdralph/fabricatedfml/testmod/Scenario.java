@@ -69,6 +69,7 @@ public final class Scenario {
 				}
 			}
 			case WATCH -> {
+				if (!alone && ticks == 0) breakBlock(level);
 				if (alone || ++ticks >= WATCH_TICKS) {
 					cleanUp(level);
 				}
@@ -129,6 +130,13 @@ public final class Scenario {
 		item.setNeverPickUp();
 		level.addFreshEntity(item);
 		return item;
+	}
+
+	/** Beside the player, whose client then asks the block's model for its particles. */
+	private static void breakBlock(ServerLevel level) {
+		BlockPos above = level.players().getFirst().blockPosition().above(3);
+		level.setBlockAndUpdate(above, Blocks.STONE.defaultBlockState());
+		level.destroyBlock(above, false);
 	}
 
 	private void judge(ServerLevel level) {
