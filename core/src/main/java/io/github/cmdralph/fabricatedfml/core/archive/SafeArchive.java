@@ -211,6 +211,12 @@ public final class SafeArchive implements Closeable {
 		return entries.containsKey(name);
 	}
 
+	/** The size an entry declares, which is never less than what is read of it; -1 where it is not there. */
+	public long declaredSize(String name) {
+		ZipEntry entry = entries.get(name);
+		return entry == null ? -1 : entry.getSize();
+	}
+
 	public boolean isDirectory(String name) {
 		ZipEntry e = entries.get(name);
 		return e != null && e.isDirectory();

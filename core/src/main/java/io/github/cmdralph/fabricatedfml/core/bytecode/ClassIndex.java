@@ -63,6 +63,9 @@ public final class ClassIndex {
 	private final ClassIndex shared;
 	private final Consumer<String> reads;
 
+	/** How many supertypes of a class are asked for, there or not; real ones have a few dozen. */
+	private static final int MAX_SUPERTYPES = 1024;
+
 	/** The modules of the running JDK, by the packages they hold. */
 	private static final Map<String, Module> JDK_PACKAGES = jdkPackages();
 
@@ -231,6 +234,7 @@ public final class ClassIndex {
 		while (!queue.isEmpty()) {
 			String name = queue.poll();
 			if (!seen.add(name)) continue;
+			if (seen.size() > MAX_SUPERTYPES) return Resolution.UNKNOWN;
 			ClassInfo info = get(name);
 			if (info == null) {
 				leftIndex = true;

@@ -14,6 +14,8 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 /** Jars to read classes out of. A class in several comes from the first, as at runtime. */
 public final class OpenJars implements ClassBytesSource {
 	private static final String SUFFIX = ".class";
+	/** Far larger than any real class. */
+	private static final int MAX_CLASS = 16 << 20;
 
 	private final Map<Path, SafeArchive> byPath = new HashMap<>();
 	private final Map<String, SafeArchive> classes = new HashMap<>();
@@ -46,6 +48,6 @@ public final class OpenJars implements ClassBytesSource {
 	@Override
 	public byte[] read(String internalName) throws IOException {
 		SafeArchive archive = classes.get(internalName);
-		return archive == null ? null : archive.read(internalName + SUFFIX);
+		return archive == null ? null : archive.read(internalName + SUFFIX, MAX_CLASS);
 	}
 }

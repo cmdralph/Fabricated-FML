@@ -17,14 +17,15 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex.ClassInfo;
 
 /**
  * Everything a class extends and implements. Safe against cycles, and followed no further than {@link #LIMIT}: a made-up
- * chain of thousands of classes would otherwise cost memory with the square of its length.
+ * chain of thousands of classes would otherwise cost memory with the square of its length, and each name asked for is
+ * kept with the result of every mod that uses the class.
  *
  * @param chain      the class, its superclass and so on, as far as they are there
  * @param interfaces every superinterface of those, nearest first
  * @param missing    the first supertype that is not there (or lies past the limit), or {@code null} if the hierarchy is whole
  */
 record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, String missing) {
-	/** Superclasses, and interfaces: far past what real code has, which is a few dozen at most. */
+	/** Superclasses, and interfaces, there or not: far past what real code has, which is a few dozen at most. */
 	private static final int LIMIT = 1024;
 
 	record Type(String name, ClassInfo info) {
@@ -45,10 +46,15 @@ record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, String mis
 		Map<String, ClassInfo> interfaces = new LinkedHashMap<>();
 		Deque<String> queue = new ArrayDeque<>();
 		for (Type each : chain) queue.addAll(each.info().interfaces());
+		Set<String> asked = new HashSet<>();
 		while (!queue.isEmpty()) {
 			String next = queue.poll();
-			if (interfaces.containsKey(next)) continue;
-			ClassInfo found = interfaces.size() == LIMIT ? null : world.apply(next);
+			if (!asked.add(next)) continue;
+			if (asked.size() > LIMIT) {
+				if (missing == null) missing = next;
+				break;
+			}
+			ClassInfo found = world.apply(next);
 			if (found == null) {
 				if (missing == null) missing = next;
 				continue;

@@ -14,6 +14,7 @@ import static io.github.cmdralph.fabricatedfml.core.link.World.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.ACONST_NULL;
 import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ANEWARRAY;
@@ -32,6 +33,10 @@ import static org.objectweb.asm.Opcodes.PUTSTATIC;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
@@ -42,6 +47,8 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 class LinkCheckerTest {
 	private static final Handle BOOTSTRAP = new Handle(Opcodes.H_INVOKESTATIC, "mod/Boot", "boot", "()V", false);
@@ -590,6 +597,23 @@ class LinkCheckerTest {
 		world.use(code -> call(code, INVOKESTATIC, "mod/D3000", "top", "()V"));
 
 		assertEquals(List.of("MISSING_SUPERTYPE mod/D1976"), world.problems());
+	}
+
+	/** What is asked for is what a mod's result depends on, there or not, so another mod could make it depend on any number. */
+	@Test
+	void stopsAskingForMissingInterfacesNoRealCodeHas() {
+		String[] missing = IntStream.range(0, 5000).mapToObj(i -> "gone/I" + i).toArray(String[]::new);
+		world.type("mod/Wide", OBJECT, missing);
+		world.use(code -> {
+			code.visitFieldInsn(GETSTATIC, "mod/Wide", "gone", "I");
+			code.visitInsn(Opcodes.POP);
+			call(code, INVOKESTATIC, "mod/Wide", "gone", "()V");
+		});
+		Set<String> asked = ConcurrentHashMap.newKeySet();
+		ClassIndex index = world.index().view(Map.of(), asked::add);
+		assertEquals(1, new LinkChecker(index).check(world.node("mod/Use")).size());
+		assertEquals(ClassIndex.Resolution.UNKNOWN, index.resolveField("mod/Wide", "gone:I"));
+		assertTrue(asked.size() < 1100, asked.size() + " asked for");
 	}
 
 	@Test

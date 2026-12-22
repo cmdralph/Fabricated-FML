@@ -25,6 +25,9 @@ public final class Additions {
 		return additions;
 	}
 
+	/** What an interface costs besides its name: the results of all mods that use the target keep it. */
+	private static final int INTERFACE = 100;
+
 	/**
 	 * @param length pays for the characters of what is added
 	 * @param work   pays for looking through the mixin
@@ -36,12 +39,11 @@ public final class Additions {
 		work.spend(1L + soft.size());
 		// An accessor mixin is itself the interface the target gets; any other mixin passes its own interfaces on.
 		if (mixin.kind() == MixinClass.Kind.ACCESSOR) {
-			length.spend(1L + mixin.name().length());
+			length.spend(INTERFACE + mixin.name().length());
 			additions.add(mixin.name());
 		} else {
-			additions.addAll(mixin.node().interfaces);
-			soft.forEach(one -> additions.add(one.name()));
-			for (String type : additions) length.spend(1L + type.length());
+			additions.addAll(mixin.interfaces());
+			for (String type : additions) length.spend(INTERFACE + type.length());
 			for (FieldNode field : mixin.node().fields) {
 				if ((field.access & Opcodes.ACC_SYNTHETIC) != 0 || Annotations.mixin(field, "Shadow") != null) continue;
 				length.spend(2L + field.name.length());

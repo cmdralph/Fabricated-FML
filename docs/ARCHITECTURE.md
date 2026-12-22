@@ -75,6 +75,8 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   takes about one second, three on a busy computer, and the largest gives less than 1 MB. When memory runs out, the checks that are
   left run again one by one, and the jar that fills it alone is refused.
 - `Budget` ends most needless work earlier, with a warning instead of a refusal.
+- What one jar gives others to look at is limited where it comes from: how many interfaces its mixins add, how many supertypes of a
+  class are followed, there or not (1024), and how large a file is read as a class (16 MB). The others would pay for it otherwise.
 - No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
   jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.

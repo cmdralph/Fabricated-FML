@@ -328,4 +328,21 @@ class TranslatorTest {
 		// The other mod no longer adds it: what was fine isn't now, though the mod itself is the same.
 		assertEquals(1, translate(user, adder("other")).get(0).verdict().broken().size());
 	}
+
+	/** What the mixins add decides on the other mod's result, so two different lists must never look the same. */
+	@Test
+	void aLineBreakInANameHidesNoChange() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "second")));
+		assertEquals(1, translate(user, fieldAdder("first:I\nsecond")).get(0).verdict().unproven().size());
+		assertEquals(List.of(), translate(user, fieldAdder("first", "second")).get(0).verdict().unproven());
+	}
+
+	private Path fieldAdder(String... fields) throws IOException {
+		byte[] mixin = TranslationFixture.mixin("adder/LevelMixin", List.of("game/Level"), writer -> {
+			for (String field : fields) writer.visitField(Opcodes.ACC_PUBLIC, field, "I", null, null).visitEnd();
+		});
+		return TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("adder", "[[mixins]]\nconfig = \"adder.json\""))
+				.text("adder.json", "{\"package\": \"adder\", \"mixins\": [\"LevelMixin\"]}")
+				.bytes("adder/LevelMixin.class", mixin).write(folder.resolve("adder.jar"));
+	}
 }

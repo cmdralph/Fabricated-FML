@@ -79,6 +79,7 @@ final class MemberResolver {
 		return new Lookup(in(owner, info(owner), member), null);
 	}
 
+	/** The field {@code name:desc} as resolved on {@code owner}, a class that is there. */
 	Lookup field(String owner, String member) {
 		return fields.computeIfAbsent(new Query(owner, member), this::findField);
 	}
@@ -113,24 +114,23 @@ final class MemberResolver {
 
 	/** The class's own fields, then each superinterface's in order, then the superclass's. */
 	private Lookup findField(Query query) {
-		Deque<String> stack = new ArrayDeque<>();
+		Hierarchy hierarchy = hierarchy(query.owner());
 		Set<String> seen = new HashSet<>();
-		stack.push(query.owner());
-		String missing = null;
-		while (!stack.isEmpty()) {
-			String name = stack.pop();
-			if (!seen.add(name)) continue;
-			ClassInfo info = world.get(name);
-			if (info == null) {
-				if (missing == null) missing = name;
-				continue;
+		for (Hierarchy.Type type : hierarchy.chain()) {
+			Deque<Hierarchy.Type> stack = new ArrayDeque<>(List.of(type));
+			while (!stack.isEmpty()) {
+				Hierarchy.Type next = stack.pop();
+				ClassInfo info = next.info();
+				Integer access = info.fieldAccess(query.member());
+				if (access != null) return new Lookup(new Found(next.name(), access, info.added().contains(query.member())), null);
+				for (int i = info.interfaces().size() - 1; i >= 0; i--) {
+					String name = info.interfaces().get(i);
+					ClassInfo above = hierarchy.interfaces().get(name);
+					if (above != null && seen.add(name)) stack.push(new Hierarchy.Type(name, above));
+				}
 			}
-			Integer access = info.fieldAccess(query.member());
-			if (access != null) return new Lookup(new Found(name, access, info.added().contains(query.member())), null);
-			if (info.superName() != null) stack.push(info.superName());
-			for (int i = info.interfaces().size() - 1; i >= 0; i--) stack.push(info.interfaces().get(i));
 		}
-		return new Lookup(null, missing);
+		return new Lookup(null, hierarchy.missing());
 	}
 
 	static boolean samePackage(String first, String second) {

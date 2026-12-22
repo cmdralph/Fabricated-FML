@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -110,6 +111,10 @@ public final class Translator {
 		Job adding(Map<String, List<String>> found) {
 			return new Job(mod, jar, libraries, copied, configs, access, key, known, found, null);
 		}
+	}
+
+	/** @param size about how many bytes the largest entry took when it was made, which decides alike at every launch */
+	private record Known(List<TranslationCache.Entry> entries, long size) {
 	}
 
 	private record Prepared(Job job, ClassTweaks tweaks, List<String> broken, List<String> notes) {
@@ -221,15 +226,22 @@ public final class Translator {
 		}
 		Map<Candidate, List<SafeArchive>> bundled = new HashMap<>();
 		Map<SafeArchive, Candidate> owners = new HashMap<>();
-		for (Library library : libraries) bundled.computeIfAbsent(library.parent(), parent -> new ArrayList<>()).add(jars.get(library.path()));
+		Map<SafeArchive, String> files = new HashMap<>();
+		for (Library library : libraries) {
+			bundled.computeIfAbsent(library.parent(), parent -> new ArrayList<>()).add(jars.get(library.path()));
+			files.put(jars.get(library.path()), TranslationCache.nestedSha(library.path()));
+		}
 		bundled.forEach((parent, some) -> some.forEach(library -> owners.putIfAbsent(library, parent)));
-		for (ModJar mod : all) owners.put(jars.get(mod.path()), mod.candidate());
+		for (ModJar mod : all) {
+			owners.put(jars.get(mod.path()), mod.candidate());
+			files.put(jars.get(mod.path()), mod.sha256());
+		}
 
 		List<Surroundings> surroundings = fenced(mods, mod -> mod, () -> null, (none, mod) -> {
 			List<String> access = accessTransformers(mod, jars.get(mod.path())).texts().stream().map(Hashing::sha256).toList();
 			List<SafeArchive> own = Stream.concat(Stream.of(jars.get(mod.path())), bundled.getOrDefault(mod.candidate(), List.of()).stream()).toList();
 			Set<Candidate> copied = new HashSet<>();
-			String contested = contested(own, jars, world, hashes, from -> copied.add(owners.get(from)));
+			String contested = contested(own, jars, files, world, hashes, from -> copied.add(owners.get(from)));
 			copied.remove(mod.candidate());
 			return new Surroundings(access, contested, copied);
 		}, one -> size(one.access()) + (long) TEXT * one.copied().size(), refused);
@@ -248,10 +260,9 @@ public final class Translator {
 			jobs.add(new Job(mod, jars.get(mod.path()), bundled.getOrDefault(mod.candidate(), List.of()), surroundings.get(i).copied(), configs, surroundings.get(i).access(),
 					TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key), List.of(), null, null));
 		}
-		List<List<TranslationCache.Entry>> known = fenced(jobs, Job::mod, () -> null, (none, job) -> known(job.key(), round, world, hashes),
-				entries -> entries.stream().mapToLong(entry -> size(entry.metadata())).sum(), refused);
+		List<Known> known = fenced(jobs, Job::mod, () -> null, (none, job) -> known(job.key(), round, world, hashes), Known::size, refused);
 		if (!refused.isEmpty()) return without(mods, refused);
-		for (int i = 0; i < jobs.size(); i++) jobs.set(i, jobs.get(i).knowing(known.get(i)));
+		for (int i = 0; i < jobs.size(); i++) jobs.set(i, jobs.get(i).knowing(known.get(i).entries()));
 
 		List<Map<String, List<String>>> found = fenced(jobs.stream().filter(job -> job.additions() == null).toList(), Job::mod,
 				() -> verifier(world, world.tweaks(), world.additions()), (verifier, job) -> verifier.additions(job.jar(), job.configs()),
@@ -332,16 +343,18 @@ public final class Translator {
 	}
 
 	/** What the cache has for a mod among its present neighbours, the latest first. Each round has other ones, so each keeps an entry of its own. */
-	private List<TranslationCache.Entry> known(String name, int round, World world, Map<String, String> hashes) {
+	private Known known(String name, int round, World world, Map<String, String> hashes) {
 		List<TranslationCache.Entry> known = new ArrayList<>();
+		long size = 0;
 		for (int i = round; i >= 0; i--) {
 			TranslationCache.Entry entry = cache.lookup(inRound(name, i), TWEAKS).orElse(null);
 			if (entry == null || !unchanged(entry, world, hashes)) continue;
+			size = Math.max(size, size(entry.metadata()));
 			Map<String, Object> rest = new HashMap<>(entry.metadata());
 			rest.remove("reads");
 			known.add(new TranslationCache.Entry(entry.dir(), rest));
 		}
-		return known;
+		return new Known(known, size);
 	}
 
 	private static Translated refused(ModJar mod, String reason) {
@@ -354,12 +367,13 @@ public final class Translator {
 
 	/**
 	 * The hash of those classes in a mod's jars of which another mod may have a copy, each with the copy that will be used.
-	 * There are hardly ever any.
+	 * There are hardly ever any. A copy in another jar goes by the hash of that jar: it may be too large to read it here.
 	 *
+	 * @param files  the hash of each jar
 	 * @param others is told the jar a class is taken from that isn't the same as the mod's own
 	 */
-	private static String contested(List<SafeArchive> own, OpenJars jars, World world, Map<String, String> hashes, Consumer<SafeArchive> others)
-			throws IOException {
+	private static String contested(List<SafeArchive> own, OpenJars jars, Map<SafeArchive, String> files, World world, Map<String, String> hashes,
+			Consumer<SafeArchive> others) throws IOException {
 		Map<String, String> contested = new TreeMap<>();
 		Map<String, Boolean> inFabric = new HashMap<>();
 		for (SafeArchive jar : own) {
@@ -370,20 +384,37 @@ public final class Translator {
 				SafeArchive from = jars.from(name);
 				boolean inFabricToo = inFabric.computeIfAbsent(folder, one -> one.isEmpty() || world.fabric().test(one.replace('/', '.')));
 				if (from == jar && !inFabricToo) continue;
-				String used = hash(world, name, hashes);
-				contested.put(name, used);
-				if (from != jar && !used.equals(hash(jar, entry)) && used.equals(hash(from, entry))) others.accept(from);
+				String used = inFabricToo ? hash(world, name, hashes) : null;
+				contested.put(name, inFabricToo ? used : files.get(from));
+				if (from == jar || isSame(from, jar, entry)) continue;
+				if (used == null || used.equals(hash(from, entry))) others.accept(from);
 			}
 		}
 		return Hashing.sha256(contested.toString());
 	}
 
+	/** Reads no more of the other jar than of the mod's own. */
+	private static boolean isSame(SafeArchive other, SafeArchive own, String entry) {
+		return other.declaredSize(entry) == own.declaredSize(entry) && hash(other, entry).equals(hash(own, entry));
+	}
+
 	/** The hash of what is open in the game and added to it, taken piece by piece: together it may be very long. */
 	private String state(Map<String, List<String>> added, ClassTweaks tweaks) {
 		MessageDigest digest = Hashing.sha256Digest();
-		added.forEach((target, members) -> digest.update(Hashing.sha256(target + "\n" + String.join("\n", members)).getBytes(StandardCharsets.UTF_8)));
+		added.forEach((target, members) -> {
+			add(digest, target);
+			digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(members.size()).flip());
+			members.forEach(member -> add(digest, member));
+		});
 		digest.update(tweaks.write(platform.namespace()).getBytes(StandardCharsets.UTF_8));
 		return HexFormat.of().formatHex(digest.digest());
+	}
+
+	/** With its length, and each character as it is: a name in a class file may hold line breaks and halves of characters. */
+	private static void add(MessageDigest digest, String text) {
+		ByteBuffer bytes = ByteBuffer.allocate(Integer.BYTES + Character.BYTES * text.length()).putInt(text.length());
+		for (int i = 0; i < text.length(); i++) bytes.putChar(text.charAt(i));
+		digest.update(bytes.flip());
 	}
 
 	private static String inRound(String name, int round) {

@@ -1,11 +1,13 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.OBJECT;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mixin;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mod;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.uses;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +34,7 @@ import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.Attribute;
 import org.objectweb.asm.ByteVector;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -39,6 +42,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 import io.github.cmdralph.fabricatedfml.core.Fence;
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -348,6 +352,91 @@ class HostileModTest {
 		assertTrue(says(verdict.unproven(), "too much"), verdict.unproven().stream().limit(3).toList().toString());
 	}
 
+	/** Every mod that uses the class depends on whether they are there. */
+	@Test
+	void interfacesAddedToAGameClassAreNotChargedToThoseThatUseIt() throws IOException {
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1 << 20);
+		List<String> targets = new ArrayList<>(targets(4, ""));
+		targets.addAll(List.of("game/Level", OBJECT));
+		byte[][] mixins = new byte[targets.size()][];
+		StringBuilder listed = new StringBuilder();
+		for (int number = 0; number < mixins.length; number++) {
+			String prefix = "gone/I" + number + "_";
+			mixins[number] = withInterfaces(mixin("hostile/mixin/M" + number, List.of(targets.get(number)), writer -> { }),
+					IntStream.range(0, 2000).mapToObj(i -> prefix + i).toArray(String[]::new));
+			listed.append(number == 0 ? "" : ",").append("\"M").append(number).append('"');
+		}
+		Path user = jar("user", mod("user", "", type("user/Main", "Lapi/Mod;", writer -> {
+			for (int i = 0; i < targets.size(); i++) uses(writer, "m" + i, targets.get(i), "gone");
+		})));
+		Path hostile = jar("hostile", mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixins)
+				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [" + listed + "]}"));
+		assertEquals(List.of(), launch(hostile, user).get("user").verdict().broken());
+	}
+
+	/** Short names are as much to keep for the others as longer ones. */
+	@Test
+	void interfacesWithoutEndAreNotAllAdded() throws IOException {
+		byte[][] mixins = new byte[2][];
+		for (int number = 0; number < mixins.length; number++) {
+			String prefix = "I" + number + "_";
+			mixins[number] = withInterfaces(mixin("m/M" + number, targets(1, ""), writer -> { }),
+					IntStream.range(0, 22_000).mapToObj(i -> prefix + i).toArray(String[]::new));
+		}
+		assertTooMuch(mixins);
+	}
+
+	private static byte[] withInterfaces(byte[] type, String... interfaces) {
+		ClassWriter writer = new ClassWriter(0);
+		new ClassReader(type).accept(new ClassVisitor(Opcodes.ASM9, writer) {
+			@Override
+			public void visit(int version, int access, String name, String signature, String superName, String[] none) {
+				super.visit(version, access, name, signature, superName, interfaces);
+			}
+		}, 0);
+		return writer.toByteArray();
+	}
+
+	/** The result is stored before it is measured, so it has to be measured again when it is found. */
+	@Test
+	void whatIsTooLargeToKeepIsSoAtTheNextLaunchToo() throws IOException {
+		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> {
+			for (int i = 0; i < 9000; i++) uses(writer, "m" + i, "gone/N" + i, "x()V");
+		})));
+		Path other = fine();
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1 << 20);
+		for (int launch = 0; launch < 2; launch++) {
+			Map<String, Translator.Translated> results = launch(hostile, other);
+			assertEquals(List.of(Fence.TOO_LARGE), results.get("hostile").verdict().broken(), "launch " + launch);
+		}
+	}
+
+	/** Another mod may have a class of the same name, whose checks read the one that is used. */
+	@Test
+	void aFileFarLargerThanAnyClassIsNotReadAsOne() throws IOException {
+		byte[] noise = new byte[17 << 20];
+		random.nextBytes(noise);
+		Path jar = jar("huge", mod("huge", "").bytes("shared/Tool.class", noise).bytes("shared/Small.class", new byte[] { 1 }));
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(List.of(jar), pool);
+			assertThrows(ArchiveException.class, () -> open.read("shared/Tool"));
+			assertEquals(1, open.read("shared/Small").length);
+		}
+	}
+
+	/** Reading them would be work on this mod, however large the other jar made them. */
+	@Test
+	void copiesInAnotherJarAreNotReadToTellThemApart() throws IOException {
+		Path first = jar("first", mod("first", "", type("shared/Tool", null, writer -> uses(writer, "one", "game/Level", "open"))));
+		Path second = jar("second", mod("second", "", type("shared/Tool", null, writer -> { })));
+		assertEquals(1, launch(first, second).get("second").copied().size());
+		fixture.read.clear();
+		Translator.Translated again = launch(first, second).get("second");
+		assertTrue(again.fromCache());
+		assertEquals(1, again.copied().size());
+		assertEquals(Set.of(), fixture.read);
+	}
+
 	/** Within every limit of its own, but a jar of a hundred such mods would keep it all at once. */
 	@Test
 	void whatIsKeptOfAJarIsLimited() throws IOException {
@@ -500,17 +589,6 @@ class HostileModTest {
 			fixture.game.put(name, type(name, null, writer -> { }));
 		}
 		return targets;
-	}
-
-	private static byte[] mixin(String name, List<String> into, Consumer<ClassWriter> body) {
-		return type(name, null, writer -> {
-			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
-			AnnotationVisitor targets = marker.visitArray("targets");
-			into.forEach(target -> targets.visit(null, target));
-			targets.visitEnd();
-			marker.visitEnd();
-			body.accept(writer);
-		});
 	}
 
 	private static void addImplements(ClassWriter writer, List<String> interfaces) {

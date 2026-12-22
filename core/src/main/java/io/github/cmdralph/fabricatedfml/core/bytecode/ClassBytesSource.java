@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.bytecode;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
@@ -53,20 +54,28 @@ public interface ClassBytesSource {
 		};
 	}
 
+	/** How many bytes the names of classes a memo doesn't have may take in it, each about 100 and its length. */
+	int MAX_ABSENT = 16 << 20;
+
 	/**
 	 * This source, each class read from it once, and whether it has one, kept: for classes that don't change, which a
 	 * discovery reads again and again (pre-flight, translation and the linkage checks each read the game's). Callers
 	 * never change the bytes they are given. Thread-safe: two threads reading a class first at once both get one copy.
-	 * A read that throws is not kept.
+	 * A read that throws is not kept, nor is what isn't there once that is more than any real set of mods asks for.
 	 */
 	default ClassBytesSource memoised() {
 		byte[] absent = new byte[0];
 		Map<String, byte[]> read = new ConcurrentHashMap<>();
+		AtomicLong absentBytes = new AtomicLong();
 		return name -> {
 			byte[] kept = read.get(name);
 			if (kept == null) {
 				byte[] data = read(name);
-				if (data == null) data = absent;
+				if (data == null) {
+					if (absentBytes.get() > MAX_ABSENT) return null;
+					absentBytes.addAndGet(100 + name.length());
+					data = absent;
+				}
 				kept = read.putIfAbsent(name, data);
 				if (kept == null) kept = data;
 			}

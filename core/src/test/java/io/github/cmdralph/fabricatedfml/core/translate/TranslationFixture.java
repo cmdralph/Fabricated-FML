@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -43,6 +44,9 @@ class TranslationFixture {
 	}
 
 	Fence.Limits limits = Fence.Limits.DEFAULT;
+
+	/** The classes of mods that were read by name. */
+	final Set<String> read = ConcurrentHashMap.newKeySet();
 
 	/** A class of the game that can't be read, or null. */
 	String unreadable;
@@ -84,14 +88,21 @@ class TranslationFixture {
 		code.visitEnd();
 	}
 
-	/** A mixin into {@code target} that gives it an empty method of this name. */
-	static byte[] mixinAdding(String name, String target, String method) {
+	/** A mixin into these classes. */
+	static byte[] mixin(String name, List<String> into, Consumer<ClassWriter> body) {
 		return type(name, null, writer -> {
 			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
 			AnnotationVisitor targets = marker.visitArray("targets");
-			targets.visit(null, target);
+			into.forEach(target -> targets.visit(null, target));
 			targets.visitEnd();
 			marker.visitEnd();
+			body.accept(writer);
+		});
+	}
+
+	/** A mixin into {@code target} that gives it an empty method of this name. */
+	static byte[] mixinAdding(String name, String target, String method) {
+		return mixin(name, List.of(target), writer -> {
 			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC, method, "()V", null, null);
 			code.visitCode();
 			code.visitInsn(Opcodes.RETURN);
@@ -124,7 +135,10 @@ class TranslationFixture {
 		List<Path> all = Stream.concat(discovery.mods().stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList();
 		try (JarPool pool = new JarPool()) {
 			OpenJars open = new OpenJars(all, pool);
-			World world = new World(this::gameClass, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions, this::fabricHas, packages::contains);
+			World world = new World(this::gameClass, ClassBytesSource.EMPTY, name -> {
+				read.add(name);
+				return ((ClassBytesSource) fabric::get).or(open).read(name);
+			}, tweaks, additions, this::fabricHas, packages::contains);
 			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts, limits);
 			for (Translator.Translated one : translator.translate(discovery.mods(), discovery.mods(), libraries, open, world, Set.of())) {
 				results.put(one.mod().file().first().id(), one);

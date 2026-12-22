@@ -21,6 +21,9 @@ final class Rules {
 		Present find(String id, String range);
 	}
 
+	/** For each jar; a small one can hold tens of thousands. */
+	private static final int MAX_WARNINGS = 20;
+
 	private Rules() {
 	}
 
@@ -31,10 +34,18 @@ final class Rules {
 		return broken;
 	}
 
-	/** Every discouraged mod that is there. */
+	/** The discouraged mods that are there; of a jar that names very many, some. */
 	static List<String> discouraged(Survivors survivors) {
 		List<String> warnings = new ArrayList<>();
-		check(survivors, Type.DISCOURAGED, (candidate, warning) -> warnings.add(warning));
+		Map<Candidate, Integer> found = new LinkedHashMap<>();
+		check(survivors, Type.DISCOURAGED, (candidate, warning) -> {
+			if (found.merge(candidate, 1, Integer::sum) <= MAX_WARNINGS) warnings.add(warning);
+		});
+		found.forEach((candidate, count) -> {
+			if (count > MAX_WARNINGS) {
+				warnings.add(survivors.names.label(candidate.file().first().id()) + " has " + (count - MAX_WARNINGS) + " more warnings of this kind");
+			}
+		});
 		return warnings;
 	}
 

@@ -16,6 +16,7 @@ import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.withLoader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -113,6 +114,16 @@ class ResolverDependencyTest {
 		assertEquals(3, result.loaded().size());
 		assertEquals(List.of("APP (app) advises against using it with ONE (one) 1.0",
 				"APP (app) advises against using it with TWO (two) 1.0"), result.warnings());
+	}
+
+	@Test
+	void aJarsWarningsAreLimitedAndTheOthersStay() {
+		Dependency[] many = new Dependency[50];
+		Arrays.setAll(many, i -> new Dependency("one", Type.DISCOURAGED, "", "for reason " + i, Ordering.NONE, Side.BOTH));
+		List<String> warnings = resolve(jar("app", many), jar("other", discouraged("one")), jar("one")).warnings();
+		assertEquals(22, warnings.size(), warnings.toString());
+		assertTrue(warnings.contains("APP (app) has 30 more warnings of this kind"), warnings.toString());
+		assertTrue(warnings.contains("OTHER (other) advises against using it with ONE (one) 1.0"), warnings.toString());
 	}
 
 	@Test
