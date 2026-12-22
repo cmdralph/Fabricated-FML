@@ -30,6 +30,7 @@ final class Explanation {
 	private final List<Candidate> out;
 	private final Environment environment;
 	private final Names names;
+	private final Releases releases;
 	private final Map<String, Candidate> owners = new HashMap<>();
 	private final Map<String, List<Need>> asked = new HashMap<>();
 	/** Those that would be there by the id of a mod they bring. */
@@ -45,12 +46,13 @@ final class Explanation {
 	 * @param out     the others, in the order they are told of
 	 * @param refused the mods of jars that can't be used at all, with the reason; they aren't among the others
 	 */
-	Explanation(List<Candidate> loaded, List<Candidate> out, Map<Candidate, String> refused, Environment environment, Names names) {
+	Explanation(List<Candidate> loaded, List<Candidate> out, Map<Candidate, String> refused, Environment environment, Names names, Releases releases) {
 		this.loaded = loaded;
 		this.out = out;
 		this.refused = refused;
 		this.environment = environment;
 		this.names = names;
+		this.releases = releases;
 		for (Candidate candidate : loaded) {
 			for (Mod mod : candidate.file().mods()) {
 				owners.put(mod.id(), candidate);
@@ -78,7 +80,7 @@ final class Explanation {
 			if (reason == null) reason = Resolver.unusable(candidate, environment, names);
 			Candidate copy = copy(candidate);
 			if (reason != null) give(candidate, reason);
-			else if (copy != null && !Resolver.isNewer(candidate, copy)) replace(candidate, copy);
+			else if (copy != null && !Resolver.isNewer(candidate, copy, releases)) replace(candidate, copy);
 			else if (faults.containsKey(candidate)) give(candidate, faults.get(candidate));
 			else given(candidate, beside(candidate, copy));
 		}
@@ -213,7 +215,7 @@ final class Explanation {
 		if (left.isEmpty()) return;
 		List<Candidate> all = new ArrayList<>(loaded);
 		all.addAll(left);
-		Resolution beside = Resolver.resolve(all, reasons, environment);
+		Resolution beside = Resolver.resolve(all, reasons, environment, releases);
 		Map<Candidate, String> rejected = new HashMap<>();
 		beside.disabled().forEach(one -> rejected.put(one.candidate(), one.reason()));
 		String hurt = loaded.stream().filter(rejected::containsKey).map(rejected::get).findFirst().orElse("it doesn't work together with those that are loaded");
@@ -234,7 +236,7 @@ final class Explanation {
 	/** What the mods that are there advise against, and those that are there more than once. */
 	Set<String> warnings() {
 		Set<String> warnings = new TreeSet<>(Rules.discouraged(new Survivors(loaded, environment, names, Map.of(), Map.of())));
-		warnings.addAll(Resolver.twice(replaced, names));
+		warnings.addAll(Resolver.twice(replaced, names, releases));
 		return warnings;
 	}
 }

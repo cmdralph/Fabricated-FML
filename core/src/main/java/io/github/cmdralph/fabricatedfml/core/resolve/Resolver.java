@@ -41,8 +41,11 @@ public final class Resolver {
 	private Resolver() {
 	}
 
-	/** @param unusable jars that are there but won't load, with the reason; those among the candidates are tried all the same */
-	public static Resolution resolve(List<Candidate> candidates, Map<Candidate, String> unusable, Environment environment) {
+	/**
+	 * @param unusable jars that are there but won't load, with the reason; those among the candidates are tried all the same
+	 * @param releases of all candidates there are, of which these may be a part
+	 */
+	public static Resolution resolve(List<Candidate> candidates, Map<Candidate, String> unusable, Environment environment, Releases releases) {
 		Map<Candidate, String> excluded = new LinkedHashMap<>();
 		unusable.keySet().stream().sorted(BY_ID).forEach(candidate -> excluded.put(candidate, unusable.get(candidate)));
 		excluded.keySet().removeAll(new HashSet<>(candidates));
@@ -58,7 +61,7 @@ public final class Resolver {
 			return reason != null;
 		});
 		Map<Candidate, Candidate> replaced = new LinkedHashMap<>();
-		List<Candidate> unique = withoutSharedIds(newest(usable, replaced), names, excluded);
+		List<Candidate> unique = withoutSharedIds(newest(usable, replaced, releases), names, excluded);
 		unique.removeIf(candidate -> {
 			String reason = languageProblem(candidate.file(), environment, names);
 			if (reason != null) excluded.put(candidate, reason);
@@ -72,7 +75,7 @@ public final class Resolver {
 		survivors.remove(Rules.broken(survivors, Type.INCOMPATIBLE));
 		survivors.remove(LoadOrder.cycles(survivors.alive(), environment.listed(), names));
 		Set<String> warnings = new TreeSet<>(Rules.discouraged(survivors));
-		warnings.addAll(twice(replaced, names));
+		warnings.addAll(twice(replaced, names, releases));
 		return new Resolution(LoadOrder.sort(survivors.alive(), environment.client()), sorted(survivors.rejected()), replaced, List.copyOf(warnings));
 	}
 
@@ -86,47 +89,16 @@ public final class Resolver {
 	 * @param faults   what was found wrong with others beside those that are there
 	 */
 	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> refused,
-			Map<Candidate, String> unusable, Map<Candidate, String> faults, Environment environment) {
+			Map<Candidate, String> unusable, Map<Candidate, String> faults, Environment environment, Releases releases) {
 		List<Candidate> out = others.stream().sorted(BY_ID).toList();
 		Map<Candidate, String> known = new LinkedHashMap<>();
 		refused.keySet().stream().sorted(BY_ID).forEach(candidate -> known.put(candidate, refused.get(candidate)));
 		Names names = Names.of(Stream.of(loaded, out, known.keySet()).flatMap(Collection::stream).sorted(BY_ID).toList());
-		Explanation explanation = new Explanation(loaded, out, known, environment, names);
+		Explanation explanation = new Explanation(loaded, out, known, environment, names, releases);
 		explanation.explain(unusable, faults);
 		List<Rejection> disabled = new ArrayList<>();
 		explanation.reasons().forEach((candidate, reason) -> disabled.add(new Rejection(candidate, reason)));
 		return new Resolution(loaded, sorted(disabled), explanation.replaced(), List.copyOf(explanation.warnings()));
-	}
-
-	/**
-	 * Whether all mods of one are in the other too, in no older version, and something is gained: another mod, or a newer
-	 * version of one.
-	 */
-	public static boolean isBetter(List<Candidate> loaded, List<Candidate> than) {
-		Map<String, String> versions = versions(loaded);
-		Map<String, String> before = versions(than);
-		boolean newer = false;
-		for (Map.Entry<String, String> mod : before.entrySet()) {
-			String version = versions.get(mod.getKey());
-			int compared = version == null ? -1 : Versions.compare(version, mod.getValue());
-			if (compared < 0) return false;
-			if (compared > 0) newer = true;
-		}
-		return newer || versions.size() > before.size();
-	}
-
-	/** Those of the first that aren't among the others, where one of their mods is in a newer version. */
-	public static List<Candidate> outdated(List<Candidate> loaded, List<Candidate> now) {
-		Map<String, String> versions = versions(now);
-		Set<Candidate> there = Set.copyOf(now);
-		return loaded.stream().filter(candidate -> !there.contains(candidate) && candidate.file().mods().stream()
-				.anyMatch(mod -> versions.containsKey(mod.id()) && Versions.compare(versions.get(mod.id()), mod.version()) > 0)).toList();
-	}
-
-	private static Map<String, String> versions(List<Candidate> loaded) {
-		Map<String, String> versions = new HashMap<>();
-		for (Candidate candidate : loaded) candidate.file().mods().forEach(mod -> versions.put(mod.id(), mod.version()));
-		return versions;
 	}
 
 	private static List<Rejection> sorted(Collection<Rejection> rejections) {
@@ -141,12 +113,12 @@ public final class Resolver {
 	}
 
 	/** Whether this jar would be used instead of the other one with the same first mod, for its version. */
-	static boolean isNewer(Candidate candidate, Candidate other) {
-		return Versions.compare(candidate.file().first().version(), other.file().first().version()) > 0
+	static boolean isNewer(Candidate candidate, Candidate other, Releases releases) {
+		return releases.compare(candidate, other) > 0
 				&& (!candidate.nested() || other.nested() || !ids(candidate).equals(ids(other)));
 	}
 
-	private static boolean tooLong(ModFile file) {
+	static boolean tooLong(ModFile file) {
 		if (file.loaderVersion() != null && file.loaderVersion().length() > MAX_VERSION_LENGTH) return true;
 		for (Mod mod : file.mods()) {
 			if (mod.version().length() > MAX_VERSION_LENGTH) return true;
@@ -177,20 +149,19 @@ public final class Resolver {
 	 * One jar for each first mod id, the newest. As in FML, a bundled jar gives way to one in the mods folder with the same
 	 * mods, whatever their versions.
 	 *
-	 * @param usable   sorted by id, then newest first
+	 * @param usable   sorted by id
 	 * @param replaced gets each of the others, with the one that is used
 	 */
-	private static List<Candidate> newest(List<Candidate> usable, Map<Candidate, Candidate> replaced) {
+	private static List<Candidate> newest(List<Candidate> usable, Map<Candidate, Candidate> replaced, Releases releases) {
 		Map<String, List<Candidate>> byId = new TreeMap<>();
 		for (Candidate candidate : usable) byId.computeIfAbsent(candidate.file().first().id(), id -> new ArrayList<>()).add(candidate);
 		List<Candidate> winners = new ArrayList<>();
 		byId.forEach((id, copies) -> {
 			Set<Set<String>> installed = copies.stream().filter(c -> !c.nested()).map(Resolver::ids).collect(Collectors.toSet());
-			// Maven's comparison is no order for odd versions, so nothing can be sorted by it.
 			Candidate newest = null;
 			for (Candidate copy : copies) {
 				if (copy.nested() && installed.contains(ids(copy))) continue;
-				int compared = newest == null ? 1 : Versions.compare(copy.file().first().version(), newest.file().first().version());
+				int compared = newest == null ? 1 : releases.compare(copy, newest);
 				if (compared > 0 || compared == 0 && newest.nested() && !copy.nested()) newest = copy;
 			}
 			Candidate winner = newest;
@@ -203,12 +174,12 @@ public final class Resolver {
 	}
 
 	/** What to tell of these; nothing where a jar bundles a mod that is there in the same version or a newer one. */
-	static List<String> twice(Map<Candidate, Candidate> replaced, Names names) {
+	static List<String> twice(Map<Candidate, Candidate> replaced, Names names, Releases releases) {
 		List<String> warnings = new ArrayList<>();
 		replaced.forEach((other, winner) -> {
 			String used = winner.file().first().version();
 			String version = other.file().first().version();
-			if (other.nested() && Versions.compare(version, used) <= 0) return;
+			if (other.nested() && releases.compare(other, winner) <= 0) return;
 			warnings.add(names.label(winner.file().first().id()) + " is there more than once: " + winner.source() + " (" + used + ") is used and "
 					+ other.source() + " (" + version + ") is ignored");
 		});

@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
+import io.github.cmdralph.fabricatedfml.core.resolve.Releases;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolution;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -247,8 +249,8 @@ class HostileJarTest {
 
 	private Resolution resolve() {
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
-		return assertTimeoutPreemptively(PATIENCE,
-				() -> Resolver.resolve(discovery.mods().stream().map(ModJar::candidate).toList(), Map.of(), environment));
+		List<Candidate> candidates = discovery.mods().stream().map(ModJar::candidate).toList();
+		return assertTimeoutPreemptively(PATIENCE, () -> Resolver.resolve(candidates, Map.of(), environment, Releases.of(candidates)));
 	}
 
 	private static String needs(String owner, String id, String range) {
@@ -433,7 +435,8 @@ class HostileJarTest {
 		add("fine.jar", mod("fine", "").toBytes());
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of("fabric-api", "1.0"),
 				Map.of("javafml", "3"));
-		Resolution resolution = Resolver.resolve(discovery.mods().stream().map(ModJar::candidate).toList(), Map.of(), environment);
+		List<Candidate> candidates = discovery.mods().stream().map(ModJar::candidate).toList();
+		Resolution resolution = Resolver.resolve(candidates, Map.of(), environment, Releases.of(candidates));
 		assertEquals(List.of("fine.jar"), resolution.loaded().stream().map(candidate -> candidate.source()).toList());
 		assertEquals(8, resolution.disabled().size());
 	}

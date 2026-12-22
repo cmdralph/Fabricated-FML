@@ -24,6 +24,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
+import io.github.cmdralph.fabricatedfml.core.resolve.Releases;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolution;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
@@ -52,11 +53,8 @@ public final class Settling {
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
 	/** What was found wrong with the others, but for what the rules about their descriptions say. */
 	private final Map<Candidate, String> faults = new LinkedHashMap<>();
-	/**
-	 * Those a newer copy has taken the place of. They wouldn't come back anyway, if it weren't for versions that are newer
-	 * than one another in a circle, for which Maven's comparison has room.
-	 */
-	private final Set<Candidate> outdated = new HashSet<>();
+	/** Of all jars, so that what is better stays so whichever of them are looked at: each step leads to something better. */
+	private final Releases releases;
 	private Translation translation;
 
 	/** @param ids of all mods that will be there */
@@ -83,6 +81,7 @@ public final class Settling {
 		this.environment = environment;
 		this.taken = taken;
 		this.ours = ours;
+		this.releases = Releases.of(discovery.mods().stream().map(ModJar::candidate).toList());
 	}
 
 	/** Ends the settling, which has to begin again without these. */
@@ -119,14 +118,14 @@ public final class Settling {
 		// What was dropped on the way may have decided who had to go for whom.
 		List<Candidate> innocent = mods.keySet().stream().filter(candidate -> !faults.containsKey(candidate)).toList();
 		List<Candidate> expected = resolve(new LinkedHashSet<>(innocent), Set.of(), new HashMap<>()).loaded();
-		if (!Set.copyOf(expected).equals(Set.copyOf(best.loaded())) && !Resolver.isBetter(best.loaded(), expected)) {
+		if (!Set.copyOf(expected).equals(Set.copyOf(best.loaded())) && !releases.isBetter(best.loaded(), expected)) {
 			best = withOthers(attempt(null, innocent, true, faults).orElseThrow());
 		}
 		Set<Candidate> others = new LinkedHashSet<>(unusable.keySet());
 		out(best).forEach(others::addAll);
 		Map<Candidate, String> refused = new HashMap<>();
 		discovery.refused().forEach(jar -> jar.known().forEach(candidate -> refused.put(candidate, jar.reason())));
-		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, environment), best.mods(), best.libraries(), best.ids());
+		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, environment, releases), best.mods(), best.libraries(), best.ids());
 	}
 
 	/**
@@ -148,9 +147,7 @@ public final class Settling {
 			}
 			if (fitting.isEmpty()) return best;
 			Outcome more = attempt(best, most.loaded(), true, new HashMap<>()).orElse(null);
-			Outcome before = best;
 			best = more == null ? add(best, fitting, harmful) : more;
-			outdated.addAll(Resolver.outdated(before.loaded(), best.loaded()));
 		}
 	}
 
@@ -188,15 +185,13 @@ public final class Settling {
 	 */
 	private Optional<Outcome> attempt(Outcome kept, Collection<Candidate> some, boolean all, Map<Candidate, String> found)
 			throws IOException, JsonException, ReflectiveOperationException {
-		if (kept == null) outdated.clear();
 		Set<Candidate> before = kept == null ? Set.of() : Set.copyOf(kept.loaded());
 		Set<Candidate> left = new LinkedHashSet<>(before);
 		left.addAll(some);
-		left.removeAll(outdated);
 		Map<String, Integer> rounds = new HashMap<>();
 		while (true) {
 			Resolution resolution = resolve(left, before, rounds);
-			if (kept != null && !Resolver.isBetter(resolution.loaded(), kept.loaded())) {
+			if (kept != null && !releases.isBetter(resolution.loaded(), kept.loaded())) {
 				// A copy that is used instead of another may cost more than it brings.
 				Map<Candidate, String> instead = new LinkedHashMap<>();
 				resolution.replaced().values().stream().filter(used -> !before.contains(used)).forEach(used -> instead.put(used, ""));
@@ -227,7 +222,7 @@ public final class Settling {
 	/** Resolves these, and drops from them what others give way to although it can't be loaded itself. */
 	private Resolution resolve(Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
 		while (true) {
-			Resolution resolution = Resolver.resolve(List.copyOf(left), Map.of(), environment);
+			Resolution resolution = Resolver.resolve(List.copyOf(left), Map.of(), environment, releases);
 			Set<Candidate> used = new HashSet<>(resolution.replaced().values());
 			Map<Candidate, String> broken = new LinkedHashMap<>();
 			for (Rejection rejection : resolution.disabled()) {

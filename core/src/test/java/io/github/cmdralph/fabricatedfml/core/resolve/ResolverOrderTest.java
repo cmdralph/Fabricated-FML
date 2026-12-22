@@ -74,7 +74,7 @@ class ResolverOrderTest {
 			for (int i = 0; i < 40; i++) copies.add(jar("lib" + (10 + i) + ".jar", false, mod("lib", odd.get(random.nextInt(odd.size())))));
 			Resolution result = resolve(copies.toArray(Candidate[]::new));
 			assertEquals(List.of("good", "lib"), loaded(result));
-			assertEquals(result.loaded(), Resolver.resolve(shuffled(copies, seed), Map.of(), server()).loaded(), "seed " + seed);
+			assertEquals(result.loaded(), Mods.resolve(shuffled(copies, seed), Map.of(), server()).loaded(), "seed " + seed);
 		}
 	}
 
@@ -122,14 +122,14 @@ class ResolverOrderTest {
 				jar(mod("c", "0.9")), jar("d", requires("missing")), jar("e", requires("d")), jar("f", after("g")),
 				jar("g", after("f")), jar("bundle.jar", false, mod("h", "1.0"), mod("c", "1.0")),
 				jar("dup.jar", false, mod("i", "1.0")), jar("dup2.jar", false, mod("i", "1.0")), jar("j", after("a")));
-		Resolution expected = Resolver.resolve(candidates, Map.of(), server());
-		for (long seed = 0; seed < 50; seed++) assertEquals(expected, Resolver.resolve(shuffled(candidates, seed), Map.of(), server()));
+		Resolution expected = Mods.resolve(candidates, Map.of(), server());
+		for (long seed = 0; seed < 50; seed++) assertEquals(expected, Mods.resolve(shuffled(candidates, seed), Map.of(), server()));
 	}
 
 	@Test
 	void aBrokenJarTakesItsDependantsWithIt() {
 		List<Candidate> mods = List.of(jar("app", requires("lib")), jar("top", requires("app")), jar("other"), jar("gone", requires("nothing")));
-		Resolution result = Resolver.resolve(mods, Map.of(jar("lib"), "it calls a method that does not exist"), server());
+		Resolution result = Mods.resolve(mods, Map.of(jar("lib"), "it calls a method that does not exist"), server());
 		assertEquals(List.of("other"), loaded(result));
 		assertEquals(List.of("app", "gone", "lib", "top"), disabled(result));
 		assertEquals("it calls a method that does not exist", reason(result, "lib"));
@@ -149,18 +149,19 @@ class ResolverOrderTest {
 		Candidate one = jar("one");
 		Candidate two = jar("two");
 		Candidate newer = jar(mod("one", "1.1"));
-		assertTrue(Resolver.isBetter(List.of(one, two), List.of(one)));
-		assertTrue(Resolver.isBetter(List.of(newer), List.of(one)));
-		assertFalse(Resolver.isBetter(List.of(one), List.of(one)));
-		assertFalse(Resolver.isBetter(List.of(one, two), List.of(newer)));
-		assertFalse(Resolver.isBetter(List.of(two), List.of(one)));
+		Releases releases = Releases.of(List.of(one, two, newer));
+		assertTrue(releases.isBetter(List.of(one, two), List.of(one)));
+		assertTrue(releases.isBetter(List.of(newer), List.of(one)));
+		assertFalse(releases.isBetter(List.of(one), List.of(one)));
+		assertFalse(releases.isBetter(List.of(one, two), List.of(newer)));
+		assertFalse(releases.isBetter(List.of(two), List.of(one)));
 	}
 
 	@Test
 	void aCircleThroughAFabricModOrTheGameIsCaught() {
 		List<Candidate> mods = List.of(jar("one", before("jei")), jar("two", after("jei"), before("one")), jar("three", after("jei")),
 				jar("four", before("minecraft"), after("minecraft")));
-		Resolution result = Resolver.resolve(mods, Map.of(), Mods.environment(false, Map.of("jei", "1.0")));
+		Resolution result = Mods.resolve(mods, Map.of(), Mods.environment(false, Map.of("jei", "1.0")));
 		assertEquals(Set.of("one", "three"), Set.copyOf(loaded(result)));
 		assertEquals("these mods ask to load before one another in a circle: jei, ONE (one), TWO (two)", reason(result, "two"));
 	}
@@ -209,7 +210,7 @@ class ResolverOrderTest {
 		for (int i = 0; i < size; i++) {
 			mods.add(i == 0 ? jar("m0") : jar("m" + i, new Dependency[] { after("m" + (i - 1)), before("m" + (i - 1)) }));
 		}
-		Resolution result = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> Resolver.resolve(mods, Map.of(), server()));
+		Resolution result = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> Mods.resolve(mods, Map.of(), server()));
 		assertEquals(size, result.loaded().size() + result.disabled().size());
 		assertTrue(!result.disabled().isEmpty());
 	}
@@ -227,11 +228,11 @@ class ResolverOrderTest {
 			circle.add(jar("m" + i, new Dependency[] { after("m" + ((i + 1) % size)) }));
 		}
 		assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
-			Resolution broken = Resolver.resolve(chain, Map.of(), server());
+			Resolution broken = Mods.resolve(chain, Map.of(), server());
 			assertEquals(size, broken.disabled().size());
 			assertTrue(broken.disabled().stream().allMatch(r -> r.reason().length() < 300));
-			assertEquals(size, Resolver.resolve(mutual, Map.of(), server()).loaded().size());
-			Resolution caught = Resolver.resolve(circle, Map.of(), server());
+			assertEquals(size, Mods.resolve(mutual, Map.of(), server()).loaded().size());
+			Resolution caught = Mods.resolve(circle, Map.of(), server());
 			assertEquals(size, caught.disabled().size());
 			assertTrue(caught.disabled().get(0).reason().endsWith(" and " + (size - 5) + " more"));
 		});

@@ -25,6 +25,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -312,16 +314,33 @@ class SettlingFoldersTest {
 		}
 	}
 
-	/** Each of these versions is newer than the one before it, all around. */
-	@Test
-	void versionsThatAreNewerInACircleComeToAnEnd() throws Exception {
-		add("one.jar", mod("lib", "1--rc", ""));
-		add("two.jar", mod("lib", "1", ""));
-		add("three.jar", mod("lib", "1ax26final", ""));
+	/** By Maven each of these versions is newer than the one before it, all around. */
+	@ParameterizedTest
+	@ValueSource(strings = { "1--rc 1 1ax26final", "1ax26final 1--rc 1 1ax26final", "1.x-26.3 1.0-beta 1.0 1.0", "1.a. 1.0-beta 1 1" })
+	void versionsThatAreNewerInACircleComeToAnEnd(String versions) throws Exception {
+		List<String> all = List.of(versions.split(" "));
+		for (int i = 0; i < all.size(); i++) add(i + ".jar", mod("lib", all.get(i), ""));
 		add("good.jar", mod("good", "1", ""));
 		List<String> loaded = settle();
 		assertEquals(2, loaded.size());
 		assertTrue(loaded.contains("good.jar"));
+		String warnings = String.join("\n", outcome.resolution().warnings());
+		for (int i = 0; i < all.size(); i++) {
+			assertTrue(loaded.contains(i + ".jar") || warnings.contains(i + ".jar (" + all.get(i) + ") is ignored"), i + ": " + warnings);
+		}
+	}
+
+	/** Each brings its copy of the same mod. */
+	@ParameterizedTest
+	@ValueSource(strings = { "1.x-26.3 1.0-beta 1.0 1.0", "1.a. 1.0-beta 1 1" })
+	void bundledVersionsThatAreNewerInACircleComeToAnEnd(String versions) throws Exception {
+		List<String> all = List.of(versions.split(" "));
+		for (int i = 0; i < all.size(); i++) {
+			String id = "m" + i;
+			add(id + ".jar", mod(id, "1", "").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle(id, "1", "lib.jar"))
+					.bytes("lib.jar", mod("lib", all.get(i), "").toBytes()));
+		}
+		assertEquals(5, settle().size());
 	}
 
 	/** What it bundles would be used in its own place, but needs another version of a mod that is there. */

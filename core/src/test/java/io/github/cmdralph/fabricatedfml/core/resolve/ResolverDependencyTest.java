@@ -79,8 +79,8 @@ class ResolverDependencyTest {
 	@Test
 	void dependencyOfTheOtherSideDoesNotCount() {
 		var clientOnly = dependency("screens", Type.REQUIRED, "", Ordering.NONE, Side.CLIENT);
-		assertEquals(List.of("app"), loaded(Resolver.resolve(List.of(jar("app", clientOnly)), Map.of(), environment(false, Map.of()))));
-		Resolution client = Resolver.resolve(List.of(jar("app", clientOnly)), Map.of(), environment(true, Map.of()));
+		assertEquals(List.of("app"), loaded(Mods.resolve(List.of(jar("app", clientOnly)), Map.of(), environment(false, Map.of()))));
+		Resolution client = Mods.resolve(List.of(jar("app", clientOnly)), Map.of(), environment(true, Map.of()));
 		assertEquals(List.of("app"), disabled(client));
 	}
 
@@ -159,7 +159,7 @@ class ResolverDependencyTest {
 	@Test
 	void fabricModReplacesTheCandidateAndAnswersForIt() {
 		Environment fabric = environment(false, Map.of("lib", "2.1.0+26.3"));
-		Resolution result = Resolver.resolve(List.of(jar("lib"), jar("app", requires("lib", "(,2.1.0]")),
+		Resolution result = Mods.resolve(List.of(jar("lib"), jar("app", requires("lib", "(,2.1.0]")),
 				jar("picky", requires("lib", "[3.0,)"))), Map.of(), fabric);
 		assertEquals(List.of("app"), loaded(result));
 		assertEquals("the Fabric version is used: LIB (lib) is also installed as a Fabric mod", reason(result, "lib"));
@@ -169,7 +169,7 @@ class ResolverDependencyTest {
 	@Test
 	void aFabricIdWithADashIsThePlatformsWithAnUnderscore() {
 		Environment fabric = environment(false, Map.of("my-lib", "2.0", "a-b", "1.0"));
-		Resolution result = Resolver.resolve(List.of(jar("my_lib"), jar("a.b"), jar("app", requires("my_lib", "[2.0,)"))), Map.of(), fabric);
+		Resolution result = Mods.resolve(List.of(jar("my_lib"), jar("a.b"), jar("app", requires("my_lib", "[2.0,)"))), Map.of(), fabric);
 		assertEquals(List.of("app"), loaded(result));
 		assertEquals("the Fabric version is used: MY_LIB (my_lib) is also installed as a Fabric mod", reason(result, "my_lib"));
 		assertEquals("the Fabric version is used: A.B (a.b) is also installed as a Fabric mod", reason(result, "a.b"));
@@ -178,7 +178,7 @@ class ResolverDependencyTest {
 	@Test
 	void aFabricVersionThatCantBeComparedFitsEveryRange() {
 		Environment fabric = environment(false, Map.of("lib", "mc26.3-beta", "odd", "+7"));
-		assertEquals(List.of("app"), loaded(Resolver.resolve(List.of(jar("app", requires("lib", "[2.0,)"), requires("odd", "[1,)"))), Map.of(), fabric)));
+		assertEquals(List.of("app"), loaded(Mods.resolve(List.of(jar("app", requires("lib", "[2.0,)"), requires("odd", "[1,)"))), Map.of(), fabric)));
 	}
 
 	@Test
@@ -193,7 +193,7 @@ class ResolverDependencyTest {
 		Candidate other = jar("other", requires("lib", "[1.0,1.2.3]"));
 		Environment fabric = environment(false, Map.of("my-lib", "1.2.3+mc26.3", "lib", "1.2.3+mc26.3"))
 				.askedBy(List.of(exact.file(), other.file()));
-		assertEquals(List.of("exact", "other"), loaded(Resolver.resolve(List.of(exact, other), Map.of(), fabric)));
+		assertEquals(List.of("exact", "other"), loaded(Mods.resolve(List.of(exact, other), Map.of(), fabric)));
 		assertEquals(Map.of("my_lib", "1.2.3", "lib", "1.2.3"), fabric.fabricMods());
 	}
 
@@ -204,7 +204,7 @@ class ResolverDependencyTest {
 		Candidate plain = jar("plain", requires("lib", "[1.0,1.2]"));
 		Candidate later = jar("later", requires("lib", "[1.2+mc26.4,)"));
 		Environment fabric = environment(false, Map.of("lib", "1.2+mc26.3")).askedBy(List.of(exact.file(), plain.file(), later.file()));
-		Resolution result = Resolver.resolve(List.of(exact, plain, later), Map.of(), fabric);
+		Resolution result = Mods.resolve(List.of(exact, plain, later), Map.of(), fabric);
 		assertEquals(List.of("exact", "plain"), loaded(result));
 		assertEquals(List.of("later"), disabled(result));
 	}
@@ -213,7 +213,7 @@ class ResolverDependencyTest {
 	void anIdWithADotIsFoundUnderFabricsDashAndListedToo() {
 		Candidate app = jar("app", requires("my.lib"));
 		Environment fabric = environment(false, Map.of("my-lib", "2.0")).askedBy(List.of(app.file()));
-		assertEquals(List.of("app"), loaded(Resolver.resolve(List.of(app), Map.of(), fabric)));
+		assertEquals(List.of("app"), loaded(Mods.resolve(List.of(app), Map.of(), fabric)));
 		assertEquals(Map.of("my_lib", "2.0", "my.lib", "2.0"), fabric.fabricMods());
 	}
 
@@ -235,7 +235,7 @@ class ResolverDependencyTest {
 
 	@Test
 	void whatNeedsAnUnusableModIsToldWhy() {
-		Resolution result = Resolver.resolve(List.of(jar("app", requires("core"))), Map.of(jar("core"), "it changes classes itself"), Mods.server());
+		Resolution result = Mods.resolve(List.of(jar("app", requires("core"))), Map.of(jar("core"), "it changes classes itself"), Mods.server());
 		assertEquals(List.of("app", "core"), disabled(result));
 		assertEquals("it changes classes itself", reason(result, "core"));
 		assertEquals("APP (app) needs CORE (core), which is disabled: it changes classes itself", reason(result, "app"));
@@ -243,7 +243,7 @@ class ResolverDependencyTest {
 
 	@Test
 	void jarSharingOneIdWithAFabricModIsLeftOutWhole() {
-		Resolution result = Resolver.resolve(List.of(jar(mod("main", "1.0"), mod("extra", "1.0")), jar("app", requires("main"))), Map.of(),
+		Resolution result = Mods.resolve(List.of(jar(mod("main", "1.0"), mod("extra", "1.0")), jar("app", requires("main"))), Map.of(),
 				environment(false, Map.of("extra", "1.0")));
 		assertEquals(List.of(), loaded(result));
 		assertEquals("APP (app) needs MAIN (main), which is disabled: the Fabric version is used: EXTRA (extra) is also installed as "

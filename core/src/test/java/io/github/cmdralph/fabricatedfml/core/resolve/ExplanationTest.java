@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,7 +20,8 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 /** Why each jar isn't there, told of what is. */
 class ExplanationTest {
 	private static Resolution explain(List<Candidate> loaded, Candidate... others) {
-		return Resolver.explained(loaded, List.of(others), Map.of(), Map.of(), Map.of(), server());
+		Releases releases = Releases.of(Stream.concat(loaded.stream(), Stream.of(others)).toList());
+		return Resolver.explained(loaded, List.of(others), Map.of(), Map.of(), Map.of(), server(), releases);
 	}
 
 	private static String reason(Resolution resolution, Candidate candidate) {
@@ -129,7 +131,8 @@ class ExplanationTest {
 	@Test
 	void aModInAJarThatCantBeUsedIsNotCalledMissing() {
 		Candidate user = jar("user", requires("lib"));
-		Resolution result = Resolver.explained(List.of(jar("there")), List.of(user), Map.of(jar("lib"), "the jar can't be used"), Map.of(), Map.of(), server());
+		Resolution result = Resolver.explained(List.of(jar("there")), List.of(user), Map.of(jar("lib"), "the jar can't be used"), Map.of(), Map.of(), server(),
+				Releases.of(List.of(user)));
 		assertEquals("USER (user) needs LIB (lib), which is disabled: the jar can't be used", reason(result, user));
 		assertEquals(1, result.disabled().size());
 	}
