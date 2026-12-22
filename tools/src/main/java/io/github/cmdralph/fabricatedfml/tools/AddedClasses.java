@@ -2,9 +2,12 @@ package io.github.cmdralph.fabricatedfml.tools;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -23,6 +26,14 @@ final class AddedClasses {
 	final List<LeftOut> leftOut = new ArrayList<>();
 
 	private final Platform platform;
+	private final Map<String, Written> written = new TreeMap<>();
+
+	/**
+	 * What one added class is made of: itself and those inside it, the switch tables it reads under their old names, and
+	 * the files written for it.
+	 */
+	private record Written(Collection<ClassNode> classes, Set<String> tables, Set<String> files) {
+	}
 
 	private AddedClasses(Platform platform) {
 		this.platform = platform;
@@ -75,7 +86,29 @@ final class AddedClasses {
 		}
 		tables.forEach((table, renamed) -> files.put(renamed, SwitchMaps.only(node(table), renamed, fields.get(table))));
 		own.forEach((owner, node) -> files.put(owner, tables.isEmpty() ? platform.patched.get(owner + ".class") : MixinWriter.write(node, tables)));
+		Set<String> names = new HashSet<>(own.keySet());
+		names.addAll(tables.values());
+		written.put(name, new Written(own.values(), tables.keySet(), names));
 		taken.add(name);
+	}
+
+	/** Takes back the classes that name what they can't reach from where they are. Returns whether there was one. */
+	boolean prune(Access access) {
+		boolean changed = false;
+		for (String name : List.copyOf(taken)) {
+			Written one = written.get(name);
+			String closed = one.classes().stream().map(node -> {
+				Access.From from = access.added(node, node.name.equals(name));
+				String why = access.refusal(from, node);
+				return why != null ? why : access.refusal(from, node.methods, one.tables());
+			}).filter(Objects::nonNull).findFirst().orElse(null);
+			if (closed == null) continue;
+			taken.remove(name);
+			files.keySet().removeAll(one.files());
+			leftOut.add(new LeftOut(name, LeftOut.Reason.INACCESSIBLE, closed));
+			changed = true;
+		}
+		return changed;
 	}
 
 	private ClassNode node(String name) {

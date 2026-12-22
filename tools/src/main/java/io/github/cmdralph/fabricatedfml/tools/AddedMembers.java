@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
@@ -32,7 +33,7 @@ public final class AddedMembers {
 	/**
 	 * @param classes the class files by internal name: the mixins, their inner classes and the added classes
 	 * @param config  the mixin config
-	 * @param listing what was taken and what was left out
+	 * @param listing what was taken, what was left out and what the class tweaker needs for what was taken
 	 */
 	record Result(Map<String, byte[]> classes, Map<String, Object> config, Map<String, Object> listing) {
 	}
@@ -71,7 +72,9 @@ public final class AddedMembers {
 			if (members != null) found.add(members);
 		}
 		AddedClasses added = AddedClasses.of(platform);
-		Links.prune(platform, found, Set.copyOf(added.taken), byHand);
+		ClassTweaks open = Links.prune(platform, found, added, byHand);
+		// The platform's access transformers are in the class tweaker already; these lines go on top.
+		List<String> tweaks = open.write("official").lines().skip(1).toList();
 
 		Map<String, byte[]> classes = new TreeMap<>(added.files);
 		List<String> common = new ArrayList<>();
@@ -117,6 +120,7 @@ public final class AddedMembers {
 		totals.put("constructors", constructors);
 		totals.put("added-classes", added.taken.size());
 		totals.put("class-files", classes.size());
+		totals.put("tweaks", tweaks.size());
 		totals.put("left-out", leftOut.size());
 		totals.put("left-out-by-reason", reasons);
 
@@ -127,6 +131,7 @@ public final class AddedMembers {
 				.map(name -> Map.of("class", name, "side", platform.onServer(name) ? "common" : "client"))
 				.map(AddedMembers::ordered).toList());
 		listing.put("left-out", leftOut.stream().map(LeftOut::json).toList());
+		listing.put("tweaks", tweaks);
 		return new Result(classes, config(common, client), listing);
 	}
 

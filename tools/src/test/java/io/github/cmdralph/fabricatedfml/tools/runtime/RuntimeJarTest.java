@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -68,6 +69,18 @@ class RuntimeJarTest {
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.merge(Map.of(), List.of(Map.of()), Rules.parse(List.of("drop a/"))));
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.merge(Map.of(), List.of(Map.of("a", bytes("1")), Map.of("a", bytes("2"))), Rules.parse(List.of())));
 		assertThrows(IllegalArgumentException.class, () -> Rules.parse(List.of("forget a")));
+	}
+
+	@Test
+	void addsWhatTheMembersNeedOpenedToTheClassTweaker() {
+		String path = "fabricated-fml/runtime.classtweaker";
+		Map<String, byte[]> ours = new HashMap<>(Map.of(path, bytes("classTweaker\tv1\tofficial\naccessible\tclass\tg/A\n")));
+		RuntimeJar.open(Map.of("tweaks", List.of("mutable\tfield\tg/A\tcount\tI", "accessible\tclass\tg/B")), ours);
+		assertEquals("classTweaker\tv1\tofficial\naccessible\tclass\tg/A\naccessible\tclass\tg/B\nmutable\tfield\tg/A\tcount\tI\n",
+				new String(ours.get(path), StandardCharsets.UTF_8));
+		RuntimeJar.open(Map.of("tweaks", List.of()), new HashMap<>());
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.open(Map.of("tweaks", List.of("accessible\tclass\tg/B")), new HashMap<>()));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.open(Map.of(), ours), "a listing that says nothing is not one of this run");
 	}
 
 	@Test

@@ -15,6 +15,15 @@ record Listing(AddedMembers.Result result) {
 		return classes("methods");
 	}
 
+	List<String> constructors() {
+		return classes("constructors");
+	}
+
+	/** The lines the run adds to the runtime class tweaker, with spaces for its tabs. */
+	List<String> tweaks() {
+		return ((List<?>) result.listing().get("tweaks")).stream().map(line -> ((String) line).replace('\t', ' ')).toList();
+	}
+
 	private List<String> classes(String kind) {
 		return ((List<?>) result.listing().get("classes")).stream()
 				.flatMap(entry -> ((List<?>) ((Map<?, ?>) entry).get(kind)).stream()).map(String::valueOf).sorted().toList();

@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
 import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
@@ -28,7 +29,8 @@ import org.objectweb.asm.tree.ClassNode;
 /**
  * Puts the runtime library together: our own classes, then the platform's jars as they are published, less what only its
  * own launcher uses. Calls that need the platform's class loading go to ours instead. What our mixins add to the game is
- * listed in {@code fabricated-fml/additions.json}, for the checks of mods.
+ * listed in {@code fabricated-fml/additions.json}, for the checks of mods, and what the generated members need opened is
+ * added to the class tweaker.
  *
  * <p>Arguments: the output, the file of rules, the listing of the generated members, the folders of our classes and resources, and single files for the
  * top, separated by commas, then the jars.
@@ -37,6 +39,7 @@ public final class RuntimeJar {
 	private static final String SERVICES = "META-INF/services/";
 	private static final String EXTENSIONS = "fabricated-fml.extensions.mixins.json";
 	static final String ADDITIONS = "fabricated-fml/additions.json";
+	private static final String TWEAKS = "fabricated-fml/runtime.classtweaker";
 
 	private RuntimeJar() {
 	}
@@ -53,13 +56,30 @@ public final class RuntimeJar {
 		OurMixins.list(ours, EXTENSIONS);
 		OurMixins.openStatics(ours);
 		Map<String, Object> additions = additions(ours);
-		requireByHand(Json.parseObject(Files.readString(Path.of(args[2])), Integer.MAX_VALUE), additions, ours);
+		Map<String, Object> listing = Json.parseObject(Files.readString(Path.of(args[2])), Integer.MAX_VALUE);
+		requireByHand(listing, additions, ours);
+		open(listing, ours);
 		ours.put(ADDITIONS, Json.write(additions, true).getBytes(StandardCharsets.UTF_8));
 		List<Map<String, byte[]>> jars = new ArrayList<>();
 		for (int i = 4; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
 		Path out = Path.of(args[0]);
 		Files.createDirectories(out.toAbsolutePath().getParent());
 		DeterministicJarWriter.write(out, merge(ours, jars, rules));
+	}
+
+	/** Adds to the class tweaker what the generated members need opened beyond the platform's access transformers. */
+	static void open(Map<String, Object> listing, Map<String, byte[]> ours) {
+		if (!(listing.get("tweaks") instanceof List<?> lines)) throw new IllegalStateException("The listing has no tweaks");
+		if (lines.isEmpty()) return;
+		byte[] data = ours.get(TWEAKS);
+		if (data == null) throw new IllegalStateException("There is no " + TWEAKS + " to add to");
+		String text = new String(data, StandardCharsets.UTF_8);
+		String header = text.lines().findFirst().orElse("");
+		ClassTweaks tweaks = ClassTweaks.read(text);
+		StringBuilder more = new StringBuilder(header).append('\n');
+		lines.forEach(line -> more.append(line).append('\n'));
+		tweaks.addAll(ClassTweaks.read(more.toString()));
+		ours.put(TWEAKS, tweaks.write(header.substring(header.lastIndexOf('\t') + 1)).getBytes(StandardCharsets.UTF_8));
 	}
 
 	private static Map<String, byte[]> folder(Path root) throws IOException {
