@@ -33,6 +33,8 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
 /** Finds the platform's mods among jars, and what they bundle. Reads bytes only, each jar behind {@link SafeArchive}. */
 public final class Discovery {
+	/** Why a mod with enum extensions is left out. */
+	public static final String ADDS_ENUM_VALUES = "it adds values to enums, which isn't supported yet";
 	private static final String FABRIC_METADATA = "fabric.mod.json";
 	private static final String MANIFEST = "META-INF/MANIFEST.MF";
 	private static final int MAX_DEPTH = 8;
@@ -167,7 +169,7 @@ public final class Discovery {
 			ModFile file = ModsTomlParser.parse(description(metadata(archive, platform)), jarVersion(archive));
 			Candidate candidate = new Candidate(file, source, nested);
 			String reason = unsupportedFile(archive);
-			if (reason == null && file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) reason = "it adds values to enums, which isn't supported yet";
+			if (reason == null && file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) reason = ADDS_ENUM_VALUES;
 			if (reason == null) return candidate;
 			unsupported.put(candidate, reason);
 		} catch (MetadataException e) {

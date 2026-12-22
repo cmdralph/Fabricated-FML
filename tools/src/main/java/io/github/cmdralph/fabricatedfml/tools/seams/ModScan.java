@@ -33,12 +33,10 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
+import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
-	/** In the words core's Discovery leaves such a mod out with. */
-	private static final String ENUMS = "it adds values to enums, which isn't supported yet";
-
 	/** As much of one data file as is searched; the corpus's largest is under a third of it. */
 	private static final int MAX_DATA = 1 << 20;
 
@@ -137,7 +135,7 @@ final class ModScan {
 		if (toml == null) return;
 		try {
 			var file = ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
-			if (file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) facts.unsupported().add(ENUMS);
+			if (file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) facts.unsupported().add(Discovery.ADDS_ENUM_VALUES);
 		} catch (MetadataException e) {
 			// The rest of the jar is still read.
 			skip(source, jar, e.getMessage());
