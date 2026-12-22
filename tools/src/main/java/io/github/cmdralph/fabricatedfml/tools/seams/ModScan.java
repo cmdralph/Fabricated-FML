@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools.seams;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,11 +29,15 @@ import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
+	/** In the words core's Discovery leaves such a mod out with. */
+	private static final String ENUMS = "it adds values to enums, which isn't supported yet";
+
 	/** The files that make a jar one this build can't translate, with why. */
 	private final Map<String, String> unsupported;
 	/** The jars and classes that couldn't be read, as {@code mod: what}. */
@@ -62,6 +67,7 @@ final class ModScan {
 			unsupported.forEach((file, reason) -> {
 				if (archive.contains(file)) facts.unsupported().add(reason);
 			});
+			metadata(archive, source, facts);
 			for (String entry : archive.classEntryNames()) {
 				try {
 					read(archive.read(entry), facts);
@@ -86,6 +92,19 @@ final class ModScan {
 				else skippedJars.add(inner);
 			}
 		} catch (ArchiveException | MetadataException e) {
+			skippedJars.add(source);
+		}
+	}
+
+	/** What the jar's mods.toml asks for that this build doesn't do, read as core reads it. */
+	private void metadata(SafeArchive archive, String source, ModFacts facts) throws ArchiveException {
+		byte[] toml = archive.read(ModsTomlParser.NEOFORGE_PATH, ModsTomlParser.MAX_LENGTH);
+		if (toml == null) return;
+		try {
+			var file = ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
+			if (file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) facts.unsupported().add(ENUMS);
+		} catch (MetadataException e) {
+			// The rest of the jar is still read.
 			skippedJars.add(source);
 		}
 	}

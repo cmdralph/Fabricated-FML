@@ -199,6 +199,42 @@ class SeamsTest {
 	}
 
 	@Test
+	void namesAModThatAddsEnumValuesAsOneItCantTranslate() throws Exception {
+		Path library = Compiled.jar(folder.resolve("enum-library.jar"), Map.of("META-INF/neoforge.mods.toml", toml("enumExtensions = \"e.json\"")));
+		Path outer = Compiled.jar(folder.resolve("enum-outer.jar"), Map.of(
+				"META-INF/neoforge.mods.toml", toml(""),
+				"META-INF/jarjar/metadata.json", bundling("library.jar"),
+				"META-INF/jarjar/library.jar", Files.readAllBytes(library)));
+		Path plain = Compiled.jar(folder.resolve("plain.jar"), Map.of("META-INF/neoforge.mods.toml", toml("")));
+
+		Map<String, Object> found = seams(List.of(library, outer, plain), "enums");
+
+		List<String> reason = List.of("it adds values to enums, which isn't supported yet");
+		assertEquals(List.of(Map.of("mod", "enum-library.jar", "reasons", reason), Map.of("mod", "enum-outer.jar", "reasons", reason)),
+				found.get("unsupported"));
+	}
+
+	private static byte[] toml(String line) {
+		return bytes("""
+				license = "MIT"
+				[[mods]]
+				modId = "ffmlfixture"
+				%s
+				""".formatted(line));
+	}
+
+	/** A list of bundled jars with these files in META-INF/jarjar. */
+	private static byte[] bundling(String... files) {
+		List<String> jars = new ArrayList<>();
+		for (String file : files) {
+			jars.add("""
+					{"identifier": {"group": "g", "artifact": "%s"}, "version": {"range": "[1,)", "artifactVersion": "1"},
+					 "path": "META-INF/jarjar/%s"}""".formatted(file, file));
+		}
+		return bytes("{\"jars\": [" + String.join(",", jars) + "]}");
+	}
+
+	@Test
 	void ranksByModsThenHookPointsThenId() throws IOException, JsonException {
 		List<String> ids = new ArrayList<>(byId().keySet());
 		assertEquals(JOIN, ids.getFirst(), "two mods reach it");
