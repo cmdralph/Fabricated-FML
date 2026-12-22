@@ -175,7 +175,7 @@ public final class ModsTomlParser {
 		if (length > MAX_VERSION) throw new MetadataException("the version of " + id + " is too long");
 	}
 
-	/** An upper bound of how deep arrays and inline tables nest: brackets in strings count too, which only makes it stricter. */
+	/** How deep arrays and inline tables nest. Brackets in comments and strings are text, as in the range {@code [1,)}. */
 	private static int nesting(String text) {
 		int depth = 0;
 		int deepest = 0;
@@ -183,7 +183,25 @@ public final class ModsTomlParser {
 			char c = text.charAt(i);
 			if (c == '[' || c == '{') deepest = Math.max(deepest, ++depth);
 			else if (c == ']' || c == '}') depth = Math.max(0, depth - 1);
+			else if (c == '"' || c == '\'') i = stringEnd(text, i);
+			else if (c == '#') {
+				while (i + 1 < text.length() && text.charAt(i + 1) != '\n') i++;
+			}
 		}
 		return deepest;
+	}
+
+	/** Where the string that starts at {@code start} ends: at its quote, or for one on a single line at the line's end. */
+	private static int stringEnd(String text, int start) {
+		char quote = text.charAt(start);
+		String triple = String.valueOf(quote).repeat(3);
+		boolean lines = text.startsWith(triple, start);
+		int i = start + (lines ? 3 : 1);
+		for (; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c == '\\' && quote == '"') i++;
+			else if (lines ? text.startsWith(triple, i) : c == quote || c == '\n') break;
+		}
+		return lines ? i + 2 : i;
 	}
 }

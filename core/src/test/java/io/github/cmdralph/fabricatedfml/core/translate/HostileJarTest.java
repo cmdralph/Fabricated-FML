@@ -241,6 +241,50 @@ class HostileJarTest {
 		refused(mod("levels", "[[mixins]]\nconfig = \"a.json\"\nbehaviorVersion = \"1" + "-1".repeat(200_000) + "\"").toBytes(), "too long");
 	}
 
+	private Resolution resolve() {
+		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
+		return assertTimeoutPreemptively(PATIENCE,
+				() -> Resolver.resolve(discovery.mods().stream().map(ModJar::candidate).toList(), Map.of(), environment));
+	}
+
+	private static String needs(String owner, String id, String range) {
+		return "[[dependencies." + owner + "]]\nmodId = \"" + id + "\"\nversionRange = \"" + range + "\"\n";
+	}
+
+	/** A range is put into words for the reason whether or not it parses. */
+	@Test
+	void aRangeOfMostlySpacesIsPutIntoWordsAtOnce() throws IOException {
+		StringBuilder many = new StringBuilder();
+		for (int i = 0; i < 2000; i++) many.append(needs("spaces", "absent" + i, "[" + " ".repeat(240) + "1 2 3)"));
+		add("spaces.jar", mod("spaces", many.toString()).toBytes());
+		add("fine.jar", mod("fine", "").toBytes());
+		Resolution resolution = resolve();
+		assertEquals(List.of("fine.jar"), resolution.loaded().stream().map(candidate -> candidate.source()).toList());
+		assertTrue(resolution.disabled().get(0).reason().contains("absent"), resolution.disabled().get(0).reason());
+	}
+
+	@Test
+	void thousandsOfDependenciesAreDecidedInBoundedTime() throws IOException {
+		StringBuilder many = new StringBuilder();
+		for (int i = 0; i < 6000; i++) many.append(needs("greedy", "absent" + i, "[1,),[0,1)"));
+		for (int i = 0; i < 2000; i++) many.append(needs("greedy", "testplatform", "(,1.0],[2.0,)"));
+		add("greedy.jar", mod("greedy", many.toString()).toBytes());
+		add("fine.jar", mod("fine", "").toBytes());
+		Resolution resolution = resolve();
+		assertEquals(List.of("fine.jar"), resolution.loaded().stream().map(candidate -> candidate.source()).toList());
+		assertEquals(1, resolution.disabled().size());
+	}
+
+	/** A range that ends in {@code )} opens a bracket in a string, which nests nothing. */
+	@Test
+	void manyOpenEndedRangesAreNotNesting() throws IOException {
+		StringBuilder text = new StringBuilder("# [[[ in a comment\n");
+		for (int i = 0; i < 100; i++) text.append(needs("many", "testplatform", "[1,)"));
+		text.append("description = '''\n").append("[{".repeat(100)).append("'''\n");
+		add("many.jar", mod("many", text.toString()).toBytes());
+		assertEquals(List.of("many"), ids(), discovery.refused().toString());
+	}
+
 	/** A signed jar's manifest names every entry, after the section that names the version. */
 	@Test
 	void ofAHugeManifestOnlyTheFirstSectionIsParsed() throws IOException {

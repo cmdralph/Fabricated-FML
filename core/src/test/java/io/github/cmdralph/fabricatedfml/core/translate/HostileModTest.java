@@ -219,6 +219,27 @@ class HostileModTest {
 		assertTrue(verdict.unproven().get(verdict.unproven().size() - 1).contains("more"), verdict.unproven().get(verdict.unproven().size() - 1));
 	}
 
+	/** About as many references as one class's constant pool holds, in methods about as long as the JVM takes. */
+	@Test
+	void aFullConstantPoolAndHugeMethodsEnd() throws IOException {
+		byte[] full = type("hostile/Full", null, writer -> {
+			for (int method = 0; method < 3; method++) {
+				MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "m" + method, "()V", null, null);
+				code.visitCode();
+				for (int i = 0; i < 6800; i++) {
+					code.visitMethodInsn(Opcodes.INVOKESTATIC, "game/Level", "gone" + method + "_" + i, "()V", false);
+				}
+				for (int i = 0; i < 40_000; i++) code.visitInsn(Opcodes.NOP);
+				code.visitInsn(Opcodes.RETURN);
+				code.visitMaxs(0, 0);
+				code.visitEnd();
+			}
+		});
+		assertTrue(new ClassReader(full).getItemCount() > 60_000, "the pool is not full");
+		Verdict verdict = beside(mod("hostile", "", full));
+		assertEquals(501, verdict.unproven().size());
+	}
+
 	@Test
 	void mixinNamesThatLeaveThePackageAreMissing() throws IOException {
 		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"")
