@@ -21,10 +21,13 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex.ClassInfo;
  * kept with the result of every mod that uses the class.
  *
  * @param chain      the class, its superclass and so on, as far as they are there
- * @param interfaces every superinterface of those, nearest first
- * @param missing    the first supertype that is not there (or lies past the limit), or {@code null} if the hierarchy is whole
+ * @param interfaces every superinterface of those that is there, nearest first; last those only mixins give
+ * @param mixedIn    the names of the interfaces that are only there because of mixins
+ * @param missing    the first supertype that is not there, or {@code null}. An interface that a mixin gives doesn't count: the
+ *                   mixin may be left out, and if not, that is a fault of the mod that brings it
+ * @param isCut      whether there is more than was followed
  */
-record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, String missing) {
+record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, Set<String> mixedIn, String missing, boolean isCut) {
 	/** Superclasses, and interfaces, there or not: far past what real code has, which is a few dozen at most. */
 	private static final int LIMIT = 1024;
 
@@ -35,34 +38,68 @@ record Hierarchy(List<Type> chain, Map<String, ClassInfo> interfaces, String mis
 		List<Type> chain = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		String missing = null;
+		boolean isCut = false;
 		Type type = new Type(name, info);
 		while (type != null && seen.add(type.name())) {
 			chain.add(type);
 			String superName = type.info().superName();
-			ClassInfo next = superName == null || chain.size() == LIMIT ? null : world.apply(superName);
+			type = null;
+			if (superName == null) continue;
+			if (chain.size() == LIMIT) {
+				isCut = true;
+				continue;
+			}
+			ClassInfo next = world.apply(superName);
 			if (next == null) missing = superName;
-			type = next == null ? null : new Type(superName, next);
+			else type = new Type(superName, next);
 		}
 		Map<String, ClassInfo> interfaces = new LinkedHashMap<>();
-		Deque<String> queue = new ArrayDeque<>();
-		for (Type each : chain) queue.addAll(each.info().interfaces());
-		Set<String> asked = new HashSet<>();
-		while (!queue.isEmpty()) {
-			String next = queue.poll();
-			if (!asked.add(next)) continue;
-			if (asked.size() > LIMIT) {
-				if (missing == null) missing = next;
-				break;
-			}
+		Search search = new Search();
+		for (Type each : chain) search.lookFor(each.info().ownInterfaces());
+		for (String next = search.next(); next != null; next = search.next()) {
 			ClassInfo found = world.apply(next);
 			if (found == null) {
 				if (missing == null) missing = next;
 				continue;
 			}
 			interfaces.put(next, found);
-			queue.addAll(found.interfaces());
+			search.lookFor(found.ownInterfaces());
 		}
-		return new Hierarchy(List.copyOf(chain), Collections.unmodifiableMap(interfaces), missing);
+		Set<String> own = Set.copyOf(interfaces.keySet());
+		for (Type each : chain) search.lookFor(each.info().interfaces());
+		for (ClassInfo each : List.copyOf(interfaces.values())) search.lookFor(each.interfaces());
+		for (String next = search.next(); next != null; next = search.next()) {
+			ClassInfo found = world.apply(next);
+			if (found == null) continue;
+			interfaces.put(next, found);
+			search.lookFor(found.interfaces());
+		}
+		Set<String> mixedIn = new HashSet<>(interfaces.keySet());
+		mixedIn.removeAll(own);
+		return new Hierarchy(List.copyOf(chain), Collections.unmodifiableMap(interfaces), Set.copyOf(mixedIn), missing, isCut || search.isCut);
+	}
+
+	/** The names still to look up, each once. */
+	private static final class Search {
+		private final Set<String> known = new HashSet<>();
+		private final Deque<String> open = new ArrayDeque<>();
+		private boolean isCut;
+
+		void lookFor(List<String> names) {
+			for (String name : names) {
+				if (known.contains(name)) continue;
+				if (known.size() == LIMIT) {
+					isCut = true;
+					return;
+				}
+				known.add(name);
+				open.add(name);
+			}
+		}
+
+		String next() {
+			return open.poll();
+		}
 	}
 
 	ClassInfo self() {

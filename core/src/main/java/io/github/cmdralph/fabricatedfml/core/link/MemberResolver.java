@@ -25,8 +25,19 @@ final class MemberResolver {
 		}
 	}
 
-	/** With neither a member nor a missing supertype, the member is definitely not there. */
-	record Lookup(Found found, String missingSupertype) {
+	/**
+	 * With neither a member nor a missing supertype, the member is definitely not there.
+	 *
+	 * @param isUnknown whether there are more supertypes than were looked at, so that nothing can be said
+	 */
+	record Lookup(Found found, String missingSupertype, boolean isUnknown) {
+		private static Lookup of(Found found) {
+			return new Lookup(found, null, false);
+		}
+
+		private static Lookup nothingIn(Hierarchy hierarchy) {
+			return new Lookup(null, hierarchy.missing(), hierarchy.isCut());
+		}
 	}
 
 	private record Query(String owner, String member) {
@@ -76,7 +87,7 @@ final class MemberResolver {
 
 	/** A method that {@code owner} itself must declare, as a constructor must. */
 	Lookup declared(String owner, String member) {
-		return new Lookup(in(owner, info(owner), member), null);
+		return Lookup.of(in(owner, info(owner), member));
 	}
 
 	/** The field {@code name:desc} as resolved on {@code owner}, a class that is there. */
@@ -94,22 +105,22 @@ final class MemberResolver {
 		String member = query.member();
 		if ((hierarchy.self().access() & Opcodes.ACC_INTERFACE) != 0) {
 			Found own = in(query.owner(), hierarchy.self(), member);
-			if (own != null) return new Lookup(own, null);
+			if (own != null) return Lookup.of(own);
 			ClassInfo object = world.get(OBJECT);
 			Found found = object == null ? null : in(OBJECT, object, member);
-			if (found != null && found.has(Opcodes.ACC_PUBLIC) && !found.has(Opcodes.ACC_STATIC)) return new Lookup(found, null);
+			if (found != null && found.has(Opcodes.ACC_PUBLIC) && !found.has(Opcodes.ACC_STATIC)) return Lookup.of(found);
 		} else {
 			for (Hierarchy.Type type : hierarchy.chain()) {
 				Found found = in(type.name(), type.info(), member);
-				if (found != null) return new Lookup(found, null);
+				if (found != null) return Lookup.of(found);
 			}
 		}
 		List<Hierarchy.Type> specific = hierarchy.maximallySpecific(member);
-		if (specific.isEmpty()) return new Lookup(null, hierarchy.missing());
+		if (specific.isEmpty()) return Lookup.nothingIn(hierarchy);
 		List<Hierarchy.Type> concrete = specific.stream()
 				.filter(type -> (type.info().methodAccess(member) & Opcodes.ACC_ABSTRACT) == 0).toList();
 		Hierarchy.Type chosen = concrete.size() == 1 ? concrete.get(0) : specific.get(0);
-		return new Lookup(in(chosen.name(), chosen.info(), member), null);
+		return Lookup.of(in(chosen.name(), chosen.info(), member));
 	}
 
 	/** The class's own fields, then each superinterface's in order, then the superclass's. */
@@ -122,7 +133,7 @@ final class MemberResolver {
 				Hierarchy.Type next = stack.pop();
 				ClassInfo info = next.info();
 				Integer access = info.fieldAccess(query.member());
-				if (access != null) return new Lookup(new Found(next.name(), access, info.added().contains(query.member())), null);
+				if (access != null) return Lookup.of(new Found(next.name(), access, info.added().contains(query.member())));
 				for (int i = info.interfaces().size() - 1; i >= 0; i--) {
 					String name = info.interfaces().get(i);
 					ClassInfo above = hierarchy.interfaces().get(name);
@@ -130,7 +141,7 @@ final class MemberResolver {
 				}
 			}
 		}
-		return new Lookup(null, hierarchy.missing());
+		return Lookup.nothingIn(hierarchy);
 	}
 
 	static boolean samePackage(String first, String second) {
@@ -165,7 +176,7 @@ final class MemberResolver {
 	/** True also where a missing superclass leaves it open: that class is what gets reported. */
 	private static boolean mayExtend(Hierarchy hierarchy, String superclass) {
 		if (hierarchy.extendsClass(superclass)) return true;
-		return hierarchy.chain().get(hierarchy.chain().size() - 1).info().superName() != null && hierarchy.missing() != null;
+		return hierarchy.chain().get(hierarchy.chain().size() - 1).info().superName() != null && (hierarchy.missing() != null || hierarchy.isCut());
 	}
 
 	private String nestHost(String name, ClassInfo info) {

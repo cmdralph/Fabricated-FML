@@ -30,7 +30,7 @@ public final class SureFailures {
 
 	/**
 	 * Problems that certainly hit when the platform's mod loader loads and initialises the class, and constructs it: every
-	 * broken link to a supertype, its supertypes' own included, and those of {@code problems} that the static initialiser
+	 * broken link to a supertype, its supertypes' own included but not what mixins give them, and those of {@code problems} that the static initialiser
 	 * or the constructor reaches unconditionally. The loader picks one of the public constructors (of all, if none is
 	 * public); where there are several, only what each of them meets counts.
 	 *
@@ -47,7 +47,9 @@ public final class SureFailures {
 			ClassChecks.supertypes(resolver, hierarchy, sure);
 			ClassChecks.finalOverrides(hierarchy, sure);
 		}
-		for (String each : self.interfaces().keySet()) ClassChecks.supertypes(resolver, resolver.hierarchy(each), sure);
+		for (String each : self.interfaces().keySet()) {
+			if (!self.mixedIn().contains(each)) ClassChecks.supertypes(resolver, resolver.hierarchy(each), sure);
+		}
 
 		Set<LinkProblem> known = new HashSet<>(problems);
 		List<MethodNode> constructors = new ArrayList<>();

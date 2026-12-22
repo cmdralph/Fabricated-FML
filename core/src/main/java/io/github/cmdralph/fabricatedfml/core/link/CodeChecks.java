@@ -102,7 +102,7 @@ final class CodeChecks {
 	private MemberResolver.Found found(MemberResolver.Lookup lookup, LinkProblem.Kind kind, String owner, String member) {
 		if (lookup.found() != null) return lookup.found();
 		if (lookup.missingSupertype() != null) report(LinkProblem.Kind.MISSING_SUPERTYPE, lookup.missingSupertype(), null);
-		else report(kind, owner, member);
+		else if (!lookup.isUnknown()) report(kind, owner, member);
 		return null;
 	}
 

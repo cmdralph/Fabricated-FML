@@ -591,12 +591,33 @@ class LinkCheckerTest {
 	}
 
 	@Test
-	void stopsFollowingAHierarchyNoRealCodeHasAndTreatsTheRestAsUnknown() {
+	void stopsFollowingAHierarchyNoRealCodeHasAndSaysNothingOfTheRest() {
 		world.add(PUBLIC, "mod/D0", OBJECT, List.of(), writer -> empty(writer, PUBLIC | STATIC, "top", "()V"));
 		for (int i = 1; i <= 3000; i++) world.type("mod/D" + i, "mod/D" + (i - 1));
-		world.use(code -> call(code, INVOKESTATIC, "mod/D3000", "top", "()V"));
+		world.use(code -> {
+			call(code, INVOKESTATIC, "mod/D3000", "top", "()V");
+			call(code, INVOKESTATIC, "mod/D3000", "none", "()V");
+			call(code, INVOKESTATIC, "mod/D900", "none", "()V");
+		});
 
-		assertEquals(List.of("MISSING_SUPERTYPE mod/D1976"), world.problems());
+		assertEquals(List.of("MISSING_METHOD mod/D900 none()V"), world.problems());
+	}
+
+	/** What isn't followed may implement the method, or be the class that opens its member to those below. */
+	@Test
+	void whatIsNotFollowedMayBeWhatFits() {
+		String[] many = IntStream.range(0, 1100).mapToObj(i -> "mod/I" + i).toArray(String[]::new);
+		for (String name : many) world.add(INTERFACE | PUBLIC, name, OBJECT, List.of(), writer -> method(writer, PUBLIC | ABSTRACT, "draw", "()V"));
+		world.type("mod/Wide", OBJECT, many);
+		assertEquals(none(), world.problems("mod/Wide"));
+
+		world.add(PUBLIC, "game/Base", OBJECT, List.of(), writer -> empty(writer, World.PROTECTED | STATIC, "guarded", "()V"));
+		world.type("mod/D0", "game/Base");
+		for (int i = 1; i <= 1100; i++) world.type("mod/D" + i, "mod/D" + (i - 1));
+		for (String above : List.of("mod/D1100", "game/Base", OBJECT)) {
+			world.use("mod/Use", above, code -> call(code, INVOKESTATIC, "game/Base", "guarded", "()V"));
+			assertEquals(above.equals(OBJECT) ? List.of("NOT_ACCESSIBLE game/Base guarded()V") : none(), world.problems(), above);
+		}
 	}
 
 	/** What is asked for is what a mod's result depends on, there or not, so another mod could make it depend on any number. */
@@ -665,5 +686,50 @@ class LinkCheckerTest {
 		assertEquals(List.of("mod/Use.run()V: NoSuchMethodError: there is no method game/Holder.go()V",
 				"mod/Use.run()V: NoClassDefFoundError: there is no class gone/Thing"), problems.stream().map(LinkProblem::describe).toList());
 		assertEquals("mod/Use", problems.get(0).referencingClass());
+	}
+
+	/** With or without the mixin the member isn't there. */
+	@Test
+	void aMissingInterfaceThatAMixinGivesDoesNotExcuseAMissingMember() {
+		world.type("game/Item");
+		world.additions.put("game/Item", List.of("gone/Glows"));
+		world.use(code -> {
+			call(code, INVOKESTATIC, "game/Item", "none", "()V");
+			code.visitFieldInsn(GETSTATIC, "game/Item", "none", "I");
+		});
+
+		assertEquals(List.of("MISSING_METHOD game/Item none()V", "MISSING_FIELD game/Item none:I"), world.problems());
+	}
+
+	/** The mod whose mixin adds the interface answers for that, not every one that has a class below. */
+	@Test
+	void whatAnAddedInterfaceLeavesOpenIsNoProblemOfTheClassesBelow() {
+		world.type("game/Block").type("mod/Use", "game/Block");
+		world.add(INTERFACE | PUBLIC, "compat/Glows", OBJECT, List.of("compat/Above"), writer -> method(writer, PUBLIC | ABSTRACT, "glow", "()V"));
+		world.add(INTERFACE | PUBLIC, "compat/Above", OBJECT, List.of(), writer -> method(writer, PUBLIC | ABSTRACT, "rise", "()V"));
+		world.additions.put("game/Block", List.of("compat/Glows"));
+
+		assertEquals(none(), world.problems());
+	}
+
+	/** Past the limit nobody knows what is there, so nothing is said of it. */
+	@Test
+	void moreInterfacesThanAreFollowedMakeNothingMissing() {
+		List<String> many = IntStream.range(0, 1100).mapToObj(i -> "evil/I" + i).toList();
+		many.forEach(name -> world.add(INTERFACE | PUBLIC, name, OBJECT, List.of(), writer -> {
+		}));
+		world.add(INTERFACE | PUBLIC, "game/Feature", OBJECT, List.of(), writer -> empty(writer, PUBLIC, "enable", "()V"));
+		world.type("game/Base", OBJECT, "game/Feature").type("game/Block", "game/Base");
+		world.additions.put("game/Block", many);
+		world.use(code -> {
+			call(code, INVOKEVIRTUAL, "game/Block", "enable", "()V");
+			call(code, INVOKEVIRTUAL, "game/Block", "maybe", "()V");
+			code.visitFieldInsn(GETSTATIC, "game/Block", "maybe", "I");
+		});
+		assertEquals(none(), world.problems());
+
+		world.type("game/Block", "game/Base", many.toArray(String[]::new));
+		world.additions.clear();
+		assertEquals(none(), world.problems());
 	}
 }

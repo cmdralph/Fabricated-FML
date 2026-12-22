@@ -16,11 +16,12 @@ final class ClassChecks {
 	private ClassChecks() {
 	}
 
+	/** The links to the supertypes the class has itself: what a mixin gives it is checked with the mixin. */
 	static void supertypes(MemberResolver resolver, Hierarchy hierarchy, Set<LinkProblem> out) {
 		String name = hierarchy.chain().get(0).name();
 		ClassInfo info = hierarchy.self();
 		if (info.superName() != null) supertype(resolver, name, info.superName(), false, out);
-		for (String each : info.interfaces()) supertype(resolver, name, each, true, out);
+		for (String each : info.ownInterfaces()) supertype(resolver, name, each, true, out);
 	}
 
 	private static void supertype(MemberResolver resolver, String name, String supertype, boolean asInterface, Set<LinkProblem> out) {
@@ -59,12 +60,12 @@ final class ClassChecks {
 
 	/**
 	 * The abstract methods nothing implements in a concrete class, by the selection rules of 5.4.6. Says nothing where a
-	 * supertype is missing, as that one might implement them.
+	 * supertype is missing, as that one might implement them, nor of an interface that only a mixin gives a superclass.
 	 *
 	 * @param in where to report them
 	 */
 	static void unimplemented(String in, Hierarchy hierarchy, Set<LinkProblem> out) {
-		if (hierarchy.missing() != null) return;
+		if (hierarchy.missing() != null || hierarchy.isCut()) return;
 		List<Hierarchy.Type> chain = hierarchy.chain();
 		Set<String> seen = new HashSet<>();
 		for (int i = 1; i < chain.size(); i++) {
@@ -73,8 +74,9 @@ final class ClassChecks {
 				if (!implemented(chain, i, method.getKey())) out.add(abstractMethod(in, chain.get(i).name(), method.getKey()));
 			}
 		}
-		for (ClassInfo info : hierarchy.interfaces().values()) {
-			for (Map.Entry<String, Integer> method : info.methods().entrySet()) {
+		for (Map.Entry<String, ClassInfo> each : hierarchy.interfaces().entrySet()) {
+			if (hierarchy.mixedIn().contains(each.getKey())) continue;
+			for (Map.Entry<String, Integer> method : each.getValue().methods().entrySet()) {
 				String member = method.getKey();
 				if (!isAbstract(method.getValue()) || !seen.add(member) || inChain(chain, member)) continue;
 				List<Hierarchy.Type> specific = hierarchy.maximallySpecific(member);

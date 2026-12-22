@@ -9,6 +9,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +41,8 @@ public final class ClassIndex {
 	 * @param nestHost            the {@code NestHost} attribute, or {@code null}
 	 * @param nestMembers         the {@code NestMembers} attribute, empty if there is none
 	 * @param permittedSubclasses the {@code PermittedSubclasses} attribute, or {@code null} if the class is not sealed
-	 * @param added               the members mixins add, whose flags are unknown: {@code name:desc} and {@code name(args)ret}
+	 * @param added               what only mixins add: members, whose flags are unknown, as {@code name:desc} and
+	 *                            {@code name(args)ret}, and interfaces by name
 	 */
 	public record ClassInfo(int access, String superName, List<String> interfaces,
 			Map<String, Integer> methods, Map<String, Integer> fields, String nestHost, List<String> nestMembers,
@@ -53,6 +55,11 @@ public final class ClassIndex {
 		/** @param nameAndDesc e.g. {@code level:Lnet/minecraft/world/level/Level;} */
 		public Integer fieldAccess(String nameAndDesc) {
 			return fields.get(nameAndDesc);
+		}
+
+		/** The interfaces the class has without mixins. */
+		public List<String> ownInterfaces() {
+			return added.isEmpty() ? interfaces : interfaces.stream().filter(name -> !added.contains(name)).toList();
 		}
 	}
 
@@ -133,6 +140,11 @@ public final class ClassIndex {
 		return new ClassIndex(source, tweaks, all, this, reads);
 	}
 
+	/** Whether an entry of the additions is an interface and not a member. */
+	public static boolean isInterface(String addition) {
+		return addition.indexOf('(') < 0 && addition.indexOf(':') < 0;
+	}
+
 	/** @return class info, or {@code null} if the class is not in the source */
 	public ClassInfo get(String internalName) {
 		Fence.check();
@@ -178,7 +190,7 @@ public final class ClassIndex {
 		try {
 			Collector collector = new Collector();
 			new ClassReader(data).accept(collector, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-			List<String> interfaces = new ArrayList<>(collector.interfaces == null ? List.of() : List.of(collector.interfaces));
+			Set<String> interfaces = new LinkedHashSet<>(collector.interfaces == null ? List.of() : List.of(collector.interfaces));
 			interfaces.addAll(tweaks.interfacesOf(internalName));
 			collector.methods.replaceAll((method, access) -> {
 				int paren = method.indexOf('(');
@@ -190,9 +202,11 @@ public final class ClassIndex {
 			});
 			Set<String> added = new HashSet<>();
 			for (String extra : additions.getOrDefault(internalName, List.of())) {
-				boolean method = extra.indexOf('(') >= 0;
-				if (!method && extra.indexOf(':') < 0) interfaces.add(extra);
-				else if ((method ? collector.methods : collector.fields).putIfAbsent(extra, Opcodes.ACC_PUBLIC) == null) added.add(extra);
+				if (isInterface(extra)) {
+					if (interfaces.add(extra)) added.add(extra);
+				} else if ((extra.indexOf('(') >= 0 ? collector.methods : collector.fields).putIfAbsent(extra, Opcodes.ACC_PUBLIC) == null) {
+					added.add(extra);
+				}
 			}
 			// An extendable class also stops being sealed; ClassTweaks says which are by what it makes of a final flag.
 			boolean extendable = (tweaks.classAccess(internalName, Opcodes.ACC_FINAL) & Opcodes.ACC_FINAL) == 0;

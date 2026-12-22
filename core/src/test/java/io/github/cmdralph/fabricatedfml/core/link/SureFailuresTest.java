@@ -252,4 +252,26 @@ class SureFailuresTest {
 
 		assertEquals(List.of(), SureFailures.of(world.node("mod/Entry"), List.of(), world.index(), true));
 	}
+
+	/** What a mixin adds is for the mod that brings the mixin to answer for: its plugin may leave it out, and Mixin makes accessors public. */
+	@Test
+	void whatMixinsGiveASuperclassIsNotHeldAgainstTheClassBelow() {
+		world.type("game/Item").type("mod/Entry", "game/Item");
+		world.add(INTERFACE, "compat/ItemAccessor", OBJECT, List.of(), writer -> {
+		});
+		world.add(INTERFACE | PUBLIC, "compat/Wrapped", OBJECT, List.of("gone/Far"), writer -> {
+		});
+		world.type("compat/NoInterface");
+		world.additions.put("game/Item", List.of("gone/Glows", "compat/ItemAccessor", "compat/Wrapped", "compat/NoInterface"));
+		world.additions.put("mod/Entry", List.of("gone/More"));
+		assertEquals(List.of(), sure());
+		assertEquals(List.of(), world.problems("mod/Entry"));
+	}
+
+	@Test
+	void anInterfaceTheClassHasItselfCountsEvenIfAMixinGivesItToo() {
+		world.type("game/Item", OBJECT, "gone/Glows").type("mod/Entry", "game/Item");
+		world.additions.put("game/Item", List.of("gone/Glows"));
+		assertEquals(List.of("Glows"), sure());
+	}
 }
