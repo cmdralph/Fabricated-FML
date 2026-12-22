@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 import api_check
+import corpus
 import game
 import inputs
 
@@ -61,20 +62,22 @@ def lines(text):
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
-def corpus(minecraft, mod_list):
+def ranked_jars(minecraft, mod_list):
     """The jars to rank by, and those they depend on."""
     if mod_list:
         with open(mod_list) as f:
             return lines(f.read()), []
-    listing = os.path.join(game.ROOT, "ci", "corpus", minecraft + ".json")
-    tool = os.path.join(game.ROOT, "ci", "corpus.py")
-    if not os.path.isfile(listing) or not os.path.isfile(tool):
-        raise game.GameError("There is no corpus for %s: give --mod-list" % minecraft)
-    with open(listing) as f:
+    directory = os.path.join(game.ROOT, "ci", "corpus")
+    items = corpus.pins(minecraft, directory)
+    with open(os.path.join(directory, minecraft + ".json")) as f:
         ranked = len(json.load(f)["mods"])
-    paths = lines(subprocess.check_output([sys.executable, "-B", tool, "list", minecraft], text=True))
-    if len(paths) < ranked:
-        raise game.GameError("%s lists %d jars for %s, fewer than its %d mods" % (tool, len(paths), minecraft, ranked))
+    paths = []
+    for item in items:
+        path = corpus.mod_path(item, game.CACHE)
+        # A cut-off or replaced file would be ranked as if it were the mod.
+        if not os.path.isfile(path) or not corpus.matches(path, item):
+            raise game.GameError("%s is missing or is not the pinned file: run ci/corpus.py fetch %s" % (path, minecraft))
+        paths.append(path)
     return paths[:ranked], paths[ranked:]
 
 
@@ -89,7 +92,7 @@ def joined(paths):
 
 def run(minecraft, mod_list, runtimes):
     vanilla, patched, platform = jars(minecraft)
-    mods, dependencies = corpus(minecraft, mod_list)
+    mods, dependencies = ranked_jars(minecraft, mod_list)
     out = os.path.join(OUT, minecraft)
     command = [game.java(25), "-Xmx3G", "-cp", os.path.join(game.ROOT, "tools", "build", "install", "tools", "lib", "*"),
                "io.github.cmdralph.fabricatedfml.tools.Main", "seams", "--vanilla", joined(vanilla), "--patched", patched,
@@ -203,5 +206,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (game.GameError, subprocess.CalledProcessError) as error:
+    except (game.GameError, corpus.CorpusError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

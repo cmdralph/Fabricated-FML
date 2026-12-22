@@ -1,5 +1,6 @@
 """Tests of how the seam rankings of the versions are put together, and of what ci/seams.py refuses or reports."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -74,7 +75,7 @@ class RunTest(unittest.TestCase):
             said = io.StringIO()
             with mock.patch.object(seams, "OUT", folder), \
                     mock.patch.object(seams, "jars", return_value=([], "patched.jar", [])), \
-                    mock.patch.object(seams, "corpus", return_value=([], [])), \
+                    mock.patch.object(seams, "ranked_jars", return_value=([], [])), \
                     mock.patch.object(seams.game, "java", return_value="java"), \
                     mock.patch.object(seams.subprocess, "run", side_effect=tool), \
                     contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()):
@@ -115,6 +116,43 @@ class TargetTest(unittest.TestCase):
         self.assertEqual((False, True), (written, "not every version" in said))
         written, said = self.written(["--mod-list", "mods.txt"])
         self.assertEqual((False, True), (written, "the mods weren't the corpus" in said))
+
+
+class CorpusJarsTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name in ("ROOT", "CACHE"):
+            patched = mock.patch.object(seams.game, name, folder.name)
+            patched.start()
+            self.addCleanup(patched.stop)
+        entries = [{"version": version, "file": version + ".jar", "size": 3, "sha512": hashlib.sha512(b"jar").hexdigest()}
+                   for version in ("mod1", "library1")]
+        os.makedirs(os.path.join(folder.name, "ci", "corpus"))
+        with open(os.path.join(folder.name, "ci", "corpus", "26.3.json"), "w") as f:
+            json.dump({"mods": entries[:1], "dependencies": entries[1:]}, f)
+        self.paths = [seams.corpus.mod_path(entry, folder.name) for entry in entries]
+        for path in self.paths:
+            self.put(path, b"jar")
+
+    def put(self, path, content):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(content)
+
+    def test_the_mods_are_ranked_and_their_dependencies_are_not(self):
+        self.assertEqual((self.paths[:1], self.paths[1:]), seams.ranked_jars("26.3", None))
+
+    def test_a_file_that_is_not_the_pinned_one_is_not_ranked(self):
+        for content in (b"raj", b"jar and more"):
+            self.put(self.paths[1], content)
+            with self.assertRaisesRegex(seams.game.GameError, "library1.jar is missing or is not the pinned file"):
+                seams.ranked_jars("26.3", None)
+
+    def test_a_file_that_was_not_fetched_is_named(self):
+        os.remove(self.paths[0])
+        with self.assertRaisesRegex(seams.game.GameError, "mod1.jar is missing"):
+            seams.ranked_jars("26.3", None)
 
 
 if __name__ == "__main__":
