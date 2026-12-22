@@ -1,0 +1,208 @@
+package io.github.cmdralph.fabricatedfml.tools.seams;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
+
+/**
+ * The game before and after the platform's patches, and the platform's own classes. The patched classes are under
+ * vanilla's names for the anonymous and local ones.
+ */
+final class Game {
+	static final String PLATFORM = "net/neoforged/";
+	private static final String EXTENSION = "Extension";
+
+	final Map<String, byte[]> vanilla;
+	final Map<String, byte[]> patched;
+	private final Map<String, byte[]> platform;
+	/** Vanilla alone. */
+	private final ClassIndex before;
+	/** The patched game with the platform. */
+	final ClassIndex after;
+	private final Map<String, ClassNode> nodes = new HashMap<>();
+	/** The platform's extension interfaces the patches put on vanilla classes, and those classes. */
+	private final Map<String, Set<String>> extensions = new TreeMap<>();
+
+	Game(Map<String, byte[]> vanilla, Map<String, byte[]> patched, Map<String, byte[]> platform) {
+		this.vanilla = vanilla;
+		this.patched = NestedClasses.align(vanilla, patched);
+		this.platform = platform;
+		this.before = new ClassIndex(name -> this.vanilla.get(name + ".class"));
+		this.after = new ClassIndex(this::bytes);
+		findExtensions();
+	}
+
+	private byte[] bytes(String name) {
+		byte[] bytes = patched.get(name + ".class");
+		return bytes != null ? bytes : platform.get(name + ".class");
+	}
+
+	boolean isGame(String name) {
+		return patched.containsKey(name + ".class");
+	}
+
+	boolean isVanilla(String name) {
+		return vanilla.containsKey(name + ".class");
+	}
+
+	/** The classes of the platform's jars, sorted. */
+	Set<String> platformClasses() {
+		Set<String> names = new TreeSet<>();
+		for (String path : platform.keySet()) {
+			if (path.startsWith(PLATFORM) && path.endsWith(".class")) names.add(path.substring(0, path.length() - 6));
+		}
+		return names;
+	}
+
+	/** A class of the patched game or the platform, with its code; null when neither has it. */
+	ClassNode node(String name) {
+		ClassNode known = nodes.get(name);
+		if (known != null) return known;
+		byte[] bytes = bytes(name);
+		if (bytes == null) return null;
+		ClassNode node = new ClassNode();
+		new ClassReader(bytes).accept(node, ClassReader.SKIP_FRAMES);
+		nodes.put(name, node);
+		return node;
+	}
+
+	/** An anonymous or local class that vanilla doesn't have, so that it is part of what makes it. */
+	ClassNode addedAnonymous(String name) {
+		return NestedClasses.isNumbered(name) && !isVanilla(name) ? node(name) : null;
+	}
+
+	MethodNode method(String owner, String name, String desc) {
+		ClassNode node = node(owner);
+		if (node == null) return null;
+		for (MethodNode method : node.methods) {
+			if (method.name.equals(name) && method.desc.equals(desc)) return method;
+		}
+		return null;
+	}
+
+	FieldNode field(String owner, String name, String desc) {
+		ClassNode node = node(owner);
+		if (node == null) return null;
+		for (FieldNode field : node.fields) {
+			if (field.name.equals(name) && field.desc.equals(desc)) return field;
+		}
+		return null;
+	}
+
+	/** The class of the patched game or the platform that declares what a reference names; null when none does. */
+	String declarer(Ref ref) {
+		if (ref.isConstructor()) return method(ref.owner(), ref.name(), ref.desc()) == null ? null : ref.owner();
+		Deque<String> queue = new ArrayDeque<>(List.of(ref.owner()));
+		Set<String> seen = new HashSet<>();
+		while (!queue.isEmpty()) {
+			String name = queue.poll();
+			if (!seen.add(name)) continue;
+			ClassIndex.ClassInfo info = after.get(name);
+			if (info == null) continue;
+			if (ref.isMethod() ? info.methods().containsKey(ref.name() + ref.desc()) : info.fields().containsKey(ref.name() + ":" + ref.desc())) {
+				return name;
+			}
+			if (info.superName() != null) queue.add(info.superName());
+			queue.addAll(info.interfaces());
+		}
+		return null;
+	}
+
+	/** A class as vanilla has it; null when it doesn't. */
+	ClassIndex.ClassInfo vanillaClass(String name) {
+		return before.get(name);
+	}
+
+	/** A reference by the class that declares what it names, so that two that mean the same read the same. */
+	Ref canonical(Ref ref) {
+		String declarer = declarer(ref);
+		return declarer == null ? ref : new Ref(ref.opcode(), declarer, ref.name(), ref.desc());
+	}
+
+	/** Whether vanilla's hierarchy of a class has a method as {@code name(args)ret}. */
+	boolean vanillaHasMethod(String owner, String method) {
+		return before.resolveMethod(owner, method) == ClassIndex.Resolution.FOUND;
+	}
+
+	/** Whether a reference is to something of a game class that only the patches put there. */
+	boolean isAdded(Ref ref) {
+		if (!isGame(ref.owner())) return false;
+		if (ref.isConstructor()) {
+			if (NestedClasses.isNumbered(ref.owner())) return false;
+			ClassIndex.ClassInfo info = before.get(ref.owner());
+			if (info == null) return true;
+			return !info.methods().containsKey(ref.name() + ref.desc());
+		}
+		ClassIndex.Resolution inVanilla = ref.isMethod() ? before.resolveMethod(ref.owner(), ref.name() + ref.desc())
+				: before.resolveField(ref.owner(), ref.name() + ":" + ref.desc());
+		if (inVanilla == ClassIndex.Resolution.FOUND) return false;
+		String declarer = declarer(ref);
+		if (declarer == null) return false;
+		ClassIndex.ClassInfo info = after.get(declarer);
+		int access = ref.isMethod() ? info.methods().get(ref.name() + ref.desc()) : info.fields().get(ref.name() + ":" + ref.desc());
+		return (access & Opcodes.ACC_SYNTHETIC) == 0;
+	}
+
+	/** Whether a reference leads to the platform: to its classes, or to what its patches add to the game's. */
+	boolean leadsToPlatform(Ref ref) {
+		// What an added anonymous class has of its own is part of the method that makes it.
+		if (isGame(ref.owner()) && addedAnonymous(ref.owner()) != null) return false;
+		return ref.owner().startsWith(PLATFORM) || isAdded(ref);
+	}
+
+	boolean isBelow(String type, String above) {
+		return isBelow(type, above, new HashSet<>());
+	}
+
+	private boolean isBelow(String type, String above, Set<String> seen) {
+		if (type.equals(above)) return true;
+		if (!seen.add(type)) return false;
+		List<String> supertypes = after.supertypes(type);
+		return supertypes != null && supertypes.stream().anyMatch(one -> isBelow(one, above, seen));
+	}
+
+	/** The vanilla classes the patches put an extension interface on; empty for any other class. */
+	Set<String> extensionTargets(String type) {
+		return extensions.getOrDefault(type, Set.of());
+	}
+
+	private void findExtensions() {
+		for (Map.Entry<String, byte[]> entry : patched.entrySet()) {
+			String path = entry.getKey();
+			if (!path.endsWith(".class") || !vanilla.containsKey(path)) continue;
+			List<String> had = List.of(new ClassReader(vanilla.get(path)).getInterfaces());
+			for (String added : new ClassReader(entry.getValue()).getInterfaces()) {
+				if (added.startsWith(PLATFORM) && !had.contains(added)) extend(added, path.substring(0, path.length() - 6));
+			}
+		}
+	}
+
+	/** An interface and those it extends, where they are named as extensions. */
+	private void extend(String type, String target) {
+		Deque<String> queue = new ArrayDeque<>(List.of(type));
+		Set<String> seen = new LinkedHashSet<>();
+		while (!queue.isEmpty()) {
+			String name = queue.poll();
+			if (!name.startsWith(PLATFORM) || !seen.add(name)) continue;
+			if (name.endsWith(EXTENSION)) extensions.computeIfAbsent(name, ignored -> new TreeSet<>()).add(target);
+			ClassIndex.ClassInfo info = after.get(name);
+			if (info != null) queue.addAll(info.interfaces());
+		}
+	}
+}

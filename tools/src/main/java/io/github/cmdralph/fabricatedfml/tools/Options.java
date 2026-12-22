@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** A program's {@code --name value} arguments. */
-final class Options {
+public final class Options {
 	private final Map<String, String> values;
 
 	private Options(Map<String, String> values) {
@@ -28,20 +28,20 @@ final class Options {
 		return new Options(values);
 	}
 
-	Path path(String name) {
+	public Path path(String name) {
 		String value = values.get(name);
 		if (value == null) throw new IllegalArgumentException("Missing option --" + name);
 		return Path.of(value);
 	}
 
 	/** A comma-separated list of files. */
-	List<Path> paths(String name) {
+	public List<Path> paths(String name) {
 		List<Path> paths = new ArrayList<>();
 		for (String part : Arrays.asList(path(name).toString().split(","))) paths.add(Path.of(part));
 		return paths;
 	}
 
-	boolean has(String name) {
+	public boolean has(String name) {
 		return values.containsKey(name);
 	}
 }
