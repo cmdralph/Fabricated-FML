@@ -37,8 +37,11 @@ def pinned_mod(name):
     path = os.path.join(game.CACHE, "mods", pin["version"], pin["file"])
     game.fetch(pin["url"], path)
     with open(path, "rb") as f:
-        if hashlib.sha512(f.read()).hexdigest() != pin["sha512"]:
-            raise game.GameError("%s is not the pinned file" % path)
+        digest = hashlib.sha512(f.read()).hexdigest()
+    if digest != pin["sha512"]:
+        # fetch keeps whatever is there, so a wrong file would fail every run from now on.
+        os.remove(path)
+        raise game.GameError("%s was not the pinned file and is removed; run again to fetch it" % path)
     return path
 
 

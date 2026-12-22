@@ -1,5 +1,8 @@
 """Tests of the smoke runner's launches, and of what the test mod's runs have to show."""
 import argparse
+import hashlib
+import io
+import json
 import os
 import sys
 import tempfile
@@ -64,6 +67,32 @@ class HarnessTest(unittest.TestCase):
     def test_an_old_harness_is_not_used_when_the_new_one_does_not_build(self):
         with mock.patch.object(smoke.subprocess, "run", return_value=mock.Mock(returncode=1)):
             self.assertRaises(smoke.game.GameError, smoke.resolve_mods, "26.3", "harness", None)
+
+
+class PinnedModTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name in ("ROOT", "CACHE"):
+            patched = mock.patch.object(smoke.game, name, folder.name)
+            patched.start()
+            self.addCleanup(patched.stop)
+        os.makedirs(os.path.join(folder.name, "ci"))
+        pin = {"version": "v1", "file": "mod.jar", "url": "https://cdn.modrinth.com/mod.jar",
+               "sha512": hashlib.sha512(b"the mod").hexdigest()}
+        with open(os.path.join(folder.name, "ci", "mods.json"), "w") as f:
+            json.dump({"mods": {"mod": pin}}, f)
+        self.path = os.path.join(folder.name, "mods", "v1", "mod.jar")
+
+    def pinned(self, served):
+        with mock.patch.object(smoke.game.urllib.request, "urlopen", return_value=io.BytesIO(served)):
+            return smoke.pinned_mod("mod")
+
+    def test_a_wrong_download_does_not_stay_to_fail_the_next_run(self):
+        with self.assertRaisesRegex(smoke.game.GameError, "not the pinned file"):
+            self.pinned(b"something else")
+        self.assertFalse(os.path.exists(self.path))
+        self.assertEqual(self.path, self.pinned(b"the mod"))
 
 
 # A server that is ready, prints a line half a second later, and says what it was told before it ends.
