@@ -37,14 +37,12 @@ final class Rules {
 	/** The discouraged mods that are there; of a jar that names very many, some. */
 	static List<String> discouraged(Survivors survivors) {
 		List<String> warnings = new ArrayList<>();
-		Map<Candidate, Integer> found = new LinkedHashMap<>();
+		Map<String, Integer> found = new LinkedHashMap<>();
 		check(survivors, Type.DISCOURAGED, (candidate, warning) -> {
-			if (found.merge(candidate, 1, Integer::sum) <= MAX_WARNINGS) warnings.add(warning);
+			if (found.merge(candidate.jar(), 1, Integer::sum) <= MAX_WARNINGS) warnings.add(warning);
 		});
-		found.forEach((candidate, count) -> {
-			if (count > MAX_WARNINGS) {
-				warnings.add(survivors.names.label(candidate.file().first().id()) + " has " + (count - MAX_WARNINGS) + " more warnings of this kind");
-			}
+		found.forEach((jar, count) -> {
+			if (count > MAX_WARNINGS) warnings.add(jar + " has " + (count - MAX_WARNINGS) + " more warnings of this kind");
 		});
 		return warnings;
 	}

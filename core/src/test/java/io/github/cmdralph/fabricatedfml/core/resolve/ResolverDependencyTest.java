@@ -122,8 +122,18 @@ class ResolverDependencyTest {
 		Arrays.setAll(many, i -> new Dependency("one", Type.DISCOURAGED, "", "for reason " + i, Ordering.NONE, Side.BOTH));
 		List<String> warnings = resolve(jar("app", many), jar("other", discouraged("one")), jar("one")).warnings();
 		assertEquals(22, warnings.size(), warnings.toString());
-		assertTrue(warnings.contains("APP (app) has 30 more warnings of this kind"), warnings.toString());
+		assertTrue(warnings.contains("app-1.0.jar has 30 more warnings of this kind"), warnings.toString());
 		assertTrue(warnings.contains("OTHER (other) advises against using it with ONE (one) 1.0"), warnings.toString());
+	}
+
+	/** What a jar bundles is a mod of its own, but the player sees one file. */
+	@Test
+	void theModsOfOneJarShareItsWarnings() {
+		Candidate[] all = new Candidate[41];
+		Arrays.setAll(all, i -> i == 40 ? jar("one") : Mods.jar("pack.jar > in" + i + ".jar", true, Mods.mod("in" + i, "1.0", discouraged("one"))));
+		List<String> warnings = resolve(all).warnings();
+		assertEquals(21, warnings.size(), warnings.toString());
+		assertTrue(warnings.contains("pack.jar has 20 more warnings of this kind"), warnings.toString());
 	}
 
 	@Test
