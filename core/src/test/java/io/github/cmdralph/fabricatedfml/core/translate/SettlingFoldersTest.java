@@ -323,7 +323,7 @@ class SettlingFoldersTest {
 		add("a.jar", TranslationFixture.mod("lib", "", TranslationFixture.type("lib/Main", "gone/Type", "Lapi/Mod;",
 				writer -> TranslationFixture.uses(writer, "look", "lib/Tool", "own()V")),
 				TranslationFixture.type("lib/Tool", null, writer -> TranslationFixture.uses(writer, "own", "game/Level", "open"))));
-		add("b.jar", TranslationFixture.mod("aaa", needs("aaa", "lib", ""), TranslationFixture.type("lib/Tool", null, writer -> { })));
+		add("b.jar", TranslationFixture.mod("aaa", needs("aaa", "lib", "ordering = \"BEFORE\""), TranslationFixture.type("lib/Tool", null, writer -> { })));
 		add("good.jar", mod("good", "1", ""));
 		assertEquals(List.of("good.jar"), settle());
 		assertFalse(reason("a.jar").contains("b.jar"), reason("a.jar"));
