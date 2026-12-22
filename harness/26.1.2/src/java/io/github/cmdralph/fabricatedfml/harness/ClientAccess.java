@@ -4,7 +4,9 @@ import java.util.function.Consumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** Where 26.1.2 keeps what the harness needs. */
@@ -16,8 +18,17 @@ final class ClientAccess {
 		return minecraft.screen;
 	}
 
-	/** Saves screenshots/harness.png in the game directory. */
-	static void screenshot(Minecraft minecraft, Consumer<Component> done) {
-		Screenshot.grab(minecraft.gameDirectory, "harness.png", minecraft.getMainRenderTarget(), 1, done);
+	/** Whether the loading screen still covers everything. */
+	static boolean loading(Minecraft minecraft) {
+		return minecraft.getOverlay() != null;
+	}
+
+	/** Saves a file in screenshots/ in the game directory. */
+	static void screenshot(Minecraft minecraft, String file, Consumer<Component> done) {
+		Screenshot.grab(minecraft.gameDirectory, file, minecraft.getMainRenderTarget(), 1, done);
+	}
+
+	static void press(AbstractButton button) {
+		button.onPress(new KeyEvent(0, 0, 0));
 	}
 }

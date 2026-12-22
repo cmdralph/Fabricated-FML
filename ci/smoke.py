@@ -80,6 +80,16 @@ def prepare(directory, minecraft, run, options):
     os.makedirs(os.path.join(directory, "mods"))
     for path in resolve_mods(minecraft, run["mods"], options):
         shutil.copy2(path, os.path.join(directory, "mods"))
+    if run["config"]:
+        os.makedirs(os.path.join(directory, "config"))
+        with open(os.path.join(directory, "config", "fabricated-fml.json"), "w") as f:
+            f.write(run["config"])
+    if run["world"]:
+        world = os.path.join(os.path.dirname(directory), run["world"], "world")
+        if not os.path.isfile(os.path.join(world, "level.dat")):
+            raise game.GameError("The run %s has left no world: make it first" % run["world"])
+        shutil.copytree(world, os.path.join(directory, *(["saves", "world"] if run["side"] == "client" else ["world"])),
+                        ignore=shutil.ignore_patterns("session.lock"))
     if run["side"] == "server":
         with open(os.path.join(directory, "eula.txt"), "w") as f:
             f.write("eula=true\n")
@@ -92,12 +102,6 @@ def prepare(directory, minecraft, run, options):
         # No first-start screens, no sound, and the game runs on while another window has the focus.
         f.write("onboardAccessibility:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\ntutorialStep:none\n"
                 "pauseOnLostFocus:false\nsoundCategory_master:0.0\nrenderDistance:4\nmaxFps:60\nnarrator:0\n")
-    if run["world"]:
-        world = os.path.join(os.path.dirname(directory), run["world"], "world")
-        if not os.path.isfile(os.path.join(world, "level.dat")):
-            raise game.GameError("The run %s has left no world: make it first" % run["world"])
-        shutil.copytree(world, os.path.join(directory, "saves", "world"),
-                        ignore=shutil.ignore_patterns("session.lock"))
 
 
 def command(minecraft, run, directory, options):
@@ -140,6 +144,7 @@ def launch(argv, run, directory, number, options):
     until = run["until"] or options.until
     until = re.compile(until) if until else None
     commands = list(filter(None, run["commands"].split(" ; "))) + ["stop"]
+    answered = False  # a client that opens a world despite a warning gets Fabric API's too
     reason, open_console, awaited = None, True, READY if run["side"] == "server" else None
     while open_console:
         try:
@@ -161,7 +166,9 @@ def launch(argv, run, directory, number, options):
                 time.sleep(1)
             if not commands:
                 deadline = min(deadline, time.time() + 90)
-        elif run["side"] == "client" and (DEAD_END.search(line) or until and until.search(line)):
+        elif "HARNESS presses" in line:
+            answered = True
+        elif run["side"] == "client" and (not answered and DEAD_END.search(line) or until and until.search(line)):
             reason = "stopped at: " + line.strip() if DEAD_END.search(line) else "exit 0"
             break
     if reason and process.poll() is None:

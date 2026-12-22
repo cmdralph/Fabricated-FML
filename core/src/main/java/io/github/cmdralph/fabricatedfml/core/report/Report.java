@@ -87,7 +87,7 @@ public final class Report {
 	}
 
 	/** At most {@code max} characters, with spaces for whatever would break, hide or reorder a line. */
-	private static String clean(String text, int max) {
+	public static String clean(String text, int max) {
 		StringBuilder out = new StringBuilder(Math.min(text.length(), max) + 3);
 		int i = 0;
 		while (i < text.length() && out.length() < max) {

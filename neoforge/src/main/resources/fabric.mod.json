@@ -11,6 +11,8 @@
   },
   "license": "GPL-3.0-only",
   "environment": "*",
+  "entrypoints": {"main": ["io.github.cmdralph.fabricatedfml.guard.WorldRecorder"]},
+  "mixins": ["fabricated-fml.guard.mixins.json"],
   "languageAdapters": {
     "fabricated-fml": "io.github.cmdralph.fabricatedfml.bridge.EntryAdapter"
   },

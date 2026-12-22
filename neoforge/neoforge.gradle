@@ -31,7 +31,7 @@ loom.accessWidenerPath = file("${generated}/resources/fabricated-fml/runtime.cla
 
 sourceSets {
     main {
-        java.srcDirs = []
+        java.srcDirs = ["${rootDir}/neoforge/src/main/java"]
         resources.srcDirs = ["${rootDir}/neoforge/src/main/resources"]
     }
     runtime {
@@ -47,6 +47,9 @@ configurations {
     // The shared modules' classes, which go into the jar itself.
     shaded { transitive = false }
     tools
+    // The game as Loom gives it to every source set names NeoForge's interfaces. The code in main runs without NeoForge
+    // and must not use them; guardedClasses checks it.
+    compileOnly.extendsFrom pieces
     runtimeCompileOnly.extendsFrom pieces
 }
 
@@ -65,6 +68,8 @@ dependencies {
 
     shaded project(':core')
     shaded project(':loader-bridge')
+    compileOnly project(':core')
+    compileOnly project(':loader-bridge')
     runtimeCompileOnly project(':core')
     runtimeCompileOnly project(':loader-bridge')
     include "com.electronwill.night-config:core:${nightconfig_version}"
@@ -94,7 +99,7 @@ sourceSets.runtime.compileClasspath = files(stubs) + sourceSets.runtime.compileC
 processResources {
     def values = [version: version, minecraft: game, java: pin.java, platform: pin.platform_version, fml: fml, loader_min: pin.loader_min]
     inputs.properties(values)
-    filesMatching(['fabric.mod.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) }
+    filesMatching(['fabric.mod.json', '*.mixins.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) }
     from("${generated}/tables/data") { into 'fabricated-fml' }
 }
 
@@ -129,8 +134,18 @@ def defaultClashes = tasks.register('defaultClashes', JavaExec) {
     argumentProviders.add({ [out.get().asFile.path] + files(runtimeJar).files*.path + minecraft.files*.path } as CommandLineArgumentProvider)
 }
 
+def guardedClasses = tasks.register('guardedClasses') {
+    def classes = files(sourceSets.main.java.classesDirectory)
+    inputs.files(classes)
+    doLast {
+        classes.asFileTree.files.findAll { it.getText('ISO-8859-1') =~ 'net/neoforged/' }.each {
+            throw new GradleException("${it.name} uses NeoForge, which isn't there when no NeoForge mod is installed")
+        }
+    }
+}
+
 jar {
-    dependsOn defaultClashes
+    dependsOn defaultClashes, guardedClasses
     archiveBaseName = "fabricated-fml-${game}"
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }

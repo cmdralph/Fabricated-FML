@@ -51,6 +51,13 @@ The build stops at a clash that none settles (`DefaultClashes`).
 Ours compiles against stubs of the patched classes, so a mixin can name what another one adds. Sources are in `neoforge/src/runtime`,
 and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
+## The world guard
+`fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with, written as its server starts
+(`WorldRecorder`, `WorldRecord`). Before a world is opened it is compared with the mods of this launch: a client asks
+(`MissingModsScreen`), a dedicated server stops before it reads the world, until `confirmedMissingMods` in the settings names the
+mods. A Fabric mod of the same id counts as the mod; a bundled mod goes with the one that brings it. This code is in the jar itself,
+not in the runtime library, so it also works once the last NeoForge mod is gone. It uses no class of NeoForge; the build checks that.
+
 ## The cache
 `.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the settings, the side and every
 mod's access transformers and bundled libraries. The entry lists the classes of other mods it looked at with their hashes, and a hash

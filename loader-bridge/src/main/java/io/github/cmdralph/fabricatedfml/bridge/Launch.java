@@ -84,9 +84,13 @@ final class Launch {
 		long start = System.nanoTime();
 		platform = Platform.parse(text("platform.json"));
 		List<Path> jars = candidates();
-		if (jars.isEmpty()) return;
+		Path settings = loader.configDir().resolve(Config.FILE_NAME);
+		if (jars.isEmpty()) {
+			WorldGuard.set(new WorldGuard(List.of(), List.of(), () -> others(loader.installed()).keySet(), settings));
+			return;
+		}
 
-		Config.Loaded config = Config.load(loader.configDir().resolve(Config.FILE_NAME));
+		Config.Loaded config = Config.load(settings);
 		config.warnings().forEach(report::warning);
 		cache = new TranslationCache(loader.gameDir(), true, true);
 		Path self = loader.jar(MOD_ID);
@@ -107,6 +111,7 @@ final class Launch {
 		Outcome outcome = settle(config.config());
 		add(outcome);
 		write(outcome);
+		WorldGuard.set(new WorldGuard(outcome.resolution().loaded(), outcome.resolution().disabled(), environment.fabric()::keySet, settings));
 		cache.finish(config.config().cacheUnusedLaunches());
 		LOGGER.info("{} of {} {} mods loaded in {} ms ({} translated, {} from the cache). Details: {}", outcome.mods().size(),
 				outcome.mods().size() + outcome.resolution().disabled().size() + discovery.refused().size(), platform.name(),

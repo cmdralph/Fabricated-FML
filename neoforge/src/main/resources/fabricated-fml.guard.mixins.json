@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "io.github.cmdralph.fabricatedfml.guard.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "client": ["WorldOpenFlowsMixin"],
+  "server": ["MainMixin"],
+  "injectors": {"defaultRequire": 1}
+}
