@@ -85,10 +85,14 @@ record MixinConfig(String mixinPackage, List<String> common, List<String> client
 		return value == null ? "" : value;
 	}
 
+	/** Gson, which Mixin reads configs with, takes a number or a boolean as its text. */
 	private static String string(Map<?, ?> map, String key) throws JsonException {
 		Object value = map.get(key);
 		if (value == null) return null;
-		if (value instanceof String string) return string.isEmpty() ? null : string;
+		if (value instanceof String || value instanceof BigDecimal || value instanceof Boolean) {
+			String string = value.toString();
+			return string.isEmpty() ? null : string;
+		}
 		throw new JsonException("\"" + key + "\" is not a string");
 	}
 
@@ -100,11 +104,21 @@ record MixinConfig(String mixinPackage, List<String> common, List<String> client
 		throw new JsonException("\"" + key + "\" is not true or false");
 	}
 
+	/** As Gson: a number, or a string holding one, that is a whole number an {@code int} holds. */
 	private static Integer integer(Map<?, ?> map, String key) throws JsonException {
 		Object value = map.get(key);
 		if (value == null) return null;
-		if (value instanceof BigDecimal number) return number.intValue();
-		throw new JsonException("\"" + key + "\" is not a number");
+		double number = Double.NaN;
+		if (value instanceof BigDecimal || value instanceof String) {
+			try {
+				number = Double.parseDouble(value.toString());
+			} catch (NumberFormatException e) {
+				throw new JsonException("\"" + key + "\" is not a number");
+			}
+		}
+		// Not a number at all, a fraction and a number too large all differ from their int.
+		if ((int) number != number) throw new JsonException("\"" + key + "\" is not a whole number");
+		return (int) number;
 	}
 
 	private static Map<?, ?> object(Map<?, ?> map, String key) throws JsonException {

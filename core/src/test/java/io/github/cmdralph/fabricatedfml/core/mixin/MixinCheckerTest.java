@@ -101,6 +101,30 @@ class MixinCheckerTest {
 	}
 
 	@Test
+	void readsNumbersBooleansAndStringsAsGsonDoes() {
+		MixinFixture fixture = MixinFixture.of(MISSING_FIELD);
+		assertClean(fixture.check("{\"required\": true, \"minVersion\": 0.8}"));
+		assertBroken(fixture.check("{\"required\": true, \"minVersion\": 0.9}"), "needs Mixin 0.9");
+		String gone = MixinFixture.thingMixin("@Inject(method = \"gone\", at = @At(\"HEAD\")) private void on(CallbackInfo info) {}");
+		String config = "{\"required\": \"TRUE\", \"package\": \"mod\", \"mixins\": [\"M\"], "
+				+ "\"injectors\": {\"defaultRequire\": %s}}";
+		for (String one : new String[] {"1", "\"1\"", "\"1.0\"", "1e0"}) {
+			assertBroken(MixinFixture.of(gone).check(config.formatted(one)), "finds no method gone");
+		}
+		assertClean(unchecked("{\"package\": 1, \"refmap\": false, \"plugin\": null, \"required\": \"yes\"}"));
+	}
+
+	@Test
+	void aConfigGsonWouldThrowOnCannotBeRead() {
+		for (String require : new String[] {"1.5", "\"1.5\"", "2147483648", "\"2147483648\"", "\"\"", "true", "[1]"}) {
+			assertBroken(unchecked("{\"injectors\": {\"defaultRequire\": " + require + "}}"), "can't be read");
+		}
+		assertBroken(unchecked("{\"required\": 1}"), "can't be read");
+		assertBroken(unchecked("{\"minVersion\": []}"), "can't be read");
+		assertBroken(unchecked("{\"package\": {}}"), "can't be read");
+	}
+
+	@Test
 	void takesSettingsFromTheParentConfig() {
 		MixinFixture fixture = MixinFixture.of(MISSING_FIELD);
 		String child = "{\"package\": \"mod\", \"mixins\": [\"M\"], \"parent\": \"base.mixins.json\"}";
