@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
@@ -32,6 +34,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -424,34 +427,107 @@ class HostileModTest {
 		assertStopsChecking("(" + "I".repeat(60_000) + ")V", IntStream.range(0, 1000).mapToObj(i -> "m" + i).toList(), 40);
 	}
 
-	private void assertStopsChecking(String handler, List<String> methods, int handlers) throws IOException {
-		byte[] mixin = type("hostile/mixin/Busy", null, writer -> {
+	/** What @Implements adds counts too, for every target. */
+	@Test
+	void longNamesOfSoftInterfacesAreNotAllKept() throws IOException {
+		List<String> interfaces = new ArrayList<>();
+		for (int i = 0; i < 10; i++) interfaces.add("soft/I" + i + "x".repeat(50_000));
+		List<String> targets = targets(200, "");
+		assertTooMuch(mixin("hostile/mixin/Soft", targets, writer -> addImplements(writer, interfaces)));
+	}
+
+	/** A mixin's own type becomes the target's, so a short descriptor may turn into a very long one. */
+	@Test
+	void aMixinNamedAgainAndAgainInADescriptorIsNotAllKept() throws IOException {
+		List<String> targets = targets(1, "x".repeat(60_000));
+		assertTooMuch(mixin("m/A", targets, writer -> writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "add", "(" + "Lm/A;".repeat(12_000) + ")V", null, null).visitEnd()));
+	}
+
+	@Test
+	void manyMethodsOfManySoftInterfacesAreNotLookedThrough() throws IOException {
+		assertTooMuch(mixin("m/A", targets(1, ""), writer -> {
+			addImplements(writer, IntStream.range(0, 15_000).mapToObj(i -> "s/I" + i).toList());
+			for (int i = 0; i < 20_000; i++) writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "a" + i, "()V", null, null).visitEnd();
+		}));
+	}
+
+	/** For each name that isn't there, all that the mod's mixins add is looked through. */
+	@Test
+	void missingNamesAmongManyAddedOnesAreNotAllLookedFor() throws IOException {
+		byte[] adds = mixin("m/A", targets(1, ""), writer -> {
+			for (int i = 0; i < 40_000; i++) writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "a" + i, "()V", null, null).visitEnd();
+		});
+		byte[] misses = mixin("m/B", targets(1, ""), writer -> inject(writer, "h", "()V", Collections.nCopies(20_000, "gone")));
+		assertTooMuch(adds, misses);
+	}
+
+	private List<String> targets(int count, String more) {
+		List<String> targets = new ArrayList<>();
+		for (int i = 0; i < count; i++) {
+			String name = "game/T" + i + more;
+			targets.add(name);
+			fixture.game.put(name, type(name, null, writer -> { }));
+		}
+		return targets;
+	}
+
+	private static byte[] mixin(String name, List<String> into, Consumer<ClassWriter> body) {
+		return type(name, null, writer -> {
 			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
 			AnnotationVisitor targets = marker.visitArray("targets");
-			targets.visit(null, "game/Level");
+			into.forEach(target -> targets.visit(null, target));
 			targets.visitEnd();
 			marker.visitEnd();
-			for (int i = 0; i < handlers; i++) {
-				MethodVisitor code = writer.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "h" + i, handler, null, null);
-				AnnotationVisitor inject = code.visitAnnotation("Lorg/spongepowered/asm/mixin/injection/Inject;", true);
-				AnnotationVisitor names = inject.visitArray("method");
-				methods.forEach(name -> names.visit(null, name));
-				names.visitEnd();
-				AnnotationVisitor ats = inject.visitArray("at");
-				AnnotationVisitor at = ats.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/injection/At;");
-				at.visit("value", "HEAD");
-				at.visitEnd();
-				ats.visitEnd();
-				inject.visitEnd();
-				code.visitCode();
-				code.visitInsn(Opcodes.RETURN);
-				code.visitMaxs(0, 0);
-				code.visitEnd();
-			}
+			body.accept(writer);
 		});
-		TestJars jar = mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin).text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Busy\"]}");
+	}
+
+	private static void addImplements(ClassWriter writer, List<String> interfaces) {
+		AnnotationVisitor all = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Implements;", false);
+		AnnotationVisitor each = all.visitArray("value");
+		for (String name : interfaces) {
+			AnnotationVisitor one = each.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/Interface;");
+			one.visit("iface", Type.getObjectType(name));
+			one.visit("prefix", "soft$");
+			one.visitEnd();
+		}
+		each.visitEnd();
+		all.visitEnd();
+	}
+
+	private static void inject(ClassWriter writer, String name, String desc, List<String> methods) {
+		MethodVisitor code = writer.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, name, desc, null, null);
+		AnnotationVisitor inject = code.visitAnnotation("Lorg/spongepowered/asm/mixin/injection/Inject;", true);
+		AnnotationVisitor names = inject.visitArray("method");
+		methods.forEach(method -> names.visit(null, method));
+		names.visitEnd();
+		AnnotationVisitor ats = inject.visitArray("at");
+		AnnotationVisitor at = ats.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/injection/At;");
+		at.visit("value", "HEAD");
+		at.visitEnd();
+		ats.visitEnd();
+		inject.visitEnd();
+		code.visitCode();
+		code.visitInsn(Opcodes.RETURN);
+		code.visitMaxs(0, 0);
+		code.visitEnd();
+	}
+
+	private void assertTooMuch(byte[]... mixins) throws IOException {
+		List<String> names = new ArrayList<>();
+		for (byte[] mixin : mixins) names.add(new ClassReader(mixin).getClassName());
+		String folder = names.get(0).substring(0, names.get(0).lastIndexOf('/'));
+		String listed = names.stream().map(name -> "\"" + name.substring(folder.length() + 1) + "\"").collect(Collectors.joining(","));
+		TestJars jar = mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixins)
+				.text("h.json", "{\"package\": \"" + folder.replace('/', '.') + "\", \"mixins\": [" + listed + "]}");
 		Verdict verdict = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> beside(jar));
 		assertTrue(says(verdict.unproven(), "too much"), verdict.unproven().stream().limit(3).toList().toString());
+	}
+
+	private void assertStopsChecking(String handler, List<String> methods, int handlers) throws IOException {
+		assertTooMuch(mixin("hostile/mixin/Busy", List.of("game/Level"), writer -> {
+			for (int i = 0; i < handlers; i++) inject(writer, "h" + i, handler, methods);
+		}));
 	}
 
 	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery, Path... deletedLater) throws IOException {

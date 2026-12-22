@@ -8,7 +8,6 @@ import java.lang.reflect.Method;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -169,12 +168,12 @@ public final class LoaderBridge {
 		return hasPackage(modRoots(), name);
 	}
 
-	/** A mod chose the name, so it may be anything. */
+	/** A mod chose the name, so it may be anything, half a character included: file systems refuse those each in their own way. */
 	static boolean hasPackage(List<Path> roots, String name) {
 		if (name.isEmpty() || name.startsWith(".") || name.endsWith(".") || name.contains("..") || name.contains("/") || name.contains("\\")) return false;
 		try {
 			return roots.stream().anyMatch(root -> Files.isDirectory(root.resolve(name.replace('.', '/'))));
-		} catch (InvalidPathException e) {
+		} catch (IllegalArgumentException e) {
 			return false;
 		}
 	}
@@ -195,10 +194,15 @@ public final class LoaderBridge {
 		return modRoots;
 	}
 
-	private static ClassBytesSource roots(List<Path> roots) {
+	static ClassBytesSource roots(List<Path> roots) {
 		return name -> {
 			for (Path root : roots) {
-				Path file = root.resolve(name + ".class");
+				Path file;
+				try {
+					file = root.resolve(name + ".class");
+				} catch (IllegalArgumentException e) {
+					return null; // no file has such a name
+				}
 				if (Files.isRegularFile(file)) return Files.readAllBytes(file);
 			}
 			return null;

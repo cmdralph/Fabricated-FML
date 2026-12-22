@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -83,6 +85,17 @@ class WorldRecordTest {
 				"[".repeat(100_000), " ".repeat((1 << 20) + 1))) {
 			Files.writeString(file(), text);
 			assertThrows(JsonException.class, () -> WorldRecord.read(world), () -> text.substring(0, Math.min(40, text.length())));
+		}
+	}
+
+	/** Such a list would keep the game busy, and be shown line by line. */
+	@Test
+	void moreModsThanAnyoneInstallsAreRefused() throws Exception {
+		for (int count : List.of(4096, 4097)) {
+			String mods = IntStream.range(0, count).mapToObj(i -> "\"a" + i + "\": {}").collect(Collectors.joining(","));
+			Files.writeString(file(), "{\"mods\": {" + mods + "}}");
+			if (count > 4096) assertThrows(JsonException.class, () -> WorldRecord.read(world));
+			else assertEquals(count, WorldRecord.read(world).missing(NOTHING).size());
 		}
 	}
 

@@ -10,8 +10,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.objectweb.asm.tree.AnnotationNode;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -248,19 +246,8 @@ public final class MixinChecker {
 	private void collectAdditions(CheckContext context, MixinClass mixin) {
 		for (String name : mixin.targets()) {
 			TargetClass target = context.target(name);
-			// Counted before they are listed: many mixins of many members for many targets don't fit in memory.
-			if (target != null) adding.spend(length(name, mixin.node()));
-			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, name, target.isInterface()));
+			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, name, target.isInterface(), adding, context.budget()));
 		}
-	}
-
-	/** At least the characters that a mixin's additions to a target take. */
-	private static long length(String target, ClassNode mixin) {
-		long length = 1L + target.length();
-		for (FieldNode field : mixin.fields) length += 2L + field.name.length() + field.desc.length();
-		for (MethodNode method : mixin.methods) length += 1L + method.name.length() + method.desc.length();
-		for (String type : mixin.interfaces) length += 1L + type.length();
-		return length;
 	}
 
 	private static int members(MixinClass mixin) {

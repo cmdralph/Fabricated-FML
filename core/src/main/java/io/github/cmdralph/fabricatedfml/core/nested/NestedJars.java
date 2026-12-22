@@ -142,7 +142,9 @@ public final class NestedJars {
 		Versions.matches(range, artifactVersion);
 		String path = required(jar, "path", MAX_PATH);
 		if (!inside(path)) throw broken("the path '" + path + "' doesn't stay inside the jar");
-		return new NestedJar(required(identifier, "group", MAX_TEXT), required(identifier, "artifact", MAX_TEXT), range,
+		if (identifier.get("group") == null) throw broken("an entry has no group");
+		// It may be empty: Kotlin for Forge lists two like that.
+		return new NestedJar(text(identifier, "group", MAX_TEXT), required(identifier, "artifact", MAX_TEXT), range,
 				artifactVersion, path);
 	}
 

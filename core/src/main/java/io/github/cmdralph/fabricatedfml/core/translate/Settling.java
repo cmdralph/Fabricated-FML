@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,10 +21,10 @@ import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
 /** Drops what can't work, and what needs it, until all that is left can. */
 public final class Settling {
 	/**
-	 * From this round on a mod that can't work takes its whole jar with it. One jar may bundle a thousand mods of which each
-	 * breaks the next; with this there are at most as many rounds more as there are jars in the mods folder.
+	 * In how many rounds mods of one jar may turn out broken; after that the next takes the whole jar with it. A jar may
+	 * bundle a thousand mods of which each breaks the next, and each round looks at all mods again.
 	 */
-	static final int PATIENCE = 10;
+	static final int PATIENCE = 3;
 
 	private final Discovery discovery;
 	private final Platform platform;
@@ -62,7 +63,8 @@ public final class Settling {
 			else unusable.put(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
 		}
 		Resolution resolution = Resolver.resolve(List.copyOf(usable.keySet()), unusable, environment);
-		for (int round = 0;; round++) {
+		Map<Candidate, Integer> brokenRounds = new HashMap<>();
+		while (true) {
 			Map<Candidate, String> broken = new LinkedHashMap<>();
 			Set<String> ids = ids(resolution);
 			List<ModJar> loading = resolution.loaded().stream().map(usable::get).toList();
@@ -75,16 +77,17 @@ public final class Settling {
 					if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), Verdict.shorten(one.verdict().broken()));
 				}
 			}
-			if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading));
+			if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));
 			if (broken.isEmpty()) return new Outcome(resolution, result, libraries, ids);
-			if (round >= PATIENCE) addTheirJars(broken, resolution.loaded());
+			addTheirJars(broken, resolution.loaded(), brokenRounds);
 			resolution = Resolver.without(resolution, broken, environment);
 		}
 	}
 
-	private void addTheirJars(Map<Candidate, String> broken, List<Candidate> loaded) {
+	private void addTheirJars(Map<Candidate, String> broken, List<Candidate> loaded, Map<Candidate, Integer> brokenRounds) {
 		Map<Candidate, String> jars = new LinkedHashMap<>();
 		broken.forEach((one, reason) -> jars.putIfAbsent(discovery.outermost(one), "its jar also holds " + one.file().first().id() + ", which can't be loaded: " + reason));
+		jars.keySet().removeIf(jar -> brokenRounds.merge(jar, 1, Integer::sum) <= PATIENCE);
 		for (Candidate candidate : loaded) {
 			String reason = jars.get(discovery.outermost(candidate));
 			if (reason != null) broken.putIfAbsent(candidate, reason);

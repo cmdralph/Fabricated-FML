@@ -40,7 +40,7 @@ final class MemberChecks {
 		if (isStatic && (field.access & Opcodes.ACC_PRIVATE) == 0 && shadow == null) {
 			report(Failure.MIXIN, "the static field " + field.name + " is not private", dynamic, null);
 		}
-		String desc = mixin.retypeField(field.desc, target.name());
+		String desc = mixin.retypeField(field.desc, target.name(), context.budget());
 		boolean unique = Annotations.mixin(field, "Unique") != null;
 		Map<String, Integer> fields = target.info().fields();
 		if (shadow == null) {
@@ -101,7 +101,7 @@ final class MemberChecks {
 
 	/** A shadow or an overwrite: the target must declare the method itself, static or not as the mixin's is. */
 	private void declared(MethodNode method, List<String> names, String annotation) {
-		String desc = mixin.retypeMethod(method.desc, target.name());
+		String desc = mixin.retypeMethod(method.desc, target.name(), context.budget());
 		for (String name : names) {
 			Integer existing = target.info().methods().get(name + desc);
 			if (existing == null) continue;
@@ -123,7 +123,7 @@ final class MemberChecks {
 		}
 		boolean declaredAsSuch = (method.access & Opcodes.ACC_ABSTRACT) != 0 || Annotations.mixin(method, "Unique") != null
 				|| Annotations.mixin(method, "Intrinsic") != null;
-		String entry = method.name + mixin.retypeMethod(method.desc, target.name());
+		String entry = method.name + mixin.retypeMethod(method.desc, target.name(), context.budget());
 		// One that only a mixin adds, this one perhaps in an earlier look at the game, is not the target's own.
 		if (config.overwritesNeedAnnotations() && !declaredAsSuch && target.info().methods().containsKey(entry)
 				&& !target.isAddition(entry)) {

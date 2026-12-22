@@ -143,7 +143,7 @@ public final class Translator {
 		List<Job> jobs = new ArrayList<>();
 		for (ModJar mod : mods) {
 			List<Path> bundled = libraries.stream().filter(library -> library.parent().equals(mod.candidate())).map(Library::path).toList();
-			List<MixinConfig> configs = configs(mod, loaded);
+			List<MixinConfig> configs = MixinConfigs.applied(mod.file(), loaded);
 			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(),
 					bundled.stream().map(TranslationCache::nestedSha).toList().toString(),
 					contested(Stream.concat(Stream.of(mod.path()), bundled.stream()).map(jars::get).toList(), jars, world, hashes).toString()));
@@ -216,11 +216,6 @@ public final class Translator {
 
 	private static String inRound(String name, int round) {
 		return round == 0 ? name : name + "." + round;
-	}
-
-	/** The mixin configs that will be applied. */
-	private static List<MixinConfig> configs(ModJar mod, Set<String> loaded) {
-		return mod.file().mixins().stream().filter(config -> loaded.containsAll(config.requiredMods())).toList();
 	}
 
 	/** Files that are listed but not there are skipped, as on the platform. */

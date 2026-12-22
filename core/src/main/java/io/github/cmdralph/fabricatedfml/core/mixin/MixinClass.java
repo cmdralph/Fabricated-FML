@@ -91,11 +91,21 @@ record MixinClass(String name, ClassNode node, List<String> targets, boolean pse
 		return type;
 	}
 
-	String retypeField(String desc, String target) {
+	/** At most how long a descriptor is once retyped: it may name the mixin thousands of times, and a target's name be long. */
+	long retypedLength(String desc, String target) {
+		String own = "L" + name + ";";
+		long length = desc.length();
+		for (int i = desc.indexOf(own); i >= 0; i = desc.indexOf(own, i + own.length())) length += target.length();
+		return length;
+	}
+
+	String retypeField(String desc, String target, Budget budget) {
+		budget.spend(retypedLength(desc, target));
 		return retype(Type.getType(desc), target).getDescriptor();
 	}
 
-	String retypeMethod(String desc, String target) {
+	String retypeMethod(String desc, String target, Budget budget) {
+		budget.spend(retypedLength(desc, target));
 		List<Type> arguments = new ArrayList<>();
 		for (Type argument : Type.getArgumentTypes(desc)) arguments.add(retype(argument, target));
 		return Type.getMethodDescriptor(retype(Type.getReturnType(desc), target), arguments.toArray(Type[]::new));

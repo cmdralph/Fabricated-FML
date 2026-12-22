@@ -7,6 +7,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -27,6 +28,8 @@ public record WorldRecord(Map<String, Mod> mods) {
 	public static final String FILE = "fabricated-fml-mods.json";
 	private static final String MODS = "mods";
 	private static final int MAX_TEXT = 100;
+	/** Far more than anyone installs; a record from elsewhere may list any number, and each would be shown. */
+	private static final int MAX_MODS = 4096;
 
 	/** @param in the mod whose jar brought this one along, empty for a jar of its own */
 	public record Mod(String name, String version, String in) {
@@ -65,6 +68,7 @@ public record WorldRecord(Map<String, Mod> mods) {
 		if (!(Json.parseObject(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)).get(MODS) instanceof Map<?, ?> listed)) {
 			throw new JsonException("it lists no mods");
 		}
+		if (listed.size() > MAX_MODS) throw new JsonException("it lists more than " + MAX_MODS + " mods");
 		Map<String, Mod> mods = new TreeMap<>();
 		for (Map.Entry<?, ?> one : listed.entrySet()) {
 			String id = String.valueOf(one.getKey());
@@ -98,19 +102,19 @@ public record WorldRecord(Map<String, Mod> mods) {
 	 */
 	public List<Missing> missing(InstalledNow now) {
 		List<Missing> missing = new ArrayList<>();
-		new TreeMap<>(mods).forEach((id, mod) -> {
+		Map<String, Mod> sorted = new TreeMap<>(mods);
+		Map<String, List<String>> along = new HashMap<>();
+		sorted.forEach((id, mod) -> {
+			if (!now.has(id)) along.computeIfAbsent(mod.in(), holder -> new ArrayList<>()).add(mod.name().isEmpty() ? id : mod.name());
+		});
+		sorted.forEach((id, mod) -> {
 			if (now.has(id)) return;
 			String reason = now.disabled().get(id);
 			boolean broughtAlong = mods.containsKey(mod.in())
 					&& (now.mods().containsKey(mod.in()) ? !now.partial().contains(mod.in()) : !now.has(mod.in()));
-			if (reason != null || !broughtAlong) missing.add(new Missing(id, mod, reason == null ? "" : reason, along(id, now)));
+			if (reason != null || !broughtAlong) missing.add(new Missing(id, mod, reason == null ? "" : reason, along.getOrDefault(id, List.of())));
 		});
 		return missing;
-	}
-
-	private List<String> along(String holder, InstalledNow now) {
-		return new TreeMap<>(mods).entrySet().stream().filter(one -> one.getValue().in().equals(holder) && !now.has(one.getKey()))
-				.map(one -> one.getValue().name().isEmpty() ? one.getKey() : one.getValue().name()).toList();
 	}
 
 	/** This record with what another one lists besides. */

@@ -105,6 +105,28 @@ class SettlingTest {
 	/** Each round finds one more of them broken, and one jar may bundle a thousand. */
 	@Test
 	void modsThatBreakOneAfterAnotherEndWithTheirJar() throws Exception {
+		addChain();
+		add("fine", TranslationFixture.mod("fine", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("fine"), loaded(outcome));
+		assertEquals(61, outcome.resolution().disabled().size());
+		assertTrue(rounds <= Settling.PATIENCE + 2, rounds + " rounds");
+		assertTrue(disabled(outcome).get("chain").contains("its jar also holds m"), disabled(outcome).get("chain"));
+	}
+
+	/** What one jar uses up of the patience is not taken from another. */
+	@Test
+	void aModBesideSuchAJarLosesOnlyWhatIsBroken() throws Exception {
+		addChain();
+		add("aaa", TranslationFixture.mod("aaa", CONFIG).text("shared.json", EMPTY));
+		add("honest", TranslationFixture.mod("honest", "").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("addon", "1", "addon.jar"))
+				.bytes("addon.jar", TranslationFixture.mod("honest_addon", CONFIG).text("shared.json", EMPTY).toBytes()));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("aaa", "honest"), loaded(outcome));
+		assertTrue(disabled(outcome).get("honest_addon").contains("same name as one of aaa"), disabled(outcome).get("honest_addon"));
+	}
+
+	private void addChain() throws IOException {
 		TestJars chain = TranslationFixture.mod("chain", "");
 		List<String> entries = new ArrayList<>();
 		for (int i = 0; i < 60; i++) {
@@ -115,11 +137,5 @@ class SettlingTest {
 			entries.add(TranslationFixture.bundle("m" + i, "1", path).replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", ""));
 		}
 		add("chain", chain.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
-		add("fine", TranslationFixture.mod("fine", ""));
-		Settling.Outcome outcome = settle();
-		assertEquals(List.of("fine"), loaded(outcome));
-		assertEquals(61, outcome.resolution().disabled().size());
-		assertTrue(rounds <= Settling.PATIENCE + 2, rounds + " rounds");
-		assertTrue(disabled(outcome).get("chain").contains("its jar also holds m"), disabled(outcome).get("chain"));
 	}
 }

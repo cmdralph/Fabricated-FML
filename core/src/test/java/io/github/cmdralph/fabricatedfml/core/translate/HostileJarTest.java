@@ -310,7 +310,7 @@ class HostileJarTest {
 		Path folderOnly = Files.write(folder.resolve("folder.jar"), TestJars.create().bytes(TestPlatform.METADATA + "/", new byte[0]).toBytes());
 		assertFalse(Discovery.isCandidate(folderOnly, TestPlatform.PLATFORM));
 		discovery.add(folderOnly);
-		assertTrue(discovery.refused().get(0).reason().contains("is not a file"), discovery.refused().toString());
+		assertEquals(List.of("folder.jar"), discovery.refused().stream().map(Discovery.Refused::file).toList());
 		Path hidden = Files.write(folder.resolve("hidden.jar"), mod("hidden", "").bytes("fabric.mod.json/", new byte[0]).toBytes());
 		assertTrue(Discovery.isCandidate(hidden, TestPlatform.PLATFORM));
 	}

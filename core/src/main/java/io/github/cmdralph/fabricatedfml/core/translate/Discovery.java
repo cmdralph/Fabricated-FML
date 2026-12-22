@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +34,7 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 /** Finds the platform's mods among jars, and what they bundle. Reads bytes only, each jar behind {@link SafeArchive}. */
 public final class Discovery {
 	private static final String FABRIC_METADATA = "fabric.mod.json";
+	private static final String MANIFEST = "META-INF/MANIFEST.MF";
 	private static final int MAX_DEPTH = 8;
 	// For all that one jar in the mods folder bundles, at any depth.
 	private static final int MAX_BUNDLED = 1024;
@@ -64,6 +66,8 @@ public final class Discovery {
 	private int bundledJars;
 	private long bundledBytes;
 	private int descriptions;
+	/** Of a jar that is no mod itself: what in it isn't supported. */
+	private String libraryProblem;
 
 	public Discovery(Platform platform, TranslationCache cache) {
 		this.platform = platform;
@@ -71,14 +75,25 @@ public final class Discovery {
 	}
 
 	/**
-	 * Whether a jar is for this platform and has no Fabric side, which would be the one to use. It only looks the names up:
-	 * a jar that is for the platform but isn't safe to read has to be refused by {@link #add}, not passed over.
+	 * Whether a jar is for this platform and has no Fabric side, which would be the one to use. It only looks for what marks
+	 * one: a jar that is for the platform but isn't safe to read has to be refused by {@link #add}, not passed over.
 	 */
 	public static boolean isCandidate(Path jar, Platform platform) {
 		try (ZipFile zip = new ZipFile(jar.toFile())) {
-			return hasFile(zip, platform.metadataPath()) && !hasFile(zip, FABRIC_METADATA);
+			if (hasFile(zip, FABRIC_METADATA)) return false;
+			return hasFile(zip, platform.metadataPath()) || platform.unsupported().keySet().stream().anyMatch(name -> hasFile(zip, name)) || hasKind(zip);
 		} catch (IOException | IllegalArgumentException e) {
 			return false; // no jar, so nothing says whose it is
+		}
+	}
+
+	/** A library or a part of the platform's launcher says what it is in its manifest. */
+	private static boolean hasKind(ZipFile zip) throws IOException {
+		ZipEntry entry = zip.getEntry(MANIFEST);
+		if (entry == null) return false;
+		try (InputStream in = zip.getInputStream(entry)) {
+			Attributes attributes = attributes(in.readNBytes(MAX_MANIFEST + 1));
+			return attributes != null && attributes.getValue("FMLModType") != null;
 		}
 	}
 
@@ -126,6 +141,11 @@ public final class Discovery {
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			// What it bundles is kept under its hash, also for later launches.
 			if (!cache.sha256(jar).equals(sha)) throw new ArchiveException("it changed while the game was starting; start the game again");
+			if (!archive.contains(platform.metadataPath())) {
+				libraryProblem = unsupportedFile(archive);
+				nested(archive, sha, name, null, 1);
+				throw new ArchiveException(libraryProblem != null ? libraryProblem : "it is a library and no mod, which isn't supported yet");
+			}
 			Candidate candidate = candidate(archive, name, false);
 			if (candidate == null) return;
 			mods.add(new ModJar(candidate, jar, sha));
@@ -162,9 +182,7 @@ public final class Discovery {
 	}
 
 	private static String metadata(SafeArchive archive, Platform platform) throws ArchiveException {
-		byte[] data = archive.read(platform.metadataPath(), ModsTomlParser.MAX_LENGTH);
-		if (data == null) throw new ArchiveException("its " + platform.metadataPath() + " is not a file");
-		return new String(data, StandardCharsets.UTF_8);
+		return new String(archive.read(platform.metadataPath(), ModsTomlParser.MAX_LENGTH), StandardCharsets.UTF_8);
 	}
 
 	/** Counts what is about to be parsed: a jar may list one it bundles again and again. */
@@ -175,19 +193,21 @@ public final class Discovery {
 	}
 
 	private static String jarVersion(SafeArchive archive) throws IOException {
-		if (!archive.contains("META-INF/MANIFEST.MF")) return null;
+		if (!archive.contains(MANIFEST)) return null;
 		try {
-			byte[] manifest = archive.readStart("META-INF/MANIFEST.MF", MAX_MANIFEST + 1);
-			// The version is in the first section; a large manifest's others, one for each entry, take long to parse.
-			int length = firstSection(manifest);
-			if (length > MAX_MANIFEST) return null;
-			return new Manifest(new ByteArrayInputStream(manifest, 0, length)).getMainAttributes()
-					.getValue(Attributes.Name.IMPLEMENTATION_VERSION);
+			Attributes attributes = attributes(archive.readStart(MANIFEST, MAX_MANIFEST + 1));
+			return attributes == null ? null : attributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION);
 		} catch (ArchiveException e) {
 			throw e;
 		} catch (IOException e) {
 			return null; // a manifest nobody can read names no version
 		}
+	}
+
+	/** Those of a manifest's first section: a large one's others, one for each entry, take long to parse. Null when even that is too long. */
+	private static Attributes attributes(byte[] manifest) throws IOException {
+		int length = firstSection(manifest);
+		return length > MAX_MANIFEST ? null : new Manifest(new ByteArrayInputStream(manifest, 0, length)).getMainAttributes();
 	}
 
 	/** How many bytes the manifest's main section takes, with the empty line that ends it. */
@@ -229,8 +249,11 @@ public final class Discovery {
 				} else {
 					bundled.add(new NestedJars.Found<>(jar, name, new Library(stored, parent)));
 					String reason = unsupportedFile(inner);
-					if (reason != null) {
-						unsupported.putIfAbsent(parent, "of " + name.substring(name.lastIndexOf(" > ") + 3) + ", which it bundles: " + reason);
+					if (reason != null) reason = "its bundled jar " + name.substring(name.lastIndexOf(" > ") + 3) + " can't be used: " + reason;
+					if (reason != null && parent == null) {
+						if (libraryProblem == null) libraryProblem = reason;
+					} else if (reason != null) {
+						unsupported.putIfAbsent(parent, reason);
 						mods.removeIf(mod -> mod.candidate().equals(parent));
 					}
 				}

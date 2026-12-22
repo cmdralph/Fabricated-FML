@@ -71,7 +71,7 @@ final class AccessorCheck {
 				&& NAME.matcher(clipped(method.name)).matches();
 		String name = factory ? "<init>" : targetName(invoker, METHOD_PREFIXES);
 		if (name == null) return;
-		String desc = mixin.retypeMethod(method.desc, target.name());
+		String desc = mixin.retypeMethod(method.desc, target.name(), context.budget());
 		if (name.equals("<init>")) {
 			if (!isStatic) report("makes an object but is not static", null);
 			String constructor = "<init>" + Type.getMethodDescriptor(Type.VOID_TYPE, Type.getArgumentTypes(desc));

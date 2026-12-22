@@ -73,8 +73,10 @@ final class CheckContext {
 	/** Whether one of the mixins gives the target a method of this name. */
 	boolean addsMethod(String target, String name) {
 		String prefix = name + "(";
-		return added.getOrDefault(target, Map.of()).values().stream()
-				.anyMatch(entries -> entries.stream().anyMatch(entry -> entry.startsWith(prefix)));
+		return added.getOrDefault(target, Map.of()).values().stream().anyMatch(entries -> {
+			budget.spend(1L + entries.size());
+			return entries.stream().anyMatch(entry -> entry.startsWith(prefix));
+		});
 	}
 
 	/**

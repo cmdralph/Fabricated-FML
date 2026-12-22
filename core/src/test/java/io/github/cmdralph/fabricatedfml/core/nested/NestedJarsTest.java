@@ -37,6 +37,14 @@ class NestedJarsTest {
 		assertEquals(List.of(), NestedJars.parse("{\"jars\":[]}"));
 	}
 
+	/** As in Kotlin for Forge. */
+	@Test
+	void aGroupMayBeEmptyButNotMissing() throws MetadataException {
+		String json = json("[1,)", "1", "a.jar");
+		assertEquals("", NestedJars.parse(json.replace("\"g\"", "\"\"")).get(0).group());
+		assertThrows(MetadataException.class, () -> NestedJars.parse(json.replace("\"group\":\"g\",", "")));
+	}
+
 	@Test
 	void refusesPathsLeavingTheJar() {
 		for (String path : List.of("../a.jar", "a/../../b.jar", "/etc/a.jar", "C:/a.jar", "a\\\\..\\\\b.jar", "a//b.jar", "./a.jar",

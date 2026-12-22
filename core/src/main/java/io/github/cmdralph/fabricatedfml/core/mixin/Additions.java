@@ -20,38 +20,53 @@ public final class Additions {
 		if (mixin == null) throw new IllegalArgumentException(name + " is not a mixin");
 		boolean isInterface = mixin.kind() != MixinClass.Kind.CLASS;
 		Map<String, List<String>> additions = new LinkedHashMap<>();
-		for (String target : mixin.targets()) additions.put(target, of(mixin, target, isInterface));
+		Budget unlimited = new Budget(Long.MAX_VALUE);
+		for (String target : mixin.targets()) additions.put(target, of(mixin, target, isInterface, unlimited, unlimited));
 		return additions;
 	}
 
-	static List<String> of(MixinClass mixin, String target, boolean targetIsInterface) {
+	/**
+	 * @param length pays for the characters of what is added
+	 * @param work   pays for looking through the mixin
+	 */
+	static List<String> of(MixinClass mixin, String target, boolean targetIsInterface, Budget length, Budget work) {
 		List<String> additions = new ArrayList<>();
+		length.spend(1L + target.length());
+		List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
+		work.spend(1L + soft.size());
 		// An accessor mixin is itself the interface the target gets; any other mixin passes its own interfaces on.
 		if (mixin.kind() == MixinClass.Kind.ACCESSOR) {
+			length.spend(1L + mixin.name().length());
 			additions.add(mixin.name());
 		} else {
 			additions.addAll(mixin.node().interfaces);
-			for (MixinClass.SoftInterface soft : mixin.softInterfaces()) additions.add(soft.name());
+			soft.forEach(one -> additions.add(one.name()));
+			for (String type : additions) length.spend(1L + type.length());
 			for (FieldNode field : mixin.node().fields) {
 				if ((field.access & Opcodes.ACC_SYNTHETIC) != 0 || Annotations.mixin(field, "Shadow") != null) continue;
-				additions.add(field.name + ":" + mixin.retypeField(field.desc, target));
+				length.spend(2L + field.name.length());
+				additions.add(field.name + ":" + mixin.retypeField(field.desc, target, length));
 			}
 		}
-		for (MethodNode method : mixin.node().methods) method(mixin, target, targetIsInterface, method, additions);
+		for (MethodNode method : mixin.node().methods) {
+			if (!isAdded(method, targetIsInterface)) continue;
+			work.spend(1L + soft.size());
+			length.spend(1L + method.name.length());
+			String name = method.name;
+			for (MixinClass.SoftInterface one : soft) {
+				if (!one.prefix().isEmpty() && name.startsWith(one.prefix())) name = name.substring(one.prefix().length());
+			}
+			additions.add(name + mixin.retypeMethod(method.desc, target, length));
+		}
 		return additions;
 	}
 
-	private static void method(MixinClass mixin, String target, boolean targetIsInterface, MethodNode method, List<String> additions) {
+	private static boolean isAdded(MethodNode method, boolean targetIsInterface) {
 		// A lambda; one that isn't private is a member marked so for Mixin to take it although it is static.
 		boolean lambda = (method.access & Opcodes.ACC_SYNTHETIC) != 0 && (method.access & Opcodes.ACC_PRIVATE) != 0;
 		if (lambda || method.name.startsWith("<") || InjectorType.annotation(method) != null
-				|| Annotations.mixin(method, "Shadow") != null || Annotations.mixin(method, "Overwrite") != null) return;
+				|| Annotations.mixin(method, "Shadow") != null || Annotations.mixin(method, "Overwrite") != null) return false;
 		boolean abstractOnly = (method.access & Opcodes.ACC_ABSTRACT) != 0 && !MixinClass.isAccessor(method);
-		if (abstractOnly && !targetIsInterface) return;
-		String name = method.name;
-		for (MixinClass.SoftInterface soft : mixin.softInterfaces()) {
-			if (!soft.prefix().isEmpty() && name.startsWith(soft.prefix())) name = name.substring(soft.prefix().length());
-		}
-		additions.add(name + mixin.retypeMethod(method.desc, target));
+		return !abstractOnly || targetIsInterface;
 	}
 }

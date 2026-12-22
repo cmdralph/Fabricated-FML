@@ -141,6 +141,7 @@ final class InjectorCheck {
 			Selector selector = Selector.parse(mixin.resolve(written), false, context.budget());
 			if (selector == null || selector.name() == null) continue;
 			if (context.addsMethod(target.name(), selector.name())) return "one of the mod's mixins adds it";
+			context.budget().spend(target.info().methods().size());
 			String prefix = selector.name() + "(";
 			if (target.info().methods().keySet().stream().anyMatch(entry -> entry.startsWith(prefix) && target.isAddition(entry))) {
 				return "a mixin adds it";
@@ -176,7 +177,7 @@ final class InjectorCheck {
 		if (type == InjectorType.INJECT && Annotations.flag(injector, "cancellable") && method.name.equals("<init>")) {
 			report(Failure.MIXIN, name() + " is cancellable, which Mixin refuses in a constructor", null);
 		}
-		context.budget().spend(handler.desc.length());
+		context.budget().spend(mixin.retypedLength(handler.desc, target.name()));
 		HandlerSignature signature = new HandlerSignature(mixin, target.name(), handler, method);
 		for (AbstractInsnNode insn : found) {
 			context.budget().spend(handler.desc.length());

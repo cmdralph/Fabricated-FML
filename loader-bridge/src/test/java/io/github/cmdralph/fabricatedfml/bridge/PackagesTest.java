@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -34,8 +35,9 @@ class PackagesTest {
 			Path root = jar.getPath("/");
 			Files.createDirectories(root.resolve("net/minecraft/world"));
 			assertTrue(LoaderBridge.hasPackage(List.of(root), "net.minecraft"));
-			for (String odd : List.of("net.mine", "net/minecraft", "..", "/", "net..minecraft", "\0", "a:b", " ", "net.minecraft\n", "x".repeat(100_000))) {
+			for (String odd : List.of("net.mine", "net/minecraft", "..", "/", "net..minecraft", "\0", "a:b", " ", "net.minecraft\n", "x\ud800", "\udc00y", "x".repeat(100_000))) {
 				assertFalse(LoaderBridge.hasPackage(List.of(root), odd));
+				assertNull(LoaderBridge.roots(List.of(root)).read(odd));
 			}
 		}
 	}

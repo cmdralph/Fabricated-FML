@@ -2,18 +2,29 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
 /** Finds the mixin configs that Fabric Loader or Mixin would stop the game for, whatever is in them. */
 public final class MixinConfigs {
 	private MixinConfigs() {
+	}
+
+	/**
+	 * A mod's configs that will be applied: not those that ask for a mod that isn't there, and of a name listed again the
+	 * first. NeoForge does the same, and Fabric Loader stops at any name that comes twice.
+	 */
+	static List<MixinConfig> applied(ModFile file, Set<String> loaded) {
+		Set<String> names = new HashSet<>();
+		return file.mixins().stream().filter(config -> loaded.containsAll(config.requiredMods()) && names.add(config.config())).toList();
 	}
 
 	/**
@@ -33,7 +44,7 @@ public final class MixinConfigs {
 			} catch (MetadataException e) {
 				unfit.putIfAbsent(mod.candidate(), e.getMessage());
 			}
-			for (MixinConfig config : mod.file().mixins()) {
+			for (MixinConfig config : applied(mod.file(), loaded)) {
 				String owner = owners.get(config.config());
 				if (owner != null) unfit.putIfAbsent(mod.candidate(), sameName(config, owner));
 			}
@@ -45,13 +56,14 @@ public final class MixinConfigs {
 	 * Those of the mods with a config of the same name as another's, with the reason. For mods that can all be loaded
 	 * otherwise: one that can't must not keep a name from the one it belongs to.
 	 *
-	 * @param mods in load order: the first keeps the name
+	 * @param mods   in load order: the first keeps the name
+	 * @param loaded the ids of all mods that will be loaded
 	 */
-	static Map<Candidate, String> clashes(List<ModJar> mods) {
+	static Map<Candidate, String> clashes(List<ModJar> mods, Set<String> loaded) {
 		Map<Candidate, String> clashes = new LinkedHashMap<>();
 		Map<String, String> owners = new HashMap<>();
 		for (ModJar mod : mods) {
-			for (MixinConfig config : mod.file().mixins()) {
+			for (MixinConfig config : applied(mod.file(), loaded)) {
 				String owner = owners.putIfAbsent(config.config(), mod.file().first().id());
 				if (owner != null) clashes.putIfAbsent(mod.candidate(), sameName(config, owner));
 			}

@@ -33,11 +33,11 @@ public final class FabricMetadata {
 	 */
 	public static List<String> write(ModFile file, Platform platform, String tweaker, Set<String> loaded) throws MetadataException {
 		Map<String, List<String>> configs = new TreeMap<>();
-		for (MixinConfig mixin : file.mixins()) {
+		for (MixinConfig mixin : MixinConfigs.applied(file, loaded)) {
 			String behaviour = mixin.behaviorVersion() == null ? platform.defaultMixin() : mixin.behaviorVersion();
 			String loader = platform.loaderFor(behaviour);
 			if (loader == null) throw new MetadataException("its mixins ask for Mixin " + behaviour + ", which " + platform.name() + " no longer supports");
-			if (loaded.containsAll(mixin.requiredMods())) configs.computeIfAbsent(loader, key -> new ArrayList<>()).add(mixin.config());
+			configs.computeIfAbsent(loader, key -> new ArrayList<>()).add(mixin.config());
 		}
 		String usual = platform.loaderFor(platform.defaultMixin());
 		Mod first = file.first();

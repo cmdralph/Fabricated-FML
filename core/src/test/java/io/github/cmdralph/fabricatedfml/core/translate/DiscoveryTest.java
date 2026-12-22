@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,7 +142,27 @@ class DiscoveryTest {
 		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", library)));
 		discovery.add(jar("other.jar", mod("other", "")));
 		assertEquals(List.of("other"), ids());
-		assertEquals(List.of("of inner.jar, which it bundles: it changes classes itself"), List.copyOf(discovery.unsupported().values()));
+		assertEquals(List.of("its bundled jar inner.jar can't be used: it changes classes itself"), List.copyOf(discovery.unsupported().values()));
+	}
+
+	/** Kotlin for Forge is one: no mod itself, but it brings a mod language and a mod others ask for. */
+	@Test
+	void aLibraryForThePlatformIsNotPassedOverInSilence() throws IOException {
+		byte[] library = TestJars.create().text("META-INF/services/api.Processor", "x").toBytes();
+		String kind = "Manifest-Version: 1.0\nFMLModType: LIBRARY\n\n";
+		Path plain = jar("plain.jar", TestJars.create().text("META-INF/MANIFEST.MF", kind));
+		Path language = jar("language.jar", TestJars.create().text("META-INF/MANIFEST.MF", kind).text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", library));
+		Path service = jar("service.jar", TestJars.create().text("META-INF/services/api.Processor", "x"));
+		Path other = jar("other.jar", TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n\n"));
+		Path both = jar("both.jar", TestJars.create().text("META-INF/MANIFEST.MF", kind).text("fabric.mod.json", "{}"));
+		assertEquals(List.of(true, true, true, false, false),
+				Stream.of(plain, language, service, other, both).map(jar -> Discovery.isCandidate(jar, TestPlatform.PLATFORM)).toList());
+		Stream.of(plain, language, service).forEach(discovery::add);
+		assertEquals(List.of(), ids());
+		assertEquals(List.of("the jar can't be used: it is a library and no mod, which isn't supported yet",
+				"the jar can't be used: its bundled jar inner.jar can't be used: it changes classes itself",
+				"the jar can't be used: it changes classes itself"), discovery.refused().stream().map(Discovery.Refused::reason).toList());
+		assertEquals(List.of(), discovery.libraries(List.of(), new HashMap<>()));
 	}
 
 	@Test
