@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -56,6 +58,17 @@ class DiscoveryTest {
 		assertFalse(Discovery.isCandidate(jar("both.jar", mod("b", "").fabricModJson(TestJars.modJson("b", "1", ""))), TestPlatform.PLATFORM));
 		assertFalse(Discovery.isCandidate(jar("other.jar", TestJars.create().text("x", "y")), TestPlatform.PLATFORM));
 		assertFalse(Discovery.isCandidate(Files.writeString(folder.resolve("text.jar"), "no jar"), TestPlatform.PLATFORM));
+	}
+
+	/** No jar is to blame for a cache that can't be written, so none is left out for it. */
+	@Test
+	void aCacheThatCantBeWrittenIsNoFaultOfTheJar() throws IOException {
+		Path nested = folder.resolve("game/.fabricated-fml/cache/v1/nested");
+		Files.delete(nested);
+		Files.writeString(nested, "in the way");
+		Path jar = jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", mod("inner", "").toBytes()));
+		assertThrows(CacheException.class, () -> discovery.add(jar));
+		assertEquals(List.of(), discovery.refused());
 	}
 
 	@Test
