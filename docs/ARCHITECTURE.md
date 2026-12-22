@@ -72,3 +72,5 @@ found, the rest is translated again without it; each such round has entries of i
 `scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>`, then runs Gradle. The
 result is in `neoforge/<version>/build/libs/`. `scripts/boot.sh <version> <run>` proves it in the game ([`ci/runs.tsv`](../ci/runs.tsv)).
 `scripts/api-check.sh` counts what the platform APIs, and our runtime library, still miss of the game.
+`ci/corpus.py` pins and fetches the real mods we measure by, and `scripts/seams.sh` ranks NeoForge's hooks by how many of them need
+each ([`SEAMS.md`](SEAMS.md)).
