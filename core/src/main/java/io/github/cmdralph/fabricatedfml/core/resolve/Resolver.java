@@ -81,14 +81,17 @@ public final class Resolver {
 	 *
 	 * @param loaded   in load order
 	 * @param others   the jars that aren't there
+	 * @param refused  the mods of jars that can't be used at all, with the reason, of which the result says nothing
 	 * @param unusable what is wrong with some of the others, whatever else is there
 	 * @param faults   what was found wrong with others beside those that are there
 	 */
-	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> unusable,
-			Map<Candidate, String> faults, Environment environment) {
+	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> refused,
+			Map<Candidate, String> unusable, Map<Candidate, String> faults, Environment environment) {
 		List<Candidate> out = others.stream().sorted(BY_ID).toList();
-		Names names = Names.of(Stream.concat(loaded.stream(), out.stream()).sorted(BY_ID).toList());
-		Explanation explanation = new Explanation(loaded, out, environment, names);
+		Map<Candidate, String> known = new LinkedHashMap<>();
+		refused.keySet().stream().sorted(BY_ID).forEach(candidate -> known.put(candidate, refused.get(candidate)));
+		Names names = Names.of(Stream.of(loaded, out, known.keySet()).flatMap(Collection::stream).sorted(BY_ID).toList());
+		Explanation explanation = new Explanation(loaded, out, known, environment, names);
 		explanation.explain(unusable, faults);
 		List<Rejection> disabled = new ArrayList<>();
 		explanation.reasons().forEach((candidate, reason) -> disabled.add(new Rejection(candidate, reason)));
@@ -112,9 +115,6 @@ public final class Resolver {
 		return newer || versions.size() > before.size();
 	}
 
-	private static Map<String, String> versions(List<Candidate> loaded) {
-		Map<String, String> versions = new HashMap<>();
-		for (Candidate candidate : loaded) candidate.file().mods().forEach(mod -> versions.put(mod.id(), mod.version()));
 	/** Those of the first that aren't among the others, where one of their mods is in a newer version. */
 	public static List<Candidate> outdated(List<Candidate> loaded, List<Candidate> now) {
 		Map<String, String> versions = versions(now);
@@ -123,6 +123,9 @@ public final class Resolver {
 				.anyMatch(mod -> versions.containsKey(mod.id()) && Versions.compare(versions.get(mod.id()), mod.version()) > 0)).toList();
 	}
 
+	private static Map<String, String> versions(List<Candidate> loaded) {
+		Map<String, String> versions = new HashMap<>();
+		for (Candidate candidate : loaded) candidate.file().mods().forEach(mod -> versions.put(mod.id(), mod.version()));
 		return versions;
 	}
 

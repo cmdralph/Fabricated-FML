@@ -9,12 +9,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
-import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
-import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 
 /**
  * Why each jar that isn't there can't be loaded beside those that are. What came up while they were sorted out doesn't
@@ -38,13 +37,18 @@ final class Explanation {
 	private final Map<String, List<Need>> missed = new HashMap<>();
 	private final Map<Candidate, String> reasons = new LinkedHashMap<>();
 	private final Map<Candidate, Candidate> replaced = new LinkedHashMap<>();
-	private final Map<String, String> causes = new HashMap<>();
+	private final Map<Candidate, String> refused;
+	private final Map<Candidate, String> causes = new HashMap<>();
 	private final Deque<Candidate> open = new ArrayDeque<>();
 
-	/** @param out the others, in the order they are told of */
-	Explanation(List<Candidate> loaded, List<Candidate> out, Environment environment, Names names) {
+	/**
+	 * @param out     the others, in the order they are told of
+	 * @param refused the mods of jars that can't be used at all, with the reason; they aren't among the others
+	 */
+	Explanation(List<Candidate> loaded, List<Candidate> out, Map<Candidate, String> refused, Environment environment, Names names) {
 		this.loaded = loaded;
 		this.out = out;
+		this.refused = refused;
 		this.environment = environment;
 		this.names = names;
 		for (Candidate candidate : loaded) {
@@ -55,9 +59,9 @@ final class Explanation {
 				}
 			}
 		}
-		for (Candidate candidate : out) {
+		Stream.concat(out.stream(), refused.keySet().stream()).forEach(candidate -> {
 			for (Mod mod : candidate.file().mods()) providers.computeIfAbsent(mod.id(), id -> new ArrayList<>()).add(candidate);
-		}
+		});
 	}
 
 	private boolean counts(Dependency dependency) {
@@ -78,6 +82,7 @@ final class Explanation {
 			else if (faults.containsKey(candidate)) give(candidate, faults.get(candidate));
 			else given(candidate, beside(candidate, copy));
 		}
+		refused.forEach(this::gone);
 		follow();
 		List<Candidate> left = left();
 		if (left.size() <= MAX_TRIED) left.forEach(candidate -> given(candidate, circle(candidate)));
@@ -119,17 +124,20 @@ final class Explanation {
 	}
 
 	private void gone(Candidate candidate, String cause) {
-		for (Mod mod : candidate.file().mods()) causes.putIfAbsent(mod.id(), Survivors.bounded(cause));
+		causes.put(candidate, Survivors.bounded(cause));
 		open.add(candidate);
 	}
 
 	/** Those that need one that has a reason not to be there. */
 	private void follow() {
 		while (!open.isEmpty()) {
-			for (Mod mod : open.remove().file().mods()) {
+			Candidate gone = open.remove();
+			String cause = causes.get(gone);
+			for (Mod mod : gone.file().mods()) {
 				for (Need need : missed.getOrDefault(mod.id(), List.of())) {
 					if (reasons.containsKey(need.candidate()) || replaced.containsKey(need.candidate())) continue;
-					String cause = causes.get(mod.id());
+					// An older copy is often left there as well, but isn't the one that is missed.
+					if (!Rules.isIn(need.dependency(), mod.version())) continue;
 					reasons.put(need.candidate(), Rules.disabled(names, need.mod(), mod.id(), cause));
 					gone(need.candidate(), cause);
 				}
@@ -187,12 +195,7 @@ final class Explanation {
 	private boolean isInFolder(Dependency dependency) {
 		for (Candidate candidate : providers.getOrDefault(dependency.id(), List.of())) {
 			for (Mod mod : candidate.file().mods()) {
-				if (!mod.id().equals(dependency.id())) continue;
-				try {
-					if (Versions.matches(dependency.range(), mod.version())) return true;
-				} catch (MetadataException e) {
-					return true;
-				}
+				if (mod.id().equals(dependency.id()) && Rules.isIn(dependency, mod.version())) return true;
 			}
 		}
 		return false;
@@ -222,8 +225,10 @@ final class Explanation {
 			Candidate other = broken.get(candidate.jar());
 			String reason = rejected.get(candidate);
 			if (reason == null && other != null) reason = Resolver.alsoHolding(other, reasons.get(other));
-			reasons.put(candidate, reason == null ? hurt : reason);
+			given(candidate, reason);
 		}
+		follow();
+		for (Candidate candidate : left) reasons.putIfAbsent(candidate, hurt);
 	}
 
 	/** What the mods that are there advise against, and those that are there more than once. */

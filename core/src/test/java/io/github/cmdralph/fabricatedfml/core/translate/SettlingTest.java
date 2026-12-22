@@ -63,6 +63,16 @@ class SettlingTest {
 		}
 	}
 
+	@Test
+	void whoNeedsAModOfAJarThatCantBeUsedIsToldWhy() throws Exception {
+		discovery.add(Files.write(folder.resolve("lib.jar"), TranslationFixture.mod("lib", "")
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("inner", "1", "inner.jar")).toBytes()));
+		assertEquals(1, discovery.refused().size());
+		discovery.add(Files.write(folder.resolve("user.jar"), TranslationFixture.mod("user", "[[dependencies.user]]\nmodId = \"lib\"\n").toBytes()));
+		String reason = disabled(settle()).get("user");
+		assertTrue(reason.startsWith("user needs lib, which is disabled: ") && reason.endsWith(discovery.refused().get(0).reason()), reason);
+	}
+
 	private static List<String> loaded(Settling.Outcome outcome) {
 		return outcome.resolution().loaded().stream().map(one -> one.file().first().id()).toList();
 	}

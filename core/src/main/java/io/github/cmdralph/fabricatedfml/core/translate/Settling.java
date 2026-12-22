@@ -102,7 +102,9 @@ public final class Settling {
 		}
 		Set<Candidate> others = new LinkedHashSet<>(unusable.keySet());
 		out(best).forEach(others::addAll);
-		return new Outcome(Resolver.explained(best.loaded(), others, unusable, faults, environment), best.mods(), best.libraries(), best.ids());
+		Map<Candidate, String> refused = new HashMap<>();
+		discovery.refused().forEach(jar -> jar.known().forEach(candidate -> refused.put(candidate, jar.reason())));
+		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, environment), best.mods(), best.libraries(), best.ids());
 	}
 
 	/**

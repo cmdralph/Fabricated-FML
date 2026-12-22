@@ -93,6 +93,15 @@ final class Rules {
 		};
 	}
 
+	/** Whether that version is as asked for, or it can't be told what is. */
+	static boolean isIn(Dependency dependency, String version) {
+		try {
+			return version.equals(Environment.NO_VERSION) || Versions.matches(dependency.range(), version);
+		} catch (MetadataException e) {
+			return true;
+		}
+	}
+
 	private static String wanted(String range) {
 		String words = Versions.describe(range);
 		return words.equals("any version") ? "" : " " + words;
