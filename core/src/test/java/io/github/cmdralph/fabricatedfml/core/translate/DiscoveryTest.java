@@ -127,6 +127,22 @@ class DiscoveryTest {
 		assertEquals(List.of(), discovery.libraries(List.of(discovery.mods().get(0).candidate()), new HashMap<>()));
 	}
 
+	/** A platform's table keeps no order, and the reason must not change from one launch to the next. */
+	@Test
+	void ofSeveralUnsupportedFilesTheFirstByNameIsTheReason() throws IOException {
+		Map<String, String> unsupported = new HashMap<>();
+		for (char name = 'a'; name <= 'h'; name++) unsupported.put("no/" + name, "reason " + name);
+		Platform platform = TestPlatform.PLATFORM;
+		Platform strict = new Platform(platform.id(), platform.name(), platform.version(), platform.minecraft(), platform.namespace(),
+				platform.metadataPath(), platform.loaders(), platform.mixinLevels(), platform.defaultMixin(), platform.modMarkers(),
+				platform.hookMarkers(), platform.tweakable(), platform.clientPackages(), platform.suppliedLibraries(), unsupported);
+		TestJars jar = mod("strict", "");
+		unsupported.keySet().forEach(name -> jar.text(name, "x"));
+		Discovery found = new Discovery(strict, new TranslationCache(folder.resolve("strict"), true, true));
+		found.add(jar("strict.jar", jar));
+		assertEquals(List.of("reason a"), List.copyOf(found.unsupported().values()));
+	}
+
 	@Test
 	void whatCantWorkIsRefusedWithTheReason() throws IOException {
 		discovery.add(jar("processor.jar", mod("processor", "").text("META-INF/services/api.Processor", "x")));

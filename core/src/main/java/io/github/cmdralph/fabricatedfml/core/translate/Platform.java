@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -36,7 +37,8 @@ public record Platform(String id, String name, String version, String minecraft,
 		tweakable = List.copyOf(tweakable);
 		clientPackages = List.copyOf(clientPackages);
 		suppliedLibraries = List.copyOf(suppliedLibraries);
-		unsupported = Map.copyOf(unsupported);
+		// By name, so that of two the same one is the reason at every launch.
+		unsupported = Collections.unmodifiableMap(new TreeMap<>(unsupported));
 	}
 
 	public static Platform parse(String text) throws JsonException {
