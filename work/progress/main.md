@@ -17,7 +17,8 @@
 | World guard | runs `guard`, `guard-confirmed`, `guard-client` |
 
 ## The corpus on 26.3, all mods in one server (22 December 2026)
-44 of 61 load without C2ME, which stops the game (bundled mods and refused jars count); translating takes 7 s, 0.7 s from the cache. What stops the rest:
+44 of 61 load without C2ME, which stops the game (bundled mods and refused jars count); translating takes 7 s, 0.7 s from the cache.
+What stops the rest:
 - Enum values added by a mod: Friends&Foes, Paraglider, Raided, SecurityCraft, Sophisticated Backpacks (and three that need them).
 - Mixins whose target only NeoForge has: ArPhEx, CreativeCore (PlayerRevive needs it), Stardew Fishing.
 - Their own mod language: Kotlin for Forge, KotlinLangForge. Class processors: LibX.
@@ -35,11 +36,16 @@
 - Adding constants to the game's enums is not supported, nor are FML's `dependencyOverrides`.
 - FML's early loading screen is left out.
 - The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
+- A broken library is checked again beside each add-on that has an access transformer, about a second each on the first launch.
+- A refused jar that ran out of time costs its 15 seconds again at each launch, and once more for its second chance.
+- Mods of one jar may be lost on account of one another: a jar that is out is tried again only as a whole.
+- Two jars that need each other's classes without saying so, together with a clash of libraries, may both stay out.
+- Several crafted jars together may use up another mod's share of memory. Data in pack overlays isn't counted in the ranking.
 - The corpus holds loaders (Sinytra Connector, Forgified Fabric API) and mods for NeoForge's launcher. They count against the 80 %.
 
 ## Unverified
 - `.github/workflows/check.yml` has never run on GitHub.
-- The mixin checker follows Mixin 0.17.5's bytecode; its verdicts were not compared with Mixin in a running game, except in `broken`.
+- The mixin checker was compared with Mixin 0.17.5 itself on 29 small cases outside the game, and in the game only in `broken`.
 - 1.20.1 was only link-checked, against Java 25's classes.
 - Windows, a disk that is really full, and a launcher that swaps a library.
 
