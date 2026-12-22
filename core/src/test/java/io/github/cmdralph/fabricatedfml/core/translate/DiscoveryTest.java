@@ -22,7 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
 import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
-import io.github.cmdralph.fabricatedfml.core.resolve.Fault;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 class DiscoveryTest {

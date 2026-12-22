@@ -12,7 +12,6 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
-import io.github.cmdralph.fabricatedfml.core.resolve.Fault;
 
 /** Finds the mixin configs that Fabric Loader or Mixin would stop the game for, whatever is in them. */
 public final class MixinConfigs {
@@ -60,13 +59,13 @@ public final class MixinConfigs {
 	 * @param mods   in load order: the first keeps the name
 	 * @param loaded the ids of all mods that will be loaded
 	 */
-	static Map<Candidate, Fault> clashes(List<ModJar> mods, Set<String> loaded) {
-		Map<Candidate, Fault> clashes = new LinkedHashMap<>();
+	static Map<Candidate, String> clashes(List<ModJar> mods, Set<String> loaded) {
+		Map<Candidate, String> clashes = new LinkedHashMap<>();
 		Map<String, Candidate> owners = new HashMap<>();
 		for (ModJar mod : mods) {
 			for (MixinConfig config : applied(mod.file(), loaded)) {
 				Candidate owner = owners.putIfAbsent(config.config(), mod.candidate());
-				if (owner != null) clashes.putIfAbsent(mod.candidate(), new Fault(sameName(config, owner.file().first().id()), Set.of(owner)));
+				if (owner != null) clashes.putIfAbsent(mod.candidate(), sameName(config, owner.file().first().id()));
 			}
 		}
 		return clashes;

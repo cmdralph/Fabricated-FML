@@ -122,10 +122,11 @@ class TranslationFixture {
 		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>());
 		Map<String, Translator.Translated> results = new LinkedHashMap<>();
 		List<Path> all = Stream.concat(discovery.mods().stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList();
-		try (OpenJars open = new OpenJars(all)) {
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(all, pool);
 			World world = new World(this::gameClass, ClassBytesSource.EMPTY, ((ClassBytesSource) fabric::get).or(open), tweaks, additions, this::fabricHas, packages::contains);
 			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts, limits);
-			for (Translator.Translated one : translator.translate(discovery.mods(), libraries, open, world, Set.of())) {
+			for (Translator.Translated one : translator.translate(discovery.mods(), discovery.mods(), libraries, open, world, Set.of())) {
 				results.put(one.mod().file().first().id(), one);
 			}
 		}

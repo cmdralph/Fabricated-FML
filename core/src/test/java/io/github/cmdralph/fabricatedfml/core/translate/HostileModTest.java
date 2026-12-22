@@ -562,11 +562,12 @@ class HostileModTest {
 	}
 
 	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery, Path... deletedLater) throws IOException {
-		try (OpenJars open = new OpenJars(discovery.mods().stream().map(ModJar::path).toList())) {
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(discovery.mods().stream().map(ModJar::path).toList(), pool);
 			for (Path jar : deletedLater) Files.delete(jar);
 			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 			return new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false))
-					.translate(discovery.mods(), List.of(), open, world, Set.of());
+					.translate(discovery.mods(), discovery.mods(), List.of(), open, world, Set.of());
 		}
 	}
 

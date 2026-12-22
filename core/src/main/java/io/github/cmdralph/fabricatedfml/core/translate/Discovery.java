@@ -307,26 +307,4 @@ public final class Discovery {
 		Set<Path> seen = new HashSet<>();
 		return selection.chosen().stream().map(NestedJars.Found::handle).filter(library -> seen.add(library.path())).toList();
 	}
-
-	/**
-	 * By the name of a jar in the mods folder: the mods of other jars whose copy of a library is used in place of one of
-	 * its own that isn't the same.
-	 *
-	 * @param used what {@link #libraries} gave for these jars
-	 */
-	Map<String, Set<Candidate>> replacedLibraries(List<Candidate> loaded, List<Library> used) {
-		Set<Candidate> alive = new HashSet<>(loaded);
-		Set<Library> chosen = new HashSet<>(used);
-		Map<List<String>, Library> byName = new HashMap<>();
-		for (NestedJars.Found<Library> found : bundled) {
-			if (chosen.contains(found.handle())) byName.put(List.of(found.jar().group(), found.jar().artifact()), found.handle());
-		}
-		Map<String, Set<Candidate>> replaced = new HashMap<>();
-		for (NestedJars.Found<Library> found : bundled) {
-			Library library = byName.get(List.of(found.jar().group(), found.jar().artifact()));
-			if (library == null || !alive.contains(found.handle().parent()) || library.path().equals(found.handle().path())) continue;
-			if (!library.parent().jar().equals(found.owner())) replaced.computeIfAbsent(found.owner(), jar -> new HashSet<>()).add(library.parent());
-		}
-		return replaced;
-	}
 }

@@ -55,6 +55,14 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 		return version == null ? fabric.get(FabricMetadata.fabricId(id)) : version;
 	}
 
+	/** The mod with this id among these, or null; its version is the one to compare with {@code range}. */
+	Survivors.Present find(String id, String range) {
+		String version = provided.get(id);
+		if (version != null) return new Survivors.Present(version, version);
+		version = fabric.get(id);
+		return version == null ? null : new Survivors.Present(compared(version, range), version);
+	}
+
 	/** The Fabric mods as the platform lists mods: under ids it accepts, with versions it can compare. */
 	public Map<String, String> fabricMods() {
 		Map<String, String> mods = new TreeMap<>();

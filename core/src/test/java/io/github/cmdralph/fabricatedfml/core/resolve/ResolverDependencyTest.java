@@ -214,7 +214,7 @@ class ResolverDependencyTest {
 
 	@Test
 	void whatNeedsAnUnusableModIsToldWhy() {
-		Resolution result = Resolver.resolve(List.of(jar("app", requires("core"))), Map.of(jar("core"), new Fault("it changes classes itself")), Mods.server());
+		Resolution result = Resolver.resolve(List.of(jar("app", requires("core"))), Map.of(jar("core"), "it changes classes itself"), Mods.server());
 		assertEquals(List.of("app", "core"), disabled(result));
 		assertEquals("it changes classes itself", reason(result, "core"));
 		assertEquals("APP (app) needs CORE (core), which is disabled: it changes classes itself", reason(result, "app"));

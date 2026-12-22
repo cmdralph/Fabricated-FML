@@ -56,8 +56,8 @@ final class LoadOrder {
 	 *
 	 * @param others the ids of what else is in FML's list, which a circle can go through
 	 */
-	static Map<Candidate, Fault> cycles(Collection<Candidate> jars, Set<String> others, Names names) {
-		Map<Candidate, Fault> caught = new LinkedHashMap<>();
+	static Map<Candidate, String> cycles(Collection<Candidate> jars, Set<String> others, Names names) {
+		Map<Candidate, String> caught = new LinkedHashMap<>();
 		List<Candidate> left = new ArrayList<>(jars);
 		for (int step = 0; ; step++) {
 			List<Circle> circles = circles(left, others);
@@ -65,20 +65,12 @@ final class LoadOrder {
 			for (Circle circle : circles) {
 				String reason = reason(circle.ids(), names);
 				Set<String> guilty = step < MAX_STEPS ? guilty(circle) : null;
-				Map<String, Fault> faults = new HashMap<>();
 				for (Candidate jar : circle.jars().values()) {
-					if (guilty != null && !guilty.contains(jar.jar())) continue;
-					caught.put(jar, faults.computeIfAbsent(jar.jar(), name -> new Fault(reason, others(circle, name))));
+					if (guilty == null || guilty.contains(jar.jar())) caught.put(jar, reason);
 				}
 			}
 			left.removeAll(caught.keySet());
 		}
-	}
-
-	/** The mods of other jars in a circle; none for one through more jars than real mods ever make, or each of them would list all others. */
-	private static Set<Candidate> others(Circle circle, String jar) {
-		if (circle.jars().values().stream().map(Candidate::jar).distinct().limit(MAX_TRIED + 1L).count() > MAX_TRIED) return Set.of();
-		return circle.jars().values().stream().filter(other -> !other.jar().equals(jar)).collect(Collectors.toSet());
 	}
 
 	private static String reason(List<String> circle, Names names) {

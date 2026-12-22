@@ -113,9 +113,10 @@ class TranslatorTest {
 		for (Path jar : jars) discovery.add(jar);
 		assertEquals(List.of(), discovery.refused());
 		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>());
-		try (OpenJars open = new OpenJars(Stream.concat(jars.stream(), libraries.stream().map(Discovery.Library::path)).toList())) {
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(Stream.concat(jars.stream(), libraries.stream().map(Discovery.Library::path)).toList(), pool);
 			ClassBytesSource mods = ((ClassBytesSource) fabric::get).or(open);
-			return translator.translate(discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of(), name -> false, name -> false), Set.of());
+			return translator.translate(discovery.mods(), discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of(), name -> false, name -> false), Set.of());
 		}
 	}
 

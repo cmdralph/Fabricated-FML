@@ -1,23 +1,28 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import io.github.cmdralph.fabricatedfml.core.config.Config;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
-import io.github.cmdralph.fabricatedfml.core.resolve.Fault;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolution;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
@@ -25,8 +30,9 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
 
 /**
- * Drops what can't work, and what needs it, until all that is left can. No mod is left out on account of another jar's
- * that isn't there in the end: such a mod gets another try, and all is decided again without the one that was to blame.
+ * Finds the mods that work together. First it drops what can't work, and what needs it, until all that is left can. A mod
+ * may only have been out because of one that is out now too, so at the end each jar that isn't there is tried beside those
+ * that are, whatever the reason was, and stays where that works.
  */
 public final class Settling {
 	/**
@@ -34,10 +40,6 @@ public final class Settling {
 	 * bundle a thousand mods of which each breaks the next, and each round looks at all mods again.
 	 */
 	static final int PATIENCE = 3;
-	/** The same for mods that others are left out for although they can't be loaded themselves. */
-	private static final int RESTARTS = 1;
-	/** How often one jar's mods may try again without another's: more often than those can be found at fault, and not for ever. */
-	private static final int RETURNS = PATIENCE + RESTARTS + 2;
 	private static final int MAX_NAMED = 3;
 
 	private final Discovery discovery;
@@ -45,20 +47,30 @@ public final class Settling {
 	private final Environment environment;
 	private final Map<String, String> taken;
 	private final Collection<String> ours;
+	private final Map<Candidate, ModJar> mods = new LinkedHashMap<>();
+	/** Those that aren't tried, with the reason. */
+	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
+	/** What was found wrong with the others, but for what the rules about their descriptions say. */
+	private final Map<Candidate, String> faults = new LinkedHashMap<>();
+	private Translation translation;
 
 	/** @param ids of all mods that will be there */
 	public record Outcome(Resolution resolution, List<Translated> mods, List<Library> libraries, Set<String> ids) {
+		private List<Candidate> loaded() {
+			return resolution.loaded();
+		}
 	}
 
 	/** Translates and checks the mods together. */
 	public interface Translation {
-		List<Translated> translate(List<ModJar> mods, List<Library> libraries, Set<String> ids)
+		/** @param checked those of the mods whose results are needed: all, or a few to see whether the others are worth the work */
+		List<Translated> translate(List<ModJar> mods, List<ModJar> checked, List<Library> libraries, Set<String> ids)
 				throws IOException, JsonException, ReflectiveOperationException;
 	}
 
 	/**
 	 * @param taken the names of mixin configs that are used already, with whose they are
-	 * @param ours  those of the platform's runtime and seams
+	 * @param ours  those of the platform's runtime and seams, needed or not
 	 */
 	public Settling(Discovery discovery, Platform platform, Environment environment, Map<String, String> taken, Collection<String> ours) {
 		this.discovery = discovery;
@@ -70,148 +82,201 @@ public final class Settling {
 
 	/** @param off the ids of mods the player turned off */
 	public Outcome settle(Collection<String> off, Translation translation) throws IOException, JsonException, ReflectiveOperationException {
-		Map<Candidate, Fault> unusable = new LinkedHashMap<>();
-		discovery.unsupported().forEach((candidate, reason) -> unusable.put(candidate, new Fault(reason)));
+		this.translation = translation;
+		unusable.putAll(discovery.unsupported());
 		for (ModJar mod : discovery.mods()) {
-			if (mod.file().mods().stream().anyMatch(one -> off.contains(one.id()))) {
-				unusable.put(mod.candidate(), new Fault("turned off in config/" + Config.FILE_NAME));
-			}
+			if (mod.file().mods().stream().anyMatch(one -> off.contains(one.id()))) unusable.put(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
+			else if (!unusable.containsKey(mod.candidate())) mods.put(mod.candidate(), mod);
 		}
-		Map<String, Tally> restarts = new HashMap<>();
-		Map<String, Tally> rounds = new HashMap<>();
-		Map<List<String>, Integer> returns = new HashMap<>();
-		Resolution resolution = resolve(unusable);
-		while (true) {
-			Map<Candidate, Fault> needless = needless(resolution, unusable.keySet());
-			if (!needless.isEmpty()) {
-				addTheirJars(needless, usable(unusable), restarts, RESTARTS);
-				unusable.putAll(needless);
-				resolution = resolve(unusable);
-				continue;
-			}
-			Outcome outcome = settle(resolution, unusable, rounds, translation);
-			giveBack(unusable, outcome.resolution(), returns);
-			resolution = resolve(unusable);
-			if (Set.copyOf(resolution.loaded()).equals(Set.copyOf(outcome.resolution().loaded()))) return outcome;
+		Outcome best = withOthers(attempt(null, mods.keySet(), true, faults).orElseThrow());
+		// What was dropped on the way may have decided who had to go for whom.
+		List<Candidate> innocent = mods.keySet().stream().filter(candidate -> !faults.containsKey(candidate)).toList();
+		List<Candidate> expected = resolve(new LinkedHashSet<>(innocent), Set.of(), new HashMap<>()).loaded();
+		if (!Set.copyOf(expected).equals(Set.copyOf(best.loaded())) && !Resolver.isBetter(best.loaded(), expected)) {
+			best = withOthers(attempt(null, innocent, true, faults).orElseThrow());
 		}
-	}
-
-	private List<ModJar> usable(Map<Candidate, Fault> unusable) {
-		return discovery.mods().stream().filter(mod -> !unusable.containsKey(mod.candidate())).toList();
-	}
-
-	private Resolution resolve(Map<Candidate, Fault> unusable) {
-		return Resolver.resolve(usable(unusable).stream().map(ModJar::candidate).toList(), unusable, environment);
-	}
-
-	/** @param unusable gets those found at fault */
-	private Outcome settle(Resolution resolved, Map<Candidate, Fault> unusable, Map<String, Tally> rounds, Translation translation)
-			throws IOException, JsonException, ReflectiveOperationException {
-		Map<Candidate, ModJar> mods = new HashMap<>();
-		for (ModJar mod : discovery.mods()) mods.put(mod.candidate(), mod);
-		Resolution resolution = resolved;
-		while (true) {
-			Map<Candidate, String> unfit = new LinkedHashMap<>();
-			Set<String> ids = ids(resolution);
-			List<ModJar> loading = resolution.loaded().stream().map(mods::get).toList();
-			List<Library> libraries = discovery.libraries(resolution.loaded(), unfit);
-			unfit.putAll(MixinConfigs.unfit(loading, platform, ids, taken, ours));
-			Map<Candidate, Fault> faults = new LinkedHashMap<>();
-			unfit.forEach((candidate, reason) -> faults.put(candidate, new Fault(reason)));
-			List<Translated> result = List.of();
-			if (faults.isEmpty()) {
-				result = translation.translate(loading, libraries, ids);
-				for (Translated one : result) {
-					if (!one.verdict().broken().isEmpty()) faults.put(one.mod().candidate(), fault(one));
-				}
-			}
-			if (faults.isEmpty()) faults.putAll(MixinConfigs.clashes(loading, ids));
-			if (faults.isEmpty()) return new Outcome(resolution, result, libraries, ids);
-			Substitutes substitutes = new Substitutes(resolution, ids, discovery.replacedLibraries(resolution.loaded(), libraries));
-			faults.replaceAll((candidate, fault) -> fault.and(substitutes.of(candidate)));
-			addTheirJars(faults, loading, rounds, PATIENCE);
-			unusable.putAll(faults);
-			resolution = Resolver.without(resolution, faults, environment);
-		}
-	}
-
-	private static Fault fault(Translated one) {
-		String problems = Verdict.shorten(one.verdict().broken());
-		if (one.copied().isEmpty()) return new Fault(problems);
-		String others = one.copied().stream().map(Candidate::source).sorted().limit(MAX_NAMED).collect(Collectors.joining(", "));
-		if (one.copied().size() > MAX_NAMED) others += " and others";
-		return new Fault("other copies of some of its classes are used, from " + others + ": " + problems, one.copied());
+		Set<Candidate> others = new LinkedHashSet<>(unusable.keySet());
+		out(best).forEach(others::addAll);
+		return new Outcome(Resolver.explained(best.loaded(), others, unusable, faults, environment), best.mods(), best.libraries(), best.ids());
 	}
 
 	/**
-	 * The mods others were left out for that aren't there themselves, each with why it isn't. One that is itself out on
-	 * account of such a mod may be there without that one, so it stays among the rest.
-	 *
-	 * @param known those that were found to be so before
+	 * Tries each jar that isn't there beside what is, until none of them fits any more. First only the new mods are looked
+	 * at, each time beside all that fitted before; whether the others still work then is seen once, for all of them.
 	 */
-	private static Map<Candidate, Fault> needless(Resolution resolution, Set<Candidate> known) {
-		Set<Candidate> loaded = new HashSet<>(resolution.loaded());
-		// Those in one circle share one set, of any length.
-		Set<Set<Candidate>> causes = Collections.newSetFromMap(new IdentityHashMap<>());
-		causes.addAll(resolution.because().values());
-		Set<Candidate> blamed = causes.stream().flatMap(Set::stream).filter(one -> !loaded.contains(one) && !known.contains(one)).collect(Collectors.toSet());
-		Map<Candidate, Fault> all = new LinkedHashMap<>();
-		for (Rejection rejection : resolution.disabled()) {
-			Candidate candidate = rejection.candidate();
-			if (blamed.contains(candidate)) all.put(candidate, new Fault(rejection.reason(), resolution.because().getOrDefault(candidate, Set.of())));
+	private Outcome withOthers(Outcome start) throws IOException, JsonException, ReflectiveOperationException {
+		Outcome best = start;
+		Map<Set<Candidate>, Outcome> harmful = new HashMap<>();
+		while (true) {
+			Outcome most = best;
+			List<Set<Candidate>> fitting = new ArrayList<>();
+			for (Set<Candidate> jar : out(best)) {
+				if (harmful.get(jar) == best) continue;
+				Outcome more = with(most, jar, false).orElse(null);
+				if (more == null) continue;
+				most = more;
+				fitting.add(jar);
+			}
+			if (fitting.isEmpty()) return best;
+			Outcome more = attempt(best, most.loaded(), true, new HashMap<>()).orElse(null);
+			best = more == null ? add(best, fitting, harmful) : more;
 		}
-		Map<Candidate, Fault> needless = new LinkedHashMap<>(all);
-		needless.values().removeIf(fault -> !loaded.containsAll(fault.because()));
-		if (needless.isEmpty()) all.entrySet().stream().findFirst().ifPresent(first -> needless.put(first.getKey(), first.getValue()));
-		return needless;
 	}
 
-	/** Lets those try again that are out on account of another jar's mod that isn't there either, and without that one. */
-	private static void giveBack(Map<Candidate, Fault> unusable, Resolution resolution, Map<List<String>, Integer> returns) {
-		Set<Candidate> loaded = Set.copyOf(resolution.loaded());
-		Set<Candidate> causes = new HashSet<>();
-		Map<List<String>, Boolean> mayReturn = new HashMap<>();
-		unusable.entrySet().removeIf(entry -> {
-			if (causes.contains(entry.getKey())) return false;
-			String jar = entry.getKey().jar();
-			List<Candidate> gone = entry.getValue().because().stream().filter(other -> !loaded.contains(other) && !other.jar().equals(jar))
-					.filter(other -> mayReturn.computeIfAbsent(List.of(jar, other.jar()), pair -> returns.merge(pair, 1, Integer::sum) <= RETURNS)).toList();
-			causes.addAll(gone);
-			return !gone.isEmpty();
+	/** Adds those of the jars that don't harm what is there; all together do. */
+	private Outcome add(Outcome best, List<Set<Candidate>> jars, Map<Set<Candidate>, Outcome> harmful)
+			throws IOException, JsonException, ReflectiveOperationException {
+		Outcome most = best;
+		for (Set<Candidate> jar : jars) {
+			Outcome more = with(most, jar, true).orElse(null);
+			if (more == null) harmful.put(jar, most);
+			else most = more;
+		}
+		return most;
+	}
+
+	/** Tries the mods of a jar beside what is there, with what they need, and notes what is wrong with them. */
+	private Optional<Outcome> with(Outcome kept, Set<Candidate> jar, boolean all) throws IOException, JsonException, ReflectiveOperationException {
+		Map<Candidate, String> found = new HashMap<>();
+		Optional<Outcome> outcome = attempt(kept, withWhatTheyNeed(jar, kept), all, found);
+		faults.keySet().removeAll(jar);
+		found.forEach((candidate, reason) -> {
+			if (jar.contains(candidate)) faults.put(candidate, reason);
 		});
-		for (Rejection rejection : resolution.disabled()) {
-			Candidate candidate = rejection.candidate();
-			if (!causes.contains(candidate) || unusable.containsKey(candidate)) continue;
-			Set<Candidate> others = new HashSet<>(resolution.because().getOrDefault(candidate, Set.of()));
-			others.remove(candidate);
-			unusable.put(candidate, new Fault(rejection.reason(), others));
+		return outcome;
+	}
+
+	/**
+	 * Drops what can't work until the rest can.
+	 *
+	 * @param kept  what has to be there in the end as well; null when nothing has to
+	 * @param some  what may be dropped
+	 * @param all   whether to look at all mods again, or only at those that aren't in {@code kept}
+	 * @param found gets why some of {@code some} were dropped
+	 * @return empty when nothing is won over {@code kept}
+	 */
+	private Optional<Outcome> attempt(Outcome kept, Collection<Candidate> some, boolean all, Map<Candidate, String> found)
+			throws IOException, JsonException, ReflectiveOperationException {
+		Set<Candidate> before = kept == null ? Set.of() : Set.copyOf(kept.loaded());
+		Set<Candidate> left = new LinkedHashSet<>(before);
+		left.addAll(some);
+		Map<String, Integer> rounds = new HashMap<>();
+		while (true) {
+			Resolution resolution = resolve(left, before, rounds);
+			if (kept != null && !Resolver.isBetter(resolution.loaded(), kept.loaded())) {
+				// A copy that is used instead of another may cost more than it brings.
+				Map<Candidate, String> instead = new LinkedHashMap<>();
+				resolution.replaced().values().stream().filter(used -> !before.contains(used)).forEach(used -> instead.put(used, ""));
+				if (instead.isEmpty()) return Optional.empty();
+				addTheirJars(instead, left, before, rounds);
+				left.removeAll(instead.keySet());
+				continue;
+			}
+			List<ModJar> loading = resolution.loaded().stream().map(mods::get).toList();
+			List<ModJar> checked = all ? loading : loading.stream().filter(mod -> !before.contains(mod.candidate())).toList();
+			Map<Candidate, String> broken = new LinkedHashMap<>();
+			Outcome outcome = check(resolution, loading, checked, broken);
+			if (broken.isEmpty()) return Optional.of(outcome);
+			Candidate hurt = broken.keySet().stream().filter(before::contains).findFirst().orElse(null);
+			if (hurt != null) {
+				String reason = "beside it " + hurt.file().first().id() + " can't be loaded: " + broken.get(hurt);
+				for (Candidate candidate : resolution.loaded()) {
+					if (!before.contains(candidate)) found.put(candidate, broken.getOrDefault(candidate, reason));
+				}
+				return Optional.empty();
+			}
+			addTheirJars(broken, left, before, rounds);
+			found.putAll(broken);
+			left.removeAll(broken.keySet());
 		}
 	}
 
-	/** Adds the other mods of a jar whose mods are at fault again and again, on account of whatever other jars' mods were to blame so far. */
-	private static void addTheirJars(Map<Candidate, Fault> faults, Collection<ModJar> mods, Map<String, Tally> tallies, int patience) {
-		Map<String, Fault> jars = new LinkedHashMap<>();
-		for (ModJar mod : mods) {
-			Fault fault = faults.get(mod.candidate());
-			if (fault == null) continue;
-			String jar = mod.candidate().jar();
-			jars.putIfAbsent(jar, new Fault("its jar also holds " + mod.file().first().id() + ", which can't be loaded: " + fault.reason()));
-			tallies.computeIfAbsent(jar, key -> new Tally()).others.addAll(fault.because());
-		}
-		jars.replaceAll((jar, fault) -> {
-			Tally tally = tallies.get(jar);
-			return ++tally.times <= patience ? null : fault.and(tally.others);
-		});
-		for (ModJar mod : mods) {
-			Fault fault = jars.get(mod.candidate().jar());
-			if (fault != null) faults.putIfAbsent(mod.candidate(), fault);
+	/** Resolves these, and drops from them what others give way to although it can't be loaded itself. */
+	private Resolution resolve(Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
+		while (true) {
+			Resolution resolution = Resolver.resolve(List.copyOf(left), Map.of(), environment);
+			Set<Candidate> used = new HashSet<>(resolution.replaced().values());
+			Map<Candidate, String> broken = new LinkedHashMap<>();
+			for (Rejection rejection : resolution.disabled()) {
+				if (used.contains(rejection.candidate()) && !kept.contains(rejection.candidate())) broken.put(rejection.candidate(), rejection.reason());
+			}
+			if (broken.isEmpty()) return resolution;
+			addTheirJars(broken, left, kept, rounds);
+			left.removeAll(broken.keySet());
 		}
 	}
 
-	/** How often mods of a jar were at fault, and all those this was on account of. */
-	private static final class Tally {
-		private int times;
-		private final Set<Candidate> others = new HashSet<>();
+	/** @param broken gets those of the mods that can't be loaded together with the others, with the reason */
+	private Outcome check(Resolution resolution, List<ModJar> loading, List<ModJar> checked, Map<Candidate, String> broken)
+			throws IOException, JsonException, ReflectiveOperationException {
+		Set<String> ids = ids(resolution);
+		List<Library> libraries = discovery.libraries(resolution.loaded(), broken);
+		broken.putAll(MixinConfigs.unfit(loading, platform, ids, taken, ours));
+		List<Translated> result = List.of();
+		if (broken.isEmpty()) {
+			result = translation.translate(loading, checked, libraries, ids);
+			for (Translated one : result) {
+				if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), reason(one));
+			}
+		}
+		if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));
+		return new Outcome(resolution, result, libraries, ids);
+	}
+
+	private static String reason(Translated one) {
+		String problems = Verdict.shorten(one.verdict().broken());
+		if (one.copied().isEmpty()) return problems;
+		String others = one.copied().stream().map(Candidate::source).sorted().limit(MAX_NAMED).collect(Collectors.joining(", "));
+		if (one.copied().size() > MAX_NAMED) others += " and others";
+		return "other copies of some of its classes are used, from " + others + ": " + problems;
+	}
+
+	/**
+	 * Adds the other mods of a jar whose mods are at fault again and again.
+	 *
+	 * @param kept those that stay all the same
+	 */
+	private static void addTheirJars(Map<Candidate, String> broken, Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
+		Map<String, String> jars = new HashMap<>();
+		broken.forEach((candidate, reason) -> jars.putIfAbsent(candidate.jar(), Resolver.alsoHolding(candidate, reason)));
+		jars.keySet().removeIf(jar -> rounds.merge(jar, 1, Integer::sum) <= PATIENCE);
+		for (Candidate candidate : left) {
+			String reason = jars.get(candidate.jar());
+			if (reason != null && !kept.contains(candidate)) broken.putIfAbsent(candidate, reason);
+		}
+	}
+
+	/** The mods that aren't there, by the jar in the mods folder that brings them. */
+	private Collection<Set<Candidate>> out(Outcome outcome) {
+		Set<Candidate> loaded = Set.copyOf(outcome.loaded());
+		Map<String, Set<Candidate>> out = new TreeMap<>();
+		for (Candidate candidate : mods.keySet()) {
+			if (!loaded.contains(candidate)) out.computeIfAbsent(candidate.jar(), jar -> new LinkedHashSet<>()).add(candidate);
+		}
+		return out.values();
+	}
+
+	/** These and all that they require and isn't there, as far as it is among the others. */
+	private Set<Candidate> withWhatTheyNeed(Set<Candidate> some, Outcome outcome) {
+		Set<String> there = ids(outcome.resolution());
+		Map<String, List<Candidate>> byId = new HashMap<>();
+		for (Candidate candidate : mods.keySet()) {
+			candidate.file().mods().forEach(mod -> byId.computeIfAbsent(mod.id(), id -> new ArrayList<>()).add(candidate));
+		}
+		some.forEach(candidate -> candidate.file().mods().forEach(mod -> there.add(mod.id())));
+		Set<Candidate> all = new LinkedHashSet<>(some);
+		Deque<Candidate> open = new ArrayDeque<>(some);
+		while (!open.isEmpty()) {
+			for (Mod mod : open.remove().file().mods()) {
+				for (Dependency dependency : mod.dependencies()) {
+					if (dependency.type() != Type.REQUIRED || !there.add(dependency.id())) continue;
+					for (Candidate needed : byId.getOrDefault(dependency.id(), List.of())) {
+						if (all.add(needed)) open.add(needed);
+					}
+				}
+			}
+		}
+		return all;
 	}
 
 	private Set<String> ids(Resolution resolution) {

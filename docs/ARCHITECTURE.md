@@ -75,9 +75,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   takes about one second, three on a busy computer, and the largest gives less than 1 MB. When memory runs out, the checks that are
   left run again one by one, and the jar that fills it alone is refused.
 - `Budget` ends most needless work earlier, with a warning instead of a refusal.
-- No mod stays out because of another jar's that isn't there itself. What leaves a mod out on account of another (a newer copy, a
-  shared id or config name, a library's version, a copy of a class) names that other in its `Fault`. Once that one is out, `Settling`
-  lets the first try again. `Substitutes` finds the ones that stand in for what a mod brings or asks for.
+- No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
+  jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
+  mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 

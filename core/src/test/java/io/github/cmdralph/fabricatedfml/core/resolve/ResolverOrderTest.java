@@ -12,6 +12,7 @@ import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.resolve;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.server;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.shuffled;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -111,23 +112,33 @@ class ResolverOrderTest {
 	}
 
 	@Test
-	void withoutRemovesBrokenJarsAndTheirDependantsAndKeepsTheOrder() {
-		Resolution resolved = resolve(jar("app", requires("lib")), jar("lib"), jar("top", requires("app")), jar("other"),
-				jar("gone", requires("nothing")));
-		Candidate lib = resolved.loaded().stream().filter(c -> c.source().equals("lib-1.0.jar")).findFirst().orElseThrow();
-		Resolution result = Resolver.without(resolved, Map.of(lib, new Fault("it calls a method that does not exist")), server());
+	void aBrokenJarTakesItsDependantsWithIt() {
+		List<Candidate> mods = List.of(jar("app", requires("lib")), jar("top", requires("app")), jar("other"), jar("gone", requires("nothing")));
+		Resolution result = Resolver.resolve(mods, Map.of(jar("lib"), "it calls a method that does not exist"), server());
 		assertEquals(List.of("other"), loaded(result));
 		assertEquals(List.of("app", "gone", "lib", "top"), disabled(result));
 		assertEquals("it calls a method that does not exist", reason(result, "lib"));
 		assertEquals("TOP (top) needs APP (app), which is disabled: it calls a method that does not exist", reason(result, "top"));
-		assertEquals(reason(resolved, "gone"), reason(result, "gone"));
+		assertEquals("GONE (gone) needs nothing, which is not installed", reason(result, "gone"));
 	}
 
 	@Test
-	void withoutNothingBrokenChangesNothing() {
-		Resolution resolved = resolve(jar("app", requires("lib")), jar("lib"));
-		assertEquals(resolved, Resolver.without(resolved, Map.of(), server()));
-		assertEquals(resolved, Resolver.without(resolved, Map.of(jar("unknown"), new Fault("broken")), server()));
+	void whatALeftOutCopyHadIsNamedWithTheOneThatIsUsed() {
+		Resolution result = resolve(jar("app", requires("extra")), jar("old.jar", false, mod("lib", "1.0"), mod("extra", "1.0")), jar(mod("lib", "2.0")));
+		assertEquals(List.of("lib"), loaded(result));
+		assertEquals("APP (app) needs EXTRA (extra), which is disabled: lib-2.0.jar is used instead of old.jar", reason(result, "app"));
+	}
+
+	@Test
+	void whatIsBetterLosesNothing() {
+		Candidate one = jar("one");
+		Candidate two = jar("two");
+		Candidate newer = jar(mod("one", "1.1"));
+		assertTrue(Resolver.isBetter(List.of(one, two), List.of(one)));
+		assertTrue(Resolver.isBetter(List.of(newer), List.of(one)));
+		assertFalse(Resolver.isBetter(List.of(one), List.of(one)));
+		assertFalse(Resolver.isBetter(List.of(one, two), List.of(newer)));
+		assertFalse(Resolver.isBetter(List.of(two), List.of(one)));
 	}
 
 	@Test

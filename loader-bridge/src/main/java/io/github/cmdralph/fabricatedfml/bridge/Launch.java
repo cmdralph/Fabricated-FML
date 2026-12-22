@@ -15,7 +15,6 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
-import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -46,7 +45,6 @@ import io.github.cmdralph.fabricatedfml.core.translate.Settling.Outcome;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
 import io.github.cmdralph.fabricatedfml.core.translate.Verdict;
-import io.github.cmdralph.fabricatedfml.core.translate.World;
 import io.github.cmdralph.fabricatedfml.core.world.InstalledNow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,7 +66,6 @@ final class Launch {
 	private Environment environment;
 	private KeyParts keyParts;
 	private List<Installed> fabric;
-	private Map<String, List<String>> fabricAdditions;
 	private Translator translator;
 	// By jar: a mod is looked at again when another turns out broken.
 	private final Set<String> translated = new HashSet<>();
@@ -106,7 +103,11 @@ final class Launch {
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
 		environment = environment.askedBy(discovery.mods().stream().map(ModJar::file).toList());
-		Outcome outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(), this::translate);
+		Outcome outcome;
+		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
+			outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(),
+					(mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
+		}
 		add(outcome);
 		write(outcome);
 		WorldGuard.set(new WorldGuard(InstalledNow.of(outcome.resolution().loaded(), outcome.resolution().disabled(), discovery.refused()),
@@ -171,29 +172,16 @@ final class Launch {
 		return configs;
 	}
 
-	private List<Translated> translate(List<ModJar> mods, List<Library> libraries, Set<String> ids)
-			throws IOException, JsonException, ReflectiveOperationException {
-		List<Path> all = new ArrayList<>(mods.stream().map(ModJar::path).toList());
-		all.addAll(libraries.stream().map(Library::path).toList());
-		try (OpenJars jars = new OpenJars(all); OpenJars platformJar = new OpenJars(List.of(runtime)); LoaderBridge.Libraries classPath = loader.libraries()) {
-			if (platformJar.get(runtime) == null) throw new IOException("Can't open " + runtime);
-			ClassShapes shapes = ClassShapes.parse(text("shapes.json"));
-			ClassBytesSource game = shapes.over(loader.gameClasses()).memoised();
-			if (fabricAdditions == null) fabricAdditions = fabricAdditions(game);
-			ClassTweaks tweaks = ClassTweaks.read(platformJar.get(runtime).readText(FILES + "runtime.classtweaker"));
-			tweaks.addAll(InstalledMods.tweaks(fabric));
-			Map<String, List<String>> added = additions(Json.parseObject(platformJar.get(runtime).readText(FILES + "additions.json"), Integer.MAX_VALUE));
-			fabricAdditions.forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
-			World world = new World(game, platformJar.or(classPath), loader.modClasses().or(jars), tweaks, shapes.withConstructors(added),
-					loader::modHasPackage, new Packages(loader::gameHasPackage, () -> Stream.of(platformJar.names(), classPath.names())));
-			List<Translated> result = translator.translate(mods, libraries, jars, world, ids);
-			for (Translated one : result) {
-				if (!one.fromCache()) translated.add(one.mod().sha256());
-				else if (!translated.contains(one.mod().sha256())) reused.add(one.mod().sha256());
-			}
-			return result;
+	private List<Translated> translate(Workplace place, List<ModJar> mods, List<ModJar> checked, List<Library> libraries, Set<String> ids) throws IOException {
+		OpenJars jars = place.open(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Library::path)).toList());
+		List<Translated> result = translator.translate(mods, checked, libraries, jars, place.with(jars), ids);
+		for (Translated one : result) {
+			if (!one.fromCache()) translated.add(one.mod().sha256());
+			else if (!translated.contains(one.mod().sha256())) reused.add(one.mod().sha256());
 		}
+		return result;
 	}
+
 
 	/** What the Fabric mods' mixins add to the game, looked at again only when one of the mods changes. */
 	private Map<String, List<String>> fabricAdditions(ClassBytesSource game) throws IOException {
@@ -206,20 +194,12 @@ final class Launch {
 		}
 		String name = TranslationCache.entryName("fabric-mods", Hashing.sha256(String.join("\n", parts)));
 		TranslationCache.Entry known = packed ? cache.lookup(name).orElse(null) : null;
-		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> found) return additions(found);
+		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> found) return Workplace.additions(found);
 		WatchedSource classes = new WatchedSource(game.or(loader.modClasses()));
 		Map<String, List<String>> additions = InstalledMods.additions(fabric, new ClassIndex(classes), loader.isClient());
 		classes.check();
 		loader.checkReads();
 		if (packed) cache.store(name, Map.of(), Map.of("additions", new TreeMap<>(additions)));
-		return additions;
-	}
-
-	private static Map<String, List<String>> additions(Map<?, ?> json) {
-		Map<String, List<String>> additions = new HashMap<>();
-		json.forEach((target, members) -> {
-			if (members instanceof List<?> list) additions.put(String.valueOf(target), new ArrayList<>(list.stream().map(String::valueOf).toList()));
-		});
 		return additions;
 	}
 

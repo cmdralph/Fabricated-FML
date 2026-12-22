@@ -34,7 +34,9 @@ class SettlingTest {
 	Path folder;
 	private TranslationCache cache;
 	private Discovery discovery;
+	/** How often all mods were checked, and how often only the ones that were tried beside the others. */
 	private int rounds;
+	private int tries;
 
 	@BeforeEach
 	void start() throws IOException {
@@ -50,13 +52,15 @@ class SettlingTest {
 	private Settling.Outcome settle(String... off) throws Exception {
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
-		return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(off), (mods, libraries, ids) -> {
-			rounds++;
-			try (OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList())) {
+		try (JarPool pool = new JarPool()) {
+			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(off), (mods, checked, libraries, ids) -> {
+				if (checked.size() == mods.size()) rounds++;
+				else tries++;
+				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
 				World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
-				return translator.translate(mods, libraries, open, world, ids);
-			}
-		});
+				return translator.translate(mods, checked, libraries, open, world, ids);
+			});
+		}
 	}
 
 	private static List<String> loaded(Settling.Outcome outcome) {
@@ -183,7 +187,7 @@ class SettlingTest {
 		add("evil", copying(dependency("aaa", "good", "ordering = \"BEFORE\""), "java/lang/Object"));
 		Settling.Outcome outcome = settle();
 		assertEquals(List.of("good"), loaded(outcome));
-		assertTrue(disabled(outcome).get("aaa").contains("needs good"), disabled(outcome).get("aaa"));
+		assertTrue(disabled(outcome).get("aaa").contains("beside it good can't be loaded"), disabled(outcome).get("aaa"));
 	}
 
 	/** Each has a copy of the other's class, but only one of them works without the other. */
@@ -224,7 +228,7 @@ class SettlingTest {
 		assertEquals(List.of("good", "user"), loaded(outcome));
 		assertEquals("good.jar", outcome.mods().get(0).mod().candidate().source());
 		assertEquals(List.of("evil.jar"), outcome.resolution().disabled().stream().map(one -> one.candidate().source()).toList());
-		assertEquals(3, rounds, "one with evil, one without it and one with good in its place");
+		assertEquals(2, rounds, "one with evil and one with good in its place");
 	}
 
 	/** Nor when that turns out before anything is translated. */
@@ -271,12 +275,12 @@ class SettlingTest {
 	}
 
 	@Test
-	void ofModsThatRuleOutOneAnotherInARowEveryOtherLoads() throws Exception {
+	void ofModsThatRuleOutOneAnotherInARowAsManyLoadAsCan() throws Exception {
 		add("a", TranslationFixture.mod("aaa", dependency("aaa", "aab", "type = \"incompatible\"")));
 		add("b", TranslationFixture.mod("aab", dependency("aab", "aac", "type = \"incompatible\"")));
 		add("c", TranslationFixture.mod("aac", dependency("aac", "aad", "type = \"incompatible\"")));
 		add("d", TranslationFixture.mod("aad", ""));
-		assertEquals(List.of("aab", "aad"), loaded(settle()));
+		assertEquals(List.of("aaa", "aad"), loaded(settle()));
 	}
 
 	/** Without the last of them the others change places. */
@@ -306,8 +310,8 @@ class SettlingTest {
 		add("a", TranslationFixture.mod("aaa", dependency("aaa", "aab", "type = \"optional\"\nordering = \"BEFORE\"")));
 		add("b", TranslationFixture.mod("aab", dependency("aab", "aaa", "type = \"optional\"\nordering = \"BEFORE\"")));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("aab"), loaded(outcome));
-		assertTrue(disabled(outcome).get("aaa").contains("in a circle"), disabled(outcome).get("aaa"));
+		assertEquals(List.of("aaa"), loaded(outcome));
+		assertTrue(disabled(outcome).get("aab").contains("in a circle"), disabled(outcome).get("aab"));
 	}
 
 	/** The second mod of a jar counts too. */
@@ -335,7 +339,7 @@ class SettlingTest {
 		add("a", mutual("aaa", "aab"));
 		add("b", mutual("aab", "aaa"));
 		assertEquals(1, loaded(settle()).size());
-		assertTrue(rounds <= 5, rounds + " rounds");
+		assertTrue(rounds + tries <= 8, rounds + " rounds and " + tries + " tries");
 	}
 
 	/** Its own class is in a library, and those come after all mods. */
@@ -370,9 +374,8 @@ class SettlingTest {
 		assertEquals(List.of("good", "good_two"), loaded(settle()));
 	}
 
-	/** Leaving out every other one of a thousand would mean deciding all again five hundred times. */
 	@Test
-	void aJarOfModsThatRuleOutOneAnotherIsGivenUp() throws Exception {
+	void aJarOfModsThatRuleOutOneAnotherIsNoWork() throws Exception {
 		add("good", TranslationFixture.mod("good", ""));
 		TestJars evil = TranslationFixture.mod("aaa", "");
 		List<String> entries = new ArrayList<>();
@@ -381,7 +384,8 @@ class SettlingTest {
 			entries.add(TranslationFixture.bundle("a" + i, "1", i + ".jar").replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", ""));
 		}
 		add("evil", evil.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
-		assertEquals(List.of("good"), loaded(settle()));
+		assertEquals(List.of("aaa", "evil29", "good"), loaded(settle()));
+		assertTrue(rounds + tries <= 2, rounds + " rounds and " + tries + " tries");
 	}
 
 	/** Mods often bundle the same library, so that alone is no reason to look at a broken one again. */

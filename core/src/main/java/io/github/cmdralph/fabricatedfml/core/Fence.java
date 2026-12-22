@@ -7,8 +7,10 @@ import java.lang.management.ThreadMXBean;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
@@ -49,6 +51,7 @@ public final class Fence {
 
 	private final Limits limits;
 	private final Map<Object, String> refused = new HashMap<>();
+	private final Set<Object> forgiven = new HashSet<>();
 	private final Map<Object, Long> spent = new HashMap<>();
 	private final Map<Object, Long> kept = new HashMap<>();
 
@@ -60,6 +63,11 @@ public final class Fence {
 	public void restart() {
 		spent.clear();
 		kept.clear();
+	}
+
+	/** Lets a jar that ran out try once more: what was there beside it then may be what took so much. */
+	public void forgive(Object jar) {
+		if (refused.containsKey(jar) && forgiven.add(jar)) refused.remove(jar);
 	}
 
 	/** Ends the work of a jar that has been given up. Called wherever work goes on for long. */
