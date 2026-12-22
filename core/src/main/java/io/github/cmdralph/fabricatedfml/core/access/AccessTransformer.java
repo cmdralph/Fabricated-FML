@@ -1,14 +1,16 @@
 package io.github.cmdralph.fabricatedfml.core.access;
 
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
@@ -25,7 +27,12 @@ public final class AccessTransformer {
 	private record Directive(boolean opens, boolean unfinal, String owner, String member) {
 	}
 
-	private final List<Directive> directives = new ArrayList<>();
+	/** The most of a line that a message quotes, and the most notes a mod gets. */
+	private static final int QUOTED = 200;
+	private static final int MAX_NOTES = 500;
+
+	/** Each once: a wildcard is expanded for every time it is written. */
+	private final Set<Directive> directives = new LinkedHashSet<>();
 
 	public static AccessTransformer parse(String text) throws MetadataException {
 		AccessTransformer transformer = new AccessTransformer();
@@ -38,7 +45,7 @@ public final class AccessTransformer {
 			Matcher matcher = LINE.matcher(line);
 			String member = matcher.matches() ? matcher.group(4) : null;
 			if (!matcher.matches() || member != null && member.indexOf('(') >= 0 && !member.equals("*()") && !METHOD.matcher(member).matches()) {
-				throw new MetadataException("line " + number + " of its access transformer can't be read: " + line);
+				throw new MetadataException("line " + number + " of its access transformer can't be read: " + Lines.clean(line, QUOTED));
 			}
 			boolean opens = matcher.group(1).equals("public") || matcher.group(1).equals("protected");
 			transformer.directives.add(new Directive(opens, "-f".equals(matcher.group(2)), matcher.group(3).replace('.', '/'), member));
@@ -58,7 +65,7 @@ public final class AccessTransformer {
 			String owner = directive.owner();
 			ClassIndex.ClassInfo info = tweakable.test(owner) ? game.get(owner) : null;
 			if (info == null) {
-				notes.add("access transformer: " + (tweakable.test(owner) ? "the game has no class " : "not a class of the game: ") + owner.replace('/', '.'));
+				note(notes, (tweakable.test(owner) ? "the game has no class " : "not a class of the game: ") + owner.replace('/', '.'));
 				continue;
 			}
 			if (directive.member() == null) {
@@ -88,7 +95,11 @@ public final class AccessTransformer {
 				found = true;
 			}
 		}
-		if (!found) notes.add("access transformer: the game has no " + directive.owner().replace('/', '.') + "." + member);
+		if (!found) note(notes, "the game has no " + directive.owner().replace('/', '.') + "." + member);
+	}
+
+	private static void note(List<String> notes, String what) {
+		if (notes.size() < MAX_NOTES) notes.add("access transformer: " + Lines.clean(what, QUOTED));
 	}
 
 	private static void field(Directive directive, String field, ClassTweaks tweaks) {

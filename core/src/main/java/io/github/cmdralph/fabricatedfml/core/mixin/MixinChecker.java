@@ -30,7 +30,13 @@ public final class MixinChecker {
 	/** The Mixin behaviour level from which on a missing target class is an error. */
 	public static final String TARGETS_MUST_EXIST = "0.17.4";
 
+	private static final String TOO_MUCH = "not checked: there is too much in it to check";
+
 	private final ClassIndex world;
+	/** Bytes of configs, refmaps and mixin classes read for one jar: any number of configs may name the same ones. */
+	private final Budget reading = new Budget(128L << 20);
+	/** Members and interfaces the jar's mixins give their targets, counted for each target; large mods give thousands. */
+	private final Budget adding = new Budget(200_000);
 	private final ClassBytesSource mod;
 	private final boolean client;
 
@@ -73,7 +79,10 @@ public final class MixinChecker {
 		MixinConfig written;
 		try {
 			if (configJson == null) return unusable(configName, "the mixin config is not in the jar");
+			reading.spend(configJson.length);
 			written = MixinConfig.parse(configJson);
+		} catch (Budget.Exhausted e) {
+			return new Result(List.of(new MixinProblem(false, configName, "", "", TOO_MUCH)), Map.of(), Set.of());
 		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			return unusable(configName, "the mixin config can't be read: " + e.getMessage());
 		}
@@ -111,6 +120,7 @@ public final class MixinChecker {
 		if (configJson == null) return Map.of();
 		MixinConfig config;
 		try {
+			reading.spend(configJson.length);
 			config = inherit(configName, MixinConfig.parse(configJson), resources, new ArrayList<>());
 		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			return Map.of();
@@ -179,15 +189,21 @@ public final class MixinChecker {
 			findings.add(Failure.MIXIN, name, "", "the mixin class is not in the jar or can't be read from it");
 			return null;
 		}
+		reading.spend(data.length);
 		return MixinClass.read(name, data, refmap, findings);
 	}
 
-	private static Refmap refmap(MixinConfig config, Function<String, byte[]> resources, Findings findings) {
+	private Refmap refmap(MixinConfig config, Function<String, byte[]> resources, Findings findings) {
 		String name = config.refmap() == null ? "mixin.refmap.json" : config.refmap();
 		try {
 			byte[] data = resources.apply(name);
-			if (data != null) return Refmap.parse(data);
+			if (data != null) {
+				reading.spend(data.length);
+				return Refmap.parse(data);
+			}
 			if (config.refmap() != null) findings.add(Failure.WARNING, "", "", "the refmap " + name + " is not in the jar");
+		} catch (Budget.Exhausted e) {
+			findings.add(Failure.WARNING, "", "", TOO_MUCH);
 		} catch (JsonException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			findings.add(Failure.WARNING, "", "", "the refmap " + name + " can't be read: " + e.getMessage());
 		}
@@ -199,6 +215,7 @@ public final class MixinChecker {
 		try {
 			byte[] data = mod.read(name);
 			if (data == null) return List.of();
+			reading.spend(data.length);
 			MixinClass mixin = MixinClass.read(name, data, Refmap.NONE, new Findings("", false, false));
 			return mixin == null ? List.of() : mixin.targets();
 		} catch (IOException e) {
@@ -209,11 +226,18 @@ public final class MixinChecker {
 	private void collectAdditions(CheckContext context, MixinClass mixin) {
 		for (String name : mixin.targets()) {
 			TargetClass target = context.target(name);
+			// Counted before they are listed: many mixins of many members for many targets don't fit in memory.
+			if (target != null) adding.spend(1L + members(mixin) + mixin.node().interfaces.size());
 			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, name, target.isInterface()));
 		}
 	}
 
+	private static int members(MixinClass mixin) {
+		return mixin.node().fields.size() + mixin.node().methods.size();
+	}
+
 	private void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name, boolean mustExist) {
+		context.budget().spend(1L + members(mixin));
 		TargetClass target = context.target(name);
 		if (target == null) {
 			if (!mixin.pseudo()) missingTarget(context.findings(), config, mixin, name, mustExist);
@@ -238,7 +262,7 @@ public final class MixinChecker {
 		try {
 			part.run();
 		} catch (Budget.Exhausted e) {
-			findings.add(Failure.WARNING, mixin, target, "not checked: there is too much in it to check");
+			findings.add(Failure.WARNING, mixin, target, TOO_MUCH);
 		} catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
 			findings.add(Failure.WARNING, mixin, target, "not checked, it can't be read: " + e.getClass().getSimpleName());
 		}

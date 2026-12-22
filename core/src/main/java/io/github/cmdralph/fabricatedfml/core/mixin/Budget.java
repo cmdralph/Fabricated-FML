@@ -1,9 +1,17 @@
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
-/** A limit on the work one config may cause, so that no jar can keep the check busy without end. */
+/** A limit on the work a jar may cause, so that none can keep the check busy without end. */
 final class Budget {
-	/** Instructions, members and characters looked at; a large mod's configs need a small part of it. */
-	private long left = 50_000_000L;
+	private long left;
+
+	/** For the work on one config: instructions, members and characters looked at; large mods' need a small part of it. */
+	Budget() {
+		this(50_000_000L);
+	}
+
+	Budget(long limit) {
+		left = limit;
+	}
 
 	void spend(long amount) {
 		left -= amount;

@@ -30,6 +30,9 @@ import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
 /** Checks a mod's mixins and links against everything it will run with, and finds the seams it needs. */
 final class Verifier {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
+	/** The most problems of each kind kept for one mod: more would fill memory, the cache and the report for nothing. */
+	private static final int MAX_PROBLEMS = 500;
+	private static final String MORE = "and more, which are not listed";
 
 	private final Platform platform;
 	private final Seams seams;
@@ -74,7 +77,7 @@ final class Verifier {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
 					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
-			for (MixinProblem problem : result.problems()) (problem.broken() ? broken : unproven).add(describe(problem));
+			for (MixinProblem problem : result.problems()) note(problem.broken() ? broken : unproven, describe(problem));
 		}
 
 		LinkChecker links = new LinkChecker(index);
@@ -83,11 +86,11 @@ final class Verifier {
 			// A mixin's code runs in its target; the mixin check knows what it can reach there.
 			if (isMixin(node)) return;
 			List<LinkProblem> problems = links.check(node).stream().filter(this::counts).toList();
-			for (LinkProblem problem : problems) unproven.add(problem.describe());
+			for (LinkProblem problem : problems) note(unproven, problem.describe());
 			boolean constructed = loadedFor(node, platform.modMarkers());
 			if (constructed || loadedFor(node, platform.hookMarkers())) {
 				for (LinkProblem problem : SureFailures.of(node, problems, index, constructed)) {
-					if (counts(problem)) broken.add(problem.describe());
+					if (counts(problem)) note(broken, problem.describe());
 				}
 			}
 		});
@@ -96,7 +99,7 @@ final class Verifier {
 				seams.collect(node, index, triggers);
 				// Libraries often name others that are optional; only what the game lacks says something about this mod.
 				for (LinkProblem problem : links.check(node)) {
-					if (counts(problem) && platform.isTweakable(problem.owner())) unproven.add("a library it bundles: " + problem.describe());
+					if (counts(problem) && platform.isTweakable(problem.owner())) note(unproven, "a library it bundles: " + problem.describe());
 				}
 			});
 		}
@@ -110,12 +113,16 @@ final class Verifier {
 		for (String entry : jar.classEntryNames()) {
 			try {
 				ClassNode node = classes.readNode(entry.substring(0, entry.length() - ".class".length()), ClassReader.SKIP_FRAMES);
-				if (node == null || !entry.equals(node.name + ".class")) unproven.add(entry + " can't be read as a class");
+				if (node == null || !entry.equals(node.name + ".class")) note(unproven, entry + " can't be read as a class");
 				else check.accept(node);
 			} catch (RuntimeException | StackOverflowError e) {
-				unproven.add(entry + " can't be checked: it is damaged, or something it uses is");
+				note(unproven, entry + " can't be checked: it is damaged, or something it uses is");
 			}
 		}
+	}
+
+	private static void note(Set<String> problems, String problem) {
+		problems.add(problems.size() < MAX_PROBLEMS ? problem : MORE);
 	}
 
 	/** On a dedicated server, code for the client is never run and its classes aren't there. */
