@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,6 +44,7 @@ public final class Translator {
 	private static final int MAX_ACCESS = 4 << 20;
 	private static final String OVERLAY = "overlay.jar";
 	private static final String TWEAKS = "mod.classtweaker";
+	private static final String REPLACED = "its jar changed while the game was starting; start the game again";
 	/** In an entry: the hash of what all mixins together add to the game. */
 	private static final String ADDED = "allAdditions";
 
@@ -94,7 +96,12 @@ public final class Translator {
 	 */
 	public List<Translated> translate(List<ModJar> mods, List<Library> libraries, OpenJars jars, World world, Set<String> loaded) throws IOException {
 		Map<ModJar, Access> access = new HashMap<>();
-		for (ModJar mod : mods) access.put(mod, accessTransformers(mod, jars.get(mod.path())));
+		// A jar that is no longer the one that was found is left out, and nothing is kept for it under the old one's hash.
+		Set<ModJar> replaced = new HashSet<>();
+		for (ModJar mod : mods) {
+			access.put(mod, accessTransformers(mod, jars.get(mod.path())));
+			if (!cache.sha256(mod.path()).equals(mod.sha256())) replaced.add(mod);
+		}
 		String opened = Hashing.sha256(access.values().stream().flatMap(one -> one.texts().stream()).map(Hashing::sha256).sorted()
 				.collect(Collectors.joining("\n")));
 
@@ -122,7 +129,9 @@ public final class Translator {
 		added.replaceAll((target, members) -> members.stream().distinct().sorted().toList());
 		String state = Hashing.sha256(added + "\n" + world.tweaks().write(platform.namespace()));
 		jobs.replaceAll(job -> job.in(state));
-		if (jobs.stream().allMatch(job -> job.cached() != null)) return jobs.stream().map(job -> result(job.mod(), job.cached(), true)).toList();
+		if (replaced.isEmpty() && jobs.stream().allMatch(job -> job.cached() != null)) {
+			return jobs.stream().map(job -> result(job.mod(), job.cached(), true)).toList();
+		}
 
 		// Each mod's checks need what every mod opens in the game.
 		ClassIndex game = new ClassIndex(world.game());
@@ -136,8 +145,11 @@ public final class Translator {
 		}
 		Verifier verifier = new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), all, added), client);
 		try {
-			return prepared.parallelStream().map(one -> one.job().cached() != null ? result(one.job().mod(), one.job().cached(), true)
-					: store(one, verifier, state, world, hashes)).toList();
+			return prepared.parallelStream().map(one -> {
+				Job job = one.job();
+				if (replaced.contains(job.mod())) return new Translated(job.mod(), null, null, new Verdict(List.of(REPLACED), List.of(), Set.of()), false);
+				return job.cached() != null ? result(job.mod(), job.cached(), true) : store(one, verifier, state, world, hashes);
+			}).toList();
 		} catch (UncheckedIOException e) {
 			throw e.getCause();
 		}

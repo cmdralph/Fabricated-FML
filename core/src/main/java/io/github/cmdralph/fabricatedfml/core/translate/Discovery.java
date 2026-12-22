@@ -97,12 +97,15 @@ public final class Discovery {
 		int bundledBefore = bundled.size();
 		bundledJars = 0;
 		bundledBytes = 0;
-		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+		try {
+			// Before the jar is looked into: one replaced from here on no longer has this hash when it is translated.
 			String sha = cache.sha256(jar);
-			Candidate candidate = candidate(archive, name, false);
-			if (candidate == null) return;
-			mods.add(new ModJar(candidate, jar, sha));
-			nested(archive, sha, name, candidate, 1);
+			try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+				Candidate candidate = candidate(archive, name, false);
+				if (candidate == null) return;
+				mods.add(new ModJar(candidate, jar, sha));
+				nested(archive, sha, name, candidate, 1);
+			}
 		} catch (IOException e) {
 			// Without all of its parts none of them is used.
 			mods.subList(modsBefore, mods.size()).clear();
