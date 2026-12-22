@@ -25,6 +25,7 @@ import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
@@ -43,8 +44,12 @@ final class ModScan {
 
 	/** The files that make a jar one this build can't translate, with why. */
 	private final Map<String, String> unsupported;
-	/** The jars and classes that couldn't be read, as {@code mod: what}. */
-	final List<String> skippedJars = new ArrayList<>();
+	/** A jar of which something couldn't be read, as {@code mod > path} for one inside a mod, and why. */
+	record Skipped(String jar, String reason) {
+	}
+
+	final List<Skipped> skippedJars = new ArrayList<>();
+	/** The classes and data files that couldn't be read, as {@code mod: what}. */
 	final List<String> skippedClasses = new ArrayList<>();
 	final List<String> skippedFiles = new ArrayList<>();
 
@@ -71,7 +76,7 @@ final class ModScan {
 			unsupported.forEach((file, reason) -> {
 				if (archive.contains(file)) facts.unsupported().add(reason);
 			});
-			metadata(archive, source, facts);
+			metadata(archive, jar, source, facts);
 			for (String entry : archive.classEntryNames()) {
 				try {
 					read(archive.read(entry), facts);
@@ -85,20 +90,29 @@ final class ModScan {
 			for (NestedJar nested : NestedJars.parse(listed)) {
 				String inner = source + " > " + nested.path();
 				if (depth >= ArchiveLimits.DEFAULTS.maxNestingDepth()) {
-					skippedJars.add(inner);
+					skip(inner, jar, "it is nested more than " + ArchiveLimits.DEFAULTS.maxNestingDepth() + " jars deep");
 					continue;
 				}
 				Path copy = Files.createTempFile(scratch, "nested", ".jar");
-				boolean found;
 				try (OutputStream out = Files.newOutputStream(copy)) {
-					found = archive.copy(nested.path(), out);
+					if (!archive.copy(nested.path(), out)) {
+						skip(inner, jar, "it is listed but isn't there");
+						continue;
+					}
+				} catch (ArchiveException e) {
+					skip(inner, jar, e.getMessage());
+					continue;
 				}
-				if (found) scan(copy, inner, facts, scratch, depth + 1);
-				else skippedJars.add(inner);
+				scan(copy, inner, facts, scratch, depth + 1);
 			}
 		} catch (ArchiveException | MetadataException e) {
-			skippedJars.add(source);
+			skip(source, jar, e.getMessage());
 		}
+	}
+
+	private void skip(String source, Path jar, String reason) {
+		// A message can name where the jar lies on this machine, which the page must not.
+		skippedJars.add(new Skipped(source, Lines.clean(reason.replace(jar.toString(), "the jar"), 300)));
 	}
 
 	/** What the jar's data files ask of the platform. */
@@ -118,7 +132,7 @@ final class ModScan {
 	}
 
 	/** What the jar's mods.toml asks for that this build doesn't do, read as core reads it. */
-	private void metadata(SafeArchive archive, String source, ModFacts facts) throws ArchiveException {
+	private void metadata(SafeArchive archive, Path jar, String source, ModFacts facts) throws ArchiveException {
 		byte[] toml = archive.read(ModsTomlParser.NEOFORGE_PATH, ModsTomlParser.MAX_LENGTH);
 		if (toml == null) return;
 		try {
@@ -126,7 +140,7 @@ final class ModScan {
 			if (file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) facts.unsupported().add(ENUMS);
 		} catch (MetadataException e) {
 			// The rest of the jar is still read.
-			skippedJars.add(source);
+			skip(source, jar, e.getMessage());
 		}
 	}
 

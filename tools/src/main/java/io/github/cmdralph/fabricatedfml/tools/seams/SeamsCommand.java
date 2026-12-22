@@ -58,9 +58,10 @@ public final class SeamsCommand {
 		List<ModFacts> ranked = new ArrayList<>();
 		for (Path jar : mods) ranked.add(scan.scan(jar));
 		List<ModFacts> all = new ArrayList<>(ranked);
-		// Only their classes' hierarchy counts, so what they can't translate or have damaged isn't reported.
+		// Only their classes' hierarchy counts, so what they can't translate isn't reported; what couldn't be read of them is.
 		ModScan libraries = new ModScan(Map.of());
 		for (Path jar : dependencies) all.add(libraries.scan(jar));
+		scan.skippedJars.addAll(libraries.skippedJars);
 		Reach reach = new Reach(game, facts, all);
 
 		List<String> client = list(platform.get("clientPackages"));

@@ -70,6 +70,10 @@ final class SeamsReport {
 		return totals;
 	}
 
+	private List<ModScan.Skipped> skippedJars() {
+		return scan.skippedJars.stream().sorted(Comparator.comparing(ModScan.Skipped::jar).thenComparing(ModScan.Skipped::reason)).toList();
+	}
+
 	Map<String, Object> json() {
 		Map<String, Object> json = new LinkedHashMap<>();
 		json.put("totals", totals());
@@ -81,7 +85,7 @@ final class SeamsReport {
 		// In one order, whatever a map of two would do.
 		json.put("unsupported", unsupported.stream().map(one -> ordered((Map<?, ?>) one, "mod", "reasons")).toList());
 		Map<String, Object> skipped = new LinkedHashMap<>();
-		skipped.put("jars", scan.skippedJars.stream().sorted().toList());
+		skipped.put("jars", skippedJars().stream().map(one -> ordered(Map.of("jar", one.jar(), "reason", one.reason()), "jar", "reason")).toList());
 		skipped.put("classes", scan.skippedClasses.stream().sorted().toList());
 		skipped.put("files", scan.skippedFiles.stream().sorted().toList());
 		json.put("skipped", skipped);
@@ -149,6 +153,10 @@ final class SeamsReport {
 			if (!mod.unsupported().isEmpty()) out.append("\n- ").append(mod.name()).append(": ").append(String.join("; ", mod.unsupported()));
 		}
 		if (totals.get("modsUnsupported") > 0) out.append('\n');
+		if (!scan.skippedJars.isEmpty()) {
+			out.append("\n## Jars that could not be read\n\n").append(scan.skippedJars.size()).append(".\n\n");
+			skippedJars().forEach(one -> out.append("- ").append(one.jar()).append(": ").append(one.reason()).append('\n'));
+		}
 		List<String> unreached = entries.stream().filter(entry -> entry.mods().isEmpty()).map(entry -> "`" + entry.id() + "`").sorted().toList();
 		out.append("\n## Seams no mod reaches\n\n").append(unreached.size()).append(" seams.\n\n")
 				.append(unreached.stream().collect(Collectors.joining(", "))).append('\n');

@@ -93,6 +93,8 @@ def run(minecraft, mod_list, runtimes):
     print("%-7s %4d seams, %4d reached by %d mods; %4d hook points in %d methods: %d done, %d generated, %d open" % (
         minecraft, totals["seams"], totals["seamsReached"], totals["mods"], totals["hookPoints"], totals["methodsWithHooks"],
         totals["hookPoints-done"], totals["hookPoints-generated"], totals["hookPoints-open"]), flush=True)
+    for one in result["skipped"]["jars"]:
+        print("%s: could not read %s: %s" % (minecraft, one["jar"], one["reason"]), file=sys.stderr)
     return result
 
 
@@ -146,6 +148,14 @@ def page(results):
         if found:
             out.append("")
             out += ["- %s: %s" % (one["mod"], "; ".join(one["reasons"])) for one in found]
+    out += ["", "## Jars that could not be read", "",
+            "A mod, a jar inside one or a dependency of which something couldn't be read, with why. What wasn't read isn't counted."]
+    for minecraft in versions:
+        found = results[minecraft]["skipped"]["jars"]
+        out += ["", "### %s: %d" % (minecraft, len(found))]
+        if found:
+            out.append("")
+            out += ["- %s: %s" % (one["jar"], one["reason"]) for one in found]
     out += ["", "## Seams no mod reaches", "", "%d seams." % len(unreached), "", ", ".join(unreached), ""]
     return "\n".join(out)
 

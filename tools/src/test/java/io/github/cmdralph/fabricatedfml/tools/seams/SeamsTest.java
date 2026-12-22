@@ -96,12 +96,14 @@ class SeamsTest {
 		return text.getBytes(StandardCharsets.UTF_8);
 	}
 
-	private static Map<String, Object> seams(List<Path> jars, String name) throws Exception {
+	private static Map<String, Object> seams(List<Path> jars, String name, String... more) throws Exception {
 		Path out = folder.resolve(name + ".json");
-		Main.main(new String[] {"seams", "--vanilla", vanilla.toString(), "--patched", patched.toString(), "--platform", platform.toString(),
-				"--ours", ours.toString(), "--config", config.toString(),
+		List<String> arguments = new ArrayList<>(List.of("seams", "--vanilla", vanilla.toString(), "--patched", patched.toString(),
+				"--platform", platform.toString(), "--ours", ours.toString(), "--config", config.toString(),
 				"--mods", String.join(",", jars.stream().map(Path::toString).toList()),
-				"--out", out.toString(), "--markdown", folder.resolve(name + ".md").toString()});
+				"--out", out.toString(), "--markdown", folder.resolve(name + ".md").toString()));
+		arguments.addAll(List.of(more));
+		Main.main(arguments.toArray(String[]::new));
 		return Json.parseObject(Files.readString(out));
 	}
 
@@ -206,7 +208,7 @@ class SeamsTest {
 	void countsWhatItCantReadOrTranslateAndGoesOn() {
 		Map<?, ?> skipped = (Map<?, ?>) result.get("skipped");
 		assertEquals(List.of("bundle.jar: broken/Broken.class"), skipped.get("classes"));
-		assertEquals(List.of("bundle.jar > META-INF/jarjar/damaged.jar", "cut-short.jar"), skipped.get("jars"));
+		assertEquals(List.of("bundle.jar > META-INF/jarjar/damaged.jar", "cut-short.jar"), field(skipped.get("jars"), "jar"));
 		assertEquals(List.of(Map.of("mod", "bundle.jar", "reasons", List.of("it changes classes"))), result.get("unsupported"));
 	}
 
@@ -308,6 +310,55 @@ class SeamsTest {
 
 		assertEquals(List.of("addedCall.jar", "addedHandle.jar"), list(found, "member:Entity.tag", "reachedBy", "mod"));
 		assertTrue(list(found, "member:Entity.tag", "triggers", "name").contains("net/minecraft/Entity.mark(Ljava/lang/Object;)V"));
+	}
+
+	private static List<String> field(Object maps, String field) {
+		return Json.asList(maps).stream().map(one -> (String) ((Map<?, ?>) one).get(field)).toList();
+	}
+
+	@Test
+	void namesEachJarItCantReadWithTheReason() throws Exception {
+		Path kept = Compiled.jar(folder.resolve("kept.jar"), classes("Kept", "void on(net.neoforged.neoforge.event.entity.JoinEvent e) {}", ""));
+		Path holed = Compiled.jar(folder.resolve("holed.jar"), Map.of(
+				"META-INF/jarjar/metadata.json", bundling("bad.jar", "gone.jar", "kept.jar"),
+				"META-INF/jarjar/bad.jar", bytes("damaged"),
+				"META-INF/jarjar/kept.jar", Files.readAllBytes(kept)));
+		damage(holed, "META-INF/jarjar/bad.jar");
+		Path deep = Compiled.jar(folder.resolve("deep.jar"), Map.of());
+		for (int i = 0; i < 9; i++) {
+			deep = Compiled.jar(folder.resolve("deep" + i + ".jar"), Map.of(
+					"META-INF/jarjar/metadata.json", bundling("in.jar"), "META-INF/jarjar/in.jar", Files.readAllBytes(deep)));
+		}
+		Path unreadable = Compiled.jar(folder.resolve("toml.jar"), Map.of("META-INF/neoforge.mods.toml", bytes("license = ")));
+		Path dependency = Files.write(folder.resolve("dependency.jar"), bytes("PK\u0003\u0004"));
+
+		Map<String, Object> found = seams(List.of(holed, deep, unreadable), "unread", "--dependencies", dependency.toString());
+
+		Object jars = ((Map<?, ?>) found.get("skipped")).get("jars");
+		String tooDeep = "deep8.jar" + " > META-INF/jarjar/in.jar".repeat(9);
+		assertEquals(List.of(tooDeep, "dependency.jar", "holed.jar > META-INF/jarjar/bad.jar", "holed.jar > META-INF/jarjar/gone.jar",
+				"toml.jar"), field(jars, "jar"));
+		List<String> reasons = field(jars, "reason");
+		assertEquals("it is nested more than 8 jars deep", reasons.get(0));
+		assertTrue(reasons.get(1).startsWith("Not a valid zip/jar file"), reasons.get(1));
+		assertTrue(reasons.get(2).startsWith("Failed to read entry"), reasons.get(2));
+		assertEquals("it is listed but isn't there", reasons.get(3));
+		assertTrue(reasons.get(4).startsWith("its mods.toml"), reasons.get(4));
+		assertEquals(List.of("holed.jar"), list(found, JOIN, "reachedBy", "mod"), "a jar after a damaged one is still read");
+		String page = Files.readString(folder.resolve("unread.md"));
+		assertTrue(page.contains("## Jars that could not be read\n\n5.\n"), page);
+		assertTrue(page.contains("\n- holed.jar > META-INF/jarjar/gone.jar: it is listed but isn't there"), page);
+	}
+
+	/** Breaks an entry's compressed bytes, which the listing of the jar doesn't show. */
+	private static void damage(Path jar, String entry) throws IOException {
+		byte[] data = Files.readAllBytes(jar);
+		// The name stands after the entry's 30 byte header, before its bytes, and later in the list of entries.
+		String text = new String(data, StandardCharsets.ISO_8859_1);
+		int at = text.indexOf(entry);
+		while (!text.startsWith("PK\u0003\u0004", at - 30)) at = text.indexOf(entry, at + 1);
+		data[at + entry.length()] = 0x07; // a block type deflate doesn't have
+		Files.write(jar, data);
 	}
 
 	@Test
