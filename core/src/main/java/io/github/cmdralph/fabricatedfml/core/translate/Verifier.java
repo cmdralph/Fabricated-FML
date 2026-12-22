@@ -35,7 +35,6 @@ final class Verifier {
 	/** The most problems of each kind kept for one mod: more would fill memory, the cache and the report for nothing. */
 	private static final int MAX_PROBLEMS = 500;
 	private static final int MAX_LENGTH = 1000;
-	private static final String MORE = "and more, which are not listed";
 
 	private final Platform platform;
 	private final Seams seams;
@@ -127,7 +126,7 @@ final class Verifier {
 	}
 
 	private static void note(Set<String> problems, String problem) {
-		problems.add(problems.size() < MAX_PROBLEMS ? Lines.clean(problem, MAX_LENGTH) : MORE);
+		problems.add(problems.size() < MAX_PROBLEMS ? Lines.clean(problem, MAX_LENGTH) : Verdict.MORE);
 	}
 
 	/** On a dedicated server, code for the client is never run and its classes aren't there. */

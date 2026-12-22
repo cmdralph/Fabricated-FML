@@ -386,4 +386,40 @@ class HostileModTest {
 					.translate(discovery.mods(), List.of(), open, world, Set.of());
 		}
 	}
+
+	/** A mod's own copy of a class the JDK has too is the one it gets, but for java.*. */
+	@Test
+	void aBundledCopyOfAClassOutsideJavaIsUsed() throws IOException {
+		TestJars jar = mod("hostile", "", type("org/xml/sax/InputSource", null, writer -> uses(writer, "newer", "game/Level", "open")),
+				type("own/Main", "Lapi/Mod;", writer -> uses(writer, "run", "org/xml/sax/InputSource", "newer()V")));
+		Verdict verdict = beside(jar);
+		assertEquals(List.of(), verdict.broken());
+		assertEquals(List.of(), verdict.unproven());
+	}
+
+	@Test
+	void aMixinOfManyMembersIntoManyTargetsIsNotCheckedToTheEnd() throws IOException {
+		byte[] mixin = type("hostile/mixin/Everywhere", null, writer -> {
+			writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Pseudo;", false).visitEnd();
+			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+			AnnotationVisitor names = marker.visitArray("targets");
+			for (int i = 0; i < 10_000; i++) names.visit(null, "gone/T" + i);
+			names.visitEnd();
+			marker.visitEnd();
+			for (int i = 0; i < 6000; i++) writer.visitField(Opcodes.ACC_PUBLIC, "g" + i, "I", null, null).visitEnd();
+		});
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin)
+				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Everywhere\"]}"));
+		assertTrue(says(verdict.unproven(), "too much"), verdict.unproven().stream().limit(3).toList().toString());
+	}
+
+	@Test
+	void theNumberOfFurtherProblemsIsNotMadeUp() {
+		List<String> few = new ArrayList<>();
+		for (int i = 0; i < 12; i++) few.add("p" + i);
+		assertTrue(Verdict.shorten(few).endsWith("p9; and 2 more"), Verdict.shorten(few));
+		few.set(11, Verdict.MORE);
+		assertTrue(Verdict.shorten(few).endsWith("p9; and more than 1 more"), Verdict.shorten(few));
+		assertEquals("p0; p1", Verdict.shorten(few.subList(0, 2)));
+	}
 }

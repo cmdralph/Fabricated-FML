@@ -46,6 +46,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Platform;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
+import io.github.cmdralph.fabricatedfml.core.translate.Verdict;
 import io.github.cmdralph.fabricatedfml.core.translate.World;
 import io.github.cmdralph.fabricatedfml.core.world.InstalledNow;
 import org.slf4j.Logger;
@@ -56,7 +57,6 @@ final class Launch {
 	static final String MOD_ID = "fabricated-fml";
 	private static final String FILES = "fabricated-fml/";
 	private static final String RUNTIME = "META-INF/fabricated-fml/runtime.jar";
-	private static final int MAX_REASONS = 10;
 	private static final Logger LOGGER = LoggerFactory.getLogger("Fabricated-FML");
 
 	private final LoaderBridge loader;
@@ -187,7 +187,7 @@ final class Launch {
 			if (broken.isEmpty()) {
 				result = translate(loading, libraries, ids);
 				for (Translated one : result) {
-					if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), shorten(one.verdict().broken()));
+					if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), Verdict.shorten(one.verdict().broken()));
 				}
 			}
 			if (broken.isEmpty()) return new Outcome(resolution, result, libraries);
@@ -302,7 +302,7 @@ final class Launch {
 			List<String> unproven = mod.verdict().unproven();
 			for (ModFile.Mod one : mod.mod().file().mods()) {
 				report.mod(unproven.isEmpty() ? Report.Status.PASSED : Report.Status.UNPROVEN, one.id(), one.version(), mod.mod().candidate().source(),
-						unproven.isEmpty() ? List.of() : List.of(shorten(unproven)));
+						unproven.isEmpty() ? List.of() : List.of(Verdict.shorten(unproven)));
 			}
 		}
 		for (Rejection rejection : outcome.resolution().disabled()) {
@@ -317,10 +317,5 @@ final class Launch {
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		report.write(loader.gameDir());
-	}
-
-	private static String shorten(List<String> reasons) {
-		String shown = String.join("; ", reasons.subList(0, Math.min(MAX_REASONS, reasons.size())));
-		return reasons.size() > MAX_REASONS ? shown + "; and " + (reasons.size() - MAX_REASONS) + " more" : shown;
 	}
 }

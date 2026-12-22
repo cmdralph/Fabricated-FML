@@ -101,8 +101,8 @@ public final class ClassIndex {
 	 *                  methods (treated as public)
 	 */
 	public ClassIndex(ClassBytesSource source, ClassTweaks tweaks, Map<String, List<String>> additions) {
-		// The JDK first, as at runtime: a jar that brings a java.lang class of its own changes it for nobody.
-		this(JDK.or(source), tweaks, Map.copyOf(additions), null, name -> { });
+		// As at runtime: a java.lang class that a jar brings changes nothing, while any other goes before the JDK's own.
+		this(name -> name.startsWith("java/") ? JDK.read(name) : source.or(JDK).read(name), tweaks, Map.copyOf(additions), null, name -> { });
 	}
 
 	private ClassIndex(ClassBytesSource source, ClassTweaks tweaks, Map<String, List<String>> additions, ClassIndex shared, Consumer<String> reads) {
