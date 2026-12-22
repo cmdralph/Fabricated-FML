@@ -9,7 +9,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -105,10 +104,25 @@ public final class Translator {
 		WatchedSource game = new WatchedSource(given.game());
 		WatchedSource base = new WatchedSource(given.base());
 		World world = new World(game, base, given.mods(), given.tweaks(), given.additions(), given.fabric(), given.packages());
-		return translate(mods, libraries, jars, world, loaded, () -> {
+		// A jar that is no longer the one that was found is left out, and nothing is kept for it under the old one's hash.
+		Map<Boolean, List<ModJar>> found = mods.stream().collect(Collectors.partitioningBy(mod -> isAsFound(mod, libraries, jars)));
+		Map<ModJar, Translated> results = new HashMap<>();
+		for (ModJar mod : found.get(false)) results.put(mod, new Translated(mod, null, null, new Verdict(List.of(REPLACED), List.of(), Set.of()), false));
+		translate(found.get(true), libraries, jars, world, loaded, () -> {
 			game.check();
 			base.check();
-		});
+		}).forEach(one -> results.put(one.mod(), one));
+		return mods.stream().map(results::get).toList();
+	}
+
+	private boolean isAsFound(ModJar mod, List<Library> libraries, OpenJars jars) {
+		if (jars.get(mod.path()) == null) return false;
+		if (libraries.stream().anyMatch(library -> library.parent().equals(mod.candidate()) && jars.get(library.path()) == null)) return false;
+		try {
+			return cache.sha256(mod.path()).equals(mod.sha256());
+		} catch (IOException e) {
+			return false;
+		}
 	}
 
 	/** Throws when something could not be read that a result may depend on. */
@@ -119,12 +133,7 @@ public final class Translator {
 	private List<Translated> translate(List<ModJar> mods, List<Library> libraries, OpenJars jars, World world, Set<String> loaded, Reads failed)
 			throws IOException {
 		Map<ModJar, Access> access = new HashMap<>();
-		// A jar that is no longer the one that was found is left out, and nothing is kept for it under the old one's hash.
-		Set<ModJar> replaced = new HashSet<>();
-		for (ModJar mod : mods) {
-			access.put(mod, accessTransformers(mod, jars.get(mod.path())));
-			if (!cache.sha256(mod.path()).equals(mod.sha256())) replaced.add(mod);
-		}
+		for (ModJar mod : mods) access.put(mod, accessTransformers(mod, jars.get(mod.path())));
 		String opened = Hashing.sha256(access.values().stream().flatMap(one -> one.texts().stream()).map(Hashing::sha256).sorted()
 				.collect(Collectors.joining("\n")));
 
@@ -153,7 +162,7 @@ public final class Translator {
 		added.replaceAll((target, members) -> members.stream().distinct().sorted().toList());
 		String state = state(added, world.tweaks());
 		jobs.replaceAll(job -> job.in(state));
-		if (replaced.isEmpty() && jobs.stream().allMatch(job -> job.cached() != null)) {
+		if (jobs.stream().allMatch(job -> job.cached() != null)) {
 			return jobs.stream().map(job -> result(job.mod(), job.cached(), true)).toList();
 		}
 
@@ -171,7 +180,6 @@ public final class Translator {
 		try {
 			return prepared.parallelStream().map(one -> {
 				Job job = one.job();
-				if (replaced.contains(job.mod())) return new Translated(job.mod(), null, null, new Verdict(List.of(REPLACED), List.of(), Set.of()), false);
 				return job.cached() != null ? result(job.mod(), job.cached(), true) : store(one, verifier, state, world, hashes, failed);
 			}).toList();
 		} catch (UncheckedIOException e) {

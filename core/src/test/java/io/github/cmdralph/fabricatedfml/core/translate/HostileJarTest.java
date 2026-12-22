@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -291,6 +293,57 @@ class HostileJarTest {
 		add("many.jar", mod("many", "[[mixins]]\nconfig = \"a.json\"\n".repeat(257)).toBytes());
 		assertEquals(List.of("some"), ids());
 		assertTrue(discovery.refused().get(0).reason().contains("more than 256 mixins"), discovery.refused().toString());
+	}
+
+	/** The same dependency again and again takes a few kilobytes of the jar. */
+	@Test
+	void oneDependencyListedAgainAndAgainIsDecidedAtOnce() throws IOException {
+		add("greedy.jar", mod("greedy", "dependencies.greedy = [" + "{modId=\"q\"},".repeat(80_000) + "]").toBytes());
+		add("fine.jar", mod("fine", "").toBytes());
+		Resolution resolution = resolve();
+		assertEquals(List.of("fine.jar"), resolution.loaded().stream().map(candidate -> candidate.source()).toList());
+	}
+
+	/** Names find a folder of the same name too. */
+	@Test
+	void aFolderIsNoMetadata() throws IOException {
+		Path folderOnly = Files.write(folder.resolve("folder.jar"), TestJars.create().bytes(TestPlatform.METADATA + "/", new byte[0]).toBytes());
+		assertFalse(Discovery.isCandidate(folderOnly, TestPlatform.PLATFORM));
+		discovery.add(folderOnly);
+		assertTrue(discovery.refused().get(0).reason().contains("is not a file"), discovery.refused().toString());
+		Path hidden = Files.write(folder.resolve("hidden.jar"), mod("hidden", "").bytes("fabric.mod.json/", new byte[0]).toBytes());
+		assertTrue(Discovery.isCandidate(hidden, TestPlatform.PLATFORM));
+	}
+
+	/** A jar listed a thousand times is read a thousand times, so what is kept of it counts each time. */
+	@Test
+	void aBundledDescriptionListedAgainAndAgainIsRefused() throws IOException {
+		byte[] wordy = mod("wordy", "description = \"" + "x".repeat(500_000) + "\"").toBytes();
+		add("few.jar", mod("few", "").text(BUNDLE, "{\"jars\": [" + String.join(",", Collections.nCopies(5, entry("a", "in.jar"))) + "]}").bytes("in.jar", wordy).toBytes());
+		assertEquals(List.of(), discovery.refused());
+		add("many.jar", mod("many", "").text(BUNDLE, "{\"jars\": [" + String.join(",", Collections.nCopies(1000, entry("a", "in.jar"))) + "]}").bytes("in.jar", wordy).toBytes());
+		assertTrue(discovery.refused().get(0).reason().contains("descriptions of the jars it bundles are too long"), discovery.refused().toString());
+	}
+
+	@Test
+	void aManifestWithoutEndNamesNoVersion() throws IOException {
+		StringBuilder manifest = new StringBuilder("Manifest-Version: 1.0\nImplementation-Version: 7\n");
+		for (int i = 0; i < 20_000; i++) manifest.append("A").append(i).append(": x\n");
+		add("long.jar", toml("license = \"MIT\"\n[[mods]]\nmodId = \"long\"\nversion = \"${file.jarVersion}\"\n")
+				.text("META-INF/MANIFEST.MF", manifest.toString()).toBytes());
+		assertEquals(List.of("long"), ids(), discovery.refused().toString());
+		assertNotEquals("7", discovery.mods().get(0).file().first().version());
+	}
+
+	/** Its bundled jars would be kept for the jar that was there before. */
+	@Test
+	void aJarReplacedAfterItWasHashedIsRefused() throws IOException {
+		Path jar = Files.write(folder.resolve("swapped.jar"), mod("swapped", "").toBytes());
+		String before = cache.sha256(jar);
+		Files.write(jar, mod("other", "").toBytes());
+		discovery.add(jar, before);
+		assertEquals(List.of(), ids());
+		assertTrue(discovery.refused().get(0).reason().contains("changed"), discovery.refused().toString());
 	}
 
 	/** A signed jar's manifest names every entry, after the section that names the version. */

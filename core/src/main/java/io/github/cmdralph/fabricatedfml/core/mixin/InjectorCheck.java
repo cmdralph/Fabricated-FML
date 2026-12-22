@@ -100,7 +100,7 @@ final class InjectorCheck {
 	private List<MethodNode> select(ClassNode node, List<String> selectors) {
 		Set<MethodNode> selected = new LinkedHashSet<>();
 		for (String written : selectors) {
-			Selector selector = Selector.parse(mixin.resolve(written), false);
+			Selector selector = Selector.parse(mixin.resolve(written), false, context.budget());
 			if (selector == null) return null;
 			List<MethodNode> matched = matching(node, selector);
 			if (matched.size() < selector.min()) {
@@ -138,7 +138,7 @@ final class InjectorCheck {
 	/** Why a method that isn't there now may be when the injector applies. */
 	private String addedMethod(List<String> selectors) {
 		for (String written : selectors) {
-			Selector selector = Selector.parse(mixin.resolve(written), false);
+			Selector selector = Selector.parse(mixin.resolve(written), false, context.budget());
 			if (selector == null || selector.name() == null) continue;
 			if (context.addsMethod(target.name(), selector.name())) return "one of the mod's mixins adds it";
 			String prefix = selector.name() + "(";
@@ -176,9 +176,10 @@ final class InjectorCheck {
 		if (type == InjectorType.INJECT && Annotations.flag(injector, "cancellable") && method.name.equals("<init>")) {
 			report(Failure.MIXIN, name() + " is cancellable, which Mixin refuses in a constructor", null);
 		}
+		context.budget().spend(handler.desc.length());
 		HandlerSignature signature = new HandlerSignature(mixin, target.name(), handler, method);
 		for (AbstractInsnNode insn : found) {
-			context.budget().spend(1);
+			context.budget().spend(handler.desc.length());
 			modifiers(method, points, insn);
 			String problem = signature.problem(type, injector, insn);
 			if (problem != null) {

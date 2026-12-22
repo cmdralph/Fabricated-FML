@@ -59,10 +59,13 @@ final class Selector {
 	/**
 	 * @param every whether a selector without a quantifier takes every match (as in {@code @At}) or the first one (as in
 	 *              {@code method})
+	 * @param budget pays for reading it
 	 * @return the selector, or {@code null} where it can't be judged: {@code @Desc} and other dynamic ones, nested ones
 	 *         ({@code ->}) and ones that don't parse
 	 */
-	static Selector parse(String text, boolean every) {
+	static Selector parse(String text, boolean every, Budget budget) {
+		// An annotation may name one again and again, and a pattern takes long to compile.
+		budget.spend(1L + text.length());
 		if (text.length() > MAX_LENGTH) return null;
 		String rest = text.replaceAll("\\s", "");
 		if (rest.startsWith("@")) return null;

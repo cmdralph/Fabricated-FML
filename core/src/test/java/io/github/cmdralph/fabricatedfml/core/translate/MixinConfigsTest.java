@@ -29,8 +29,9 @@ class MixinConfigsTest {
 		ModJar second = mod("second", "a.json", "");
 		ModJar fabric = mod("third", "fabric.json", "");
 		ModJar ours = mod("fourth", "runtime.json", "");
-		assertEquals(Map.of(second.candidate(), "its mixin config a.json has the same name as one of first",
-				fabric.candidate(), "its mixin config fabric.json has the same name as one of some_fabric_mod",
+		assertEquals(Map.of(second.candidate(), "its mixin config a.json has the same name as one of first"),
+				MixinConfigs.clashes(List.of(first, second, fabric, ours)));
+		assertEquals(Map.of(fabric.candidate(), "its mixin config fabric.json has the same name as one of some_fabric_mod",
 				ours.candidate(), "its mixin config runtime.json has the same name as one of Test Platform"), unfit(first, second, fabric, ours));
 	}
 

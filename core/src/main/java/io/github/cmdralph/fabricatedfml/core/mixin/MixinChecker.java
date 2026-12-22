@@ -40,6 +40,7 @@ public final class MixinChecker {
 	private final Budget reading = new Budget(128L << 20);
 	/** Characters of the members and interfaces the jar's mixins give their targets, for each target; the cache keeps them. */
 	private final Budget adding = new Budget(4L << 20);
+	private final Budget checking = new Budget();
 	private final ClassBytesSource mod;
 	private final Predicate<String> packages;
 	private final boolean client;
@@ -101,9 +102,9 @@ public final class MixinChecker {
 		for (String problem : parentProblems) findings.add(Failure.WARNING, "", "", problem);
 		if (isItsOwnParent(configName, config)) {
 			findings.add(Failure.INJECTION, "", "", "the config names itself as its parent");
-			return result(findings, new CheckContext(world, findings, this::targetsOf), Set.of());
+			return result(findings, new CheckContext(world, findings, checking, this::targetsOf), Set.of());
 		}
-		CheckContext context = new CheckContext(world, findings, this::targetsOf);
+		CheckContext context = new CheckContext(world, findings, checking, this::targetsOf);
 		if (config.needsNewerMixin()) {
 			findings.add(Failure.MIXIN, "", "", "the config needs Mixin " + config.minVersion() + ", newer than " + MixinConfig.MIXIN_VERSION);
 			return result(findings, context, Set.of());
@@ -136,7 +137,7 @@ public final class MixinChecker {
 			return Map.of();
 		}
 		Findings ignored = new Findings(configName, false, false);
-		CheckContext context = new CheckContext(world, ignored, this::targetsOf);
+		CheckContext context = new CheckContext(world, ignored, checking, this::targetsOf);
 		for (MixinClass mixin : read(config, resources, ignored)) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
 		return context.additions();
 	}

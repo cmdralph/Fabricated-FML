@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import io.github.cmdralph.fabricatedfml.core.Lines;
@@ -35,6 +37,10 @@ public final class Discovery {
 	// For all that one jar in the mods folder bundles, at any depth.
 	private static final int MAX_BUNDLED = 1024;
 	private static final long MAX_BUNDLED_BYTES = 1L << 30;
+	/** For the descriptions of all these, parsed and kept for as long as the launch takes: real jars' take 154 KB at most. */
+	private static final int MAX_DESCRIPTIONS = 4 << 20;
+	/** For the first section of a manifest: real ones' take 6 KB at most. */
+	private static final int MAX_MANIFEST = 64 << 10;
 
 	/** A jar that can't be used. {@code known} are those of its mods that were found before that turned out. */
 	public record Refused(String file, String reason, List<Candidate> known) {
@@ -54,8 +60,10 @@ public final class Discovery {
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
 	private final List<NestedJars.Found<Library>> bundled = new ArrayList<>();
+	private final Map<Candidate, Candidate> outermost = new HashMap<>();
 	private int bundledJars;
 	private long bundledBytes;
+	private int descriptions;
 
 	public Discovery(Platform platform, TranslationCache cache) {
 		this.platform = platform;
@@ -68,10 +76,16 @@ public final class Discovery {
 	 */
 	public static boolean isCandidate(Path jar, Platform platform) {
 		try (ZipFile zip = new ZipFile(jar.toFile())) {
-			return zip.getEntry(platform.metadataPath()) != null && zip.getEntry(FABRIC_METADATA) == null;
+			return hasFile(zip, platform.metadataPath()) && !hasFile(zip, FABRIC_METADATA);
 		} catch (IOException | IllegalArgumentException e) {
 			return false; // no jar, so nothing says whose it is
 		}
+	}
+
+	/** A name also finds the folder of that name. */
+	private static boolean hasFile(ZipFile zip, String name) {
+		ZipEntry entry = zip.getEntry(name);
+		return entry != null && entry.getName().equals(name);
 	}
 
 	/**
@@ -93,20 +107,30 @@ public final class Discovery {
 
 	/** Adds a jar from the mods folder that {@link #isCandidate}. */
 	public void add(Path jar) {
+		try {
+			// Before the jar is looked into: one replaced from here on no longer has this hash when it is translated.
+			add(jar, cache.sha256(jar));
+		} catch (IOException e) {
+			refused.add(new Refused(jar.getFileName().toString(), "the jar can't be used: " + e.getMessage(), List.of()));
+		}
+	}
+
+	/** @param sha the hash the jar had before */
+	void add(Path jar, String sha) {
 		String name = jar.getFileName().toString();
 		int modsBefore = mods.size();
 		int bundledBefore = bundled.size();
 		bundledJars = 0;
 		bundledBytes = 0;
-		try {
-			// Before the jar is looked into: one replaced from here on no longer has this hash when it is translated.
-			String sha = cache.sha256(jar);
-			try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-				Candidate candidate = candidate(archive, name, false);
-				if (candidate == null) return;
-				mods.add(new ModJar(candidate, jar, sha));
-				nested(archive, sha, name, candidate, 1);
-			}
+		descriptions = 0;
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+			// What it bundles is kept under its hash, also for later launches.
+			if (!cache.sha256(jar).equals(sha)) throw new ArchiveException("it changed while the game was starting; start the game again");
+			Candidate candidate = candidate(archive, name, false);
+			if (candidate == null) return;
+			mods.add(new ModJar(candidate, jar, sha));
+			nested(archive, sha, name, candidate, 1);
+			mods.subList(modsBefore, mods.size()).forEach(mod -> outermost.put(mod.candidate(), candidate));
 		} catch (IOException e) {
 			// Without all of its parts none of them is used.
 			List<ModJar> found = mods.subList(modsBefore, mods.size());
@@ -120,7 +144,7 @@ public final class Discovery {
 	/** The jar's metadata, or null when it can't be used, which is then in {@link #refused} or {@link #unsupported()}. */
 	private Candidate candidate(SafeArchive archive, String source, boolean nested) throws IOException {
 		try {
-			ModFile file = ModsTomlParser.parse(metadata(archive, platform), jarVersion(archive));
+			ModFile file = ModsTomlParser.parse(description(metadata(archive, platform)), jarVersion(archive));
 			Candidate candidate = new Candidate(file, source, nested);
 			String reason = unsupportedFile(archive);
 			if (reason == null && file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) reason = "it adds values to enums, which isn't supported yet";
@@ -138,15 +162,26 @@ public final class Discovery {
 	}
 
 	private static String metadata(SafeArchive archive, Platform platform) throws ArchiveException {
-		return new String(archive.read(platform.metadataPath(), ModsTomlParser.MAX_LENGTH), StandardCharsets.UTF_8);
+		byte[] data = archive.read(platform.metadataPath(), ModsTomlParser.MAX_LENGTH);
+		if (data == null) throw new ArchiveException("its " + platform.metadataPath() + " is not a file");
+		return new String(data, StandardCharsets.UTF_8);
+	}
+
+	/** Counts what is about to be parsed: a jar may list one it bundles again and again. */
+	private String description(String text) throws ArchiveException {
+		descriptions += text.length();
+		if (descriptions > MAX_DESCRIPTIONS) throw new ArchiveException("the descriptions of the jars it bundles are too long");
+		return text;
 	}
 
 	private static String jarVersion(SafeArchive archive) throws IOException {
 		if (!archive.contains("META-INF/MANIFEST.MF")) return null;
 		try {
-			byte[] manifest = archive.read("META-INF/MANIFEST.MF");
+			byte[] manifest = archive.readStart("META-INF/MANIFEST.MF", MAX_MANIFEST + 1);
 			// The version is in the first section; a large manifest's others, one for each entry, take long to parse.
-			return new Manifest(new ByteArrayInputStream(manifest, 0, firstSection(manifest))).getMainAttributes()
+			int length = firstSection(manifest);
+			if (length > MAX_MANIFEST) return null;
+			return new Manifest(new ByteArrayInputStream(manifest, 0, length)).getMainAttributes()
 					.getValue(Attributes.Name.IMPLEMENTATION_VERSION);
 		} catch (ArchiveException e) {
 			throw e;
@@ -169,7 +204,7 @@ public final class Discovery {
 		if (!archive.contains(NestedJars.METADATA_PATH)) return;
 		List<NestedJar> jars;
 		try {
-			jars = NestedJars.parse(new String(archive.read(NestedJars.METADATA_PATH, NestedJars.MAX_LENGTH), StandardCharsets.UTF_8));
+			jars = NestedJars.parse(description(new String(archive.read(NestedJars.METADATA_PATH, NestedJars.MAX_LENGTH), StandardCharsets.UTF_8)));
 		} catch (MetadataException e) {
 			throw new ArchiveException(e.getMessage(), e);
 		}
@@ -202,6 +237,11 @@ public final class Discovery {
 				nested(inner, TranslationCache.nestedSha(stored), name, self, depth + 1);
 			}
 		}
+	}
+
+	/** The one in the mods folder that brings this one, or itself. */
+	Candidate outermost(Candidate candidate) {
+		return outermost.get(candidate);
 	}
 
 	public List<ModJar> mods() {

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class SelectorTest {
 	private static Selector parse(String text) {
-		return Selector.parse(text, false);
+		return Selector.parse(text, false, new Budget());
 	}
 
 	private static boolean matches(String selector, String owner, String name, String desc) {
@@ -43,7 +43,7 @@ class SelectorTest {
 	@Test
 	void quantifiers() {
 		assertEquals(1, parse("run").max());
-		assertEquals(Integer.MAX_VALUE, Selector.parse("run", true).max());
+		assertEquals(Integer.MAX_VALUE, Selector.parse("run", true, new Budget()).max());
 		assertEquals(Integer.MAX_VALUE, parse("run*").max());
 		assertEquals(0, parse("run*").min());
 		assertEquals(1, parse("run+").min());

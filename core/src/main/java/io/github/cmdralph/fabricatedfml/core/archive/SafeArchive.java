@@ -304,6 +304,17 @@ public final class SafeArchive implements Closeable {
 		return read(name);
 	}
 
+	/** The first {@code max} bytes of an entry, or all of a shorter one, without inflating the rest; {@code null} as {@link #read}. */
+	public synchronized byte[] readStart(String name, int max) throws ArchiveException {
+		ZipEntry entry = entries.get(name);
+		if (entry == null || entry.isDirectory()) return null;
+		try (InputStream in = zip.getInputStream(entry)) {
+			return in.readNBytes(max);
+		} catch (IOException e) {
+			throw failed(name, e);
+		}
+	}
+
 	/** Reads an entry as UTF-8 text, or returns {@code null} if absent. */
 	public String readText(String name) throws ArchiveException {
 		byte[] data = read(name);

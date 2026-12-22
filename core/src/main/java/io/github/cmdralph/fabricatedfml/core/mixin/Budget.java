@@ -4,7 +4,7 @@ package io.github.cmdralph.fabricatedfml.core.mixin;
 final class Budget {
 	private long left;
 
-	/** For the work on one config: instructions, members and characters looked at; large mods' need a small part of it. */
+	/** For the work on one jar's mixins: instructions, members and characters looked at; large mods' need a small part of it. */
 	Budget() {
 		this(50_000_000L);
 	}

@@ -10,8 +10,11 @@ import org.objectweb.asm.tree.ClassNode;
 /** Supplies raw class file bytes by internal name. Implementations never define or load classes. */
 @FunctionalInterface
 public interface ClassBytesSource {
-	/** Parsed, a class takes many times its size; the game's largest is a quarter of a megabyte. */
-	int MAX_PARSED = 8 << 20;
+	/**
+	 * Parsed, a class takes some forty times its size, and each core parses one at a time. The largest seen in a mod, a
+	 * library of Kotlin's, takes three quarters of a megabyte, the game's a quarter.
+	 */
+	int MAX_PARSED = 1 << 20;
 
 	/**
 	 * @param internalName e.g. {@code net/minecraft/world/level/Level}

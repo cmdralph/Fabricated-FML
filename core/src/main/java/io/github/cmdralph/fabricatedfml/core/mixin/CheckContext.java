@@ -14,15 +14,16 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 final class CheckContext {
 	private final ClassIndex world;
 	private final Findings findings;
-	private final Budget budget = new Budget();
+	private final Budget budget;
 	private final Map<String, TargetClass> targets = new HashMap<>();
 	/** By target, then by the mixin that adds them. */
 	private final Map<String, Map<String, Set<String>>> added = new LinkedHashMap<>();
 	private final Function<String, List<String>> mixinTargets;
 
-	CheckContext(ClassIndex world, Findings findings, Function<String, List<String>> mixinTargets) {
+	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, List<String>> mixinTargets) {
 		this.world = world;
 		this.findings = findings;
+		this.budget = budget;
 		this.mixinTargets = mixinTargets;
 	}
 

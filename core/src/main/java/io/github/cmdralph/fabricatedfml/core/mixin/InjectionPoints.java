@@ -182,7 +182,7 @@ final class InjectionPoints {
 
 	private Selector target(AnnotationNode at) {
 		String target = Annotations.string(at, "target", "");
-		return target.isEmpty() ? null : Selector.parse(resolve.apply(target), true);
+		return target.isEmpty() ? null : Selector.parse(resolve.apply(target), true, budget);
 	}
 
 	private List<AbstractInsnNode> invokes(AnnotationNode at, int from, int to) {

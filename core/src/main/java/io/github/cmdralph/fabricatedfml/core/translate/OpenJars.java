@@ -22,21 +22,22 @@ public final class OpenJars implements ClassBytesSource, Closeable {
 	private final Map<Path, SafeArchive> byPath = new HashMap<>();
 	private final Map<String, SafeArchive> classes = new HashMap<>();
 
-	public OpenJars(List<Path> jars) throws IOException {
-		try {
-			for (Path jar : jars) {
-				SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS);
-				archives.add(archive);
-				byPath.put(jar, archive);
-				for (String entry : archive.classEntryNames()) classes.putIfAbsent(entry.substring(0, entry.length() - SUFFIX.length()), archive);
+	/** Jars that were opened before; one that can't be any more, as another program changed it, is left out. */
+	public OpenJars(List<Path> jars) {
+		for (Path jar : jars) {
+			SafeArchive archive;
+			try {
+				archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS);
+			} catch (IOException e) {
+				continue;
 			}
-		} catch (IOException e) {
-			close();
-			throw e;
+			archives.add(archive);
+			byPath.put(jar, archive);
+			for (String entry : archive.classEntryNames()) classes.putIfAbsent(entry.substring(0, entry.length() - SUFFIX.length()), archive);
 		}
 	}
 
-	/** One of the jars given at the start. */
+	/** One of the jars given at the start; null when it could not be opened. */
 	public SafeArchive get(Path jar) {
 		return byPath.get(jar);
 	}

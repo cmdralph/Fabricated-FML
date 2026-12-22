@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
@@ -28,22 +29,20 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
-import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
-import io.github.cmdralph.fabricatedfml.core.resolve.Resolution;
-import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
 import io.github.cmdralph.fabricatedfml.core.translate.KeyParts;
-import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Platform;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
+import io.github.cmdralph.fabricatedfml.core.translate.Settling;
+import io.github.cmdralph.fabricatedfml.core.translate.Settling.Outcome;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
 import io.github.cmdralph.fabricatedfml.core.translate.Verdict;
@@ -74,10 +73,6 @@ final class Launch {
 	// By jar: a mod is looked at again when another turns out broken.
 	private final Set<String> translated = new HashSet<>();
 	private final Set<String> reused = new HashSet<>();
-
-	/** What is left once every mod that can't work is out. */
-	private record Outcome(Resolution resolution, List<Translated> mods, List<Library> libraries) {
-	}
 
 	Launch(LoaderBridge loader) {
 		this.loader = loader;
@@ -111,7 +106,7 @@ final class Launch {
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
 		environment = environment.askedBy(discovery.mods().stream().map(ModJar::file).toList());
-		Outcome outcome = settle(config.config());
+		Outcome outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(), this::translate);
 		add(outcome);
 		write(outcome);
 		WorldGuard.set(new WorldGuard(InstalledNow.of(outcome.resolution().loaded(), outcome.resolution().disabled(), discovery.refused()),
@@ -168,40 +163,6 @@ final class Launch {
 		return others;
 	}
 
-	/** Drops what can't work, and what needs it, until all that is left can. */
-	private Outcome settle(Config config) throws IOException, JsonException, ReflectiveOperationException {
-		Map<Candidate, String> unusable = new LinkedHashMap<>(discovery.unsupported());
-		Map<Candidate, ModJar> byCandidate = new HashMap<>();
-		for (ModJar mod : discovery.mods()) {
-			if (mod.file().mods().stream().noneMatch(one -> config.disabledMods().contains(one.id()))) byCandidate.put(mod.candidate(), mod);
-			else unusable.put(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
-		}
-		Resolution resolution = Resolver.resolve(List.copyOf(byCandidate.keySet()), unusable, environment);
-		while (true) {
-			Map<Candidate, String> broken = new LinkedHashMap<>();
-			Set<String> ids = ids(resolution);
-			List<ModJar> loading = resolution.loaded().stream().map(byCandidate::get).toList();
-			List<Library> libraries = discovery.libraries(resolution.loaded(), broken);
-			MixinConfigs.unfit(loading, platform, ids, loader.mixinConfigs(), ourConfigs()).forEach(broken::putIfAbsent);
-			List<Translated> result = List.of();
-			if (broken.isEmpty()) {
-				result = translate(loading, libraries, ids);
-				for (Translated one : result) {
-					if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), Verdict.shorten(one.verdict().broken()));
-				}
-			}
-			if (broken.isEmpty()) return new Outcome(resolution, result, libraries);
-			resolution = Resolver.without(resolution, broken, environment);
-		}
-	}
-
-	private Set<String> ids(Resolution resolution) {
-		Set<String> ids = new HashSet<>(environment.fabric().keySet());
-		ids.addAll(environment.provided().keySet());
-		for (Candidate candidate : resolution.loaded()) candidate.file().mods().forEach(mod -> ids.add(mod.id()));
-		return ids;
-	}
-
 	/** The runtime library's and every seam's. */
 	private List<String> ourConfigs() throws IOException, JsonException {
 		List<String> configs = new ArrayList<>();
@@ -215,6 +176,7 @@ final class Launch {
 		List<Path> all = new ArrayList<>(mods.stream().map(ModJar::path).toList());
 		all.addAll(libraries.stream().map(Library::path).toList());
 		try (OpenJars jars = new OpenJars(all); OpenJars platformJar = new OpenJars(List.of(runtime)); LoaderBridge.Libraries classPath = loader.libraries()) {
+			if (platformJar.get(runtime) == null) throw new IOException("Can't open " + runtime);
 			ClassShapes shapes = ClassShapes.parse(text("shapes.json"));
 			ClassBytesSource game = shapes.over(loader.gameClasses()).memoised();
 			if (fabricAdditions == null) fabricAdditions = fabricAdditions(game);
@@ -276,12 +238,11 @@ final class Launch {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
 					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries().stream().map(Library::path).toList()));
 		}
-		Set<String> ids = ids(outcome.resolution());
 		for (Translated mod : outcome.mods()) {
 			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
 			List<String> texts;
 			try {
-				texts = FabricMetadata.write(mod.mod().file(), platform, mod.tweaker(), ids);
+				texts = FabricMetadata.write(mod.mod().file(), platform, mod.tweaker(), outcome.ids());
 			} catch (MetadataException e) {
 				throw new IllegalStateException("Metadata that was fine before isn't now", e);
 			}
@@ -309,13 +270,18 @@ final class Launch {
 			for (ModFile.Mod one : rejection.candidate().file().mods()) {
 				report.mod(Report.Status.DISABLED, one.id(), one.version(), rejection.candidate().source(), List.of(rejection.reason()));
 			}
-			LOGGER.warn("Not loading {}: {}", rejection.candidate().source(), rejection.reason());
+			notLoading(rejection.candidate().source(), rejection.reason());
 		}
 		for (Discovery.Refused refused : discovery.refused()) {
 			report.mod(Report.Status.DISABLED, refused.file(), "", refused.file(), List.of(refused.reason()));
-			LOGGER.warn("Not loading {}: {}", refused.file(), refused.reason());
+			notLoading(refused.file(), refused.reason());
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		report.write(loader.gameDir());
+	}
+
+	/** A jar's name is its author's to choose, and what it bundles may be named with characters that reorder a line. */
+	private static void notLoading(String jar, String reason) {
+		LOGGER.warn("Not loading {}: {}", Lines.clean(jar, 300), reason);
 	}
 }

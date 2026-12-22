@@ -47,10 +47,17 @@ public final class AccessTransformer {
 			if (!matcher.matches() || member != null && member.indexOf('(') >= 0 && !member.equals("*()") && !METHOD.matcher(member).matches()) {
 				throw new MetadataException("line " + number + " of its access transformer can't be read: " + Lines.clean(line, QUOTED));
 			}
+			String owner = matcher.group(3).replace('.', '/');
+			if (!isClassName(owner)) throw new MetadataException("line " + number + " of its access transformer names no class: " + Lines.clean(line, QUOTED));
 			boolean opens = matcher.group(1).equals("public") || matcher.group(1).equals("protected");
-			transformer.directives.add(new Directive(opens, "-f".equals(matcher.group(2)), matcher.group(3).replace('.', '/'), member));
+			transformer.directives.add(new Directive(opens, "-f".equals(matcher.group(2)), owner, member));
 		}
 		return transformer;
+	}
+
+	/** A file system may take a name with an empty part for the one without it, and may refuse control characters. */
+	private static boolean isClassName(String owner) {
+		return !owner.startsWith("/") && !owner.endsWith("/") && !owner.contains("//") && owner.chars().noneMatch(Character::isISOControl);
 	}
 
 	/**

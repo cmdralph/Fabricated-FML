@@ -19,7 +19,6 @@ public final class MixinConfigs {
 	/**
 	 * The mods whose configs can't be used, with the reason.
 	 *
-	 * @param mods   in load order: of two with the same config name the first keeps it
 	 * @param loaded the ids of all mods that will be loaded
 	 * @param taken  the config names that are used already, with whose they are
 	 * @param ours   those of the platform's runtime and seams, needed or not
@@ -35,10 +34,32 @@ public final class MixinConfigs {
 				unfit.putIfAbsent(mod.candidate(), e.getMessage());
 			}
 			for (MixinConfig config : mod.file().mixins()) {
-				String owner = owners.putIfAbsent(config.config(), mod.file().first().id());
-				if (owner != null) unfit.putIfAbsent(mod.candidate(), "its mixin config " + config.config() + " has the same name as one of " + owner);
+				String owner = owners.get(config.config());
+				if (owner != null) unfit.putIfAbsent(mod.candidate(), sameName(config, owner));
 			}
 		}
 		return unfit;
+	}
+
+	/**
+	 * Those of the mods with a config of the same name as another's, with the reason. For mods that can all be loaded
+	 * otherwise: one that can't must not keep a name from the one it belongs to.
+	 *
+	 * @param mods in load order: the first keeps the name
+	 */
+	static Map<Candidate, String> clashes(List<ModJar> mods) {
+		Map<Candidate, String> clashes = new LinkedHashMap<>();
+		Map<String, String> owners = new HashMap<>();
+		for (ModJar mod : mods) {
+			for (MixinConfig config : mod.file().mixins()) {
+				String owner = owners.putIfAbsent(config.config(), mod.file().first().id());
+				if (owner != null) clashes.putIfAbsent(mod.candidate(), sameName(config, owner));
+			}
+		}
+		return clashes;
+	}
+
+	private static String sameName(MixinConfig config, String owner) {
+		return "its mixin config " + config.config() + " has the same name as one of " + owner;
 	}
 }

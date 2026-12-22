@@ -14,11 +14,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -188,12 +191,11 @@ class HostileModTest {
 		});
 	}
 
-	/** Parsed, a class takes many times its size; the game's largest is a quarter of a megabyte. */
 	@Test
 	void aClassTooLargeToBeRealIsntParsed() throws IOException {
 		ClassWriter writer = new ClassWriter(0);
 		new ClassReader(type("hostile/Vast", null, one -> { })).accept(writer, 0);
-		byte[] noise = new byte[9 << 20];
+		byte[] noise = new byte[(1 << 20) + 1];
 		new Random(3).nextBytes(noise);
 		writer.visitAttribute(new Attribute("Noise") {
 			@Override
@@ -293,7 +295,7 @@ class HostileModTest {
 			targets.forEach(target -> names.visit(null, target));
 			names.visitEnd();
 			marker.visitEnd();
-			for (int i = 0; i < 110; i++) writer.visitField(Opcodes.ACC_PUBLIC, i + noise(30_000), "I", null, null).visitEnd();
+			for (int i = 0; i < 30; i++) writer.visitField(Opcodes.ACC_PUBLIC, i + noise(30_000), "I", null, null).visitEnd();
 		});
 		Path hostile = jar("hostile", mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin)
 				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Everywhere\"]}"));
@@ -304,9 +306,14 @@ class HostileModTest {
 
 	@Test
 	void longNamesOfMissingClassesAreNotAllKept() throws IOException {
-		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> {
-			for (int i = 0; i < 110; i++) uses(writer, "m" + i, "gone/N" + i + noise(50_000), "x()V");
-		})));
+		byte[][] classes = new byte[6][];
+		for (int number = 0; number < classes.length; number++) {
+			String prefix = "gone/N" + number;
+			classes[number] = type("hostile/Main" + number, null, writer -> {
+				for (int i = 0; i < 19; i++) uses(writer, "m" + i, prefix + i + noise(50_000), "x()V");
+			});
+		}
+		Path hostile = jar("hostile", mod("hostile", "", classes));
 		Path other = fine();
 		Verdict verdict = launch(hostile, other).get("hostile").verdict();
 		assertTrue(says(verdict.broken(), "more classes of other mods"), verdict.broken().toString());
@@ -379,8 +386,77 @@ class HostileModTest {
 		assertFalse(launch(jar).get("hostile").verdict().broken().stream().anyMatch(problem -> problem.contains("changed")));
 	}
 
-	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery) throws IOException {
+	/** Another program may take a jar away or write it anew at any moment. */
+	@Test
+	void aJarThatIsGoneIsReportedAndTheOthersStay() throws IOException {
+		List<Path> jars = List.of(jar("deleted", mod("deleted", "")), jar("cut", mod("cut", "")), fine(), jar("late", mod("late", "")));
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
+		jars.forEach(discovery::add);
+		Files.delete(jars.get(0));
+		Files.write(jars.get(1), Arrays.copyOf(Files.readAllBytes(jars.get(1)), 40));
+		List<Translator.Translated> results = translate(cache, discovery, jars.get(3));
+		assertEquals(List.of(true, true, false, true), results.stream().map(one -> says(one.verdict().broken(), "changed")).toList());
+		assertEquals(List.of(), results.get(2).verdict().broken());
+	}
+
+	/** The game's file system takes some names for others and throws at some. */
+	@Test
+	void anAccessTransformerOfNamesThatAreNoneIsReported() throws IOException {
+		for (String name : List.of("game.\0", "game..Level", ".game.Level", "game.Level.")) {
+			Verdict verdict = beside(mod("hostile", "[[accessTransformers]]\nfile = \"at.cfg\"").text("at.cfg", "public " + name + " *"));
+			assertTrue(says(verdict.broken(), "names no class"), name + ": " + verdict.broken());
+		}
+	}
+
+	/** Each pattern takes three bytes in the class and a long time to compile. */
+	@Test
+	void aPatternNamedAgainAndAgainIsNotReadToTheEnd() throws IOException {
+		assertStopsChecking("()V", Collections.nCopies(60_000, "/" + "(a|b)?".repeat(110) + "/"), 5);
+	}
+
+	@Test
+	void aHandlerOfManyParametersIsNotReadToTheEnd() throws IOException {
+		fixture.game.put("game/Level", type("game/Level", null, writer -> {
+			writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd();
+			for (int i = 0; i < 1000; i++) uses(writer, "m" + i, "game/Level", "open");
+		}));
+		assertStopsChecking("(" + "I".repeat(60_000) + ")V", IntStream.range(0, 1000).mapToObj(i -> "m" + i).toList(), 40);
+	}
+
+	private void assertStopsChecking(String handler, List<String> methods, int handlers) throws IOException {
+		byte[] mixin = type("hostile/mixin/Busy", null, writer -> {
+			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+			AnnotationVisitor targets = marker.visitArray("targets");
+			targets.visit(null, "game/Level");
+			targets.visitEnd();
+			marker.visitEnd();
+			for (int i = 0; i < handlers; i++) {
+				MethodVisitor code = writer.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "h" + i, handler, null, null);
+				AnnotationVisitor inject = code.visitAnnotation("Lorg/spongepowered/asm/mixin/injection/Inject;", true);
+				AnnotationVisitor names = inject.visitArray("method");
+				methods.forEach(name -> names.visit(null, name));
+				names.visitEnd();
+				AnnotationVisitor ats = inject.visitArray("at");
+				AnnotationVisitor at = ats.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/injection/At;");
+				at.visit("value", "HEAD");
+				at.visitEnd();
+				ats.visitEnd();
+				inject.visitEnd();
+				code.visitCode();
+				code.visitInsn(Opcodes.RETURN);
+				code.visitMaxs(0, 0);
+				code.visitEnd();
+			}
+		});
+		TestJars jar = mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin).text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Busy\"]}");
+		Verdict verdict = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> beside(jar));
+		assertTrue(says(verdict.unproven(), "too much"), verdict.unproven().stream().limit(3).toList().toString());
+	}
+
+	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery, Path... deletedLater) throws IOException {
 		try (OpenJars open = new OpenJars(discovery.mods().stream().map(ModJar::path).toList())) {
+			for (Path jar : deletedLater) Files.delete(jar);
 			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 			return new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false))
 					.translate(discovery.mods(), List.of(), open, world, Set.of());

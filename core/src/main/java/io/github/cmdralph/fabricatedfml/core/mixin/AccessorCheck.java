@@ -95,7 +95,7 @@ final class AccessorCheck {
 	private String targetName(AnnotationNode annotation, Set<String> prefixes) {
 		String value = Annotations.string(annotation, "value", "");
 		if (!value.isEmpty()) {
-			Selector selector = Selector.parse(mixin.resolve(value), false);
+			Selector selector = Selector.parse(mixin.resolve(value), false, context.budget());
 			return selector == null ? null : selector.name();
 		}
 		Matcher matcher = NAME.matcher(clipped(method.name));
