@@ -256,6 +256,17 @@ class MixinCheckerTest {
 				"of(Lgame/Thing;)Lgame/Thing;", "mod/Getter", "getCount()I", "callHelper(I)V"), Set.copyOf(added), added.toString());
 	}
 
+	/** The JVM refuses the target then, whatever the config says of the mixin. */
+	@Test
+	void anInterfaceThatIsNotThereKeepsTheTargetFromLoading() {
+		String gone = "package other;\npublic interface Gone {}\n";
+		MixinFixture hard = MixinFixture.of(gone, source("@Mixin(Thing.class)\nabstract class M implements other.Gone {}"));
+		assertBroken(hard.check("{\"package\": \"mod\", \"mixins\": [\"M\"]}"), "other/Gone");
+		MixinFixture soft = MixinFixture.of(gone, source("@Mixin(Thing.class)\n@Implements(@Interface(iface = other.Gone.class, prefix = \"soft$\"))\nabstract class M {}"));
+		assertBroken(soft.check(config("M")), "other/Gone");
+		assertWarning(hard.check("{\"package\": \"mod\", \"mixins\": [\"M\"], \"plugin\": \"mod.Plugin\"}"), "other/Gone");
+	}
+
 	@Test
 	void aWorldWhoseSuperclassesGoInCirclesEnds() {
 		MixinFixture fixture = MixinFixture.of(source("@Mixin(targets = \"game.Loop\")\nabstract class M extends Unrelated {}"));

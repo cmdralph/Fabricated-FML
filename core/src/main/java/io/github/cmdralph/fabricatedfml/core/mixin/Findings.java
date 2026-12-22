@@ -10,7 +10,7 @@ final class Findings {
 	enum Failure {
 		/** An {@code InvalidMixinException}: fatal in a required config, logged otherwise. */
 		MIXIN,
-		/** An injection count that isn't met: an error whatever the config says. */
+		/** An injection count that isn't met, or a target the JVM refuses then: an error whatever the config says. */
 		INJECTION,
 		/** Logged, or nothing at all. */
 		WARNING

@@ -266,11 +266,29 @@ public final class MixinChecker {
 			return;
 		}
 		HierarchyCheck.check(context, mixin, target);
+		checkInterfaces(context, mixin, name);
 		MemberChecks.check(context, config, mixin, target);
 		for (MethodNode method : mixin.node().methods) {
 			AnnotationNode injector = InjectorType.annotation(method);
 			if (injector == null) continue;
 			new InjectorCheck(context, config, groups, mixin, target).check(method, injector);
+		}
+	}
+
+	/** The JVM loads no class one of whose interfaces is missing. */
+	private void checkInterfaces(CheckContext context, MixinClass mixin, String target) {
+		for (String name : mixin.interfaces()) {
+			context.budget().spend(1);
+			if (context.world().contains(name) || isInJar(name)) continue;
+			context.findings().add(Failure.INJECTION, mixin.name(), target, "the mixin gives it the interface " + name + ", which isn't there");
+		}
+	}
+
+	private boolean isInJar(String name) {
+		try {
+			return mod.read(name) != null;
+		} catch (IOException e) {
+			return false;
 		}
 	}
 

@@ -111,6 +111,13 @@ record MixinClass(String name, ClassNode node, List<String> targets, boolean pse
 		return Type.getMethodDescriptor(retype(Type.getReturnType(desc), target), arguments.toArray(Type[]::new));
 	}
 
+	/** All it adds to a target, unless it is an accessor. */
+	List<String> interfaces() {
+		List<String> interfaces = new ArrayList<>(node.interfaces);
+		softInterfaces().forEach(one -> interfaces.add(one.name()));
+		return interfaces;
+	}
+
 	/** The interfaces {@code @Implements} adds, with the prefix that marks each one's methods. */
 	List<SoftInterface> softInterfaces() {
 		List<SoftInterface> interfaces = new ArrayList<>();
