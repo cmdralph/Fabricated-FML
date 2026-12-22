@@ -285,6 +285,8 @@ class MixinCheckerTest {
 				.giving("mod/M", "other/Hidden").check(NOT_REQUIRED), "other/Hidden");
 		assertBroken(MixinFixture.of("package other;\npublic class Solid {}\n", source("@Mixin(Thing.class)\nabstract class M {}"))
 				.giving("mod/M", "other/Solid").check(NOT_REQUIRED), "other/Solid");
+		assertBroken(MixinFixture.of("package game;\ninterface Near {}\n", source("@Mixin(Thing.class)\ninterface M { @Accessor int getCount(); }"))
+				.giving("mod/M", "game/Near").check(NOT_REQUIRED), "game/Near");
 	}
 
 	/** An accessor is in the mixin package and rarely public: Mixin sees to both. */
@@ -296,6 +298,13 @@ class MixinCheckerTest {
 				source("@Mixin(Thing.class)\nabstract class M implements First {}"),
 				source("@Mixin(Thing.class)\nabstract class ByPackage {}")).giving("mod/ByPackage", "game/Near");
 		assertClean(fixture.check(config("First", "Second", "M", "ByPackage")));
+	}
+
+	/** Mixin takes it into a class as into an interface; the classes below have it to do. */
+	@Test
+	void anAbstractMethodIsAdded() {
+		MixinFixture fixture = MixinFixture.of(source("@Mixin(Thing.class)\nabstract class M { public abstract int more(int by); }"));
+		assertEquals(List.of("more(I)I"), fixture.check(NOT_REQUIRED).additions().get(THING));
 	}
 
 	/** Mixin fails to prepare such a mixin, says so in the log and leaves it out; the target loads. */

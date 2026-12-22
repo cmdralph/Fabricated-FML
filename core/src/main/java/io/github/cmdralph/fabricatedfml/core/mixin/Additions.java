@@ -18,10 +18,9 @@ public final class Additions {
 	public static Map<String, List<String>> of(String name, byte[] data) {
 		MixinClass mixin = MixinClass.read(name, data, Refmap.NONE, new Findings("", false, false));
 		if (mixin == null) throw new IllegalArgumentException(name + " is not a mixin");
-		boolean isInterface = mixin.kind() != MixinClass.Kind.CLASS;
 		Map<String, List<String>> additions = new LinkedHashMap<>();
 		Budget unlimited = new Budget(Long.MAX_VALUE);
-		for (String target : mixin.targets()) additions.put(target, of(mixin, target, isInterface, unlimited, unlimited));
+		for (String target : mixin.targets()) additions.put(target, of(mixin, target, unlimited, unlimited));
 		return additions;
 	}
 
@@ -32,7 +31,7 @@ public final class Additions {
 	 * @param length pays for the characters of what is added
 	 * @param work   pays for looking through the mixin
 	 */
-	static List<String> of(MixinClass mixin, String target, boolean targetIsInterface, Budget length, Budget work) {
+	static List<String> of(MixinClass mixin, String target, Budget length, Budget work) {
 		List<String> additions = new ArrayList<>();
 		length.spend(1L + target.length());
 		List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
@@ -51,7 +50,7 @@ public final class Additions {
 			}
 		}
 		for (MethodNode method : mixin.node().methods) {
-			if (!isAdded(method, targetIsInterface)) continue;
+			if (!isAdded(method)) continue;
 			work.spend(1L + soft.size());
 			length.spend(1L + method.name.length());
 			String name = method.name;
@@ -68,10 +67,8 @@ public final class Additions {
 		return (access & Opcodes.ACC_SYNTHETIC) != 0 && (access & Opcodes.ACC_PRIVATE) != 0;
 	}
 
-	private static boolean isAdded(MethodNode method, boolean targetIsInterface) {
-		if (isCompilers(method.access) || method.name.startsWith("<") || InjectorType.annotation(method) != null
-				|| Annotations.mixin(method, "Shadow") != null || Annotations.mixin(method, "Overwrite") != null) return false;
-		boolean abstractOnly = (method.access & Opcodes.ACC_ABSTRACT) != 0 && !MixinClass.isAccessor(method);
-		return !abstractOnly || targetIsInterface;
+	private static boolean isAdded(MethodNode method) {
+		return !isCompilers(method.access) && !method.name.startsWith("<") && InjectorType.annotation(method) == null
+				&& Annotations.mixin(method, "Shadow") == null && Annotations.mixin(method, "Overwrite") == null;
 	}
 }

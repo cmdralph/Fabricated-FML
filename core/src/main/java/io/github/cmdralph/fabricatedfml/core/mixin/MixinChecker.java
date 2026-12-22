@@ -259,7 +259,7 @@ public final class MixinChecker {
 			if (name.startsWith("java/")) continue;
 			TargetClass target = context.target(name);
 			// One that isn't there is listed all the same: with it the mixin may add something.
-			context.add(name, mixin.name(), target == null ? List.of() : Additions.of(mixin, name, target.isInterface(), adding, context.budget()));
+			context.add(name, mixin.name(), target == null ? List.of() : Additions.of(mixin, name, adding, context.budget()));
 		}
 		return true;
 	}
