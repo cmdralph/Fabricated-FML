@@ -124,11 +124,11 @@ final class ClassMembers {
 	}
 
 	/** Takes back a method, with its bridges and what only it used. */
-	void drop(MethodNode method, String missing) {
+	void drop(MethodNode method, LeftOut.Reason reason, String detail) {
 		methods.remove(method);
 		methods.removeIf(bridge -> (bridge.access & Opcodes.ACC_BRIDGE) != 0 && References.of(bridge).stream().anyMatch(reference ->
 				method.name.equals(reference.name()) && method.desc.equals(reference.desc()) && vanilla.name.equals(reference.owner())));
-		leave(key(method.name + method.desc), LeftOut.Reason.UNRESOLVED, missing);
+		leave(key(method.name + method.desc), reason, detail);
 		recount();
 	}
 

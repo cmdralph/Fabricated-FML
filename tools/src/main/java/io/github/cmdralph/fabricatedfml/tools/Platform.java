@@ -33,6 +33,8 @@ final class Platform {
 	final Verification client;
 	/** The game with the platform's access transformers applied. */
 	final ClassIndex tweaked;
+	/** The patched game with the platform's classes: what declares what there, and how widely. */
+	final ClassIndex patchedGame;
 
 	private final Set<String> serverPaths;
 	private final ClassBytesSource own;
@@ -59,6 +61,7 @@ final class Platform {
 			if (PlatformTweaks.TWEAKABLE.test(name) && !NestedClasses.isNumbered(name)) addedClasses.add(name);
 		}
 		own = Jars.classes(neoforge);
+		patchedGame = new ClassIndex(Jars.classes(this.patched).or(own));
 		// Anonymous ones count too: the verifier has to know what they extend.
 		ClassBytesSource added = name -> PlatformTweaks.TWEAKABLE.test(name) && !vanilla.containsKey(name + ".class")
 				? this.patched.get(name + ".class") : null;

@@ -21,6 +21,7 @@ record LeftOut(String key, Reason reason, String detail) {
 		NEEDS_INNER_CLASS("a constructor that needs an anonymous class or a switch table can't be carried"),
 		VANILLA_INITIALISER("it holds the first values vanilla gives its fields"),
 		UNRESOLVED("it needs something that isn't there after the change"),
+		INACCESSIBLE("it needs something it can't reach, which a class tweaker can't open"),
 		BY_HAND("our own mixins add it");
 
 		final String text;
