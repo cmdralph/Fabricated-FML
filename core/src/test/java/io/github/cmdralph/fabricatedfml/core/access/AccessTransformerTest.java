@@ -133,4 +133,14 @@ class AccessTransformerTest {
 		assertEquals(text, ClassTweaks.read(text).write("official"));
 		assertThrows(IllegalArgumentException.class, () -> ClassTweaks.read("accessWidener\tv2\tnamed\n"));
 	}
+
+	@Test
+	void notesHaveAnEnd() throws MetadataException {
+		lines("public net.minecraft.Gone\n".repeat(600));
+		assertEquals(1, notes.stream().distinct().count());
+		StringBuilder text = new StringBuilder();
+		for (int i = 0; i < 600; i++) text.append("public net.minecraft.Gone").append(i).append('\n');
+		lines(text.toString());
+		assertEquals(500, notes.size());
+	}
 }

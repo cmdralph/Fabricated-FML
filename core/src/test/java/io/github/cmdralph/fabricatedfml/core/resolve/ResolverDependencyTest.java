@@ -22,6 +22,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Ordering;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Side;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 
@@ -221,5 +222,13 @@ class ResolverDependencyTest {
 		Resolution result = resolve(jar("neoforge"), jar("app", requires("neoforge", "[26,)")));
 		assertEquals(List.of("app"), loaded(result));
 		assertEquals("NEOFORGE (neoforge) has the id of something the game already provides", reason(result, "neoforge"));
+	}
+
+	/** The reason a mod gives is shown in the log, where a line of its own could look like ours. */
+	@Test
+	void aReasonStaysOnOneLine() {
+		String reason = reason(resolve(jar("app", new Dependency("rival", Type.INCOMPATIBLE, "[1.0,)", "x\n[LOADED] forged", Ordering.NONE, Side.BOTH)), jar("rival")), "app");
+		assertTrue(reason.contains("forged"), reason);
+		assertTrue(reason.chars().noneMatch(Character::isISOControl), reason);
 	}
 }

@@ -1,10 +1,13 @@
 package io.github.cmdralph.fabricatedfml.core.cache;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -57,5 +60,29 @@ class CacheFolderTest {
 		IOException failure = assertThrows(IOException.class, () -> new TranslationCache(game, true, true));
 		String message = failure.getMessage();
 		assertTrue(message.contains(game.toRealPath().resolve(".fabricated-fml").toString()) && message.contains("start the game again"), message);
+	}
+
+	/** What can't be read out of a jar is that jar's fault, not the cache folder's. */
+	@Test
+	void contentThatCantBeReadIsNotBlamedOnTheFolder() throws IOException {
+		TranslationCache cache = new TranslationCache(game, true, true);
+		IOException damaged = new IOException("damaged entry");
+		assertSame(damaged, assertThrows(IOException.class, () -> cache.storeNested(out -> {
+			out.write(1);
+			throw damaged;
+		}, "parent", "inner.jar")));
+	}
+
+	@Test
+	void aWriteThatFailsIsNoticed() throws IOException {
+		WatchedOutput full = new WatchedOutput(new OutputStream() {
+			@Override
+			public void write(int b) throws IOException {
+				throw new IOException("no space left");
+			}
+		});
+		assertThrows(IOException.class, () -> full.write(new byte[] {1, 2}));
+		assertTrue(full.failed());
+		assertFalse(new WatchedOutput(OutputStream.nullOutputStream()).failed());
 	}
 }

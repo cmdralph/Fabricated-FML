@@ -278,11 +278,19 @@ class HostileJarTest {
 	/** A range that ends in {@code )} opens a bracket in a string, which nests nothing. */
 	@Test
 	void manyOpenEndedRangesAreNotNesting() throws IOException {
-		StringBuilder text = new StringBuilder("# [[[ in a comment\n");
+		StringBuilder text = new StringBuilder("# " + "[{".repeat(100) + " in a comment\n");
 		for (int i = 0; i < 100; i++) text.append(needs("many", "testplatform", "[1,)"));
 		text.append("description = '''\n").append("[{".repeat(100)).append("'''\n");
 		add("many.jar", mod("many", text.toString()).toBytes());
 		assertEquals(List.of("many"), ids(), discovery.refused().toString());
+	}
+
+	@Test
+	void endlessListsOfMixinConfigsAreRefused() throws IOException {
+		add("some.jar", mod("some", "[[mixins]]\nconfig = \"a.json\"\n".repeat(256)).toBytes());
+		add("many.jar", mod("many", "[[mixins]]\nconfig = \"a.json\"\n".repeat(257)).toBytes());
+		assertEquals(List.of("some"), ids());
+		assertTrue(discovery.refused().get(0).reason().contains("more than 256 mixins"), discovery.refused().toString());
 	}
 
 	/** A signed jar's manifest names every entry, after the section that names the version. */
