@@ -15,6 +15,8 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 /** Jar-in-jar: reads a jar's list of bundled jars and picks one copy of each library. */
 public final class NestedJars {
 	public static final String METADATA_PATH = "META-INF/jarjar/metadata.json";
+	/** The list of 1024 jars with the longest names is under this. */
+	public static final int MAX_LENGTH = 1 << 20;
 	private static final int MAX_JARS = 1024;
 	private static final int MAX_TEXT = 256;
 	private static final int MAX_PATH = 512;

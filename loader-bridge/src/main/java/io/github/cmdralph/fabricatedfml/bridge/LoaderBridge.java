@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -80,6 +81,20 @@ public final class LoaderBridge {
 			for (String provided : mod.getMetadata().getProvides()) versions.putIfAbsent(provided, version);
 		}
 		return versions;
+	}
+
+	/** The jar the Mixin that Fabric Loader runs comes from. */
+	public Path mixinJar() {
+		return jarOf("org.spongepowered.asm.mixin.Mixins", FabricLoaderImpl.class.getClassLoader());
+	}
+
+	/** The jar {@code loader} reads a class from, without initialising the class. */
+	static Path jarOf(String type, ClassLoader loader) {
+		try {
+			return Path.of(Class.forName(type, false, loader).getProtectionDomain().getCodeSource().getLocation().toURI());
+		} catch (ClassNotFoundException | URISyntaxException e) {
+			throw new IllegalStateException("Fabricated-FML can't find the jar of " + type, e);
+		}
 	}
 
 	/** A file inside a loaded mod. */

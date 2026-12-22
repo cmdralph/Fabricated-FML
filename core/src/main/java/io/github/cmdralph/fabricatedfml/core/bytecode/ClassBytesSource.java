@@ -10,6 +10,9 @@ import org.objectweb.asm.tree.ClassNode;
 /** Supplies raw class file bytes by internal name. Implementations never define or load classes. */
 @FunctionalInterface
 public interface ClassBytesSource {
+	/** Parsed, a class takes many times its size; the game's largest is a quarter of a megabyte. */
+	int MAX_PARSED = 8 << 20;
+
 	/**
 	 * @param internalName e.g. {@code net/minecraft/world/level/Level}
 	 * @return the class file bytes, or {@code null} if this source does not contain the class
@@ -19,14 +22,15 @@ public interface ClassBytesSource {
 	/**
 	 * The class parsed as a tree, or {@code null} when this source doesn't have it or it can't be read (a corrupt or
 	 * hostile class file is treated as absent; callers report the consequence). A hostile class may nest annotations
-	 * without end (a stack overflow) or, for ASM before 9.9, claim an attribute larger than an array holds.
+	 * without end (a stack overflow) or, for ASM before 9.9, claim an attribute larger than an array holds. A class of
+	 * more than {@link #MAX_PARSED} bytes isn't parsed.
 	 *
 	 * @param parsingOptions {@link ClassReader} options, e.g. {@link ClassReader#SKIP_CODE}
 	 */
 	default ClassNode readNode(String internalName, int parsingOptions) {
 		try {
 			byte[] data = read(internalName);
-			if (data == null) return null;
+			if (data == null || data.length > MAX_PARSED) return null;
 			ClassNode node = new ClassNode();
 			new ClassReader(data).accept(node, parsingOptions);
 			return node;

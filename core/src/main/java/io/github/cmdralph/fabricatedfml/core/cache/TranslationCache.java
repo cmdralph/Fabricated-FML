@@ -94,12 +94,16 @@ public final class TranslationCache {
 		if (!candidate.startsWith(realGame)) {
 			throw new IOException("Cache directory escapes the game directory: " + candidate);
 		}
-		createRealDirectories(realGame, candidate);
 		this.root = candidate;
 		this.reuse = reuse;
 		this.verify = verify;
-		// Cleanup deletes inside these, so they must not lead out of the game directory either.
-		for (String dir : new String[] {"entries", "nested", "tmp", "blobs"}) createRealDirectory(root.resolve(dir));
+		try {
+			createRealDirectories(realGame, candidate);
+			// Cleanup deletes inside these, so they must not lead out of the game directory either.
+			for (String dir : new String[] {"entries", "nested", "tmp", "blobs"}) createRealDirectory(root.resolve(dir));
+		} catch (IOException e) {
+			throw new IOException(CacheException.message(root, e), e);
+		}
 		this.launch = readIndex(false) + 1;
 		cleanTmp();
 	}
@@ -221,7 +225,15 @@ public final class TranslationCache {
 	 * @param files    file name → content (names must be simple, e.g. {@code overlay.jar})
 	 * @param metadata extra JSON-serialisable metadata recorded in {@code entry.json}
 	 */
-	public Entry store(String name, Map<String, byte[]> files, Map<String, Object> metadata) throws IOException {
+	public Entry store(String name, Map<String, byte[]> files, Map<String, Object> metadata) {
+		try {
+			return write(name, files, metadata);
+		} catch (IOException e) {
+			throw new CacheException(root, e);
+		}
+	}
+
+	private Entry write(String name, Map<String, byte[]> files, Map<String, Object> metadata) throws IOException {
 		Path tmp = Files.createTempDirectory(root.resolve("tmp"), "entry");
 		try {
 			Map<String, Object> hashes = new TreeMap<>();
@@ -314,19 +326,23 @@ public final class TranslationCache {
 	}
 
 	/** Stores a nested jar content-addressed by SHA-256 and returns its path. */
-	public Path storeNested(byte[] data) throws IOException {
+	public Path storeNested(byte[] data) {
 		String sha = Hashing.sha256(data);
 		Path target = nestedJar(sha);
-		if (!intactNested(target, sha)) {
-			AtomicFiles.writeAtomically(target, data, root.resolve("tmp"));
-			remember(target, sha);
+		try {
+			if (!intactNested(target, sha)) {
+				AtomicFiles.writeAtomically(target, data, root.resolve("tmp"));
+				remember(target, sha);
+			}
+		} catch (IOException e) {
+			throw new CacheException(root, e);
 		}
 		lastUsed.put(nestedUse(sha), launch);
 		return target;
 	}
 
 	/** {@link #storeNested(byte[])}, remembering that {@code entry} of the jar hashed {@code parentSha} holds it. */
-	public Path storeNested(byte[] data, String parentSha, String entry) throws IOException {
+	public Path storeNested(byte[] data, String parentSha, String entry) {
 		Path target = storeNested(data);
 		nestedIndex.put(nestedRef(parentSha, entry), new NestedRef(nestedSha(target), launch));
 		return target;
@@ -344,17 +360,34 @@ public final class TranslationCache {
 	 * that is there already.
 	 */
 	public Path storeNested(Content content, String parentSha, String entry) throws IOException {
-		Path tmp = Files.createTempFile(root.resolve("tmp"), ".nested", ".tmp");
+		Path tmp;
+		try {
+			tmp = Files.createTempFile(root.resolve("tmp"), ".nested", ".tmp");
+		} catch (IOException e) {
+			throw new CacheException(root, e);
+		}
 		try {
 			MessageDigest digest = Hashing.sha256Digest();
-			try (OutputStream out = new DigestOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp)), digest)) {
-				content.writeTo(out);
+			WatchedOutput watched = null;
+			try (OutputStream file = Files.newOutputStream(tmp)) {
+				watched = new WatchedOutput(new DigestOutputStream(new BufferedOutputStream(file), digest));
+				try (OutputStream out = watched) {
+					content.writeTo(out);
+				}
+			} catch (IOException e) {
+				// What the content itself can't read is the caller's to report.
+				if (watched != null && !watched.failed()) throw e;
+				throw new CacheException(root, e);
 			}
 			String sha = HexFormat.of().formatHex(digest.digest());
 			Path target = nestedJar(sha);
-			if (!intactNested(target, sha)) {
-				AtomicFiles.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-				remember(target, sha);
+			try {
+				if (!intactNested(target, sha)) {
+					AtomicFiles.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+					remember(target, sha);
+				}
+			} catch (IOException e) {
+				throw new CacheException(root, e);
 			}
 			lastUsed.put(nestedUse(sha), launch);
 			nestedIndex.put(nestedRef(parentSha, entry), new NestedRef(sha, launch));
@@ -418,13 +451,17 @@ public final class TranslationCache {
 	 * Stores a blob derived from known inputs (e.g. a mapping table) under {@code blobs/}. Its name says which inputs
 	 * it came from, not what it holds, so the file starts with the SHA-256 of its content for {@link #readBlob}.
 	 */
-	public Path storeBlob(String fileName, byte[] data) throws IOException {
+	public Path storeBlob(String fileName, byte[] data) {
 		requireSafe(fileName, "blob");
 		Path target = root.resolve("blobs").resolve(fileName);
 		byte[] file = new byte[BLOB_HASH_LENGTH + data.length];
 		System.arraycopy(Hashing.sha256Digest().digest(data), 0, file, 0, BLOB_HASH_LENGTH);
 		System.arraycopy(data, 0, file, BLOB_HASH_LENGTH, data.length);
-		AtomicFiles.writeAtomically(target, file, root.resolve("tmp"));
+		try {
+			AtomicFiles.writeAtomically(target, file, root.resolve("tmp"));
+		} catch (IOException e) {
+			throw new CacheException(root, e);
+		}
 		lastUsed.put("blobs/" + fileName, launch);
 		return target;
 	}

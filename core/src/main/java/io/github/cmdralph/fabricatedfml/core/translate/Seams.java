@@ -1,7 +1,9 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +32,8 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  * always there, since the platform's own code needs it.
  */
 public final class Seams {
+	private static final int MAX_SUPERTYPES = 1024;
+
 	/** @param configs the mixin configs that make up the seam */
 	public record Seam(String id, List<String> configs, List<String> triggers) {
 		public Seam {
@@ -111,15 +115,22 @@ public final class Seams {
 	private void member(String owner, String name, ClassIndex world, Set<String> hit) {
 		add(owner, hit);
 		for (String declarer : owners.getOrDefault(name, List.of())) {
-			if (isBelow(owner, declarer, world, new HashSet<>())) hit.add(declarer + "." + name);
+			if (isBelow(owner, declarer, world)) hit.add(declarer + "." + name);
 		}
 	}
 
-	private static boolean isBelow(String type, String above, ClassIndex world, Set<String> seen) {
-		if (type.equals(above)) return true;
-		if (!seen.add(type)) return false;
-		List<String> supertypes = world.supertypes(type);
-		return supertypes != null && supertypes.stream().anyMatch(one -> isBelow(one, above, world, seen));
+	/** Without recursion, and no further than real code goes: a jar may hold a chain of any length, or a circle. */
+	private static boolean isBelow(String type, String above, ClassIndex world) {
+		Set<String> seen = new HashSet<>();
+		Deque<String> queue = new ArrayDeque<>(List.of(type));
+		while (!queue.isEmpty() && seen.size() < MAX_SUPERTYPES) {
+			String next = queue.poll();
+			if (next.equals(above)) return true;
+			if (!seen.add(next)) continue;
+			List<String> supertypes = world.supertypes(next);
+			if (supertypes != null) queue.addAll(supertypes);
+		}
+		return false;
 	}
 
 	private void add(String trigger, Set<String> hit) {

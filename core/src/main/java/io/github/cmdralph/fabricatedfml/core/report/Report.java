@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.AtomicFiles;
 
 /**
@@ -41,7 +42,7 @@ public final class Report {
 
 	/** A line under the result, e.g. {@code header("Minecraft", "26.3")}. */
 	public Report header(String name, String value) {
-		header.add(clean(name, MAX_NAME) + ": " + clean(value, MAX_NAME));
+		header.add(Lines.clean(name, MAX_NAME) + ": " + Lines.clean(value, MAX_NAME));
 		return this;
 	}
 
@@ -52,15 +53,15 @@ public final class Report {
 	}
 
 	public Report mod(Status status, String id, String version, String file, List<String> reasons) {
-		StringBuilder text = new StringBuilder("[").append(status.tag).append("] ").append(clean(id, MAX_NAME)).append(' ')
-				.append(clean(version, MAX_NAME)).append(" (").append(clean(file, MAX_NAME)).append(')');
-		if (!reasons.isEmpty()) text.append(": ").append(clean(String.join("; ", reasons), MAX_REASON));
+		StringBuilder text = new StringBuilder("[").append(status.tag).append("] ").append(Lines.clean(id, MAX_NAME)).append(' ')
+				.append(Lines.clean(version, MAX_NAME)).append(" (").append(Lines.clean(file, MAX_NAME)).append(')');
+		if (!reasons.isEmpty()) text.append(": ").append(Lines.clean(String.join("; ", reasons), MAX_REASON));
 		mods.add(new Line(id, file, text.toString(), status != Status.DISABLED));
 		return this;
 	}
 
 	public Report warning(String warning) {
-		warnings.add("- " + clean(warning, MAX_REASON));
+		warnings.add("- " + Lines.clean(warning, MAX_REASON));
 		return this;
 	}
 
@@ -84,21 +85,5 @@ public final class Report {
 		Path logs = file.toAbsolutePath().getParent();
 		Files.createDirectories(logs);
 		AtomicFiles.writeAtomically(file, render().getBytes(StandardCharsets.UTF_8), logs);
-	}
-
-	/** At most {@code max} characters, with spaces for whatever would break, hide or reorder a line. */
-	public static String clean(String text, int max) {
-		StringBuilder out = new StringBuilder(Math.min(text.length(), max) + 3);
-		int i = 0;
-		while (i < text.length() && out.length() < max) {
-			int c = text.codePointAt(i);
-			i += Character.charCount(c);
-			int type = Character.getType(c);
-			boolean unsafe = Character.isISOControl(c) || type == Character.FORMAT || type == Character.SURROGATE
-					|| type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR;
-			out.appendCodePoint(unsafe ? ' ' : c);
-		}
-		if (i < text.length()) out.append("...");
-		return out.toString();
 	}
 }

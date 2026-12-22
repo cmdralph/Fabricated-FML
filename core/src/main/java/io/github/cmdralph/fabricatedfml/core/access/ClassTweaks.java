@@ -2,7 +2,6 @@ package io.github.cmdralph.fabricatedfml.core.access;
 
 import java.util.Arrays;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,7 +53,8 @@ public final class ClassTweaks {
 
 	/** @param type an interface's internal name, with its type arguments in signature form where it has any */
 	public void addInterface(String target, String type) {
-		interfaces.computeIfAbsent(target, key -> new LinkedHashSet<>()).add(type);
+		// Sorted, as the rest is: Fabric Loader hands mods over in no set order.
+		interfaces.computeIfAbsent(target, key -> new TreeSet<>()).add(type);
 	}
 
 	public void addAll(ClassTweaks other) {

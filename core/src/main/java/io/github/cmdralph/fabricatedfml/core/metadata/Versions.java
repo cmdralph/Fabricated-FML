@@ -9,7 +9,9 @@ import org.apache.maven.artifact.versioning.VersionRange;
 
 /** Maven's versions and ranges, with FML's reading of them. */
 public final class Versions {
-	private static final Pattern SIMPLE_RANGE = Pattern.compile("^\\s*([\\[(])\\s*([^,\\s]*)\\s*(,?)\\s*([^,\\s]*)\\s*([])])\\s*$");
+	/** Nothing is given back once matched: a range of mostly spaces took minutes to be found to be none. */
+	private static final Pattern SIMPLE_RANGE = Pattern
+			.compile("^\\s*+([\\[(])\\s*+([^,\\s\\])]*+)\\s*+(,?+)\\s*+([^,\\s\\])]*+)\\s*+([\\])])\\s*+$");
 
 	private Versions() {
 	}

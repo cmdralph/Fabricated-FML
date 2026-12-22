@@ -11,11 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.AtomicFiles;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
-import io.github.cmdralph.fabricatedfml.core.report.Report;
 
 /**
  * The translated mods a world was last played with, in {@value #FILE} in its folder. Without one of them the game drops
@@ -31,8 +31,8 @@ public record WorldRecord(Map<String, Mod> mods) {
 	/** @param in the mod whose jar brought this one along, empty for a jar of its own */
 	public record Mod(String name, String version, String in) {
 		public Mod {
-			name = Report.clean(name, MAX_TEXT);
-			version = Report.clean(version, MAX_TEXT);
+			name = Lines.clean(name, MAX_TEXT);
+			version = Lines.clean(version, MAX_TEXT);
 		}
 	}
 

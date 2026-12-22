@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.AnnotationVisitor;
@@ -53,6 +54,30 @@ class InstalledModsTest {
 		assertEquals(Map.of("game/Level", List.of("added()V", "count:I")), sorted(InstalledMods.additions(mods, game, false)));
 		assertEquals("classTweaker\tv1\tofficial\naccessible\tmethod\tgame/Level\tsecret\t()V\ninject-interface\tgame/Level\tlib/Extension\n",
 				InstalledMods.tweaks(mods).write("official"));
+	}
+
+	/** Fabric Loader hands its mods over in no set order, and what they add is written into the cache. */
+	@Test
+	void theOrderOfTheModsMakesNoDifference() {
+		Function<String, Installed> mod = field -> {
+			ClassWriter writer = new ClassWriter(0);
+			writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, field + "/M", null, "java/lang/Object", null);
+			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+			AnnotationVisitor targets = marker.visitArray("targets");
+			targets.visit(null, "game/Level");
+			targets.visitEnd();
+			marker.visitEnd();
+			writer.visitField(Opcodes.ACC_PUBLIC, field, "I", null, null).visitEnd();
+			writer.visitField(Opcodes.ACC_PUBLIC, "shared", "I", null, null).visitEnd();
+			writer.visitEnd();
+			Map<String, byte[]> files = Map.of("m.json", ("{\"package\": \"" + field + "\", \"mixins\": [\"M\"]}").getBytes(StandardCharsets.UTF_8),
+					field + "/M.class", writer.toByteArray());
+			return new Installed(List.of("m.json"), null, files::get);
+		};
+		ClassIndex game = new ClassIndex(Map.of("game/Level", type("game/Level", false))::get);
+		Map<String, List<String>> expected = Map.of("game/Level", List.of("a:I", "b:I", "shared:I"));
+		assertEquals(expected, InstalledMods.additions(List.of(mod.apply("a"), mod.apply("b")), game, false));
+		assertEquals(expected, InstalledMods.additions(List.of(mod.apply("b"), mod.apply("a")), game, false));
 	}
 
 	private static Map<String, List<String>> sorted(Map<String, List<String>> additions) {

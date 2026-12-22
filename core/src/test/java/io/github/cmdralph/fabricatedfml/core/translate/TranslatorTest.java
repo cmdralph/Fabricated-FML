@@ -101,7 +101,7 @@ class TranslatorTest {
 	@SafeVarargs
 	private List<List<Translator.Translated>> rounds(List<Path>... rounds) throws IOException {
 		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
-		Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, client, cache, List.of("build 1"));
+		Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, cache, TestPlatform.parts(client));
 		List<List<Translator.Translated>> results = new ArrayList<>();
 		for (List<Path> jars : rounds) results.add(translate(cache, translator, jars));
 		cache.finish(3);

@@ -9,9 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -35,6 +37,8 @@ public final class SafeArchive implements Closeable {
 	private final ZipFile zip;
 	private final Map<String, ZipEntry> entries;
 	private final long declaredSize;
+	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
+	private final Set<String> counted = new HashSet<>();
 	private long totalRead;
 
 	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, long declaredSize) {
@@ -197,7 +201,7 @@ public final class SafeArchive implements Closeable {
 	public synchronized byte[] read(String name) throws ArchiveException {
 		ZipEntry entry = entries.get(name);
 		if (entry == null || entry.isDirectory()) return null;
-		long limit = Math.min(limits.maxEntryBytes(), limits.maxTotalUncompressedBytes() - totalRead);
+		long limit = limit(name);
 		long budget = entry.getSize() >= 0 ? Math.min(entry.getSize(), limit) : limit;
 		try (InputStream in = zip.getInputStream(entry)) {
 			byte[] data;
@@ -212,7 +216,7 @@ public final class SafeArchive implements Closeable {
 				data = in.readNBytes((int) Math.min(budget + 1, Integer.MAX_VALUE - 8));
 			}
 			if (data.length > budget || in.read() >= 0) throw oversized(name, budget, limit);
-			totalRead += data.length;
+			count(name, data.length);
 			return data;
 		} catch (ArchiveException e) {
 			throw e;
@@ -233,7 +237,7 @@ public final class SafeArchive implements Closeable {
 	public synchronized boolean copy(String name, OutputStream out) throws IOException {
 		ZipEntry entry = entries.get(name);
 		if (entry == null || entry.isDirectory()) return false;
-		long limit = Math.min(limits.maxEntryBytes(), limits.maxTotalUncompressedBytes() - totalRead);
+		long limit = limit(name);
 		long budget = entry.getSize() >= 0 ? Math.min(entry.getSize(), limit) : limit;
 		long copied = 0;
 		byte[] buffer = new byte[COPY_BUFFER];
@@ -249,8 +253,18 @@ public final class SafeArchive implements Closeable {
 				out.write(buffer, 0, n);
 			}
 		}
-		totalRead += copied;
+		count(name, copied);
 		return true;
+	}
+
+	/** How much an entry may hold now. */
+	private long limit(String name) {
+		return counted.contains(name) ? limits.maxEntryBytes()
+				: Math.min(limits.maxEntryBytes(), limits.maxTotalUncompressedBytes() - totalRead);
+	}
+
+	private void count(String name, long bytes) {
+		if (counted.add(name)) totalRead += bytes;
 	}
 
 	private static int readSome(InputStream in, byte[] buffer, String name) throws ArchiveException {
@@ -278,6 +292,16 @@ public final class SafeArchive implements Closeable {
 	private static ArchiveException oversized(String name, long budget, long limit) {
 		return new ArchiveException("Entry '" + name + "' " + (budget < limit ? "holds more bytes than its header declares"
 				: "exceeds the decompression limit"));
+	}
+
+	/** {@link #read} for what is parsed as a whole: a larger entry is refused before it is inflated. */
+	public byte[] read(String name, int maxBytes) throws ArchiveException {
+		ZipEntry entry = entries.get(name);
+		// What it holds is checked against what it declares as it is read.
+		if (entry != null && entry.getSize() > maxBytes) {
+			throw new ArchiveException("Entry '" + name + "' is " + entry.getSize() + " bytes; at most " + maxBytes + " are read of its kind");
+		}
+		return read(name);
 	}
 
 	/** Reads an entry as UTF-8 text, or returns {@code null} if absent. */

@@ -6,8 +6,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.bridge.WorldGuard.Findings;
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
-import io.github.cmdralph.fabricatedfml.core.report.Report;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord;
 import io.github.cmdralph.fabricatedfml.core.world.WorldRecord.Missing;
 import net.minecraft.ChatFormatting;
@@ -27,16 +27,16 @@ public final class Warning {
 	/** For the console, which has English only. */
 	public static String forConsole(Findings findings) {
 		if (findings.damaged() != null) {
-			return "Not starting: the list of mods this world was played with can't be read (" + Report.clean(findings.damaged(), MAX_REASON)
+			return "Not starting: the list of mods this world was played with can't be read (" + Lines.clean(findings.damaged(), MAX_REASON)
 					+ "). Restore " + WorldRecord.FILE + " in the world's folder from a backup, or delete it to go on without the check.";
 		}
 		StringBuilder text = new StringBuilder("Not starting: this world was last played with mods that aren't loaded now, and anything they added to it would be lost:");
 		for (Missing one : findings.missing()) {
-			text.append("\n  - ").append(name(one)).append(": ").append(one.reason().isEmpty() ? "not installed" : Report.clean(one.reason(), MAX_REASON));
+			text.append("\n  - ").append(name(one)).append(": ").append(one.reason().isEmpty() ? "not installed" : Lines.clean(one.reason(), MAX_REASON));
 		}
 		text.append("\nInstall them again. If they are gone on purpose, back up the world and add ").append(quoted(findings.missing().stream().map(Missing::id)))
 				.append(" to the list confirmedMissingMods in config/").append(Config.FILE_NAME).append('.');
-		for (String problem : findings.settings()) text.append("\nA problem with that file: ").append(Report.clean(problem, MAX_REASON));
+		for (String problem : findings.settings()) text.append("\nA problem with that file: ").append(Lines.clean(problem, MAX_REASON));
 		return text.toString();
 	}
 
@@ -54,7 +54,7 @@ public final class Warning {
 	}
 
 	private static String quoted(Stream<String> ids) {
-		return ids.map(id -> '"' + Report.clean(id, SHOWN_REASON) + '"').collect(Collectors.joining(", "));
+		return ids.map(id -> '"' + Lines.clean(id, SHOWN_REASON) + '"').collect(Collectors.joining(", "));
 	}
 
 	public static Component forScreen(Findings findings) {
@@ -63,7 +63,7 @@ public final class Warning {
 		MutableComponent text = Component.translatable("fabricated-fml.guard.missing", all).append("\n");
 		for (Missing one : findings.missing().subList(0, Math.min(SHOWN, all))) {
 			text.append("\n").append(one.reason().isEmpty() ? Component.translatable("fabricated-fml.guard.not_installed", plain(name(one)))
-					: Component.translatable("fabricated-fml.guard.disabled", plain(name(one)), plain(Report.clean(one.reason(), SHOWN_REASON))));
+					: Component.translatable("fabricated-fml.guard.disabled", plain(name(one)), plain(Lines.clean(one.reason(), SHOWN_REASON))));
 		}
 		if (all > SHOWN) text.append("\n").append(Component.translatable("fabricated-fml.guard.more", all - SHOWN));
 		return text;
@@ -77,6 +77,6 @@ public final class Warning {
 	private static String name(Missing one) {
 		String name = one.mod().name().isEmpty() ? one.id() : one.mod().name() + " (" + one.id() + ")";
 		if (!one.mod().version().isEmpty()) name += " " + one.mod().version();
-		return one.along().isEmpty() ? name : name + " with " + Report.clean(String.join(", ", one.along()), SHOWN_REASON);
+		return one.along().isEmpty() ? name : name + " with " + Lines.clean(String.join(", ", one.along()), SHOWN_REASON);
 	}
 }

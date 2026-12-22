@@ -1,0 +1,322 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.OBJECT;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mod;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.uses;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
+import org.objectweb.asm.Attribute;
+import org.objectweb.asm.ByteVector;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
+
+/**
+ * Mods whose contents are made to harm the launch or the checks of other mods: each ends up with its problems reported, in
+ * bounded time and memory, and a mod beside it is checked as if it were alone.
+ */
+class HostileModTest {
+	private static final Duration PATIENCE = Duration.ofSeconds(60);
+
+	@TempDir
+	Path folder;
+	private final TranslationFixture fixture = new TranslationFixture();
+
+	private Path jar(String name, TestJars jar) throws IOException {
+		return jar.write(folder.resolve(name + ".jar"));
+	}
+
+	/** A mod with nothing wrong with it, whose checks depend on the game and on {@code java.lang.Object}. */
+	private Path fine() throws IOException {
+		return jar("fine", mod("fine", "", type("fine/Main", "Lapi/Mod;", writer -> {
+			uses(writer, "look", "game/Level", "open");
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC, "hash", "()I", null, null);
+			code.visitCode();
+			code.visitVarInsn(Opcodes.ALOAD, 0);
+			code.visitMethodInsn(Opcodes.INVOKESPECIAL, OBJECT, "hashCode", "()I", false);
+			code.visitInsn(Opcodes.IRETURN);
+			code.visitMaxs(0, 0);
+			code.visitEnd();
+		})));
+	}
+
+	private Map<String, Translator.Translated> launch(Path... jars) {
+		List<Path> all = new ArrayList<>(List.of(jars));
+		return assertTimeoutPreemptively(PATIENCE, () -> fixture.launch(folder.resolve("game"), TestPlatform.parts(false), all));
+	}
+
+	/** The verdict of the hostile mod, having seen that the other one is untouched. */
+	private Verdict beside(TestJars hostile) throws IOException {
+		Map<String, Translator.Translated> results = launch(jar("hostile", hostile), fine());
+		Verdict fine = results.get("fine").verdict();
+		assertEquals(List.of(), fine.broken());
+		assertEquals(List.of(), fine.unproven());
+		return results.get("hostile").verdict();
+	}
+
+	private static boolean says(List<String> problems, String what) {
+		return problems.stream().anyMatch(problem -> problem.contains(what));
+	}
+
+	@Test
+	void anAccessTransformerOfManyLinesIsConvertedOnce() throws IOException {
+		fixture.game.put("game/Level", type("game/Level", null, writer -> {
+			for (int i = 0; i < 4000; i++) writer.visitField(Opcodes.ACC_PRIVATE, "f" + i, "I", null, null).visitEnd();
+			writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd();
+		}));
+		// Comments that differ, or the jar would be refused for how well it compresses.
+		Random random = new Random(5);
+		StringBuilder lines = new StringBuilder();
+		for (int i = 0; i < 80_000; i++) lines.append("public game.Level * #").append(Long.toHexString(random.nextLong())).append('\n');
+		Path hostile = jar("hostile", mod("hostile", "").text("META-INF/accesstransformer.cfg", lines.toString()));
+		Path other = fine();
+		Map<String, Translator.Translated> results = assertTimeoutPreemptively(Duration.ofSeconds(20),
+				() -> fixture.launch(folder.resolve("game"), TestPlatform.parts(false), List.of(hostile, other)));
+		assertEquals(List.of(), results.get("hostile").verdict().broken());
+		assertEquals(List.of(), results.get("fine").verdict().broken());
+	}
+
+	@Test
+	void anAccessTransformerTooLargeToBeRealIsReported() throws IOException {
+		StringBuilder lines = new StringBuilder();
+		for (int i = 0; i < 1_000_000; i++) lines.append("public game.Level f").append(i).append('\n');
+		Verdict verdict = beside(mod("hostile", "").text("META-INF/accesstransformer.cfg", lines.toString()));
+		assertTrue(says(verdict.broken(), "access transformer"), verdict.broken().toString());
+	}
+
+	@Test
+	void anAccessTransformerListedAgainAndAgainIsReadOnce() throws IOException {
+		StringBuilder lines = new StringBuilder();
+		for (int i = 0; i < 100_000; i++) lines.append("public game.Level f").append(i).append('\n');
+		Verdict verdict = beside(mod("hostile", "[[accessTransformers]]\nfile = \"a.cfg\"\n".repeat(200)).text("a.cfg", lines.toString()));
+		assertEquals(List.of(), verdict.broken());
+	}
+
+	@Test
+	void aLineThatCantBeReadIsNotQuotedWhole() throws IOException {
+		Verdict verdict = beside(mod("hostile", "").text("META-INF/accesstransformer.cfg", "nonsense " + "x".repeat(1_000_000)));
+		assertTrue(says(verdict.broken(), "can't be read"), verdict.broken().toString());
+		assertTrue(verdict.broken().get(0).length() < 500, "as long as " + verdict.broken().get(0).length());
+	}
+
+	/** The JVM takes its own classes whatever a mod brings, and so must the checks, or one mod could fail all others. */
+	@Test
+	void aModThatBringsItsOwnObjectClassChangesNothingForOthers() throws IOException {
+		ClassWriter object = new ClassWriter(0);
+		object.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, OBJECT, null, null, null);
+		object.visitEnd();
+		beside(mod("hostile", "", object.toByteArray()));
+	}
+
+	@Test
+	void aModThatBringsTheGamesAndOurClassesChangesNothingForOthers() throws IOException {
+		beside(mod("hostile", "", type("game/Level", null, writer -> { }),
+				type("io/github/cmdralph/fabricatedfml/core/translate/Translator", null, writer -> { })));
+	}
+
+	@Test
+	void classesThatAreTheirOwnSupertypesEnd() throws IOException {
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"", type("hostile/A", "hostile/B", null, writer -> {
+			uses(writer, "one", "hostile/A", "missing");
+			uses(writer, "two", "hostile/A", "missing()V");
+		}), type("hostile/B", "hostile/A", null, writer -> { }), TranslationFixture.mixinAdding("hostile/mixin/Loop", "hostile/A", "added"))
+				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Loop\"]}"));
+		assertFalse(verdict.unproven().isEmpty() && verdict.broken().isEmpty(), "what is missing in a loop is still missing");
+	}
+
+	@Test
+	void aVeryDeepHierarchyDoesntOverflowTheStack() throws IOException {
+		byte[][] classes = new byte[20_000][];
+		for (int i = 0; i < classes.length; i++) {
+			String superName = i + 1 < classes.length ? "hostile/C" + (i + 1) : "game/Level";
+			classes[i] = type("hostile/C" + i, superName, null, i == 0 ? writer -> {
+				uses(writer, "deep", "hostile/C0", "open");
+				uses(writer, "none", "hostile/C0", "missing()V");
+			} : writer -> { });
+		}
+		Verdict verdict = beside(mod("hostile", "", classes));
+		assertFalse(says(verdict.unproven(), "can't be checked"), verdict.unproven().stream().limit(3).toList().toString());
+	}
+
+	/** Each of these parses to something else than its entry says, or not at all. */
+	@Test
+	void classesThatCantBeReadAreReportedAndNothingIsThrown() throws IOException {
+		byte[] whole = type("hostile/Whole", "Lapi/Mod;", writer -> uses(writer, "run", "game/Level", "open"));
+		TestJars jar = mod("hostile", "").bytes("hostile/Misnamed.class", type("hostile/Other", null, writer -> { }))
+				.bytes("hostile/Huge.class", TestJars.classWithAnOversizedAttribute("hostile/Huge")).bytes("hostile/Empty.class", new byte[0])
+				.bytes("hostile/Magic.class", new byte[] {(byte) 0xca, (byte) 0xfe, (byte) 0xba, (byte) 0xbe})
+				.bytes("hostile/Nested.class", nestedAnnotations());
+		Random random = new Random(11);
+		for (int i = 0; i < 3000; i++) {
+			byte[] data = whole.clone();
+			for (int change = random.nextInt(3); change >= 0; change--) data[8 + random.nextInt(data.length - 8)] = (byte) random.nextInt(256);
+			jar.bytes("hostile/Torn" + i + ".class", data);
+		}
+		Verdict verdict = beside(jar);
+		assertTrue(says(verdict.unproven(), "hostile/Misnamed.class can't be read as a class"), verdict.unproven().stream().limit(5).toList().toString());
+	}
+
+	private static byte[] nestedAnnotations() {
+		return type("hostile/Nested", null, writer -> {
+			AnnotationVisitor outer = writer.visitAnnotation("Lhostile/A;", true);
+			List<AnnotationVisitor> open = new ArrayList<>(List.of(outer));
+			for (int i = 0; i < 100_000; i++) open.add(open.get(open.size() - 1).visitArray("v"));
+			for (int i = open.size() - 1; i >= 0; i--) open.get(i).visitEnd();
+		});
+	}
+
+	/** Parsed, a class takes many times its size; the game's largest is a quarter of a megabyte. */
+	@Test
+	void aClassTooLargeToBeRealIsntParsed() throws IOException {
+		ClassWriter writer = new ClassWriter(0);
+		new ClassReader(type("hostile/Vast", null, one -> { })).accept(writer, 0);
+		byte[] noise = new byte[9 << 20];
+		new Random(3).nextBytes(noise);
+		writer.visitAttribute(new Attribute("Noise") {
+			@Override
+			protected ByteVector write(ClassWriter classWriter, byte[] code, int codeLength, int maxStack, int maxLocals) {
+				return new ByteVector().putByteArray(noise, 0, noise.length);
+			}
+		});
+		Verdict verdict = beside(mod("hostile", "", writer.toByteArray()));
+		assertTrue(says(verdict.unproven(), "hostile/Vast.class can't be read as a class"), verdict.unproven().toString());
+	}
+
+	@Test
+	void problemsWithoutEndAreNotAllKept() throws IOException {
+		byte[][] classes = new byte[50][];
+		for (int i = 0; i < classes.length; i++) {
+			int from = i * 1000;
+			classes[i] = type("hostile/C" + i, null, writer -> {
+				for (int member = from; member < from + 1000; member++) uses(writer, "m" + member, "game/Level", "gone" + member);
+			});
+		}
+		Verdict verdict = beside(mod("hostile", "", classes));
+		assertTrue(verdict.unproven().size() <= 501, verdict.unproven().size() + " problems");
+		assertTrue(verdict.unproven().get(verdict.unproven().size() - 1).contains("more"), verdict.unproven().get(verdict.unproven().size() - 1));
+	}
+
+	/** About as many references as one class's constant pool holds, in methods about as long as the JVM takes. */
+	@Test
+	void aFullConstantPoolAndHugeMethodsEnd() throws IOException {
+		byte[] full = type("hostile/Full", null, writer -> {
+			for (int method = 0; method < 3; method++) {
+				MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "m" + method, "()V", null, null);
+				code.visitCode();
+				for (int i = 0; i < 6800; i++) {
+					code.visitMethodInsn(Opcodes.INVOKESTATIC, "game/Level", "gone" + method + "_" + i, "()V", false);
+				}
+				for (int i = 0; i < 40_000; i++) code.visitInsn(Opcodes.NOP);
+				code.visitInsn(Opcodes.RETURN);
+				code.visitMaxs(0, 0);
+				code.visitEnd();
+			}
+		});
+		assertTrue(new ClassReader(full).getItemCount() > 60_000, "the pool is not full");
+		Verdict verdict = beside(mod("hostile", "", full));
+		assertEquals(501, verdict.unproven().size());
+	}
+
+	@Test
+	void mixinNamesThatLeaveThePackageAreMissing() throws IOException {
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"")
+				.text("h.json", "{\"required\": true, \"package\": \"hostile.mixin\", \"mixins\": [\"../../evil\", \"..\", \"/abs\"]}"));
+		assertTrue(says(verdict.broken(), "not in the jar"), verdict.broken().toString());
+	}
+
+	/** Every mixin names every target, so what they add is the product of the two. */
+	@Test
+	void whatMixinsAddWithoutEndIsNotAllKept() throws IOException {
+		List<String> targets = new ArrayList<>();
+		for (int i = 0; i < 3000; i++) {
+			targets.add("game/T" + i);
+			fixture.game.put("game/T" + i, type("game/T" + i, null, writer -> { }));
+		}
+		byte[] mixin = type("hostile/mixin/Everywhere", null, writer -> {
+			AnnotationVisitor marker = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+			AnnotationVisitor names = marker.visitArray("targets");
+			targets.forEach(target -> names.visit(null, target));
+			names.visitEnd();
+			marker.visitEnd();
+			for (int i = 0; i < 3000; i++) writer.visitField(Opcodes.ACC_PUBLIC, "g" + i, "I", null, null).visitEnd();
+		});
+		Verdict verdict = beside(mod("hostile", "[[mixins]]\nconfig = \"h.json\"", mixin)
+				.text("h.json", "{\"package\": \"hostile.mixin\", \"mixins\": [\"Everywhere\"]}"));
+		assertTrue(says(verdict.unproven(), "too much"), verdict.unproven().stream().limit(3).toList().toString());
+	}
+
+	/** Many configs that name the same classes and one large refmap read them once for each. */
+	@Test
+	void manyConfigsOfTheSameMixinsEnd() throws IOException {
+		StringBuilder toml = new StringBuilder();
+		List<String> names = new ArrayList<>();
+		TestJars jar;
+		byte[][] classes = new byte[1000][];
+		for (int i = 0; i < classes.length; i++) {
+			names.add("\"M" + i + "\"");
+			classes[i] = TranslationFixture.mixinAdding("hostile/mixin/M" + i, "game/Level", "m" + i);
+		}
+		String config = "{\"package\": \"hostile.mixin\", \"refmap\": \"big.json\", \"mixins\": [" + String.join(",", names) + "]}";
+		for (int i = 0; i < 256; i++) toml.append("[[mixins]]\nconfig = \"h").append(i).append(".json\"\n");
+		jar = mod("hostile", toml.toString(), classes);
+		for (int i = 0; i < 256; i++) jar.text("h" + i + ".json", config);
+		StringBuilder refmap = new StringBuilder("{\"mappings\": {\"x\": {\"a0\": \"b\"");
+		for (int i = 1; i < 300_000; i++) refmap.append(",\"a").append(i).append("\": \"").append(i).append('"');
+		jar.text("big.json", refmap.append("}}}").toString());
+		Path hostile = jar("hostile", jar);
+		Path other = fine();
+		Map<String, Translator.Translated> results = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> fixture.launch(folder.resolve("game"), TestPlatform.parts(false), List.of(hostile, other)));
+		assertTrue(says(results.get("hostile").verdict().unproven(), "too much"), "the configs are all read");
+		assertEquals(List.of(), results.get("fine").verdict().unproven());
+	}
+
+	/** What was looked at when the jar was found must be what is checked, or a result would be kept for the wrong jar. */
+	@Test
+	void aJarReplacedBeforeItIsCheckedIsReportedAndNothingIsKept() throws IOException {
+		Path jar = jar("hostile", mod("hostile", ""));
+		byte[] before = Files.readAllBytes(jar);
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
+		discovery.add(jar);
+		jar("hostile", mod("hostile", "", type("hostile/Swapped", null, writer -> uses(writer, "run", "game/Level", "gone"))));
+
+		Translator.Translated result = translate(cache, discovery).get(0);
+		assertTrue(says(result.verdict().broken(), "changed"), result.verdict().broken().toString());
+
+		Files.write(jar, before);
+		assertEquals(List.of(), launch(jar).get("hostile").verdict().broken());
+		assertFalse(launch(jar).get("hostile").verdict().broken().stream().anyMatch(problem -> problem.contains("changed")));
+	}
+
+	private List<Translator.Translated> translate(TranslationCache cache, Discovery discovery) throws IOException {
+		try (OpenJars open = new OpenJars(discovery.mods().stream().map(ModJar::path).toList())) {
+			World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>());
+			return new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false))
+					.translate(discovery.mods(), List.of(), open, world, Set.of());
+		}
+	}
+}

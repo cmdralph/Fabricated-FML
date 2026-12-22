@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -43,7 +44,10 @@ public final class TestJars {
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(out)) {
 			for (Map.Entry<String, byte[]> e : entries.entrySet()) {
-				zip.putNextEntry(new ZipEntry(e.getKey()));
+				ZipEntry entry = new ZipEntry(e.getKey());
+				// The same entries make the same jar, whenever it is written.
+				entry.setTimeLocal(LocalDateTime.of(2020, 1, 1, 0, 0));
+				zip.putNextEntry(entry);
 				zip.write(e.getValue());
 				zip.closeEntry();
 			}

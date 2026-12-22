@@ -28,7 +28,7 @@ public final class InstalledMods {
 	}
 
 	/**
-	 * What their mixins add, as {@link World#additions} takes it.
+	 * What their mixins add, as {@link World#additions} takes it, the same whatever order the mods are in.
 	 *
 	 * @param world the game's classes and theirs
 	 */
@@ -41,6 +41,7 @@ public final class InstalledMods {
 						.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 			}
 		}
+		additions.replaceAll((target, added) -> added.stream().distinct().sorted().toList());
 		return additions;
 	}
 

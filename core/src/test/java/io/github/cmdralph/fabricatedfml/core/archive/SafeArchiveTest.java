@@ -49,6 +49,22 @@ class SafeArchiveTest {
 		}
 	}
 
+	/** A class is read again by each check that needs it, which adds nothing to what the archive holds. */
+	@Test
+	void anEntryReadAgainCountsOnce() throws Exception {
+		Path jar = TestJars.create().text("a", "123456").text("b", "123456").write(tmp.resolve("twice.jar"));
+		// Room for both entries once.
+		try (SafeArchive archive = SafeArchive.open(jar, new ArchiveLimits(1 << 20, 100, 12, 10, 100, 1))) {
+			for (int i = 0; i < 5; i++) {
+				assertEquals("123456", archive.readText("a"));
+				assertEquals("123456", archive.readText("b"));
+				ByteArrayOutputStream out = new ByteArrayOutputStream();
+				assertTrue(archive.copy("b", out));
+				assertEquals(6, out.size());
+			}
+		}
+	}
+
 	@Test
 	void rejectsUnsafeEntryNames() {
 		for (String bad : new String[] {"../evil.txt", "/abs.txt", "a\\b.txt", "C:/x.txt", "a/../../b", "a//b", "./x", "a\u0000b"}) {

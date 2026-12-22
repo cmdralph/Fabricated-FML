@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -56,6 +58,17 @@ class DiscoveryTest {
 		assertFalse(Discovery.isCandidate(jar("both.jar", mod("b", "").fabricModJson(TestJars.modJson("b", "1", ""))), TestPlatform.PLATFORM));
 		assertFalse(Discovery.isCandidate(jar("other.jar", TestJars.create().text("x", "y")), TestPlatform.PLATFORM));
 		assertFalse(Discovery.isCandidate(Files.writeString(folder.resolve("text.jar"), "no jar"), TestPlatform.PLATFORM));
+	}
+
+	/** No jar is to blame for a cache that can't be written, so none is left out for it. */
+	@Test
+	void aCacheThatCantBeWrittenIsNoFaultOfTheJar() throws IOException {
+		Path nested = folder.resolve("game/.fabricated-fml/cache/v1/nested");
+		Files.delete(nested);
+		Files.writeString(nested, "in the way");
+		Path jar = jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", mod("inner", "").toBytes()));
+		assertThrows(CacheException.class, () -> discovery.add(jar));
+		assertEquals(List.of(), discovery.refused());
 	}
 
 	@Test
@@ -125,6 +138,22 @@ class DiscoveryTest {
 	void aLibraryThatIsThereAnywayIsLeftOut() throws IOException {
 		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, bundled("supplied", "s.jar")).bytes("s.jar", TestJars.create().text("a", "b").toBytes())));
 		assertEquals(List.of(), discovery.libraries(List.of(discovery.mods().get(0).candidate()), new HashMap<>()));
+	}
+
+	/** A platform's table keeps no order, and the reason must not change from one launch to the next. */
+	@Test
+	void ofSeveralUnsupportedFilesTheFirstByNameIsTheReason() throws IOException {
+		Map<String, String> unsupported = new HashMap<>();
+		for (char name = 'a'; name <= 'h'; name++) unsupported.put("no/" + name, "reason " + name);
+		Platform platform = TestPlatform.PLATFORM;
+		Platform strict = new Platform(platform.id(), platform.name(), platform.version(), platform.minecraft(), platform.namespace(),
+				platform.metadataPath(), platform.loaders(), platform.mixinLevels(), platform.defaultMixin(), platform.modMarkers(),
+				platform.hookMarkers(), platform.tweakable(), platform.clientPackages(), platform.suppliedLibraries(), unsupported);
+		TestJars jar = mod("strict", "");
+		unsupported.keySet().forEach(name -> jar.text(name, "x"));
+		Discovery found = new Discovery(strict, new TranslationCache(folder.resolve("strict"), true, true));
+		found.add(jar("strict.jar", jar));
+		assertEquals(List.of("reason a"), List.copyOf(found.unsupported().values()));
 	}
 
 	@Test
