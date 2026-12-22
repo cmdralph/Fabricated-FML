@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -63,7 +64,7 @@ class SettlingFoldersTest {
 		looks = 0;
 		try (JarPool pool = new JarPool()) {
 			outcome = new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(), (mods, checked, libraries, ids) -> {
-				looks++;
+				assertTrue(++looks < 1000, "it never ends");
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
 				World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 				return translator.translate(mods, checked, libraries, open, world, ids);
@@ -167,6 +168,49 @@ class SettlingFoldersTest {
 		add("new.jar", mod("lib", "2", ""));
 		assertEquals(List.of("new.jar"), settle());
 		assertEquals("user needs extra, which is disabled: new.jar is used instead of old.jar", reason("user.jar"));
+	}
+
+	/** Each other's jar holds a copy of what the first asks for, but only these two have all they need. */
+	@Test
+	void modsThatNeedEachOtherAreTriedTogether() throws Exception {
+		add("app-old.jar", mod("app", "1", needs("app", "absent", "")));
+		add("app.jar", mod("app", "1", needs("app", "lib", "")));
+		add("lib-old.jar", mod("lib", "1", needs("lib", "gone", "")));
+		add("lib.jar", mod("lib", "1", needs("lib", "app", "")));
+		assertEquals(List.of("app.jar", "lib.jar"), settle());
+	}
+
+	/** Either could take the place of the other for ever. */
+	@Test
+	void oneModInPlaceOfAnotherIsNoGain() throws Exception {
+		add("app.jar", mod("app", "1", needs("app", "lib", "")));
+		add("both.jar", mod("extra", "1", "[[mods]]\nmodId = \"lib\"\nversion = \"1\"\n"));
+		add("extra.jar", mod("extra", "3", cantBeUsedWith("extra", "lib")));
+		add("lib.jar", mod("lib", "1", ""));
+		assertEquals(2, settle().size());
+	}
+
+	/** What it bundles would be used in its own place, but needs another version of a mod that is there. */
+	@Test
+	void aJarIsTriedWithoutTheCopyThatCostsMoreThanItBrings() throws Exception {
+		add("with-lib.jar", mod("app", "1", "").bytes("new.jar", mod("lib", "3", "").toBytes())
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("lib", "3", "new.jar")));
+		add("lib.jar", mod("lib", "1", needs("lib", "tools", "")));
+		add("tools.jar", mod("bit", "1", "[[mods]]\nmodId = \"tools\"\nversion = \"1\"\n")
+				.bytes("bit.jar", mod("bit", "1", needs("bit", "lib", "type = \"optional\"\nversionRange = \"[1]\"")).toBytes())
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("bit", "1", "bit.jar")));
+		assertEquals(List.of("tools.jar", "with-lib.jar", "with-lib.jar > new.jar"), settle());
+	}
+
+	/** While that one was tried, its copy of a class was the one used. */
+	@Test
+	void whatIsWrongWithAModIsNotPutOnOneThatIsNotThere() throws Exception {
+		add("a.jar", broken(TranslationFixture.mod("lib", "", TranslationFixture.type("lib/Tool", null, writer -> { })), "lib"));
+		add("b.jar", TranslationFixture.mod("aaa", needs("aaa", "lib", ""), TranslationFixture.type("lib/Tool", null,
+				writer -> TranslationFixture.uses(writer, "own", "game/Level", "open"))));
+		add("good.jar", mod("good", "1", ""));
+		assertEquals(List.of("good.jar"), settle());
+		assertFalse(reason("a.jar").contains("b.jar"), reason("a.jar"));
 	}
 
 	/** Neither of its mods loads, but each has an id of an honest one. */
