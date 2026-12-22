@@ -106,8 +106,12 @@ class SeamsTest {
 	}
 
 	private static Map<String, Map<?, ?>> byId() {
+		return byId(result);
+	}
+
+	private static Map<String, Map<?, ?>> byId(Map<String, Object> found) {
 		Map<String, Map<?, ?>> seams = new LinkedHashMap<>();
-		for (Object one : Json.asList(result.get("seams"))) {
+		for (Object one : Json.asList(found.get("seams"))) {
 			Map<?, ?> seam = (Map<?, ?>) one;
 			seams.put((String) seam.get("id"), seam);
 		}
@@ -115,13 +119,21 @@ class SeamsTest {
 	}
 
 	private static Map<?, ?> seam(String id) {
-		Map<?, ?> seam = byId().get(id);
-		assertTrue(seam != null, id + " is none of " + byId().keySet());
+		return seam(result, id);
+	}
+
+	private static Map<?, ?> seam(Map<String, Object> found, String id) {
+		Map<?, ?> seam = byId(found).get(id);
+		assertTrue(seam != null, id + " is none of " + byId(found).keySet());
 		return seam;
 	}
 
 	private static List<String> list(String id, String key, String field) {
-		return Json.asList(seam(id).get(key)).stream().map(one -> (String) ((Map<?, ?>) one).get(field)).toList();
+		return list(result, id, key, field);
+	}
+
+	private static List<String> list(Map<String, Object> found, String id, String key, String field) {
+		return Json.asList(seam(found, id).get(key)).stream().map(one -> (String) ((Map<?, ?>) one).get(field)).toList();
 	}
 
 	@Test
@@ -232,6 +244,56 @@ class SeamsTest {
 					 "path": "META-INF/jarjar/%s"}""".formatted(file, file));
 		}
 		return bytes("{\"jars\": [" + String.join(",", jars) + "]}");
+	}
+
+	@Test
+	void countsAModOfDataFilesAloneOnTheSeamThatReadsThem() throws Exception {
+		Path data = Compiled.jar(folder.resolve("data-only.jar"), Map.of(
+				"data/m/loot_modifiers/more.json", bytes("{}"),
+				"data/neoforge/data_maps/item/compostables.json", bytes("{}"),
+				"data/m/neoforge/biome_modifier/ores.json", bytes("{}"),
+				"data/m/neoforge/structure_modifier/spawns.json", bytes("{}"),
+				"data/m/recipe/deep/stick.json", bytes("{\n  \"neoforge:conditions\": []\n}")));
+
+		Map<String, Object> found = seams(List.of(data), "data");
+
+		assertEquals(List.of("data-only.jar"), list(found, "api:common/loot", "reachedBy", "mod"), "the seam whose hook reads them");
+		assertTrue(list(found, "api:common/loot", "triggers", "name").contains("loot_modifiers"));
+		// No hook of this game reads the others, so each is a row of its own.
+		for (String id : List.of("data:data_maps", "data:biome_modifier", "data:structure_modifier", "data:conditions")) {
+			assertEquals(List.of("data-only.jar"), list(found, id, "reachedBy", "mod"), id);
+			assertEquals(List.of(), Json.asList(seam(found, id).get("points")), id);
+			assertEquals("open", seam(found, id).get("status"), id);
+			assertEquals("both", seam(found, id).get("side"), id);
+		}
+	}
+
+	@Test
+	void countsNoDataFilesThatArentNeoForges() throws Exception {
+		Path data = Compiled.jar(folder.resolve("vanilla-data.jar"), Map.of(
+				"data/m/recipe/stick.json", bytes("{\"conditions\": [\"neoforge:mod_loaded\"]}"),
+				"data/m/loot_modifiers.json", bytes("{}"),
+				"data/m/neoforge/other/a.json", bytes("{}"),
+				"data/loot_modifiers/a.json", bytes("{}"),
+				"data/m/tags/loot_modifiers/a.json", bytes("{}"),
+				"data/m/loot_modifiers/readme.txt", bytes("{}"),
+				"assets/m/loot_modifiers/a.json", bytes("{\"neoforge:conditions\": []}")));
+
+		Map<String, Object> found = seams(List.of(data), "vanilla-data");
+
+		assertTrue(byId(found).values().stream().allMatch(seam -> ((Number) seam.get("mods")).intValue() == 0), byId(found).toString());
+		assertTrue(byId(found).keySet().stream().noneMatch(id -> id.startsWith("data:")), "a row nothing reaches says nothing");
+	}
+
+	@Test
+	void reportsADataFileTooLargeToSearch() throws Exception {
+		byte[] large = new byte[(1 << 20) + 1];
+		new java.util.Random(1).nextBytes(large);
+		Path data = Compiled.jar(folder.resolve("large-data.jar"), Map.of("data/m/recipe/large.json", large));
+
+		Map<String, Object> found = seams(List.of(data), "large-data");
+
+		assertEquals(List.of("large-data.jar: data/m/recipe/large.json"), ((Map<?, ?>) found.get("skipped")).get("files"));
 	}
 
 	@Test

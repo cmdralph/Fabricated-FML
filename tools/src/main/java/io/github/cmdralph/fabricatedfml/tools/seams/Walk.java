@@ -54,6 +54,8 @@ final class Walk {
 			case EVENT -> EVENT_DEPTH;
 			case REGISTRATION, EXTENSION, OVERRIDE, CLASS, MEMBER, KEY -> NEAR;
 			case STATE -> STATE_DEPTH;
+			// Told by no code: Grouping adds it.
+			case DATA -> throw new IllegalStateException("No code leads to a data file");
 		};
 	}
 

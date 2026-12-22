@@ -38,11 +38,15 @@ final class ModScan {
 	/** In the words core's Discovery leaves such a mod out with. */
 	private static final String ENUMS = "it adds values to enums, which isn't supported yet";
 
+	/** As much of one data file as is searched; the corpus's largest is under a third of it. */
+	private static final int MAX_DATA = 1 << 20;
+
 	/** The files that make a jar one this build can't translate, with why. */
 	private final Map<String, String> unsupported;
 	/** The jars and classes that couldn't be read, as {@code mod: what}. */
 	final List<String> skippedJars = new ArrayList<>();
 	final List<String> skippedClasses = new ArrayList<>();
+	final List<String> skippedFiles = new ArrayList<>();
 
 	ModScan(Map<String, String> unsupported) {
 		this.unsupported = unsupported;
@@ -75,6 +79,7 @@ final class ModScan {
 					skippedClasses.add(source + ": " + entry);
 				}
 			}
+			data(archive, source, facts);
 			String listed = archive.readText(NestedJars.METADATA_PATH);
 			if (listed == null) return;
 			for (NestedJar nested : NestedJars.parse(listed)) {
@@ -93,6 +98,22 @@ final class ModScan {
 			}
 		} catch (ArchiveException | MetadataException e) {
 			skippedJars.add(source);
+		}
+	}
+
+	/** What the jar's data files ask of the platform. */
+	private void data(SafeArchive archive, String source, ModFacts facts) {
+		for (String entry : archive.entryNames()) {
+			if (!DataFiles.isData(entry)) continue;
+			DataFiles files = DataFiles.at(entry);
+			if (files != null) facts.data().add(files.trigger());
+			if (facts.data().contains(DataFiles.CONDITIONS.trigger())) continue;
+			try {
+				byte[] file = archive.read(entry, MAX_DATA);
+				if (file != null && DataFiles.hasConditions(file)) facts.data().add(DataFiles.CONDITIONS.trigger());
+			} catch (ArchiveException e) {
+				skippedFiles.add(source + ": " + entry);
+			}
 		}
 	}
 

@@ -20,6 +20,8 @@ final class SeamsReport {
 			boolean clientOnly) {
 		String status() {
 			long open = statuses.stream().filter(status -> status == OurMixins.Status.OPEN).count();
+			// Without a hook point nothing of it has been written.
+			if (statuses.isEmpty()) return "open";
 			return open == 0 ? "done" : open == statuses.size() ? "open" : "part";
 		}
 
@@ -64,6 +66,7 @@ final class SeamsReport {
 		totals.put("modsUnsupported", (int) mods.stream().filter(mod -> !mod.unsupported().isEmpty()).count());
 		totals.put("skippedJars", scan.skippedJars.size());
 		totals.put("skippedClasses", scan.skippedClasses.size());
+		totals.put("skippedFiles", scan.skippedFiles.size());
 		return totals;
 	}
 
@@ -80,6 +83,7 @@ final class SeamsReport {
 		Map<String, Object> skipped = new LinkedHashMap<>();
 		skipped.put("jars", scan.skippedJars.stream().sorted().toList());
 		skipped.put("classes", scan.skippedClasses.stream().sorted().toList());
+		skipped.put("files", scan.skippedFiles.stream().sorted().toList());
 		json.put("skipped", skipped);
 		return json;
 	}

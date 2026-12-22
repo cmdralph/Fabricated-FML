@@ -110,6 +110,12 @@ final class SeamGame {
 					public int count() { return 1; }
 				}
 				""");
+		sources.put("net/neoforged/neoforge/common/loot/LootModifierManager", """
+				package net.neoforged.neoforge.common.loot;
+				public class LootModifierManager {
+					public Object getSortedModifiers() { return null; }
+				}
+				""");
 		sources.put("net/neoforged/neoforge/common/Hooks", """
 				package net.neoforged.neoforge.common;
 				import net.neoforged.neoforge.event.entity.JoinEvent;
@@ -192,6 +198,11 @@ final class SeamGame {
 					public float travel(BlockState state) {
 				-		return state.getBlock().getFriction();
 				+		return state.getFriction(1);
+					}
+
+					public Object drop() {
+				-		return null;
+				+		return new net.neoforged.neoforge.common.loot.LootModifierManager().getSortedModifiers();
 					}
 
 					public Object pull(Object at) {

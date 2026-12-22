@@ -35,7 +35,17 @@ final class Grouping {
 	/** @param methods the hook points of each method */
 	Map<String, Group> group(List<List<HookPoint>> methods) {
 		methods.forEach(method -> fold(method).forEach(this::add));
+		addDataFiles();
 		return groups;
+	}
+
+	/** A mod needs a feature's hooks for its data files as much as for its code. */
+	private void addDataFiles() {
+		for (DataFiles files : DataFiles.values()) {
+			String family = names.api(files.reader(), null);
+			Group group = groups.containsKey(family) ? groups.get(family) : groups.computeIfAbsent(files.row(), id -> new Group());
+			group.triggers().add(Trigger.of(Trigger.Type.DATA, files.trigger(), family));
+		}
 	}
 
 	/**
