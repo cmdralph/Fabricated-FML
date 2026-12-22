@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.objectweb.asm.Opcodes;
 
@@ -31,7 +32,11 @@ final class MemberResolver {
 	private record Query(String owner, String member) {
 	}
 
+	/** How many types the kept hierarchies may list together; real ones list a few dozen each. */
+	private static final int MAX_KEPT = 1 << 20;
+
 	private final ClassIndex world;
+	private final AtomicInteger kept = new AtomicInteger();
 	private final Map<String, Hierarchy> hierarchies = new ConcurrentHashMap<>();
 	private final Map<Query, Lookup> methods = new ConcurrentHashMap<>();
 	private final Map<Query, Lookup> fields = new ConcurrentHashMap<>();
@@ -46,10 +51,15 @@ final class MemberResolver {
 
 	/** {@code null} if the class is not there. */
 	Hierarchy hierarchy(String name) {
-		return hierarchies.computeIfAbsent(name, key -> {
-			ClassInfo info = world.get(key);
-			return info == null ? null : Hierarchy.of(key, info, world::get);
-		});
+		Hierarchy hierarchy = hierarchies.get(name);
+		if (hierarchy != null) return hierarchy;
+		ClassInfo info = world.get(name);
+		if (info == null) return null;
+		hierarchy = Hierarchy.of(name, info, world::get);
+		// Past the limit they are built each time: thousands of classes in one long chain don't fit in memory all at once.
+		int size = hierarchy.chain().size() + hierarchy.interfaces().size();
+		if (kept.get() < MAX_KEPT && kept.addAndGet(size) <= MAX_KEPT) hierarchies.putIfAbsent(name, hierarchy);
+		return hierarchy;
 	}
 
 	/** The hierarchy of a class that is being checked. */

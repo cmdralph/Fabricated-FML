@@ -46,4 +46,18 @@ class SeamsTest {
 		assertEquals(Set.of(), hit("game/Loop", "cancel"));
 		assertEquals(Set.of(), hit("absent/Type", "cancel"));
 	}
+
+	/** A jar may hold a chain of any length. */
+	@Test
+	void aVeryDeepChainDoesntOverflowTheStack() throws JsonException {
+		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"spawn\", \"configs\": [], \"triggers\": [\"game/Mob.cancel\"]}]}");
+		ClassIndex index = new ClassIndex(name -> name.startsWith("mod/C") ? type(name, "mod/C" + (Integer.parseInt(name.substring(5)) + 1)) : null);
+		ClassNode node = new ClassNode();
+		MethodNode code = new MethodNode(Opcodes.ACC_STATIC, "run", "()V", null, null);
+		code.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "mod/C0", "cancel", "()V", false));
+		node.methods.add(code);
+		Set<String> hit = new TreeSet<>();
+		seams.collect(node, index, hit);
+		assertEquals(Set.of(), hit);
+	}
 }
