@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -61,6 +62,20 @@ class ResolverOrderTest {
 		Resolution result = resolve(jar(mod("a1", "1.0", before("b")), mod("a2", "1.0", after("b"))), jar("b"));
 		assertEquals(2, result.loaded().size());
 		assertEquals(List.of(), result.disabled());
+	}
+
+	/** Maven's comparison of versions is no order for some, and sorting by it throws now and then. */
+	@Test
+	void versionsWithoutAnOrderAreNoTrouble() {
+		List<String> odd = List.of("1", "1beta", "1.a.", "1.x-", "1alpha", "1-beta", "1.a", "1.x", "1-1", "1.0.x");
+		for (int seed = 0; seed < 2000; seed++) {
+			Random random = new Random(seed);
+			List<Candidate> copies = new ArrayList<>(List.of(jar("good")));
+			for (int i = 0; i < 40; i++) copies.add(jar("lib" + (10 + i) + ".jar", false, mod("lib", odd.get(random.nextInt(odd.size())))));
+			Resolution result = resolve(copies.toArray(Candidate[]::new));
+			assertEquals(List.of("good", "lib"), loaded(result));
+			assertEquals(result.loaded(), Resolver.resolve(shuffled(copies, seed), Map.of(), server()).loaded(), "seed " + seed);
+		}
 	}
 
 	@Test

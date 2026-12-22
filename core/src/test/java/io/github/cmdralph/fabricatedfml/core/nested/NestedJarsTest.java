@@ -66,6 +66,20 @@ class NestedJarsTest {
 		}
 	}
 
+	/** Maven finds 1 newer than 1-1-beta, say, and that newer than something newer than 1; sorting by that throws now and then. */
+	@Test
+	void versionsWithoutAnOrderAreNoTrouble() {
+		List<String> odd = List.of("1", "1beta", "1.a.", "1.x-", "1alpha", "1-beta", "1.a", "1.x", "1-1", "1.0.x");
+		for (int seed = 0; seed < 2000; seed++) {
+			Random random = new Random(seed);
+			List<Found<String>> copies = new ArrayList<>();
+			for (int i = 0; i < 40; i++) copies.add(found("a", "[0,)", odd.get(random.nextInt(odd.size())), "jar" + (10 + i)));
+			List<String> chosen = chosen(NestedJars.select(copies));
+			Collections.shuffle(copies, random);
+			assertEquals(chosen, chosen(NestedJars.select(copies)), "seed " + seed);
+		}
+	}
+
 	@Test
 	void picksTheHighestVersionInsideEveryRange() {
 		Selection<String> selection = NestedJars.select(List.of(found("a", "[1.0,2.0)", "1.0", "x.jar"),

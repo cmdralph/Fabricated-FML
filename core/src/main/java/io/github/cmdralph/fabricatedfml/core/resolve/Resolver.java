@@ -35,10 +35,6 @@ public final class Resolver {
 	/** Our own mod on Fabric; what we add beside it begins with this and a dash. */
 	private static final String OURS = "fabricated-fml";
 	private static final Comparator<Candidate> BY_ID = Comparator.<Candidate, String>comparing(c -> c.file().first().id())
-			.thenComparing(Candidate::source);
-	private static final Comparator<Candidate> NEWEST = Comparator.<Candidate, String>comparing(c -> c.file().first().id())
-			.thenComparing((a, b) -> Versions.compare(b.file().first().version(), a.file().first().version()))
-			.thenComparing(Candidate::nested)
 			.thenComparing(Candidate::source)
 			.thenComparing(c -> c.file().toString());
 
@@ -55,7 +51,6 @@ public final class Resolver {
 			if (tooLong(candidate.file())) excluded.put(candidate, TOO_LONG);
 			else usable.add(candidate);
 		}
-		usable.sort(NEWEST);
 		Names names = Names.of(Stream.concat(candidates.stream(), unusable.keySet().stream()).sorted(BY_ID).toList());
 		usable.removeIf(candidate -> {
 			String reason = replaced(candidate, environment, names);
@@ -120,6 +115,14 @@ public final class Resolver {
 	private static Map<String, String> versions(List<Candidate> loaded) {
 		Map<String, String> versions = new HashMap<>();
 		for (Candidate candidate : loaded) candidate.file().mods().forEach(mod -> versions.put(mod.id(), mod.version()));
+	/** Those of the first that aren't among the others, where one of their mods is in a newer version. */
+	public static List<Candidate> outdated(List<Candidate> loaded, List<Candidate> now) {
+		Map<String, String> versions = versions(now);
+		Set<Candidate> there = Set.copyOf(now);
+		return loaded.stream().filter(candidate -> !there.contains(candidate) && candidate.file().mods().stream()
+				.anyMatch(mod -> versions.containsKey(mod.id()) && Versions.compare(versions.get(mod.id()), mod.version()) > 0)).toList();
+	}
+
 		return versions;
 	}
 
@@ -180,7 +183,14 @@ public final class Resolver {
 		List<Candidate> winners = new ArrayList<>();
 		byId.forEach((id, copies) -> {
 			Set<Set<String>> installed = copies.stream().filter(c -> !c.nested()).map(Resolver::ids).collect(Collectors.toSet());
-			Candidate winner = copies.stream().filter(c -> !c.nested() || !installed.contains(ids(c))).findFirst().orElseThrow();
+			// Maven's comparison is no order for odd versions, so nothing can be sorted by it.
+			Candidate newest = null;
+			for (Candidate copy : copies) {
+				if (copy.nested() && installed.contains(ids(copy))) continue;
+				int compared = newest == null ? 1 : Versions.compare(copy.file().first().version(), newest.file().first().version());
+				if (compared > 0 || compared == 0 && newest.nested() && !copy.nested()) newest = copy;
+			}
+			Candidate winner = newest;
 			winners.add(winner);
 			for (Candidate other : copies) {
 				if (other != winner) replaced.put(other, winner);

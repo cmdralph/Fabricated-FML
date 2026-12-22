@@ -83,8 +83,7 @@ public final class NestedJars {
 		List<Found<T>> chosen = new ArrayList<>();
 		List<Unmet<T>> unmet = new ArrayList<>();
 		libraries.forEach((name, copies) -> {
-			copies.sort(Comparator.<Found<T>, String>comparing(c -> c.jar().version(), (a, b) -> Versions.compare(b, a))
-					.thenComparing(Found::source)
+			copies.sort(Comparator.<Found<T>, String>comparing(Found::source)
 					.thenComparing(c -> c.jar().path())
 					.thenComparing(c -> c.jar().range()));
 			if (copies.size() == 1) chosen.add(copies.get(0));
@@ -93,7 +92,6 @@ public final class NestedJars {
 		return new Selection<>(chosen, unmet);
 	}
 
-	/** @param all newest first */
 	private static <T> void choose(String name, List<Found<T>> all, List<Found<T>> chosen, List<Unmet<T>> unmet) {
 		Map<String, Long> wishes = all.stream().map(c -> List.of(c.owner(), c.jar().version(), c.jar().range())).distinct()
 				.collect(Collectors.groupingBy(wish -> wish.get(0), Collectors.counting()));
@@ -119,11 +117,11 @@ public final class NestedJars {
 			for (Map.Entry<String, Long> range : ranges.entrySet()) {
 				if (holds(range.getKey(), version)) held += range.getValue();
 			}
-			if (held > most) {
+			// Maven's comparison is no order for odd versions, so they can't be sorted by it first.
+			if (held > most || held == most && best != null && Versions.compare(version, best) > 0) {
 				best = version;
 				most = held;
 			}
-			if (most == VOTE * owners.size()) break;
 		}
 		for (Found<T> copy : copies) {
 			if (best != null && copy.jar().version().equals(best)) {

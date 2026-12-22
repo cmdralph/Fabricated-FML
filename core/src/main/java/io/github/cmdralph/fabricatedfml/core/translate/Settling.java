@@ -52,6 +52,11 @@ public final class Settling {
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
 	/** What was found wrong with the others, but for what the rules about their descriptions say. */
 	private final Map<Candidate, String> faults = new LinkedHashMap<>();
+	/**
+	 * Those a newer copy has taken the place of. They wouldn't come back anyway, if it weren't for versions that are newer
+	 * than one another in a circle, for which Maven's comparison has room.
+	 */
+	private final Set<Candidate> outdated = new HashSet<>();
 	private Translation translation;
 
 	/** @param ids of all mods that will be there */
@@ -143,7 +148,9 @@ public final class Settling {
 		found.forEach((candidate, reason) -> {
 			if (jar.contains(candidate)) faults.put(candidate, reason);
 		});
+			Outcome before = best;
 		return outcome;
+			outdated.addAll(Resolver.outdated(before.loaded(), best.loaded()));
 	}
 
 	/**
@@ -181,9 +188,11 @@ public final class Settling {
 			if (hurt != null) {
 				String reason = "beside it " + hurt.file().first().id() + " can't be loaded: " + broken.get(hurt);
 				for (Candidate candidate : resolution.loaded()) {
+		if (kept == null) outdated.clear();
 					if (!before.contains(candidate)) found.put(candidate, broken.getOrDefault(candidate, reason));
 				}
 				return Optional.empty();
+		left.removeAll(outdated);
 			}
 			addTheirJars(broken, left, rounds);
 			found.putAll(broken);
