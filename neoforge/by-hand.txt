@@ -44,3 +44,7 @@ net/minecraft/world/flag/FeatureFlag#modded:Z
 net/minecraft/world/flag/FeatureFlag#isModded()Z
 net/minecraft/world/flag/FeatureFlagRegistry$Builder#create(Lnet/minecraft/resources/Identifier;Z)Lnet/minecraft/world/flag/FeatureFlag;
 net/minecraft/client/gui/components/debug/DebugScreenEntries#PROFILES_MUTABLE:Ljava/util/Map;
+net/minecraft/world/damagesource/DamageScaling#getScalingFunction()Lnet/neoforged/neoforge/common/damagesource/IScalingFunction;
+net/minecraft/world/damagesource/DeathMessageType#getMessageFunction()Lnet/neoforged/neoforge/common/damagesource/IDeathMessageProvider;
+net/minecraft/network/RegistryFriendlyByteBuf#connectionType:Lnet/neoforged/neoforge/network/connection/ConnectionType;
+net/minecraft/network/RegistryFriendlyByteBuf#<init>(Lio/netty/buffer/ByteBuf;Lnet/minecraft/core/HolderGetter$Provider;Lnet/minecraft/core/registries/IdMapProvider;Lnet/neoforged/neoforge/network/connection/ConnectionType;)V
