@@ -8,4 +8,7 @@ superclass changes become a table (`shapes.json`). Only calls NeoForge inserts i
 **Rejected.** Hand-written mixins for all of it: hundreds, and out of date with each NeoForge release. Replacing whole classes at
 launch: Fabric mods' mixins would miss their targets.
 
+**When they load.** All together, whenever a translated mod is installed: NeoForge's own classes call them, so choosing by mod would
+save nothing. Only the hooks load by need.
+
 **Consequence.** Generated files hold NeoForge's code (LGPL-2.1) and are never committed. A build needs NeoForge's installer.

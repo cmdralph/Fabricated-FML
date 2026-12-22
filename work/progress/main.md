@@ -1,6 +1,6 @@
 # Progress: main session
 
-**Phase 1 is done and waits for approval.** Everything is on branch `dev/phase-0`, local only. Nothing is pushed.
+**Phase 2 has started**, on branch `dev/phase-2`, local only. Phase 1 is done and approved (`dev/phase-0`). Nothing is pushed.
 
 ## Done
 - Phase 0: `scripts/boot.sh <version>` boots a plain Fabric server and client on all five versions; a failing check fails the run.
@@ -19,7 +19,7 @@
 - Two reviews by others. What they confirmed is fixed.
 
 ## Next command
-- After approval, Phase 2: `docs/KICKOFF.md`.
+- Phase 2's missing parts: world guard, corpus, coverage list with ranked seams, tests of every cache key part.
 
 ## Known gaps
 - 683 methods of the game call into NeoForge on 26.3. Five seams are written: lifecycle, entity join, friction, level tick, client tick.
@@ -41,4 +41,4 @@
 - A newer Fabric API could bring a clash of default methods that only the build's check for the pinned one would show.
 
 ## Blockers
-- Approval to start Phase 2.
+- None.
