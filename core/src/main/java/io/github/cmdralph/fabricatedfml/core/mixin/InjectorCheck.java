@@ -102,8 +102,7 @@ final class InjectorCheck {
 		for (String written : selectors) {
 			Selector selector = Selector.parse(mixin.resolve(written), false);
 			if (selector == null) return null;
-			List<MethodNode> matched = matching(node, selector, false);
-			if (matched.isEmpty()) matched = matching(node, selector, true);
+			List<MethodNode> matched = matching(node, selector);
 			if (matched.size() < selector.min()) {
 				report(Failure.MIXIN, name() + " needs " + selector.min() + " methods for " + written + " but finds " + matched.size(),
 						addedMethod(selectors));
@@ -114,12 +113,12 @@ final class InjectorCheck {
 		return new ArrayList<>(selected);
 	}
 
-	private List<MethodNode> matching(ClassNode node, Selector selector, boolean ignoreCase) {
+	private List<MethodNode> matching(ClassNode node, Selector selector) {
 		context.budget().spend(node.methods.size());
 		List<MethodNode> matched = new ArrayList<>();
 		for (MethodNode method : node.methods) {
 			if (matched.size() >= selector.max()) break;
-			if (selector.matches(target.name(), method.name, method.desc, ignoreCase, context.budget())
+			if (selector.matches(target.name(), method.name, method.desc, context.budget())
 					&& (selector.max() <= 1 || takenAmongSeveral(method))) {
 				matched.add(method);
 			}

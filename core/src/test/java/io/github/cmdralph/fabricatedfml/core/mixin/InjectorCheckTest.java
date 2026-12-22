@@ -84,6 +84,11 @@ class InjectorCheckTest {
 	}
 
 	@Test
+	void aNameThatDiffersInCaseIsAnotherMethod() {
+		assertBroken(run(inject("Tick", "private void on(CallbackInfo info) {}")), "finds no method Tick");
+	}
+
+	@Test
 	void quantifiersTakeMoreMethodsAndMayAskForSome() {
 		String handler = "private void on(CallbackInfo info) {}";
 		assertClean(run("@Inject(method = \"tick*\", require = 2, " + HEAD + ") " + handler));

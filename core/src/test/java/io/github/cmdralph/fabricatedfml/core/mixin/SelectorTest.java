@@ -17,7 +17,7 @@ class SelectorTest {
 	}
 
 	private static boolean matches(String selector, String owner, String name, String desc) {
-		return parse(selector).matches(owner, name, desc, false, new Budget());
+		return parse(selector).matches(owner, name, desc, new Budget());
 	}
 
 	@Test
@@ -64,7 +64,6 @@ class SelectorTest {
 		assertFalse(matches("run(I)V", "a/B", "run", "()V"));
 		assertFalse(matches("La/C;run", "a/B", "run", "()V"));
 		assertFalse(matches("Run", "a/B", "run", "()V"));
-		assertTrue(parse("Run").matches("a/B", "run", "()V", true, new Budget()));
 	}
 
 	@Test
@@ -81,14 +80,14 @@ class SelectorTest {
 		Selector selector = parse("/(.*.*.*.*.*.*.*.*.*.*)*gone$/");
 		assertTimeoutPreemptively(Duration.ofSeconds(30),
 				() -> assertThrows(Budget.Exhausted.class,
-						() -> selector.matches("a/B", "aVeryLongMethodName", "()V", false, new Budget())));
+						() -> selector.matches("a/B", "aVeryLongMethodName", "()V", new Budget())));
 	}
 
 	@Test
 	void theBudgetBoundsManyPatternsTogether() {
 		Budget budget = new Budget();
 		budget.spend(50_000_000L);
-		assertThrows(Budget.Exhausted.class, () -> parse("/run/").matches("a/B", "run", "()V", false, budget));
+		assertThrows(Budget.Exhausted.class, () -> parse("/run/").matches("a/B", "run", "()V", budget));
 	}
 
 	@Test

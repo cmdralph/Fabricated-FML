@@ -189,7 +189,7 @@ final class InjectionPoints {
 		Selector selector = target(at);
 		if (selector == null) return null;
 		return limit(select(from, to, insn -> insn instanceof MethodInsnNode call
-				&& selector.matches(call.owner, call.name, call.desc, false, budget)), selector);
+				&& selector.matches(call.owner, call.name, call.desc, budget)), selector);
 	}
 
 	/** {@code INVOKE_STRING}: calls that directly follow the loading of one string. */
@@ -212,7 +212,7 @@ final class InjectionPoints {
 		int opcode = Annotations.number(at, "opcode", -1);
 		List<AbstractInsnNode> found = limit(select(from, to, insn -> insn instanceof FieldInsnNode field
 				&& (opcode < 0 || field.getOpcode() == opcode)
-				&& selector.matches(field.owner, field.name, field.desc, false, budget)), selector);
+				&& selector.matches(field.owner, field.name, field.desc, budget)), selector);
 		// array= moves the point to the array access that follows.
 		return ConstantMatch.argument(Annotations.strings(at, "args"), "array") != null && !found.isEmpty() ? null : found;
 	}

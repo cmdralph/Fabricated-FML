@@ -138,17 +138,16 @@ final class Selector {
 	/**
 	 * Whether it names the member.
 	 *
-	 * @param ignoreCase Mixin takes a name that differs in case alone where nothing matches exactly
-	 * @param budget     what running a regular expression is charged to
+	 * @param budget what running a regular expression is charged to
 	 * @throws Budget.Exhausted where a regular expression can't be run in reasonable time
 	 */
-	boolean matches(String memberOwner, String memberName, String memberDesc, boolean ignoreCase, Budget budget) {
+	boolean matches(String memberOwner, String memberName, String memberDesc, Budget budget) {
 		if (patterns != null) {
 			return find(patterns[0], memberOwner, budget) && find(patterns[1], memberName, budget)
 					&& find(patterns[2], memberDesc, budget);
 		}
 		if (owner != null && !owner.equals(memberOwner)) return false;
-		if (name != null && !(ignoreCase ? name.equalsIgnoreCase(memberName) : name.equals(memberName))) return false;
+		if (name != null && !name.equals(memberName)) return false;
 		// A descriptor ending at the parameters matches any return type.
 		return desc == null || desc.equals(memberDesc) || desc.endsWith(")") && memberDesc.startsWith(desc);
 	}
