@@ -252,7 +252,8 @@ public final class MixinChecker {
 			// Loaded before there are any mixins.
 			if (name.startsWith("java/")) continue;
 			TargetClass target = context.target(name);
-			if (target != null) context.add(name, mixin.name(), Additions.of(mixin, name, target.isInterface(), adding, context.budget()));
+			// One that isn't there is listed all the same: with it the mixin may add something.
+			context.add(name, mixin.name(), target == null ? List.of() : Additions.of(mixin, name, target.isInterface(), adding, context.budget()));
 		}
 	}
 

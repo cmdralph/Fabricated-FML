@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -138,7 +139,10 @@ class TranslationFixture {
 				+ "\"}, \"version\": {\"range\": \"[1,)\", \"artifactVersion\": \"" + version + "\"}, \"path\": \"" + path + "\"}]}";
 	}
 
-	/** One launch: every jar found, translated and checked in the order given. By the id of each jar's first mod. */
+	/**
+	 * One launch: every jar found, translated and checked in the order given, and once more without those that can't be used.
+	 * By the id of each jar's first mod.
+	 */
 	Map<String, Translator.Translated> launch(Path gameDir, KeyParts parts, List<Path> jars) throws IOException {
 		TranslationCache cache = new TranslationCache(gameDir, true, true);
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
@@ -154,8 +158,11 @@ class TranslationFixture {
 				return ((ClassBytesSource) fabric::get).or(open).read(name);
 			}, tweaks, additions, this::fabricHas, packages::contains);
 			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts, limits);
-			for (Translator.Translated one : translator.translate(discovery.mods(), discovery.mods(), libraries, open, world, Set.of())) {
-				results.put(one.mod().file().first().id(), one);
+			List<ModJar> left = new ArrayList<>(discovery.mods());
+			while (!left.isEmpty()) {
+				List<Translator.Translated> found = translator.translate(left, left, libraries, open, world, Set.of());
+				found.forEach(one -> results.put(one.mod().file().first().id(), one));
+				left.removeAll(found.stream().map(Translator.Translated::mod).toList());
 			}
 		}
 		cache.finish(3);

@@ -59,13 +59,13 @@ final class CheckContext {
 		added.computeIfAbsent(target, name -> new LinkedHashMap<>()).put(mixin, new LinkedHashSet<>(entries));
 	}
 
-	/** What the config's mixins add, by target. */
+	/** What the config's mixins add, by target; with nothing where that isn't there. */
 	Map<String, List<String>> additions() {
 		Map<String, List<String>> additions = new LinkedHashMap<>();
 		added.forEach((target, mixins) -> {
 			Set<String> entries = new LinkedHashSet<>();
 			mixins.values().forEach(entries::addAll);
-			if (!entries.isEmpty()) additions.put(target, List.copyOf(entries));
+			additions.put(target, List.copyOf(entries));
 		});
 		return additions;
 	}

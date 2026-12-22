@@ -26,6 +26,8 @@ import java.util.zip.ZipFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -359,6 +361,33 @@ class TranslatorTest {
 				.get(0).verdict().unproven());
 	}
 
+	/** What could be read of it then is neither the old jar nor the new one. */
+	@Test
+	void nothingIsKeptOfAJarThatIsWrittenOverMeanwhile() throws IOException {
+		Path jar = mod("good", null, type("good/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "open")));
+		byte[] first = Files.readAllBytes(jar);
+		byte[] second = first.clone();
+		Arrays.fill(second, 30, second.length - 30, (byte) 0);
+		AtomicBoolean written = new AtomicBoolean();
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
+		discovery.add(jar);
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(List.of(jar), pool);
+			ClassBytesSource classes = name -> {
+				if (name.equals("game/Level") && !written.getAndSet(true)) Files.write(jar, second);
+				return game.get(name);
+			};
+			Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, cache, TestPlatform.parts(client));
+			translator.translate(discovery.mods(), discovery.mods(), List.of(), open,
+					new World(classes, ClassBytesSource.EMPTY, open, new ClassTweaks(), Map.of(), name -> false, name -> false), Set.of());
+		}
+		cache.finish(3);
+		assertTrue(written.get());
+		Files.write(jar, first);
+		assertFalse(translate(jar).get(0).fromCache());
+	}
+
 	private Path fieldAdder(String... fields) throws IOException {
 		return adder(adds("LevelMixin", "game/Level", fields));
 	}
@@ -381,8 +410,9 @@ class TranslatorTest {
 	}
 
 	/** What took so long may have been another jar, which isn't there any more. */
-	@Test
-	void aModThatTookTooLongIsCheckedOnceMoreBesideOthers() throws IOException {
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 2 })
+	void aModThatTookTooLongIsCheckedOnceMore(int again) throws IOException {
 		Path slow = mod("slow", null, type("slow/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "open")));
 		Path other = mod("other", null, type("other/Main", "Lapi/Mod;", writer -> { }));
 		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
@@ -399,10 +429,12 @@ class TranslatorTest {
 				while (busy.get() && name.equals("slow")) Fence.check();
 				return false;
 			}, name -> false);
-			assertEquals(List.of(Fence.TOO_LONG), translator.translate(mods, mods, List.of(), open, world, Set.of()).get(0).verdict().broken());
+			for (int look = 0; look < again; look++) {
+				assertEquals(List.of(Fence.TOO_LONG), translator.translate(mods, mods, List.of(), open, world, Set.of()).get(0).verdict().broken());
+			}
 			busy.set(false);
-			assertEquals(List.of(Fence.TOO_LONG), translator.translate(mods, mods, List.of(), open, world, Set.of()).get(0).verdict().broken());
-			assertEquals(List.of(), translator.translate(mods, List.of(mods.get(0)), List.of(), open, world, Set.of()).get(0).verdict().broken());
+			assertEquals(again == 1 ? List.of() : List.of(Fence.TOO_LONG),
+					translator.translate(mods, mods, List.of(), open, world, Set.of()).get(0).verdict().broken());
 		}
 	}
 }

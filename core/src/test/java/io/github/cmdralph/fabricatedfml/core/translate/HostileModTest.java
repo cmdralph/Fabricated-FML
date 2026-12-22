@@ -400,6 +400,24 @@ class HostileModTest {
 		}
 	}
 
+	/** What it opens in the game has to be kept for the others' checks as well. */
+	@Test
+	void whatAnAccessTransformerOpensCountsAtTheNextLaunchToo() throws IOException {
+		fixture.game.put("game/Level", type("game/Level", null, writer -> {
+			for (int i = 0; i < 3500; i++) writer.visitField(Opcodes.ACC_PRIVATE, "f" + i, "I", null, null).visitEnd();
+			writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "open", "I", null, null).visitEnd();
+		}));
+		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> {
+			for (int i = 0; i < 2000; i++) uses(writer, "m" + i, "gone/N" + i, "x()V");
+		})).text("META-INF/accesstransformer.cfg", "public game.Level *\n"));
+		Path other = fine();
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1 << 19);
+		for (int launch = 0; launch < 2; launch++) {
+			Map<String, Translator.Translated> results = launch(hostile, other);
+			assertEquals(List.of(Fence.TOO_LARGE), results.get("hostile").verdict().broken(), "launch " + launch);
+		}
+	}
+
 	/** Another mod may have a class of the same name, whose checks read the one that is used. */
 	@Test
 	void aFileFarLargerThanAnyClassIsNotReadAsOne() throws IOException {
@@ -507,7 +525,7 @@ class HostileModTest {
 
 	/** Another program may take a jar away or write it anew at any moment. */
 	@Test
-	void aJarThatIsGoneIsReportedAndTheOthersStay() throws IOException {
+	void aJarThatIsGoneIsReportedAndNoOther() throws IOException {
 		List<Path> jars = List.of(jar("deleted", mod("deleted", "")), jar("cut", mod("cut", "")), fine(), jar("late", mod("late", "")));
 		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
@@ -515,8 +533,8 @@ class HostileModTest {
 		Files.delete(jars.get(0));
 		Files.write(jars.get(1), Arrays.copyOf(Files.readAllBytes(jars.get(1)), 40));
 		List<Translator.Translated> results = translate(cache, discovery, jars.get(3));
-		assertEquals(List.of(true, true, false, true), results.stream().map(one -> says(one.verdict().broken(), "changed")).toList());
-		assertEquals(List.of(), results.get(2).verdict().broken());
+		assertEquals(List.of("deleted", "cut", "late"), results.stream().map(one -> one.mod().file().first().id()).toList());
+		assertTrue(results.stream().allMatch(one -> one.isReplaced() && says(one.verdict().broken(), "changed")));
 	}
 
 	/** The game's file system takes some names for others and throws at some. */

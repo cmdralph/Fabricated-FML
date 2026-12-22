@@ -38,7 +38,7 @@ class MixinCheckerTest {
 		MixinChecker.Result result = MixinFixture.run("@Shadow private int count;");
 		assertClean(result);
 		assertEquals(Set.of(THING), result.targets());
-		assertEquals(Map.of(), result.additions());
+		assertEquals(Map.of(THING, List.of()), result.additions());
 	}
 
 	@Test

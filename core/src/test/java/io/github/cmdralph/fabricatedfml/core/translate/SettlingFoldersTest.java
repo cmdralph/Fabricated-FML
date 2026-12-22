@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -14,14 +16,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.function.IntConsumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
@@ -36,9 +43,12 @@ class SettlingFoldersTest {
 	@TempDir
 	Path temp;
 	private final Map<String, byte[]> jars = new TreeMap<>();
+	private final Map<String, TestJars> made = new HashMap<>();
 	private TranslationCache cache;
 	private Settling.Outcome outcome;
 	private int looks;
+	private IntConsumer beforeLook = look -> { };
+	private Fence.Limits limits = Fence.Limits.DEFAULT;
 
 	@BeforeEach
 	void start() throws IOException {
@@ -47,6 +57,7 @@ class SettlingFoldersTest {
 
 	private void add(String name, TestJars jar) throws IOException {
 		jars.put(name, jar.toBytes());
+		made.put(name, jar);
 	}
 
 	/** Settles some of the jars, found in this order, and returns the names of those of which something loads. */
@@ -60,11 +71,12 @@ class SettlingFoldersTest {
 		}
 		assertEquals(List.of(), discovery.refused());
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
-		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
+		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false), limits);
 		looks = 0;
 		try (JarPool pool = new JarPool()) {
 			outcome = new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(), (mods, checked, libraries, ids) -> {
 				assertTrue(++looks < 1000, "it never ends");
+				beforeLook.accept(looks);
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
 				World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 				return translator.translate(mods, checked, libraries, open, world, ids);
@@ -175,9 +187,9 @@ class SettlingFoldersTest {
 	void modsThatNeedEachOtherAreTriedTogether() throws Exception {
 		add("app-old.jar", mod("app", "1", needs("app", "absent", "")));
 		add("app.jar", mod("app", "1", needs("app", "lib", "")));
-		add("lib-old.jar", mod("lib", "1", needs("lib", "gone", "")));
-		add("lib.jar", mod("lib", "1", needs("lib", "app", "")));
-		assertEquals(List.of("app.jar", "lib.jar"), settle());
+		add("lib-two.jar", mod("lib", "1", needs("lib", "gone", "")));
+		add("lib-one.jar", mod("lib", "1", needs("lib", "app", "")));
+		assertEquals(List.of("app.jar", "lib-one.jar"), settle());
 	}
 
 	/** Either could take the place of the other for ever. */
@@ -188,6 +200,109 @@ class SettlingFoldersTest {
 		add("extra.jar", mod("extra", "3", cantBeUsedWith("extra", "lib")));
 		add("lib.jar", mod("lib", "1", ""));
 		assertEquals(2, settle().size());
+	}
+
+	/** Only on the other side does the first need the second, which needs it and wants to load after it, as it does. */
+	@Test
+	void whatIsOnlyNeededOnTheOtherSideIsNotBroughtAlong() throws Exception {
+		add("ui.jar", mod("ui", "1", needs("ui", "app", "side = \"CLIENT\"\nordering = \"AFTER\"")));
+		add("app.jar", mod("app", "1", needs("app", "ui", "ordering = \"AFTER\"")));
+		assertEquals(List.of("ui.jar"), settle());
+	}
+
+	/** Where only a few jars are looked at beside the rest, it isn't one of these that is at fault. */
+	@Test
+	void aJarThatIsReplacedMeanwhileIsNotThereAtAnyLook() throws Exception {
+		for (int when = 1; when < 10; when++) {
+			jars.clear();
+			String at = when + "-";
+			add(at + "aaa.jar", broken(TranslationFixture.mod("aaa", "", TranslationFixture.type("lib/Api", null, writer -> { })), "aaa"));
+			add(at + "good.jar", mod("good", "1", ""));
+			add(at + "lib.jar", TranslationFixture.mod("lib", "", TranslationFixture.type("lib/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")),
+					TranslationFixture.type("lib/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "lib/Api", "hello()V"))));
+			int look = when;
+			beforeLook = now -> {
+				if (now == look) replace(at + "good.jar");
+			};
+			List<String> loaded = settle();
+			if (looks < when) {
+				assertTrue(when > 3, "it was never replaced after the first look");
+				return;
+			}
+			assertEquals(List.of(at + "lib.jar"), loaded, "replaced before look " + when);
+			assertTrue(reason(at + "good.jar").contains("changed while the game was starting"), reason(at + "good.jar"));
+		}
+	}
+
+	/** The class it uses is the replaced jar's, which may lack what the new one has. */
+	@Test
+	void aJarThatIsReplacedMeanwhileIsNoFaultOfOthers() throws Exception {
+		add("a.jar", TranslationFixture.mod("aaa", "", TranslationFixture.type("common/Api", null, writer -> { })));
+		add("b.jar", TranslationFixture.mod("bbb", "", TranslationFixture.type("common/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open")),
+				TranslationFixture.type("bbb/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "common/Api", "hello()V"))));
+		beforeLook = look -> {
+			if (look == 1) replace("a.jar");
+		};
+		assertEquals(List.of("b.jar"), settle());
+	}
+
+	/** Its copies of the other's classes are what makes checking that one take so much. */
+	@Test
+	void aJarThatUsesUpAnothersRoomKeepsItOutOnlyWhileItIsThere() throws Exception {
+		limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1 << 20);
+		byte[][] own = new byte[10][];
+		byte[][] copies = new byte[own.length][];
+		for (int i = 0; i < own.length; i++) {
+			String prefix = "gone/I" + i + "_";
+			own[i] = TranslationFixture.type("good/C" + i, null, writer -> { });
+			copies[i] = TranslationFixture.withInterfaces(own[i], IntStream.range(0, 1000).mapToObj(number -> prefix + number).toArray(String[]::new));
+		}
+		add("aaa.jar", TranslationFixture.mod("aaa", "", copies));
+		add("good.jar", TranslationFixture.mod("good", "", own));
+		assertEquals(List.of("good.jar"), settle());
+	}
+
+	/** While the class it is added to isn't there, the mixin adds nothing. */
+	@Test
+	void whatAModAddsToAnotherIsSeenAgainWhenThatOneIsBack() throws Exception {
+		add("aaa.jar", broken(TranslationFixture.mod("aaa", "", TranslationFixture.type("core/Api", null, writer -> { })), "aaa"));
+		add("core.jar", TranslationFixture.mod("core", "", TranslationFixture.type("core/Api", null, writer -> TranslationFixture.uses(writer, "own", "game/Level", "open")),
+				TranslationFixture.type("core/Main", "Lapi/Mod;", writer -> {
+					TranslationFixture.uses(writer, "look", "core/Api", "own()V");
+					MethodVisitor code = writer.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+					code.visitCode();
+					code.visitInsn(Opcodes.ACONST_NULL);
+					code.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "core/Api", "bonus", "()V", false);
+					code.visitMethodInsn(Opcodes.INVOKESTATIC, "core/Api", "own", "()V", false);
+					code.visitInsn(Opcodes.RETURN);
+					code.visitMaxs(0, 0);
+					code.visitEnd();
+				})));
+		add("ext.jar", TranslationFixture.mod("ext", "[[mixins]]\nconfig = \"ext.json\"", TranslationFixture.mixinAdding("ext/mixin/ApiMixin", "core/Api", "bonus"))
+				.text("ext.json", "{\"package\": \"ext.mixin\", \"mixins\": [\"ApiMixin\"]}"));
+		assertEquals(List.of("core.jar", "ext.jar"), settle());
+	}
+
+	private void replace(String name) {
+		try {
+			Path jar = temp.resolve(name);
+			Files.delete(jar);
+			Files.write(jar, made.get(name).text("new", "").toBytes());
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** Each of these versions is newer than the one before it, all around. */
+	@Test
+	void versionsThatAreNewerInACircleComeToAnEnd() throws Exception {
+		add("one.jar", mod("lib", "1--rc", ""));
+		add("two.jar", mod("lib", "1", ""));
+		add("three.jar", mod("lib", "1ax26final", ""));
+		add("good.jar", mod("good", "1", ""));
+		List<String> loaded = settle();
+		assertEquals(2, loaded.size());
+		assertTrue(loaded.contains("good.jar"));
 	}
 
 	/** What it bundles would be used in its own place, but needs another version of a mod that is there. */
@@ -205,9 +320,10 @@ class SettlingFoldersTest {
 	/** While that one was tried, its copy of a class was the one used. */
 	@Test
 	void whatIsWrongWithAModIsNotPutOnOneThatIsNotThere() throws Exception {
-		add("a.jar", broken(TranslationFixture.mod("lib", "", TranslationFixture.type("lib/Tool", null, writer -> { })), "lib"));
-		add("b.jar", TranslationFixture.mod("aaa", needs("aaa", "lib", ""), TranslationFixture.type("lib/Tool", null,
-				writer -> TranslationFixture.uses(writer, "own", "game/Level", "open"))));
+		add("a.jar", TranslationFixture.mod("lib", "", TranslationFixture.type("lib/Main", "gone/Type", "Lapi/Mod;",
+				writer -> TranslationFixture.uses(writer, "look", "lib/Tool", "own()V")),
+				TranslationFixture.type("lib/Tool", null, writer -> TranslationFixture.uses(writer, "own", "game/Level", "open"))));
+		add("b.jar", TranslationFixture.mod("aaa", needs("aaa", "lib", ""), TranslationFixture.type("lib/Tool", null, writer -> { })));
 		add("good.jar", mod("good", "1", ""));
 		assertEquals(List.of("good.jar"), settle());
 		assertFalse(reason("a.jar").contains("b.jar"), reason("a.jar"));

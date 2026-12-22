@@ -85,6 +85,16 @@ public final class Settling {
 		this.ours = ours;
 	}
 
+	/** Ends the settling, which has to begin again without these. */
+	private static final class Changed extends RuntimeException {
+		private final transient Map<Candidate, String> jars;
+
+		private Changed(Map<Candidate, String> jars) {
+			super(null, null, false, false);
+			this.jars = jars;
+		}
+	}
+
 	/** @param off the ids of mods the player turned off */
 	public Outcome settle(Collection<String> off, Translation translation) throws IOException, JsonException, ReflectiveOperationException {
 		this.translation = translation;
@@ -93,6 +103,18 @@ public final class Settling {
 			if (mod.file().mods().stream().anyMatch(one -> off.contains(one.id()))) unusable.put(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
 			else if (!unusable.containsKey(mod.candidate())) mods.put(mod.candidate(), mod);
 		}
+		while (true) {
+			try {
+				return settle();
+			} catch (Changed changed) {
+				unusable.putAll(changed.jars);
+				mods.keySet().removeAll(changed.jars.keySet());
+				faults.clear();
+			}
+		}
+	}
+
+	private Outcome settle() throws IOException, JsonException, ReflectiveOperationException {
 		Outcome best = withOthers(attempt(null, mods.keySet(), true, faults).orElseThrow());
 		// What was dropped on the way may have decided who had to go for whom.
 		List<Candidate> innocent = mods.keySet().stream().filter(candidate -> !faults.containsKey(candidate)).toList();
@@ -126,7 +148,9 @@ public final class Settling {
 			}
 			if (fitting.isEmpty()) return best;
 			Outcome more = attempt(best, most.loaded(), true, new HashMap<>()).orElse(null);
+			Outcome before = best;
 			best = more == null ? add(best, fitting, harmful) : more;
+			outdated.addAll(Resolver.outdated(before.loaded(), best.loaded()));
 		}
 	}
 
@@ -150,9 +174,7 @@ public final class Settling {
 		found.forEach((candidate, reason) -> {
 			if (jar.contains(candidate)) faults.put(candidate, reason);
 		});
-			Outcome before = best;
 		return outcome;
-			outdated.addAll(Resolver.outdated(before.loaded(), best.loaded()));
 	}
 
 	/**
@@ -166,9 +188,11 @@ public final class Settling {
 	 */
 	private Optional<Outcome> attempt(Outcome kept, Collection<Candidate> some, boolean all, Map<Candidate, String> found)
 			throws IOException, JsonException, ReflectiveOperationException {
+		if (kept == null) outdated.clear();
 		Set<Candidate> before = kept == null ? Set.of() : Set.copyOf(kept.loaded());
 		Set<Candidate> left = new LinkedHashSet<>(before);
 		left.addAll(some);
+		left.removeAll(outdated);
 		Map<String, Integer> rounds = new HashMap<>();
 		while (true) {
 			Resolution resolution = resolve(left, before, rounds);
@@ -190,11 +214,9 @@ public final class Settling {
 			if (hurt != null) {
 				String reason = "beside it " + hurt.file().first().id() + " can't be loaded: " + broken.get(hurt);
 				for (Candidate candidate : resolution.loaded()) {
-		if (kept == null) outdated.clear();
 					if (!before.contains(candidate)) found.put(candidate, broken.getOrDefault(candidate, reason));
 				}
 				return Optional.empty();
-		left.removeAll(outdated);
 			}
 			addTheirJars(broken, left, rounds);
 			found.putAll(broken);
@@ -226,6 +248,11 @@ public final class Settling {
 		List<Translated> result = List.of();
 		if (broken.isEmpty()) {
 			result = translation.translate(loading, checked, libraries, ids);
+			Map<Candidate, String> changed = new HashMap<>();
+			for (Translated one : result) {
+				if (one.isReplaced()) changed.put(one.mod().candidate(), reason(one));
+			}
+			if (!changed.isEmpty()) throw new Changed(changed);
 			for (Translated one : result) {
 				if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), reason(one));
 			}
@@ -276,7 +303,7 @@ public final class Settling {
 		while (!open.isEmpty()) {
 			for (Mod mod : open.remove().file().mods()) {
 				for (Dependency dependency : mod.dependencies()) {
-					if (dependency.type() != Type.REQUIRED || !there.add(dependency.id())) continue;
+					if (dependency.type() != Type.REQUIRED || !dependency.side().includes(environment.client()) || !there.add(dependency.id())) continue;
 					for (Candidate needed : byId.getOrDefault(dependency.id(), List.of())) {
 						if (all.add(needed)) open.add(needed);
 					}
