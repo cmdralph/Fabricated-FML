@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.testmod.mixin;
 
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
+import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
@@ -30,6 +31,8 @@ abstract class ClientLevelMixin {
 					: "the shadowed client is not in the level that ticks");
 			Checks.registry(level);
 			Checks.access(level);
+			Checks.added(level);
+			SpriteCheck.pixel(level);
 		}
 		JoinCheck.clientTick();
 		if (++ffmltest$ticks == Checks.CLIENT_TICKS) {

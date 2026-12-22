@@ -1,14 +1,21 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import io.netty.buffer.Unpooled;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.damagesource.DamageScaling;
+import net.minecraft.world.damagesource.DeathMessageType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.damagesource.IDeathMessageProvider;
+import net.neoforged.neoforge.common.damagesource.IScalingFunction;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +70,20 @@ public final class Checks {
 		boolean mergable = item.isMergable();
 		report("access", level, item.getAge() == 17 && mergable ? null
 				: "after age = 17 the age is " + item.getAge() + " and isMergable() is " + mergable);
+	}
+
+	/** Members NeoForge adds to the game's classes: a constructor, a method and what they return. */
+	public static void added(Level level) {
+		var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), level.registryAccess(), ConnectionType.NEOFORGE);
+		String problem = null;
+		if (buffer.getConnectionType() != ConnectionType.NEOFORGE) {
+			problem = "a buffer made for NEOFORGE says " + buffer.getConnectionType();
+		} else if (DamageScaling.ALWAYS.getScalingFunction() != IScalingFunction.DEFAULT) {
+			problem = "ALWAYS scales damage with " + DamageScaling.ALWAYS.getScalingFunction();
+		} else if (DeathMessageType.DEFAULT.getMessageFunction() != IDeathMessageProvider.DEFAULT) {
+			problem = "DEFAULT words deaths with " + DeathMessageType.DEFAULT.getMessageFunction();
+		}
+		report("added", level, problem);
 	}
 
 	private static Identifier id(String path) {

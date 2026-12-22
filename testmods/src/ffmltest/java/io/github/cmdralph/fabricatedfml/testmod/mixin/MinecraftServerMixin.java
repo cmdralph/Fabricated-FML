@@ -33,6 +33,7 @@ abstract class MinecraftServerMixin {
 					: "the shadowed tick count is " + tickCount + ", the server says " + server.getTickCount());
 			Checks.registry(level);
 			Checks.access(level);
+			Checks.added(level);
 		}
 		ffmltest$scenario.tick(server);
 	}
