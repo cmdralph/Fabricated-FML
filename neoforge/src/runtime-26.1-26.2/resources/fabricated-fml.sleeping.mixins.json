@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.sleeping",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "LivingEntityMixin",
+    "ServerPlayerMixin",
+    "StartSleepInBedMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

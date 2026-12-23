@@ -93,6 +93,12 @@
       "net/neoforged/neoforge/event/brewing/PotionBrewEvent",
       "net/neoforged/neoforge/event/brewing/PotionBrewEvent$Pre",
       "net/neoforged/neoforge/event/brewing/PotionBrewEvent$Post"
+    ]},
+    {"id": "sleeping", "configs": ["fabricated-fml.sleeping.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/player/CanPlayerSleepEvent",
+      "isBed(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;)Z",
+      "setBedOccupied(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V",
+      "getBedDirection(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"
     ]}
   ]
 }
