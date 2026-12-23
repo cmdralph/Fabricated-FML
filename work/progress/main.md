@@ -22,13 +22,15 @@ The main checkout has the old code of phase 2. Don't edit or judge anything ther
 - NeoForge itself was run on the corpus on all four versions, with the probe (`ci/corpus/probe/<version>/`).
 
 ## State of the game runs
-All of these are from before the fixes of 23 December, and have to be repeated:
-- 26.3: all pass but the check `numbers`, which was itself wrong and is corrected.
-- 26.4.1: a mod's boat floated on water; the client crashed as a world loaded (a variable named twice in one class; 26.2 has it too).
-  Both are fixed in the code, not proved in the game.
-- 26.1.2 and 26.2: not finished.
+Run on 23 December with the fixes of both reviews in:
+- 26.1.2 and 26.2: all 19 runs of `scripts/boot.sh` for our mod and for NeoForge itself pass.
+- 26.3: 12 runs pass. `joined-plain joined-vanilla refused-plain language language-reference testmod-reference
+  testmod-reference-client` were last run before the fixes.
+- 26.4.1: 12 runs pass. `broken every-class every-class-client guard guard-confirmed guard-client` passed before the last fixes to the
+  library and clash checks, and `language` before those.
 
-Unit tests of the shared code (920 core, 36 loader-bridge, 278 tools) and of `ci/` (144) pass on the merged fixes.
+Unit tests of the shared code (933 core, 36 loader-bridge, 278 tools) and of `ci/` (144) pass. `HookCheck` finds no clash with Fabric API
+on any version.
 
 ## The corpus
 Exit criterion: 80 % of the 50 mods pass on server and client on each version.
@@ -42,15 +44,13 @@ NeoForge itself is below 80 % (40 mods) on every version, so both numbers are re
 The causes of the failures looked at on 26.3 are fixed in the code; the next corpus run has to prove it.
 
 ## Next
-1. Read the review of the merged fixes and settle what it confirms.
-2. Fast-forward `p3-hooks`; on each version run `testmod testmod-client joined every-hook every-hook-client`, then `every-class
-   every-class-client guard guard-confirmed guard-client broken on-fabric`.
-3. Record again on NeoForge, as the probe changed (`ci/corpus_run.py <version> <mods> --on platform --probe`): 26.1.2
+1. Run the corpus with `--probe` on ours on each version, in halves (`--part 1/2`); about an hour for each version.
+2. Record again on NeoForge, as the probe changed (`ci/corpus_run.py <version> <mods> --on platform --probe`): 26.1.2
    sophisticated-storage, the-bumblezone, sophisticated-backpacks; 26.2 and 26.3 sophisticated-storage, sophisticated-backpacks; 26.4.1
    big-brain, sophisticated-storage, enchantwithmob, sophisticated-storage-in-motion, reliquary-reincarnations, sophisticated-backpacks.
-4. Run the corpus with `--probe` on ours on each version, in halves (`--part 1/2`); about an hour for each version.
-5. `scripts/api-check.sh`, `scripts/seams.sh`; measure the first and the cached launch.
-6. Merge into `dev/phase-3`, and one review of the whole.
+3. The runs that are missing above.
+4. `scripts/api-check.sh`, `scripts/seams.sh`; measure the first and the cached launch.
+5. Merge into `dev/phase-3`, and one review of the whole.
 
 ## Known gaps
 What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
@@ -68,6 +68,7 @@ What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
 
 ## Traps
 - `*-client` runs need the world that their server run leaves.
+- A mod that only calls one of NeoForge's methods loads no hook for it; one that overrides it does. A check of a hook needs the second.
 - `scripts/heavy.sh` locks per worktree: never run heavy jobs in two worktrees at once.
 - `HostileModTest manyConfigsOfTheSameMixinsEnd` can time out when the Mac is overloaded.
 - "Method overwrite conflict" warnings in the log are expected.
