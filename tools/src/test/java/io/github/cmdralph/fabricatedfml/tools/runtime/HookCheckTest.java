@@ -1,0 +1,106 @@
+package io.github.cmdralph.fabricatedfml.tools.runtime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
+import io.github.cmdralph.fabricatedfml.tools.patches.MethodRecipes;
+import io.github.cmdralph.fabricatedfml.tools.seams.Compiled;
+
+class HookCheckTest {
+	private static final ClassShapes NO_SHAPES = new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of());
+	private static final Map<String, byte[]> GAME = Compiled.compile(Map.of("g/World", """
+			package g;
+			public class World {
+				public void tick() { step("a"); }
+				public void step(String what) { }
+			}
+			"""), Map.of());
+	private static final Map<String, byte[]> PLATFORM = Compiled.compile(Map.of("g/World", """
+			package g;
+			public class World {
+				public void tick() { step("first"); step("a"); }
+				public void step(String what) { }
+			}
+			"""), Map.of());
+	private static final Map<String, byte[]> MIXIN = Compiled.compile(Map.of("org/spongepowered/asm/mixin/Mixin", """
+			package org.spongepowered.asm.mixin;
+			public @interface Mixin { Class<?>[] value() default {}; }
+			""", "org/spongepowered/asm/mixin/Overwrite", """
+			package org.spongepowered.asm.mixin;
+			public @interface Overwrite { }
+			"""), Map.of());
+
+	private static ClassNode node(byte[] data) {
+		ClassNode node = new ClassNode();
+		new ClassReader(data).accept(node, ClassReader.EXPAND_FRAMES);
+		return node;
+	}
+
+	private static MethodNode tick(ClassNode node) {
+		return node.methods.stream().filter(method -> method.name.equals("tick")).findFirst().orElseThrow();
+	}
+
+	/** The runtime library with a hook for {@code tick}. */
+	private static Map<String, byte[]> library() throws Exception {
+		ClassNode game = node(GAME.get("g/World.class"));
+		MethodNode recipe = MethodRecipes.write("g/World", tick(game), tick(node(PLATFORM.get("g/World.class"))));
+		return new TreeMap<>(Map.of(ClassRecipes.HOOKS + "g/World" + ClassRecipes.SUFFIX, ClassRecipes.write(game, List.of(recipe), List.of())));
+	}
+
+	/** A mixin that overwrites a method of the world, with its config. */
+	private static Map<String, byte[]> mixin(String config, String method) {
+		Map<String, byte[]> against = new TreeMap<>(GAME);
+		against.putAll(MIXIN);
+		Map<String, byte[]> files = new TreeMap<>(Compiled.compile(Map.of("m/WorldMixin", """
+				package m;
+				@org.spongepowered.asm.mixin.Mixin(g.World.class)
+				abstract class WorldMixin {
+					@org.spongepowered.asm.mixin.Overwrite public void %s { }
+				}
+				""".formatted(method)), against));
+		files.put(config, "{\"package\": \"m\", \"client\": [\"WorldMixin\"]}".getBytes(StandardCharsets.UTF_8));
+		return files;
+	}
+
+	private static Map<String, byte[]> mod(String method, String mixins) {
+		Map<String, byte[]> files = mixin("api.mixins.json", method);
+		files.put("fabric.mod.json", ("{\"id\": \"api\", \"mixins\": [" + mixins + "]}").getBytes(StandardCharsets.UTF_8));
+		return files;
+	}
+
+	@Test
+	void namesTheHookAFabricMixinNoLongerFits() throws Exception {
+		List<String> found = HookCheck.find(library(), NO_SHAPES, GAME, List.of(mod("tick()", "\"api.mixins.json\"")));
+		assertEquals(List.of("g/World#tick()V: api, m/WorldMixin: it replaces tick()V"), found);
+		assertEquals(found, HookCheck.find(library(), NO_SHAPES, GAME,
+				List.of(mod("tick()", "{\"config\": \"api.mixins.json\", \"environment\": \"client\"}"))));
+	}
+
+	@Test
+	void saysNothingOfMixinsThatStillFit() throws Exception {
+		assertEquals(List.of(), HookCheck.find(library(), NO_SHAPES, GAME, List.of(mod("step(String what)", "\"api.mixins.json\""))));
+		assertEquals(List.of(), HookCheck.find(library(), NO_SHAPES, GAME, List.of(mod("tick()", ""))));
+	}
+
+	@Test
+	void looksAtOurOwnMixinsToo() throws Exception {
+		Map<String, byte[]> library = library();
+		library.putAll(mixin("fabricated-fml.some.mixins.json", "tick()"));
+		List<String> found = HookCheck.find(library, NO_SHAPES, GAME, List.of());
+		assertEquals(1, found.size());
+		assertTrue(found.get(0).startsWith("g/World#tick()V: fabricated-fml, m/WorldMixin"), found.get(0));
+	}
+}

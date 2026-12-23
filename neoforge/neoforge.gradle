@@ -143,6 +143,19 @@ def defaultClashes = tasks.register('defaultClashes', JavaExec) {
     argumentProviders.add({ [out.get().asFile.path] + files(runtimeJar).files*.path + minecraft.files*.path } as CommandLineArgumentProvider)
 }
 
+// A launch leaves a hook out that a Fabric mod's mixin doesn't fit. For Fabric API's mixins and our own that is decided here.
+def hookCheck = tasks.register('hookCheck', JavaExec) {
+    def out = layout.buildDirectory.file('hook-check')
+    def shapes = file("${generated}/resources/fabricated-fml/shapes.json")
+    def minecraft = sourceSets.main.compileClasspath
+    inputs.files(runtimeJar, shapes, minecraft)
+    outputs.file(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.HookCheck'
+    argumentProviders.add({ [out.get().asFile.path] + files(runtimeJar).files*.path + [shapes.path] + minecraft.files*.path } as CommandLineArgumentProvider)
+}
+
 def guardedClasses = tasks.register('guardedClasses') {
     def classes = files(sourceSets.main.java.classesDirectory)
     inputs.files(classes)
@@ -154,7 +167,7 @@ def guardedClasses = tasks.register('guardedClasses') {
 }
 
 jar {
-    dependsOn defaultClashes, guardedClasses
+    dependsOn defaultClashes, hookCheck, guardedClasses
     archiveBaseName = "fabricated-fml-${game}"
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }

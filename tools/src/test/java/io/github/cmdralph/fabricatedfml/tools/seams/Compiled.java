@@ -22,7 +22,7 @@ import javax.tools.SimpleJavaFileObject;
 import javax.tools.ToolProvider;
 
 /** Compiles sources held in memory and writes jars. */
-final class Compiled {
+public final class Compiled {
 	private Compiled() {
 	}
 
@@ -31,7 +31,7 @@ final class Compiled {
 	 * @param against classes the sources may use, by path
 	 * @return the class files of the sources, by path
 	 */
-	static Map<String, byte[]> compile(Map<String, String> sources, Map<String, byte[]> against) {
+	public static Map<String, byte[]> compile(Map<String, String> sources, Map<String, byte[]> against) {
 		List<JavaFileObject> units = new ArrayList<>();
 		sources.forEach((name, text) -> units.add(new SimpleJavaFileObject(URI.create("string:///" + name + ".java"), JavaFileObject.Kind.SOURCE) {
 			@Override
@@ -70,7 +70,7 @@ final class Compiled {
 		return classes;
 	}
 
-	static Path jar(Path jar, Map<String, byte[]> files) throws IOException {
+	public static Path jar(Path jar, Map<String, byte[]> files) throws IOException {
 		try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(jar))) {
 			for (Map.Entry<String, byte[]> file : new TreeMap<>(files).entrySet()) {
 				out.putNextEntry(new ZipEntry(file.getKey()));
