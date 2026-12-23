@@ -99,6 +99,11 @@
       "net/neoforged/neoforge/client/event/sound/PlaySoundSourceEvent",
       "net/neoforged/neoforge/client/event/sound/PlayStreamingSourceEvent",
       "getStream(Lnet/minecraft/client/sounds/SoundBufferLibrary;Lnet/minecraft/client/resources/sounds/Sound;Z)Ljava/util/concurrent/CompletableFuture;"
+    ]},
+    {"id": "movement", "configs": ["fabricated-fml.movement.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/MovementInputUpdateEvent",
+      "net/neoforged/neoforge/common/NeoForgeMod.CREATIVE_FLIGHT",
+      "net/neoforged/neoforge/fluids/FluidType"
     ]}
   ]
 }
