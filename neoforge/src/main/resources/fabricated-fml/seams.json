@@ -108,6 +108,10 @@
     {"id": "break-reset", "configs": ["fabricated-fml.breakreset.mixins.json"], "triggers": [
       "shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z",
       "shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;)Z"
+    ]},
+    {"id": "creative-tabs", "configs": ["fabricated-fml.creativetabs.mixins.json"], "triggers": [
+      "net/minecraft/world/item/CreativeModeTab$Builder.withSearchBar",
+      "net/minecraft/world/item/CreativeModeTab$Builder.withScrollBarSpriteLocation"
     ]}
   ]
 }
