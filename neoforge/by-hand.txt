@@ -10,16 +10,12 @@ net/minecraft/world/item/CreativeModeTab#tabsImage:Lnet/minecraft/resources/Iden
 net/minecraft/world/item/CreativeModeTab#labelColor:I
 net/minecraft/world/item/CreativeModeTab#tabsBefore:Ljava/util/List;
 net/minecraft/world/item/CreativeModeTab#tabsAfter:Ljava/util/List;
-net/minecraft/world/item/CreativeModeTab$Builder#CREATIVE_ITEM_SEARCH_BACKGROUND:Lnet/minecraft/resources/Identifier;
-net/minecraft/world/item/CreativeModeTab$Builder#tabsImage:Lnet/minecraft/resources/Identifier;
-net/minecraft/world/item/CreativeModeTab$Builder#tabFactory:Ljava/util/function/Function;
 net/minecraft/world/level/block/FlowerPotBlock#emptyPot:Ljava/util/function/Supplier;
 net/minecraft/world/level/block/FlowerPotBlock#flowerDelegate:Ljava/util/function/Supplier;
 net/minecraft/world/level/block/FlowerPotBlock#fullPots:Ljava/util/Map;
 net/minecraft/world/item/CreativeModeTab#<init>(Lnet/minecraft/world/item/CreativeModeTab$Row;ILnet/minecraft/world/item/CreativeModeTab$Type;Lnet/minecraft/network/chat/Component;Ljava/util/function/Supplier;Lnet/minecraft/world/item/CreativeModeTab$DisplayItemsGenerator;Lnet/minecraft/resources/Identifier;ZIILjava/util/List;Ljava/util/List;)V
 net/minecraft/world/item/CreativeModeTab#<init>(Lnet/minecraft/world/item/CreativeModeTab$Row;ILnet/minecraft/world/item/CreativeModeTab$Type;Lnet/minecraft/network/chat/Component;Ljava/util/function/Supplier;Lnet/minecraft/world/item/CreativeModeTab$DisplayItemsGenerator;Lnet/minecraft/resources/Identifier;ZILnet/minecraft/resources/Identifier;ILjava/util/List;Ljava/util/List;)V
 net/minecraft/world/level/block/entity/BlockEntityType#onlyOpCanSetNbt:Z
-net/minecraft/world/level/block/entity/BlockEntityType#<init>(Lnet/minecraft/world/level/block/entity/BlockEntityType$BlockEntitySupplier;Ljava/util/Set;Z)V
 net/minecraft/world/level/levelgen/DebugLevelSource#initValidStates()V
 net/minecraft/world/level/saveddata/SavedDataType#factory:Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory:Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
@@ -27,8 +23,6 @@ net/minecraft/world/level/saveddata/SavedDataType#factory()Lnet/minecraft/world/
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/storage/SavedDataStorage#level:Lnet/minecraft/server/level/ServerLevel;
 net/minecraft/world/level/block/PoweredRailBlock#isActivator:Z
-net/minecraft/world/level/storage/SavedDataStorage#<init>(Lnet/minecraft/server/level/ServerLevel;Ljava/nio/file/Path;Lcom/mojang/datafixers/DataFixer;Lnet/minecraft/core/HolderLookup$Provider;)V
-net/minecraft/world/item/crafting/ShapelessRecipe#isSimple:Z
 net/minecraft/resources/RegistryDataLoader$RegistryData#registryBuilderConsumer:Ljava/util/function/Consumer;
 net/minecraft/resources/RegistryDataLoader$RegistryData#registryBuilderConsumer()Ljava/util/function/Consumer;
 net/minecraft/resources/RegistryOps#retrieveRegistryLookup(Lnet/minecraft/resources/ResourceKey;)Lcom/mojang/serialization/MapCodec;
@@ -38,8 +32,6 @@ net/minecraft/util/random/WeightedList$Builder#remove(Lnet/minecraft/util/random
 net/minecraft/util/random/WeightedList$Builder#remove(Ljava/lang/Object;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#removeIf(Ljava/util/function/Predicate;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#getList()Ljava/util/List;
-net/minecraft/client/renderer/oit/OitPipelineSet$Builder#<init>(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Snippet;Lnet/minecraft/resources/Identifier;)V
-net/minecraft/client/renderer/oit/OitPipelineSet#builder(Lnet/minecraft/resources/Identifier;Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Builder;)Lnet/minecraft/client/renderer/oit/OitPipelineSet$Builder;
 net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#scanDirectory(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;)Ljava/util/Map;
 net/minecraft/world/flag/FeatureFlag#modded:Z
 net/minecraft/world/flag/FeatureFlag#isModded()Z
@@ -48,7 +40,6 @@ net/minecraft/client/gui/components/debug/DebugScreenEntries#PROFILES_MUTABLE:Lj
 net/minecraft/world/damagesource/DamageScaling#getScalingFunction()Lnet/neoforged/neoforge/common/damagesource/IScalingFunction;
 net/minecraft/world/damagesource/DeathMessageType#getMessageFunction()Lnet/neoforged/neoforge/common/damagesource/IDeathMessageProvider;
 net/minecraft/network/RegistryFriendlyByteBuf#connectionType:Lnet/neoforged/neoforge/network/connection/ConnectionType;
-net/minecraft/network/RegistryFriendlyByteBuf#<init>(Lio/netty/buffer/ByteBuf;Lnet/minecraft/core/HolderGetter$Provider;Lnet/minecraft/core/registries/IdMapProvider;Lnet/neoforged/neoforge/network/connection/ConnectionType;)V
 net/minecraft/core/registries/BuiltinRegistryBuilder#registryOrder:Ljava/util/List;
 net/minecraft/core/registries/BuiltinRegistryBuilder#getRegistryOrder()Ljava/util/List;
 net/minecraft/client/KeyMapping#setKeyModifierAndCode(Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
@@ -58,8 +49,6 @@ net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge
 net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Key;Lnet/minecraft/client/KeyMapping$Category;)V
 net/minecraft/world/level/block/FenceGateBlock#openSound:Lnet/minecraft/sounds/SoundEvent;
 net/minecraft/world/level/block/FenceGateBlock#closeSound:Lnet/minecraft/sounds/SoundEvent;
-net/minecraft/world/level/block/FenceGateBlock#<init>(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;Lnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundEvent;)V
-net/minecraft/world/level/block/FenceGateBlock#<init>(Ljava/util/Optional;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;Ljava/util/Optional;Ljava/util/Optional;)V
 net/minecraft/world/entity/EntityType#onlyOpCanSetNbt:Z
 net/minecraft/world/entity/EntityType$Builder#setUpdateInterval(I)Lnet/minecraft/world/entity/EntityType$Builder;
 net/minecraft/world/entity/EntityType$Builder#setTrackingRange(I)Lnet/minecraft/world/entity/EntityType$Builder;
