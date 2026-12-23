@@ -336,7 +336,10 @@ game [26.2-26.4] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$Ren
 game [26.2-26.4] net/minecraft/client/resources/model/ModelManager#reload(Lnet/minecraft/server/packs/resources/PreparableReloadListener$SharedState;Ljava/util/concurrent/Executor;Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 game [26.4-26.4] net/minecraft/world/entity/Entity#updateFluidInteraction()Z
 
-# Fabric API posts its events for loot tables from the game's lambda.
+# Fabric API posts its events for loot tables from the game's lambda, and keeps the provider for them under the ops
+# that reload makes, which NeoForge's version wraps in others. Our ReloadableServerRegistriesMixin does NeoForge's part
+# in both, its ops inside Fabric API's note of them.
+game [26.1-26.2] net/minecraft/server/ReloadableServerRegistries#reload(Lnet/minecraft/core/LayeredRegistryAccess;Ljava/util/List;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 game [26.1-26.2] net/minecraft/server/ReloadableServerRegistries#scheduleRegistryLoad(Lnet/minecraft/world/level/storage/loot/LootDataType;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 
 # Fabric API puts the block's position into the particles that these make.

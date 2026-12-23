@@ -1,0 +1,10 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:never"}],
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [{"type": "minecraft:item", "name": "ffmltest:token"}]
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.LootTableLoadEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -54,6 +55,7 @@ public final class FfmlTest {
 		modBus.addListener(RegisterEvent.class, event -> FILLED.add(event.getRegistryKey()));
 		modBus.addListener(BuildCreativeModeTabContentsEvent.class, FfmlTest::fillTab);
 		NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, JoinCheck::joined);
+		NeoForge.EVENT_BUS.addListener(LootTableLoadEvent.class, LootCheck::loading);
 	}
 
 	private static void fillTab(BuildCreativeModeTabContentsEvent event) {

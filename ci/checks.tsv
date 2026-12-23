@@ -27,6 +27,7 @@ ffml-members-server	*	*	testmod testmod-client broken testmod-reference testmod-
 ffml-enums-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS enums SERVER\b	the constants a mod adds to the game's enums are there and do what the game's own do, a raid wave among them (server)
 ffml-builders-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS builders SERVER\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (server)
 ffml-tags-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS tags SERVER\b	a tag file takes entries out of the tag again
+ffml-loot-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS loot SERVER\b	loot tables are read as NeoForge reads them: conditions, their ids, and the event that can drop one (server)
 ffml-registry-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
 ffml-mixin-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
 ffml-access-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
@@ -53,8 +54,8 @@ ffml-spawn-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffml
 ffml-attachment-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
 ffml-no-fail	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	*	*	testmod	out#2	#11 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-joined	*	client	testmod-client	out#2	#15 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server	*	*	testmod	out#2	#12 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-joined	*	client	testmod-client	out#2	#16 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
 ffml-again-client	*	client	testmod-client	out#2	#20 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch

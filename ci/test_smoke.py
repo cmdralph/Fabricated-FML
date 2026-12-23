@@ -16,9 +16,11 @@ import smoke  # noqa: E402
 
 # A client that prints a line and then runs until it is stopped.
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
-SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "tags", "slide")
-CLIENT_CHECKS = SERVER_CHECKS[:-1] + ("pixel", "keys", "payload", "channel", "config", "large", "bundle", "menu", "spawn",
-                                      "attachment")
+# What both sides check, and what only a server does.
+SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "tags")
+SERVER_CHECKS = SHARED_CHECKS + ("slide", "loot")
+CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "payload", "channel", "config", "large", "bundle", "menu", "spawn",
+                                 "attachment")
 # What the server can only check once a client is there.
 JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
 
