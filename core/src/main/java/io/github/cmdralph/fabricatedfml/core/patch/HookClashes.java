@@ -99,7 +99,8 @@ public final class HookClashes {
 			// Each mod is looked at for itself, and there may be many.
 			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
 				try {
-					return of(mod, others, patches, new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work), classes).stream();
+					MixinProbe probe = new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work, mod.oldMixin());
+					return of(mod, others, patches, probe, classes).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}

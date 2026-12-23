@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -27,7 +28,13 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.api.SemanticVersion;
+import net.fabricmc.loader.api.Version;
+import net.fabricmc.loader.api.VersionParsingException;
+import net.fabricmc.loader.api.metadata.ModDependency;
+import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.ModOrigin;
+import net.fabricmc.loader.api.metadata.version.VersionInterval;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.game.GameProvider;
 import net.fabricmc.loader.impl.ModContainerImpl;
@@ -141,7 +148,7 @@ public final class LoaderBridge {
 		List<Installed> mods = new ArrayList<>();
 		for (ModContainerImpl mod : loader.getModsInternal()) {
 			if (mod.getMetadata().getType().equals("builtin")) continue;
-			mods.add(new Installed(mod.getMetadata().getId(), List.copyOf(mod.getMetadata().getMixinConfigs(loader.getEnvironmentType())), mod.getMetadata().getClassTweaker(), path -> {
+			Function<String, byte[]> files = path -> {
 				try {
 					Path file = mod.findPath(path).orElse(null);
 					return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
@@ -149,9 +156,35 @@ public final class LoaderBridge {
 					unreadable = e;
 					return null;
 				}
-			}));
+			};
+			LoaderModMetadata metadata = mod.getMetadata();
+			mods.add(new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(loader.getEnvironmentType())), metadata.getClassTweaker(), files,
+					isOldMixin(metadata)));
 		}
 		return mods;
+	}
+
+	/**
+	 * Whether Loader has Mixin run a mod's mixins by its rules of before 0.10.0: it does where the mod, as Loader's
+	 * overrides have it, doesn't ask for a Loader from 0.12 on ({@code FabricMixinBootstrap.getMixinCompat}).
+	 */
+	static boolean isOldMixin(ModMetadata mod) {
+		List<VersionInterval> accepted = List.of(VersionInterval.INFINITE);
+		for (ModDependency dependency : mod.getDependencies()) {
+			if (!dependency.getModId().equals("fabricloader") && !dependency.getModId().equals("fabric-loader")) continue;
+			if (dependency.getKind() == ModDependency.Kind.DEPENDS) {
+				accepted = VersionInterval.and(accepted, dependency.getVersionIntervals());
+			} else if (dependency.getKind() == ModDependency.Kind.BREAKS) {
+				accepted = VersionInterval.and(accepted, VersionInterval.not(dependency.getVersionIntervals()));
+			}
+		}
+		// In order, so the first begins lowest.
+		Version lowest = accepted.isEmpty() ? null : accepted.get(0).getMin();
+		try {
+			return lowest == null || lowest.compareTo(SemanticVersion.parse("0.12.0-")) < 0;
+		} catch (VersionParsingException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	/** The game's classes as they are before any transformation. They can't be loaded yet. */

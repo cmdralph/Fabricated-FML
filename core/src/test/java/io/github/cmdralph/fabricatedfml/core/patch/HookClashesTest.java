@@ -193,6 +193,18 @@ class HookClashesTest {
 		assertClash(clashes(mod("gone", changing.formatted("turn"))), "turn()V", "finds 0");
 	}
 
+	/** Loader's dependency overrides change the rules for a mod without changing its jar. */
+	@Test
+	void whatIsKeptIsNotUsedForAModThatRunsByOtherRules() throws IOException {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		Installed mod = mod("m", "@Inject(method = \"move\", at = @At(\"RETURN\")) private void at(CallbackInfo info, "
+				+ "@com.llamalad7.mixinextras.sugar.Local(name = \"speed\") int value) { }");
+		Installed old = new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), true);
+		assertEquals(Map.of(), FabricEffects.of(cache, "fabric-mods", List.of(mod), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
+		assertEquals(Map.of(WORLD, Set.of("move()V")),
+				FabricEffects.of(cache, "fabric-mods", List.of(old), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
+	}
+
 	@Test
 	void aMethodThatTheHooksWouldNoLongerCall() throws IOException {
 		byte[] moved = "{\"game/World#rest()V\": [\"game/World#left()V\", \"game/Night#fall()V\"]}".getBytes(StandardCharsets.UTF_8);

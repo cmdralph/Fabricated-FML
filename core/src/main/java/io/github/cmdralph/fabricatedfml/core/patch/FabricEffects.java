@@ -10,10 +10,12 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 
@@ -40,13 +42,17 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 	}
 
 	/**
-	 * @param name   what the cache keeps this under, which has to change with all that could change it; null to keep none
+	 * @param name   what the cache keeps this under, which has to change with all that could change it but the rules the mods'
+	 *               mixins go by; null to keep none
 	 * @param game   the game's classes before any change of ours
 	 * @param others the libraries and the mods
 	 */
 	public static FabricEffects of(TranslationCache cache, String name, List<Installed> mods, ClassBytesSource game, ClassBytesSource others,
 			GamePatches patches, boolean client, Reads reads) throws IOException {
-		TranslationCache.Entry known = name == null ? null : cache.lookup(name).orElse(null);
+		// Loader's dependency overrides change those rules without changing a jar.
+		List<String> old = mods.stream().filter(Installed::oldMixin).map(Installed::name).sorted().toList();
+		String entry = name == null ? null : TranslationCache.entryName(name, Hashing.sha256(Json.write(old, false)));
+		TranslationCache.Entry known = entry == null ? null : cache.lookup(entry).orElse(null);
 		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> additions
 				&& known.metadata().get("clashes") instanceof List<?> clashes && known.metadata().get("brought") instanceof Map<?, ?> brought
 				&& known.metadata().get("hidden") instanceof Map<?, ?> hidden) {
@@ -65,7 +71,7 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 		classes.check();
 		rest.check();
 		reads.check();
-		if (name != null) {
+		if (entry != null) {
 			Map<String, Object> metadata = new LinkedHashMap<>();
 			metadata.put("additions", new TreeMap<>(additions));
 			metadata.put("clashes", clashes.stream()
@@ -74,7 +80,7 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 			brought.forEach((type, methods) -> left.put(type, List.copyOf(methods)));
 			metadata.put("brought", left);
 			metadata.put("hidden", hidden);
-			cache.store(name, Map.of(), metadata);
+			cache.store(entry, Map.of(), metadata);
 		}
 		return new FabricEffects(additions, clashes, brought, hidden);
 	}

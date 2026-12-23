@@ -31,14 +31,19 @@ final class PointNotes {
 	private final Budget budget;
 	private final ClassIndex world;
 	private final String target;
+	private final boolean oldMixin;
 	private final Map<MethodNode, Map<AbstractInsnNode, Integer>> positions = new IdentityHashMap<>();
 	private final Map<String, MixinLocals> locals = new HashMap<>();
 	/** The class as Mixin reads it to change it, and as it reads it besides: read where a handler takes variables. */
 	private ClassNode expanded;
 	private ClassNode written;
 
-	/** @param world has the class in the form that is looked at */
-	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target) {
+	/**
+	 * @param world    has the class in the form that is looked at
+	 * @param oldMixin whether Mixin runs the mixins by its rules of before 0.10.0
+	 */
+	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target, boolean oldMixin) {
+		this.oldMixin = oldMixin;
 		this.points = points;
 		this.budget = budget;
 		this.world = world;
@@ -66,6 +71,11 @@ final class PointNotes {
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
 		List<LocalWant> wants = LocalWant.of(mixin, target, handler, injector, method);
 		LocalWant changed = LocalWant.changed(mixin, target, handler, injector);
+		// Those rules find the variables otherwise than MixinLocals does, and lose one for good where a frame drops it.
+		if (oldMixin && (!wants.isEmpty() || changed != null && !changed.isArgsOnly())) {
+			put(key, Kind.WHOLE, List.of());
+			return;
+		}
 		if (value.equals("LOAD") || value.equals("STORE")) {
 			variables(key, handler, injector, method, at, value.equals("LOAD"), changed, wants);
 			return;

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
+import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 
 /** Which hooks stay out for what a mod's handlers find in the variables, or at the last return. */
 class HookClashesLocalsTest {
@@ -36,6 +37,7 @@ class HookClashesLocalsTest {
 					step("end");
 				}
 				public void texts() { String text = "a"; step(text); }
+				public void touch(int key) { int stack = key + 1; if (key > 0) use(stack); step("end"); }
 				public void step(String what) { }
 				public void use(int what) { }
 			}
@@ -61,13 +63,14 @@ class HookClashesLocalsTest {
 					step("end");
 				}
 				public void texts() { String text = "a"; step(text); int count = 1; use(count); step("more"); }
+				public void touch(int key) { int stack = key + 1; if (key > 0) { int count = key; use(stack); use(count); } step("end"); }
 				public void step(String what) { }
 				public void use(int what) { }
 			}
 			""");
 
 	private static final List<String> HOOKED = List.of("order()V", "after()V", "early(I)I", "start(I)V", "tail(I)I", "soon(I)I", "stored()V",
-			"block(Z)V", "texts()V");
+			"block(Z)V", "texts()V", "touch(I)V");
 
 	private static final String LOCAL = "@com.llamalad7.mixinextras.sugar.Local";
 	private static final String REF = "com.llamalad7.mixinextras.sugar.ref.";
@@ -81,8 +84,18 @@ class HookClashesLocalsTest {
 
 	/** By method, the reason it stays the game's, for one handler. */
 	private static Map<String, String> clashes(String handler) throws IOException {
+		return clashes(mod("m", handler));
+	}
+
+	/** The same for a mod that Fabric Loader runs by Mixin's rules of before 0.10.0. */
+	private static Map<String, String> clashesByOldRules(String handler) throws IOException {
+		Installed mod = mod("m", handler);
+		return clashes(new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), true));
+	}
+
+	private static Map<String, String> clashes(Installed mod) throws IOException {
 		Map<String, String> clashes = new LinkedHashMap<>();
-		for (HookClashes.Clash clash : HookClashes.find(List.of(mod("m", handler)), GAME::get, patches(), true)) {
+		for (HookClashes.Clash clash : HookClashes.find(List.of(mod), GAME::get, patches(), true)) {
 			clashes.put(clash.method(), clash.reason());
 		}
 		return clashes;
@@ -185,6 +198,26 @@ class HookClashesLocalsTest {
 
 	private static Map<String, String> untold(String method) {
 		return Map.of(method, "what it takes of " + method + " can't be told");
+	}
+
+	/** Those lose a variable for good where a frame drops it, so what a handler takes there can't be told. */
+	@Test
+	void byOldRulesAHandlerThatTakesVariablesNeedsTheWholeMethod() throws IOException {
+		List<String> taking = List.of(inject("touch", "@At(\"TAIL\")", LOCAL + "(name = \"stack\") int stack"), "@Inject(method = \"touch\", at = @At(\"TAIL\"), " + CAPTURE + ") private void h(int key, CallbackInfo info, int stack) { }",
+				modify("touch", "@At(\"TAIL\")", ", name = \"stack\""), modify("touch", "@At(\"STORE\")", ", name = \"stack\""),
+				modify("touch", "@At(\"LOAD\")", ", name = \"stack\""));
+		for (String handler : taking) {
+			assertEquals(NONE, clashes(handler), handler);
+			assertEquals(untold("touch(I)V"), clashesByOldRules(handler), handler);
+		}
+	}
+
+	@Test
+	void byOldRulesWhatTakesOnlyArgumentsIsAsBefore() throws IOException {
+		assertEquals(NONE, clashesByOldRules(inject("touch", "@At(\"TAIL\")", LOCAL + "(argsOnly = true) int key")));
+		assertEquals(NONE, clashesByOldRules(modify("touch", "@At(\"TAIL\")", ", argsOnly = true")));
+		assertEquals(NONE, clashesByOldRules("@Inject(method = \"touch\", at = @At(\"TAIL\")) private void h(CallbackInfo info) { }"));
+		assertEquals(NONE, clashesByOldRules(inject("step", "@At(\"TAIL\")", LOCAL + " String what")), "the method doesn't change");
 	}
 
 	@Test
