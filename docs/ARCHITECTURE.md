@@ -89,9 +89,11 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
 - A jar that runs out of time or memory gets a second try, as what was there beside it may have been the reason. When it runs out
   again it is out for the launch, and all begins anew without it and without those found broken so far, which are tried at the end.
+  One that did well in between is looked at again beside each mod that is tried, but forgiven three times at most.
 - Each step of the settling has to lead to something better, or it might never end. Maven's comparison of odd versions can go round in
   a circle, so all versions of a mod are put in one order first (`Releases`): ordinary ones, among which it has none, before odd
-  ones, so that an odd version can't turn two others around.
+  ones, so that an odd version can't turn two others around. Of the copies that can't load, those that need none of the others go
+  first (`Needs`), as the rest may do with an older copy of what they need.
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 
