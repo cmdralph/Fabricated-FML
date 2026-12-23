@@ -26,8 +26,8 @@ Run on 23 December with the fixes of both reviews in:
 - 26.1.2 and 26.2: all 19 runs of `scripts/boot.sh` for our mod and for NeoForge itself pass.
 - 26.3: 12 runs pass. `joined-plain joined-vanilla refused-plain language language-reference testmod-reference
   testmod-reference-client` were last run before the fixes.
-- 26.4.1: 12 runs pass. `broken every-class every-class-client guard guard-confirmed guard-client` passed before the last fixes to the
-  library and clash checks, and `language` before those.
+- 26.4.1: 11 runs pass. `broken every-class every-class-client guard guard-confirmed guard-client` passed before the last fixes to the
+  library and clash checks, and `language language-reference` before those.
 
 Unit tests of the shared code (933 core, 36 loader-bridge, 278 tools) and of `ci/` (144) pass. `HookCheck` finds no clash with Fabric API
 on any version.
