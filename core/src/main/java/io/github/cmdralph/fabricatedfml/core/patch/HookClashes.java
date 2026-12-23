@@ -43,7 +43,8 @@ import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
  */
 public final class HookClashes {
 	/**
-	 * A method of the game's that stays as it is, for one mixin of one mod.
+	 * A method of the game's that stays as it is, for one mixin of one mod; or one the platform adds that stays out for a
+	 * mixin that may not put its own there ({@link MixinProbe#skippable}).
 	 *
 	 * @param type   the class, by internal name
 	 * @param method as {@code name(args)ret}
@@ -99,7 +100,8 @@ public final class HookClashes {
 			// Each mod is looked at for itself, and there may be many.
 			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
 				try {
-					return of(mod, others, patches, new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work), classes).stream();
+					MixinProbe probe = new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work, mod.oldMixin());
+					return of(mod, others, patches, probe, classes).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
@@ -131,7 +133,7 @@ public final class HookClashes {
 
 	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes)
 			throws IOException {
-		List<Clash> clashes = new ArrayList<>();
+		List<Clash> clashes = new ArrayList<>(skippable(mod.name(), patches, probe));
 		Map<String, List<String>> moved = patches.moved();
 		Set<String> targets = probe.targets();
 		if (probe.isPartial()) {
@@ -152,6 +154,20 @@ public final class HookClashes {
 			if (isLeft) clashes.addAll(one.passedOver(mod.name(), moved));
 		}
 		return clashes.stream().filter(distinctMethod()).toList();
+	}
+
+	/**
+	 * The added methods left out for a mod's ({@link #brought}) that are missing where its config's plugin skips the mixin.
+	 * Mixin stops where it finds the platform's there, so it can't be left in to be safe.
+	 */
+	private static List<Clash> skippable(String mod, GamePatches patches, MixinProbe probe) {
+		List<Clash> clashes = new ArrayList<>();
+		patches.brought().forEach((type, left) -> probe.skippable(type).forEach((method, mixin) -> {
+			if (left.contains(method)) {
+				clashes.add(new Clash(type, method, mod, mixin, "the config's plugin may skip the mixin, and the platform's is left out all the same"));
+			}
+		}));
+		return clashes;
 	}
 
 	/** One reason is enough for a hook. */
@@ -281,7 +297,7 @@ public final class HookClashes {
 			List<String> after, Side base, Side other) {
 		if (point.kind() == MixinProbe.Kind.WHOLE) {
 			if (Objects.equals(before, after)) return null;
-			if (!key.handler().isEmpty()) return "which instructions of " + key.method() + " it picks can't be told";
+			if (!key.handler().isEmpty()) return untold(key);
 			return before == null ? "it adds " + key.method() + " itself" : "it replaces " + key.method();
 		}
 		if (was == null || now == null) return "it would go into other methods";
@@ -293,12 +309,24 @@ public final class HookClashes {
 			case LOCAL, NAMED -> findsTheSame(before, was, after, now);
 			case WHOLE -> true;
 		};
-		if (same) return null;
+		if (same) return isUnfound(was) && !Objects.equals(before, after) ? untold(key) : null;
 		return switch (point.kind()) {
 			case LOCAL -> "another variable of the type it looks for would be in " + key.method();
 			case NAMED -> "a variable it takes by its name wouldn't be there in " + key.method();
 			default -> "it would pick other instructions of " + key.method();
 		};
+	}
+
+	private static String untold(MixinProbe.Key key) {
+		return "what it takes of " + key.method() + " can't be told";
+	}
+
+	/**
+	 * Whether a parameter finds nothing somewhere in the game's own code. The mod works there, so it is what it finds that
+	 * can't be told, and nothing says that it finds it in other code.
+	 */
+	private static boolean isUnfound(MixinProbe.Point was) {
+		return was != null && was.seen().stream().anyMatch(List::isEmpty);
 	}
 
 	/**

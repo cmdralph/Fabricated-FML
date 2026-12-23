@@ -31,14 +31,19 @@ final class PointNotes {
 	private final Budget budget;
 	private final ClassIndex world;
 	private final String target;
+	private final boolean oldMixin;
 	private final Map<MethodNode, Map<AbstractInsnNode, Integer>> positions = new IdentityHashMap<>();
 	private final Map<String, MixinLocals> locals = new HashMap<>();
 	/** The class as Mixin reads it to change it, and as it reads it besides: read where a handler takes variables. */
 	private ClassNode expanded;
 	private ClassNode written;
 
-	/** @param world has the class in the form that is looked at */
-	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target) {
+	/**
+	 * @param world    has the class in the form that is looked at
+	 * @param oldMixin whether Mixin runs the mixins by its rules of before 0.10.0
+	 */
+	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target, boolean oldMixin) {
+		this.oldMixin = oldMixin;
 		this.points = points;
 		this.budget = budget;
 		this.world = world;
@@ -66,6 +71,11 @@ final class PointNotes {
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
 		List<LocalWant> wants = LocalWant.of(mixin, target, handler, injector, method);
 		LocalWant changed = LocalWant.changed(mixin, target, handler, injector);
+		// Those rules find the variables otherwise than MixinLocals does, and lose one for good where a frame drops it.
+		if (oldMixin && (!wants.isEmpty() || changed != null && !changed.isArgsOnly())) {
+			put(key, Kind.WHOLE, List.of());
+			return;
+		}
 		if (value.equals("LOAD") || value.equals("STORE")) {
 			variables(key, handler, injector, method, at, value.equals("LOAD"), changed, wants);
 			return;
@@ -142,9 +152,14 @@ final class PointNotes {
 		int ordinal = Annotations.number(at, "ordinal", -1);
 		// A slice, which isn't looked for here, bounds what an ordinal counts.
 		boolean counted = changed != null && ordinal >= 0 && Annotations.annotations(injector, "slice").isEmpty();
+		// The variable it changes is used somewhere in a method it works on: not finding that says it can't be told.
+		if (changed != null && (found.isEmpty() || counted && ordinal >= found.size())) {
+			put(key, Kind.WHOLE, List.of());
+			return;
+		}
 		if (counted) {
-			found = ordinal < found.size() ? List.of(found.get(ordinal)) : List.of();
-			nodes = ordinal < nodes.size() ? List.of(nodes.get(ordinal)) : List.of();
+			found = List.of(found.get(ordinal));
+			nodes = List.of(nodes.get(ordinal));
 		}
 		put(key, changed != null && (ordinal < 0 || counted) ? Kind.PICKED : Kind.VARIABLES, found);
 		if (!wants.isEmpty()) seen(key, wants, found, there, nodes);

@@ -9,12 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.Test;
@@ -221,6 +223,90 @@ class GamePatchesTest {
 		}
 		assertEquals(List.of(), made.errors());
 		assertEquals(List.of(), made.warnings());
+	}
+
+	private static final Map<String, byte[]> ABOVE = MixinFixture.classes("""
+			package game;
+			public class Sky {
+				public static int noon() { return 1; }
+				public static int dusk() { return 2; }
+				public static int night() { return 3; }
+			}
+			""", "package game; public class Sun { public static int rise() { return 4; } }");
+
+	/** Hooks of two more classes, and what each hook relies on: one of each of its groups. */
+	private Map<String, byte[]> relying() {
+		Map<String, byte[]> platforms = MixinFixture.classes("""
+				package game;
+				public class Sky {
+					public static int noon() { return 10; }
+					public static int dusk() { return 20; }
+					public static int night() { return 30; }
+				}
+				""", "package game; public class Sun { public static int rise() { return 40; } }");
+		files.put(ClassRecipes.HOOKS + "game/Sky" + ClassRecipes.SUFFIX,
+				TestRecipes.file(ABOVE.get("game/Sky"), platforms.get("game/Sky"), List.of("noon()I", "dusk()I", "night()I")));
+		files.put(ClassRecipes.HOOKS + "game/Sun" + ClassRecipes.SUFFIX,
+				TestRecipes.file(ABOVE.get("game/Sun"), platforms.get("game/Sun"), List.of("rise()I")));
+		files.put(GamePatches.NEEDS, ("{\"game/Level#first()I\": [[\"game/Level#second()I\"]],"
+				+ "\"game/Sky#noon()I\": [[\"game/Level#first()I\"]], \"game/Sky#night()I\": [[\"game/Sky#noon()I\"]],"
+				+ "\"game/Sky#dusk()I\": [[\"game/Level#second()I\", \"game/Level#hooked()I\"]],"
+				+ "\"game/Sun#rise()I\": [[\"game/Sky#night()I\"]]}").getBytes(StandardCharsets.UTF_8));
+		Map<String, byte[]> game = new HashMap<>(GAME);
+		game.putAll(ABOVE);
+		return game;
+	}
+
+	private static byte[] in(PatchedGame made, String type) throws IOException {
+		try (ZipFile jar = new ZipFile(made.jar().toFile())) {
+			ZipEntry entry = jar.getEntry(type + ".class");
+			return entry == null ? null : jar.getInputStream(entry).readAllBytes();
+		}
+	}
+
+	private static String relies(String hook, String on) {
+		return hook + " stays the game's: it relies on " + on + ", which stays the game's";
+	}
+
+	@Test
+	void aHookThatReliesOnOneRefusedWhilePatchingStaysTheGamesToo() throws Exception {
+		Map<String, byte[]> game = relying();
+		game.put(LEVEL, MixinFixture.classes("package game; public class Level { public static int first() { return 1; } "
+				+ "public static int second() { return 5; } }").get(LEVEL));
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		Set<String> mixed = Set.of("@game/Level", "@game/Sky", "@game/Sun");
+		PatchedGame made = made(cache, "game", game::get, mixed, Map.of());
+		assertEquals(1, run(in(made, LEVEL), "first"));
+		assertEquals(5, run(in(made, LEVEL), "second"));
+		assertEquals(40, run(in(made, LEVEL), "hooked"));
+		assertEquals(1, run(in(made, "game/Sky"), "noon"));
+		assertEquals(20, run(in(made, "game/Sky"), "dusk"), "one of those it may rely on is there");
+		assertEquals(3, run(in(made, "game/Sky"), "night"));
+		assertNull(in(made, "game/Sun"), "it has nothing of the platform's left");
+		assertEquals(List.of(), made.errors());
+		assertEquals(5, made.warnings().size(), made.warnings().toString());
+		assertEquals(relies("game.Level.first()I", "game.Level#second"), made.warnings().get(0));
+		assertTrue(made.warnings().get(1).startsWith("game.Level.second()I stays the game's: Something else"), made.warnings().get(1));
+		assertEquals(List.of(relies("game.Sky.night()I", "game.Sky#noon"), relies("game.Sky.noon()I", "game.Level#first"),
+				relies("game.Sun.rise()I", "game.Sky#night")), made.warnings().subList(2, 5));
+		assertEquals(made, made(cache, "game", name -> {
+			throw new AssertionError("read " + name);
+		}, mixed, Map.of()));
+
+		// What a mod keeps out and what is refused are one group together.
+		PatchedGame both = made(cache, "game", game::get, mixed, Map.of(LEVEL, Set.of("hooked()I")));
+		assertNull(in(both, "game/Sky"));
+	}
+
+	@Test
+	void whatReliesOnAHookOfAClassThatGotNoneStaysTheGames() throws Exception {
+		Map<String, byte[]> game = relying();
+		files.put(MEMBERS, new byte[] {1});
+		PatchedGame made = made(new TranslationCache(folder, true, true), "game", game::get, Set.of("@game/Level", "@game/Sky"), Map.of());
+		assertEquals(1, made.errors().size(), made.errors().toString());
+		assertEquals(List.of(relies("game.Sky.dusk()I", "game.Level#second"), relies("game.Sky.night()I", "game.Sky#noon"),
+				relies("game.Sky.noon()I", "game.Level#first")), made.warnings());
+		assertNull(in(made, "game/Sky"));
 	}
 
 	@Test

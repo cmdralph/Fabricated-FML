@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 
@@ -78,6 +79,7 @@ public final class MixinProbe {
 	private final List<Config> configs = new ArrayList<>();
 	private final Set<String> targets = new TreeSet<>();
 	private final Budget work;
+	private final boolean oldMixin;
 
 	/**
 	 * @param game  the game's classes
@@ -85,6 +87,12 @@ public final class MixinProbe {
 	 * @param limit what all looks may take together, as {@link #WORK}
 	 */
 	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit) {
+		this(game, names, files, client, limit, false);
+	}
+
+	/** @param oldMixin whether Mixin runs the mod by its rules of before 0.10.0 */
+	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit, boolean oldMixin) {
+		this.oldMixin = oldMixin;
 		work = new Budget(limit);
 		checker = new MixinChecker(new ClassIndex(game), name -> files.apply(name + ".class"), name -> false, client);
 		for (String name : names) checker.expect(files.apply(name));
@@ -108,22 +116,50 @@ public final class MixinProbe {
 
 	/**
 	 * The methods the mod's mixins write into a class and that Mixin wouldn't put over one that is there already, because their
-	 * config asks for {@code @Overwrite}, as {@code name(args)ret}.
+	 * config asks for {@code @Overwrite}, as {@code name(args)ret}. A mixin that Mixin leaves out writes nothing.
 	 */
 	public Set<String> writes(String target) {
-		Set<String> writes = new TreeSet<>();
+		return written(target, false).keySet();
+	}
+
+	/**
+	 * Those of {@link #writes} whose config has a plugin, which may skip the mixin: the mixin, by method. It isn't run here, so
+	 * whether it does can't be told.
+	 */
+	public Map<String, String> skippable(String target) {
+		return written(target, true);
+	}
+
+	private Map<String, String> written(String target, boolean skippable) {
+		Map<String, String> written = new TreeMap<>();
 		for (Config config : configs) {
-			if (!config.loaded().config().overwritesNeedAnnotations()) continue;
+			MixinConfig settings = config.loaded().config();
+			if (!settings.overwritesNeedAnnotations() || skippable && !settings.plugin()) continue;
 			for (MixinClass mixin : config.loaded().mixins()) {
 				if (!mixin.targets().contains(target)) continue;
 				List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
+				List<String> methods = new ArrayList<>();
 				for (MethodNode method : mixin.node().methods) {
 					work.spend(1L + soft.size());
-					if (Additions.isWritten(method)) writes.add(Additions.entry(mixin, soft, method, target, work));
+					if (Additions.isWritten(method)) methods.add(Additions.entry(mixin, soft, method, target, work));
 				}
+				if (!methods.isEmpty() && isTaken(config, mixin)) methods.forEach(method -> written.putIfAbsent(method, mixin.name()));
 			}
 		}
-		return writes;
+		return written;
+	}
+
+	/**
+	 * Whether Mixin doesn't leave a mixin out before it applies any of it, as it does for a superclass its target doesn't
+	 * have. Where there is too much to tell, it is taken.
+	 */
+	private boolean isTaken(Config config, MixinClass mixin) {
+		Findings ignored = new Findings(config.name(), false, false);
+		checker.newLook(work);
+		CheckContext context = checker.context(ignored, work);
+		boolean[] taken = new boolean[1];
+		boolean told = MixinChecker.guard(ignored, mixin.name(), "", () -> taken[0] = checker.collectAdditions(context, mixin));
+		return taken[0] || !told;
 	}
 
 	/** The methods the mod's mixins add to a class for its own use, so not public, as {@code name(args)ret}. */
@@ -147,7 +183,7 @@ public final class MixinProbe {
 	public Look look(String target, ClassIndex world) {
 		Set<MixinProblem> problems = new LinkedHashSet<>();
 		Map<Key, Point> points = new LinkedHashMap<>();
-		PointNotes notes = new PointNotes(points, work, world, target);
+		PointNotes notes = new PointNotes(points, work, world, target, oldMixin);
 		checker.newLook(work);
 		boolean complete = true;
 		for (Config config : configs) {

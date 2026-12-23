@@ -21,8 +21,13 @@ public final class InstalledMods {
 	 * @param mixinConfigs those for this side
 	 * @param tweaker      the path of its class tweaker or access widener, or null
 	 * @param files        a file of the mod by its path, or null where it has none
+	 * @param oldMixin     whether Fabric Loader has Mixin run its mixins by the rules of before 0.10.0
 	 */
-	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
+	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin) {
+		/** A mod whose mixins go by the current rules. */
+		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
+			this(name, mixinConfigs, tweaker, files, false);
+		}
 	}
 
 	private InstalledMods() {

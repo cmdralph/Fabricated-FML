@@ -29,7 +29,8 @@ import io.github.cmdralph.fabricatedfml.core.translate.Seams;
  *
  * @param jar      the classes that aren't as the game has them
  * @param errors   the classes that got neither additions nor hooks, with why
- * @param warnings the hooks that stay the game's because the game's code isn't what it was, with why
+ * @param warnings the hooks that stay the game's because the game's code isn't what it was, or because they rely on one that
+ *                 does, with why
  */
 public record PatchedGame(Path jar, List<String> errors, List<String> warnings) {
 	private static final String JAR = "game.jar";
@@ -92,7 +93,7 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 				Hashing.sha256(Json.write(Arrays.asList(key, hit.stream().sorted().toList(), sorted(kept), sorted(patches.brought()), patches.hidden()), false)));
 		TranslationCache.Entry entry = cache.lookup(name, JAR).orElse(null);
 		// Which hooks that makes is only asked of the seams and the recipes when there is a jar to make.
-		if (entry == null) entry = make(cache, name, patches, game, wanted(patches, seams.methods(hit), Seams.mixed(hit), kept));
+		if (entry == null) entry = make(cache, name, patches, game, wanted(patches, seams.methods(hit), Seams.mixed(hit), kept), kept);
 		return new PatchedGame(entry.file(JAR), lines(entry.metadata().get("errors")), lines(entry.metadata().get("warnings")));
 	}
 
@@ -105,11 +106,10 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 	private record Made(String type, byte[] before, GamePatches.Patched after) {
 	}
 
-	private static TranslationCache.Entry make(TranslationCache cache, String name, GamePatches patches, ClassBytesSource game,
-			Map<String, Set<String>> wanted) throws IOException {
-		List<Made> made;
+	private static List<Made> patched(GamePatches patches, ClassBytesSource game, Set<String> types, Map<String, Set<String>> wanted)
+			throws IOException {
 		try {
-			made = patches.classes(wanted.keySet()).parallelStream().map(type -> {
+			return types.parallelStream().map(type -> {
 				try {
 					byte[] data = game.read(type);
 					// The game of one side lacks classes of the other.
@@ -121,17 +121,60 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 		} catch (UncheckedIOException e) {
 			throw new IOException(e.getCause().getMessage(), e.getCause());
 		}
+	}
+
+	/**
+	 * Patches the classes until no hook is left that relies on one that stays the game's, whether for a mod or for what
+	 * patching refused.
+	 *
+	 * @param wanted loses the hooks that rely on refused ones
+	 * @param why    gets the hooks that stay the game's for what patching made of the classes, as {@code class#name(args)ret}
+	 * @return what was made of each class, by name
+	 */
+	private static Map<String, Made> settled(GamePatches patches, ClassBytesSource game, Map<String, Set<String>> wanted,
+			Map<String, Set<String>> kept, Map<String, String> why) throws IOException {
+		Set<String> gone = new TreeSet<>();
+		kept.forEach((type, some) -> some.forEach(method -> gone.add(type + "#" + method)));
+		Map<String, Made> made = new TreeMap<>();
+		Set<String> again = patches.classes(wanted.keySet());
+		while (!again.isEmpty()) {
+			for (Made one : patched(patches, game, again, wanted)) {
+				made.put(one.type(), one);
+				// A class that got nothing has none of its hooks.
+				Set<String> without = one.after().failure() == null ? one.after().refused().keySet() : wanted.getOrDefault(one.type(), Set.of());
+				without.forEach(method -> gone.add(one.type() + "#" + method));
+			}
+			again = new TreeSet<>();
+			for (Map.Entry<String, String> one : HookNeeds.lost(gone, patches).entrySet()) {
+				Set<String> some = wanted.get(type(one.getKey()));
+				Made there = made.get(type(one.getKey()));
+				if (some == null || !some.remove(method(one.getKey())) || there == null || there.after().failure() != null) continue;
+				why.put(one.getKey(), HookNeeds.reason(one.getValue()));
+				again.add(there.type());
+			}
+		}
+		for (Made one : made.values()) {
+			one.after().refused().forEach((method, refused) -> why.put(one.type() + "#" + method, refused));
+		}
+		return made;
+	}
+
+	private static TranslationCache.Entry make(TranslationCache cache, String name, GamePatches patches, ClassBytesSource game,
+			Map<String, Set<String>> wanted, Map<String, Set<String>> kept) throws IOException {
+		Map<String, String> why = new TreeMap<>();
+		Map<String, Made> made = settled(patches, game, wanted, kept, why);
 		Map<String, byte[]> classes = new LinkedHashMap<>();
 		List<String> errors = new ArrayList<>();
 		List<String> warnings = new ArrayList<>();
-		for (Made one : made) {
+		for (Made one : made.values()) {
 			String type = one.type().replace('/', '.');
 			if (one.after().bytes() != one.before()) classes.put(one.type() + ".class", one.after().bytes());
 			if (one.after().failure() != null) {
 				errors.add(Lines.clean("Nothing of the platform's could be put into " + type + ": " + one.after().failure(), MAX_LINE));
 			}
-			one.after().refused().forEach((method, why) -> warnings.add(Lines.clean(type + "." + method + " stays the game's: " + why, MAX_LINE)));
 		}
+		why.forEach((hook, reason) -> warnings.add(Lines.clean(type(hook).replace('/', '.') + "." + method(hook) + " stays the game's: " + reason,
+				MAX_LINE)));
 		ByteArrayOutputStream jar = new ByteArrayOutputStream();
 		DeterministicJarWriter.write(jar, classes);
 		return cache.store(name, Map.of(JAR, jar.toByteArray()), Map.of("errors", errors, "warnings", warnings));

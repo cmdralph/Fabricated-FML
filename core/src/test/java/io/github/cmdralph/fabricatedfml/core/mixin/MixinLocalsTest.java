@@ -10,12 +10,17 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.IntInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.LocalVariableNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Variable;
@@ -74,6 +79,59 @@ class MixinLocalsTest {
 		method.localVariables.add(new LocalVariableNode("late", "Ljava/lang/Integer;", null, from, to, 0));
 		method.maxLocals = 1;
 		assertNull(new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[0]);
+	}
+
+	/** As a pattern {@code switch} keeps what it looks at. */
+	@Test
+	void whatIsCheckedForNullOnTheWayKeepsItsType() {
+		assertEquals("Ljava/lang/String;", stored(new LdcInsnNode("text"), new InsnNode(Opcodes.DUP),
+				new MethodInsnNode(Opcodes.INVOKESTATIC, "java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", false),
+				new InsnNode(Opcodes.POP)));
+	}
+
+	@Test
+	void anElementOfAnArrayHasTheElementsType() {
+		assertEquals("Ljava/lang/String;", stored(new InsnNode(Opcodes.ICONST_1), new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/String"),
+				new VarInsnNode(Opcodes.ASTORE, 1), new VarInsnNode(Opcodes.ALOAD, 1), new InsnNode(Opcodes.ICONST_0), new InsnNode(Opcodes.AALOAD)));
+		assertEquals("[Ljava/lang/String;", stored(new FieldInsnNode(Opcodes.GETSTATIC, "game/World", "rows", "[[Ljava/lang/String;"),
+				new IntInsnNode(Opcodes.BIPUSH, 9), new InsnNode(Opcodes.AALOAD)));
+		// What the index is made of isn't followed, so neither is the array.
+		assertEquals("Ljava/lang/Object;", stored(new VarInsnNode(Opcodes.ALOAD, 1), new InsnNode(Opcodes.ICONST_0), new InsnNode(Opcodes.ICONST_1),
+				new InsnNode(Opcodes.IADD), new InsnNode(Opcodes.AALOAD)));
+	}
+
+	/** The type of slot 0 once what these instructions leave is stored there. */
+	private static String stored(AbstractInsnNode... code) {
+		MethodNode method = new MethodNode(Opcodes.ACC_STATIC, "f", "()V", null, null);
+		for (AbstractInsnNode insn : code) method.instructions.add(insn);
+		method.instructions.add(new VarInsnNode(Opcodes.ASTORE, 0));
+		method.instructions.add(new InsnNode(Opcodes.NOP));
+		method.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
+		AbstractInsnNode end = new InsnNode(Opcodes.RETURN);
+		method.instructions.add(end);
+		method.maxLocals = 2;
+		return new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[0].desc();
+	}
+
+	@Test
+	void nullWhereTwoWaysMeetTakesTheOthersType() {
+		MethodNode method = new MethodNode(Opcodes.ACC_STATIC, "f", "(Z)V", null, null);
+		LabelNode other = new LabelNode(), join = new LabelNode();
+		method.instructions.add(new VarInsnNode(Opcodes.ILOAD, 0));
+		method.instructions.add(new JumpInsnNode(Opcodes.IFEQ, other));
+		method.instructions.add(new InsnNode(Opcodes.ACONST_NULL));
+		method.instructions.add(new VarInsnNode(Opcodes.ASTORE, 1));
+		method.instructions.add(new JumpInsnNode(Opcodes.GOTO, join));
+		method.instructions.add(other);
+		method.instructions.add(new LdcInsnNode("text"));
+		method.instructions.add(new VarInsnNode(Opcodes.ASTORE, 1));
+		method.instructions.add(join);
+		method.instructions.add(new InsnNode(Opcodes.NOP));
+		method.instructions.add(new VarInsnNode(Opcodes.ALOAD, 1));
+		AbstractInsnNode end = new InsnNode(Opcodes.RETURN);
+		method.instructions.add(end);
+		method.maxLocals = 2;
+		assertEquals("Ljava/lang/String;", new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[1].desc());
 	}
 
 	@Test

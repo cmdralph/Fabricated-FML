@@ -95,7 +95,8 @@ public final class Recipe {
 	}
 
 	/**
-	 * What someone else added to another method that is copied from, by the instruction it was put after; -1 for none.
+	 * What someone else added to another method that is copied from, by the instruction it goes with ({@link Original}); -1
+	 * for none.
 	 *
 	 * @param source the other method
 	 * @param along  such an instruction that is copied, and what was added with it
@@ -247,7 +248,7 @@ public final class Recipe {
 			targets.put(label, wanted.computeIfAbsent(positions.get(label), key -> new LabelNode()));
 		}
 
-		/** What someone else put into the method goes with the instruction before it. */
+		/** What someone else put into the method goes with one of its instructions, as {@link Original} says. */
 		Borrowed added() {
 			int along = -1;
 			int left = -1;
