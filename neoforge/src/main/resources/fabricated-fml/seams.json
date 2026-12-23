@@ -25,6 +25,10 @@
       "net/neoforged/neoforge/event/AddAttributeTooltipsEvent",
       "net/neoforged/neoforge/event/GatherSkippedAttributeTooltipsEvent",
       "net/neoforged/neoforge/event/ItemAttributeModifierEvent"
+    ]},
+    {"id": "hopper", "configs": ["fabricated-fml.hopper.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/capabilities/Capabilities$Item.BLOCK",
+      "net/neoforged/neoforge/capabilities/Capabilities$Item.ENTITY_AUTOMATION"
     ]}
   ]
 }
