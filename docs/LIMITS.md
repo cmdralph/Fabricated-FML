@@ -85,3 +85,4 @@ stops a mod from loading is told to the player in the report; the rest of this l
 
 ## Also so on NeoForge
 - mafglib on a 26.2 server, ModernFix on a 26.1.2 client and Kambrik on 26.1.2 fail there too.
+- On 26.4.1 (beta) a mod that asks for a stencil buffer on the main render target crashes the game.

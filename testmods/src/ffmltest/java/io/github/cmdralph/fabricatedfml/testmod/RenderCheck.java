@@ -8,6 +8,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
@@ -55,7 +56,8 @@ public final class RenderCheck {
 		SpriteSourceCheck.register(modBus);
 		modBus.addListener(ConfigureMainRenderTargetEvent.class, event -> {
 			mainTargetAsked = true;
-			event.enableStencil();
+			// NeoForge's beta of 26.4.1 crashes on a stencil: the game's passes there want a depth format without one.
+			if (stencils()) event.enableStencil();
 		});
 	}
 
@@ -66,6 +68,10 @@ public final class RenderCheck {
 		report("faces", level, () -> FluidCheck.find(level));
 		report("cracks", level, BreakingCheck::find);
 		report("sprites", level, SpriteSourceCheck::find);
+	}
+
+	private static boolean stencils() {
+		return !SharedConstants.getCurrentVersion().name().startsWith("26.4");
 	}
 
 	/** The main render target is made as a mod asks, with a stencil buffer where the version has such a format. */
@@ -79,7 +85,7 @@ public final class RenderCheck {
 		Object format = ((RenderTarget) field(owner, "mainRenderTarget")).getDepthTexture().getFormat();
 		// 26.1 names its formats TextureFormat, of which the game here has none with a stencil.
 		Class<?> type = ((Enum<?>) format).getDeclaringClass();
-		if (type.getSimpleName().equals("TextureFormat")) {
+		if (type.getSimpleName().equals("TextureFormat") || !stencils()) {
 			return null;
 		}
 		return (boolean) type.getMethod("hasStencilAspect").invoke(format) ? null
