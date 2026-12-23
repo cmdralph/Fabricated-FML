@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,8 +14,6 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
-
-import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
 
 class CompileStubsTest {
 	/** @param target what the class is a mixin of, or null */
@@ -43,33 +42,39 @@ class CompileStubsTest {
 	}
 
 	@Test
-	void theGamesClassGetsWhatIsAdded() {
+	void theGamesClassGetsWhatTheRecipesAdd() {
 		Map<String, byte[]> game = Map.of("g/A.class", type("g/A", null, List.of("old"), Map.of("<init>()V", Opcodes.ACC_PUBLIC)),
 				"g/B.class", type("g/B", null, List.of(), Map.of()));
-		Map<String, byte[]> generated = Map.of(
-				"m/A.class", type("m/A", "g/A", List.of("old", "added"), Map.of("<init>(Z)V", Opcodes.ACC_PUBLIC,
-						"make()Lm/A;", Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, "lambda$make$0()V", Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC)),
-				AddedConstructors.carrier("g/A") + ".class", type(AddedConstructors.carrier("g/A"), null, List.of(), Map.of("<init>(J)V", Opcodes.ACC_PROTECTED)));
-		Map<String, byte[]> stubs = CompileStubs.stubs(generated, Map.of(), game);
+		Map<String, Integer> methods = new LinkedHashMap<>();
+		// The recipe for one of the game's methods, which is as it was.
+		methods.put("<init>()V", Opcodes.ACC_PRIVATE);
+		methods.put("<init>(J)V", Opcodes.ACC_PROTECTED);
+		methods.put("<clinit>()V", Opcodes.ACC_STATIC);
+		methods.put("make()Lg/A;", Opcodes.ACC_STATIC);
+		methods.put("ffml$member$0()V", Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC);
+		Map<String, byte[]> stubs = CompileStubs.stubs(Map.of("g/A.recipe", type("g/A", null, List.of("old", "added"), methods)), Map.of(), Map.of(),
+				game);
 		assertEquals(Set.of("g/A.class"), stubs.keySet());
 		ClassNode node = new ClassNode();
 		new ClassReader(stubs.get("g/A.class")).accept(node, 0);
 		assertEquals(List.of("old", "added"), node.fields.stream().map(field -> field.name).toList());
-		assertEquals(List.of("<init>()V " + Opcodes.ACC_PUBLIC, "make()Lg/A; " + (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC), "<init>(J)V " + Opcodes.ACC_PUBLIC),
+		assertEquals(List.of("<init>()V " + Opcodes.ACC_PUBLIC, "<init>(J)V " + Opcodes.ACC_PUBLIC,
+						"make()Lg/A; " + (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC)),
 				node.methods.stream().map(method -> method.name + method.desc + " " + method.access).toList());
 		assertEquals(List.of(), node.methods.stream().filter(method -> method.instructions.size() > 0).toList());
 	}
 
 	@Test
 	void aTargetTheGameDoesNotHaveFails() {
-		assertThrows(IllegalStateException.class, () -> CompileStubs.stubs(Map.of("m/A.class", type("m/A", "g/Gone", List.of("x"), Map.of())), Map.of(), Map.of()));
+		assertThrows(IllegalStateException.class,
+				() -> CompileStubs.stubs(Map.of("g/Gone.recipe", type("g/Gone", null, List.of("x"), Map.of())), Map.of(), Map.of(), Map.of()));
 	}
 
 	@Test
 	void whatIsWrittenByHandIsDeclaredToo() {
 		Map<String, byte[]> game = Map.of("g/A.class", type("g/A", null, List.of(), Map.of("<init>()V", Opcodes.ACC_PRIVATE)));
 		ClassNode node = new ClassNode();
-		new ClassReader(CompileStubs.stubs(Map.of(), Map.of("g/A", List.of("size:I", "<init>(J)V")), game).get("g/A.class")).accept(node, 0);
+		new ClassReader(CompileStubs.stubs(Map.of(), Map.of(), Map.of("g/A", List.of("size:I", "<init>(J)V")), game).get("g/A.class")).accept(node, 0);
 		assertEquals(List.of("size:I"), node.fields.stream().map(field -> field.name + ":" + field.desc).toList());
 		assertEquals(List.of("<init>()V " + Opcodes.ACC_PUBLIC, "<init>(J)V " + Opcodes.ACC_PUBLIC),
 				node.methods.stream().map(method -> method.name + method.desc + " " + method.access).toList());
@@ -77,12 +82,18 @@ class CompileStubsTest {
 
 	@Test
 	void aNewNestedClassIsKnownToItsOuterOne() {
-		byte[] nested = type("net/minecraft/A$New", null, List.of(), Map.of());
-		Map<String, byte[]> stubs = CompileStubs.stubs(Map.of("net/minecraft/A$New.class", nested), Map.of(),
+		Map<String, byte[]> generated = new LinkedHashMap<>();
+		// javac can't name the last two, and the outer class of the third is new as a whole.
+		for (String name : List.of("net/minecraft/A$New", "net/minecraft/A$ffml$1", "net/minecraft/B$New")) {
+			generated.put(name + ".class", type(name, null, List.of(), Map.of()));
+		}
+		Map<String, byte[]> stubs = CompileStubs.stubs(Map.of(), generated, Map.of(),
 				Map.of("net/minecraft/A.class", type("net/minecraft/A", null, List.of(), Map.of())));
-		assertEquals(nested, stubs.get("net/minecraft/A$New.class"));
+		generated.forEach((path, data) -> assertEquals(data, stubs.get(path), path));
+		assertEquals(Set.of("net/minecraft/A.class", "net/minecraft/A$New.class", "net/minecraft/A$ffml$1.class", "net/minecraft/B$New.class"),
+				stubs.keySet());
 		ClassNode node = new ClassNode();
 		new ClassReader(stubs.get("net/minecraft/A.class")).accept(node, 0);
-		assertEquals("New", node.innerClasses.get(0).innerName);
+		assertEquals(List.of("New"), node.innerClasses.stream().map(inner -> inner.innerName).toList());
 	}
 }

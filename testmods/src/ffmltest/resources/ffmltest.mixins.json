@@ -3,7 +3,7 @@
 	"package": "io.github.cmdralph.fabricatedfml.testmod.mixin",
 	"plugin": "io.github.cmdralph.fabricatedfml.testmod.EarlyPlugin",
 	"compatibilityLevel": "JAVA_25",
-	"mixins": ["MinecraftServerMixin"],
+	"mixins": ["EntityMixin", "MinecraftServerMixin"],
 	"client": ["ClientLevelMixin"],
 	"injectors": {"defaultRequire": 1}
 }

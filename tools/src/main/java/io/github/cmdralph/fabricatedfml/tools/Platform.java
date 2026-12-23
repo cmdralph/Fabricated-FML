@@ -36,6 +36,9 @@ final class Platform {
 	/** The patched game with the platform's classes: what declares what there, and how widely. */
 	final ClassIndex patchedGame;
 
+	/** What {@link #client} and {@link #server} are built from. */
+	private final ClassBytesSource clientClasses;
+	private final ClassBytesSource serverClasses;
 	private final Set<String> serverPaths;
 	private final ClassBytesSource own;
 	private final ClassTweaks tweaks;
@@ -66,8 +69,10 @@ final class Platform {
 		ClassBytesSource added = name -> PlatformTweaks.TWEAKABLE.test(name) && !vanilla.containsKey(name + ".class")
 				? this.patched.get(name + ".class") : null;
 		ClassBytesSource both = name -> serverPaths.contains(name + ".class") ? vanilla.get(name + ".class") : null;
-		client = new Verification(new ClassIndex(Jars.classes(vanilla).or(own).or(added)));
-		server = new Verification(new ClassIndex(both.or(own).or(added)));
+		clientClasses = Jars.classes(vanilla).or(own).or(added);
+		serverClasses = both.or(own).or(added);
+		client = new Verification(new ClassIndex(clientClasses));
+		server = new Verification(new ClassIndex(serverClasses));
 		tweaks = PlatformTweaks.read(vanilla, neoforge).tweaks();
 		tweaked = new ClassIndex(Jars.classes(vanilla), tweaks, Map.of());
 		injected = PlatformTweaks.injected(neoforge);
@@ -78,6 +83,11 @@ final class Platform {
 				if (bytes != null) NestedClasses.node(bytes, ClassReader.SKIP_CODE).methods.forEach(method -> bridged.add(method.name + method.desc));
 			}
 		}
+	}
+
+	/** As {@link #server} or {@link #client}, with more classes in the game. */
+	Verification verification(boolean onServer, ClassBytesSource more) {
+		return new Verification(new ClassIndex((onServer ? serverClasses : clientClasses).or(more)));
 	}
 
 	/**

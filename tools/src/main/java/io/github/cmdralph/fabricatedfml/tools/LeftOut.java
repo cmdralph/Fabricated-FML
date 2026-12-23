@@ -6,8 +6,8 @@ import java.util.Map;
 /** A member or class of the platform's that is not taken, and why. */
 record LeftOut(String key, Reason reason, String detail) {
 	enum Reason {
-		ENUM_CONSTANT("a mixin can't add an enum constant"),
-		INTERFACE_FIELD("an interface mixin can't add a field"),
+		ENUM_CONSTANT("it is an enum constant, which only an enum extension can add"),
+		INTERFACE_FIELD("it is a field of an interface, and only classes get fields"),
 		ABSTRACT_IN_CONCRETE_CLASS("abstract, in a class vanilla makes objects of"),
 		RETYPED_FIELD("vanilla has a field of this name with another type"),
 		NOT_WHOLLY_ADDED("the patch doesn't write its whole declaration and body"),
@@ -17,12 +17,12 @@ record LeftOut(String key, Reason reason, String detail) {
 		ASSERTION("it uses an assert, which needs vanilla's class to be set up for it"),
 		SERIALIZABLE_LAMBDA("it makes a serializable lambda, which needs a method the class lacks"),
 		WOULD_NOT_VERIFY("it would not verify without the platform's other changes"),
-		NEEDS_INITIALISER("its first value is computed in a way a mixin can't be given"),
+		NEEDS_INITIALISER("its first value can't be computed in the game's constructors as the platform computes it"),
 		NEEDS_INNER_CLASS("a constructor that needs an anonymous class or a switch table can't be carried"),
 		VANILLA_INITIALISER("it holds the first values vanilla gives its fields"),
 		UNRESOLVED("it needs something that isn't there after the change"),
 		INACCESSIBLE("it needs something it can't reach, which a class tweaker can't open"),
-		BY_HAND("our own mixins add it");
+		BY_HAND("our own code adds it");
 
 		final String text;
 

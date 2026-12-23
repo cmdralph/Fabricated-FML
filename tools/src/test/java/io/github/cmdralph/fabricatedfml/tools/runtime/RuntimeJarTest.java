@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -23,7 +24,6 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 
-import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
@@ -78,15 +78,16 @@ class RuntimeJarTest {
 	}
 
 	@Test
-	void addsWhatTheMembersNeedOpenedToTheClassTweaker() {
+	void addsWhatTheGeneratedFilesNeedOpenedToTheClassTweaker() {
 		String path = "fabricated-fml/runtime.classtweaker";
 		Map<String, byte[]> ours = new HashMap<>(Map.of(path, bytes("classTweaker\tv1\tofficial\naccessible\tclass\tg/A\n")));
-		RuntimeJar.open(Map.of("tweaks", List.of("mutable\tfield\tg/A\tcount\tI", "accessible\tclass\tg/B")), ours);
+		RuntimeJar.open(List.of(Map.of("tweaks", List.of("mutable\tfield\tg/A\tcount\tI")), Map.of("tweaks", List.of("accessible\tclass\tg/B"))), ours);
 		assertEquals("classTweaker\tv1\tofficial\naccessible\tclass\tg/A\naccessible\tclass\tg/B\nmutable\tfield\tg/A\tcount\tI\n",
 				new String(ours.get(path), StandardCharsets.UTF_8));
-		RuntimeJar.open(Map.of("tweaks", List.of()), new HashMap<>());
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.open(Map.of("tweaks", List.of("accessible\tclass\tg/B")), new HashMap<>()));
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.open(Map.of(), ours), "a listing that says nothing is not one of this run");
+		RuntimeJar.open(List.of(Map.of("tweaks", List.of())), new HashMap<>());
+		assertThrows(IllegalStateException.class,
+				() -> RuntimeJar.open(List.of(Map.of("tweaks", List.of("accessible\tclass\tg/B"))), new HashMap<>()));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.open(List.of(Map.of()), ours), "a listing that says nothing is not one of this run");
 	}
 
 	@Test
@@ -110,21 +111,39 @@ class RuntimeJarTest {
 	@Test
 	void aWrittenConstructorCountsOnceItIsConverted() {
 		Map<String, Object> listing = Map.of("classes", List.of(), "left-out", List.of(Map.of("key", "g/A#<init>(J)V", "reason", "by-hand")));
-		Map<String, byte[]> ours = Map.of(AddedConstructors.carrier("g/A") + ".class", CompileStubsTest.type("c/A", null, List.of(), Map.of("<init>(J)V", 0)));
+		Map<String, byte[]> ours = Map.of("fabricated-fml/members/g/A.recipe", CompileStubsTest.type("g/A", null, List.of(), Map.of("<init>(J)V", 0)));
 		RuntimeJar.requireListed(listing, Map.of(), ours);
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), Map.of()));
 	}
 
-	/** The checks of mods would call a member missing that the listing has and our mixins don't seem to add. */
 	@Test
-	void whatIsGeneratedMustBeAmongTheAdditions() {
-		Map<String, Object> listing = Map.of("left-out", List.of(), "classes", List.of(Map.of("target", "g/A", "fields", List.of("g/A#OPEN:I"),
+	void whatIsGeneratedMustBeInItsRecipes() {
+		Map<String, Object> listing = Map.of("left-out", List.of(), "classes", List.of(Map.of("target", "g/A", "fields", List.of("g/A#open:I"),
 				"methods", List.of("g/A#x()V"), "constructors", List.of("g/A#<init>(J)V"))));
-		Map<String, byte[]> ours = Map.of(AddedConstructors.carrier("g/A") + ".class", CompileStubsTest.type("c/A", null, List.of(), Map.of("<init>(J)V", 0)));
-		RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I", "x()V")), ours);
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x()V")), ours));
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I")), ours));
-		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I", "x()V")), Map.of()));
+		Map<String, Integer> methods = Map.of("x()V", 0, "<init>(J)V", 0);
+		RuntimeJar.requireListed(listing, Map.of(), recipes(List.of("open"), methods));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), recipes(List.of(), methods)));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), recipes(List.of("open"), Map.of("x()V", 0))));
+		assertThrows(IllegalStateException.class,
+				() -> RuntimeJar.requireListed(listing, Map.of(), recipes(List.of("open"), Map.of("<init>(J)V", 0))));
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), Map.of()));
+	}
+
+	private static Map<String, byte[]> recipes(List<String> fields, Map<String, Integer> methods) {
+		return Map.of("fabricated-fml/members/g/A.recipe", CompileStubsTest.type("g/A", null, fields, methods));
+	}
+
+	@Test
+	void foldersGoWhereTheyAreSaidTo(@TempDir Path temp) throws IOException {
+		Files.createDirectories(temp.resolve("classes/g"));
+		Files.writeString(temp.resolve("classes/g/A.class"), "1");
+		Files.createDirectories(temp.resolve("recipes/g"));
+		Files.writeString(temp.resolve("recipes/g/A.recipe"), "2");
+		Files.writeString(temp.resolve("top.json"), "3");
+		Map<String, byte[]> files = RuntimeJar.entries(temp.resolve("classes") + ",fabricated-fml/members/=" + temp.resolve("recipes") + ","
+				+ temp.resolve("top.json") + "," + temp.resolve("none"));
+		assertEquals(Set.of("g/A.class", "fabricated-fml/members/g/A.recipe", "top.json"), files.keySet());
+		assertArrayEquals(bytes("2"), files.get("fabricated-fml/members/g/A.recipe"));
 	}
 
 	/** FML doesn't catch what a language loader throws, so its calls go through ours. */

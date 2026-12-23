@@ -107,6 +107,12 @@ final class Links {
 			taken.drop(field.name, "its value needs " + fault.detail() + why);
 			changed = true;
 		}
+		for (FieldNode field : List.copyOf(taken.fields)) {
+			String early = taken.readTooEarly(field.name);
+			if (early == null) continue;
+			taken.drop(field.name, "its value reads " + early + ", which is set only later");
+			changed = true;
+		}
 		return changed;
 	}
 

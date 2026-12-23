@@ -13,67 +13,68 @@ import java.util.stream.Stream;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
-import org.objectweb.asm.commons.ClassRemapper;
-import org.objectweb.asm.commons.SimpleRemapper;
-import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InnerClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
-import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Writes the declarations of the game's classes with the members the platform adds to them, generated and by hand, for our
  * own code to compile against. They hold no code and never leave the build. Added members are public here whatever they really
- * are, because javac doesn't know that a mixin's code runs inside its target; the link check looks at the real ones.
+ * are, because javac doesn't know that a mixin's code runs inside its target; what our code may not reach is opened by the
+ * class tweaker when the runtime library is put together.
  *
- * <p>Arguments: the output folder, the listing of the generated members, the folder of generated classes, then the class path the game's classes are on.
+ * <p>Arguments: the output folder, the listing of the generated members, the folder of their recipes, the folder of
+ * generated classes, then the class path the game's classes are on.
  */
 public final class CompileStubs {
-	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
-
 	private CompileStubs() {
 	}
 
 	public static void main(String[] args) throws IOException, JsonException {
 		Path out = Path.of(args[0]);
-		Map<String, byte[]> generated = new TreeMap<>();
-		Path root = Path.of(args[2]);
-		try (Stream<Path> paths = Files.walk(root)) {
-			for (Path path : paths.filter(one -> one.toString().endsWith(".class")).toList()) {
-				generated.put(root.relativize(path).toString().replace('\\', '/'), Files.readAllBytes(path));
-			}
-		}
-		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(3).map(Path::of).filter(Files::isRegularFile).toList());
+		Map<String, byte[]> recipes = files(Path.of(args[2]), ClassRecipes.SUFFIX);
+		Map<String, byte[]> generated = files(Path.of(args[3]), ".class");
+		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(4).map(Path::of).filter(Files::isRegularFile).toList());
 		Map<String, List<String>> byHand = ByHand.of(Json.parseObject(Files.readString(Path.of(args[1])), Integer.MAX_VALUE));
-		for (Map.Entry<String, byte[]> stub : stubs(generated, byHand, game).entrySet()) {
+		for (Map.Entry<String, byte[]> stub : stubs(recipes, generated, byHand, game).entrySet()) {
 			Path file = out.resolve(stub.getKey());
 			Files.createDirectories(file.getParent());
 			Files.write(file, stub.getValue());
 		}
 	}
 
-	static Map<String, byte[]> stubs(Map<String, byte[]> generated, Map<String, List<String>> byHand, Map<String, byte[]> game) {
+	private static Map<String, byte[]> files(Path root, String suffix) throws IOException {
+		Map<String, byte[]> files = new TreeMap<>();
+		try (Stream<Path> paths = Files.walk(root)) {
+			for (Path path : paths.filter(one -> one.toString().endsWith(suffix)).toList()) {
+				files.put(root.relativize(path).toString().replace('\\', '/'), Files.readAllBytes(path));
+			}
+		}
+		return files;
+	}
+
+	/**
+	 * @param recipes   the files of the members' recipes
+	 * @param generated the classes generated beside them, by path
+	 */
+	static Map<String, byte[]> stubs(Map<String, byte[]> recipes, Map<String, byte[]> generated, Map<String, List<String>> byHand,
+			Map<String, byte[]> game) {
 		Map<String, ClassNode> targets = new TreeMap<>();
-		generated.values().forEach(data -> {
-			ClassNode mixin = read(data);
-			for (String target : targets(mixin)) add(targets.computeIfAbsent(target, name -> declared(game, name)), mixin);
-		});
-		game.keySet().forEach(path -> {
-			if (!path.endsWith(".class")) return;
-			String name = path.substring(0, path.length() - ".class".length());
-			byte[] carrier = generated.get(AddedConstructors.carrier(name) + ".class");
-			if (carrier != null) add(targets.computeIfAbsent(name, key -> declared(game, key)), read(carrier));
+		recipes.values().forEach(data -> {
+			ClassNode members = read(data);
+			add(targets.computeIfAbsent(members.name, name -> declared(game, name)), members);
 		});
 		generated.forEach((path, data) -> {
 			String name = path.substring(0, path.length() - ".class".length());
 			int inner = name.lastIndexOf('$');
-			if (!name.startsWith("net/minecraft/") || inner < 0) return;
+			// javac can't name an anonymous class; one inside an added class is in that class's own list already.
+			if (inner < 0 || Character.isDigit(name.charAt(inner + 1)) || !game.containsKey(name.substring(0, inner) + ".class")) return;
 			ClassNode outer = targets.computeIfAbsent(name.substring(0, inner), key -> declared(game, key));
 			outer.innerClasses.add(new InnerClassNode(name, outer.name, name.substring(inner + 1), read(data).access & ~Opcodes.ACC_SUPER | Opcodes.ACC_STATIC));
 		});
@@ -85,9 +86,7 @@ public final class CompileStubs {
 			stubs.put(name + ".class", writer.toByteArray());
 		});
 		// Classes that are new as a whole.
-		generated.forEach((path, data) -> {
-			if (path.startsWith("net/minecraft/")) stubs.put(path, data);
-		});
+		stubs.putAll(generated);
 		return stubs;
 	}
 
@@ -103,34 +102,20 @@ public final class CompileStubs {
 		return read(data);
 	}
 
-	private static List<String> targets(ClassNode mixin) {
-		if (mixin.invisibleAnnotations == null) return List.of();
-		for (AnnotationNode annotation : mixin.invisibleAnnotations) {
-			if (annotation.desc.equals(MIXIN) && annotation.values.get(1) instanceof List<?> list) {
-				return list.stream().map(type -> ((Type) type).getInternalName()).toList();
-			}
-		}
-		return List.of();
-	}
-
-	/** Adds the members with the mixin's own name read as the target's, as they are once merged. */
-	private static void add(ClassNode target, ClassNode from) {
-		ClassNode renamed = new ClassNode();
-		from.accept(new ClassRemapper(renamed, new SimpleRemapper(Opcodes.ASM9, Map.of(from.name, target.name))));
-		boolean carrier = targets(from).isEmpty();
+	/** Adds what a file of recipes has that the game's class doesn't: its recipes for the game's own methods add nothing. */
+	private static void add(ClassNode target, ClassNode members) {
 		Set<String> present = new HashSet<>();
 		target.fields.forEach(field -> present.add(field.name));
 		target.methods.forEach(method -> present.add(method.name + method.desc));
-		for (FieldNode field : renamed.fields) {
+		for (FieldNode field : members.fields) {
 			if (!present.add(field.name)) continue;
 			field.access = open(field.access);
 			target.fields.add(field);
 		}
-		for (MethodNode method : renamed.methods) {
-			boolean lambda = (method.access & Opcodes.ACC_SYNTHETIC) != 0 && (method.access & Opcodes.ACC_PRIVATE) != 0;
-			if (lambda || method.name.startsWith("<") && !(carrier && method.name.equals("<init>")) || !present.add(method.name + method.desc)) continue;
-			// Marked so for Mixin only; javac doesn't see synthetic members.
-			method.access = open(method.access) & ~Opcodes.ACC_SYNTHETIC;
+		for (MethodNode method : members.methods) {
+			// javac wouldn't see a synthetic one.
+			if ((method.access & Opcodes.ACC_SYNTHETIC) != 0 || method.name.equals("<clinit>") || !present.add(method.name + method.desc)) continue;
+			method.access = open(method.access);
 			target.methods.add(method);
 		}
 	}

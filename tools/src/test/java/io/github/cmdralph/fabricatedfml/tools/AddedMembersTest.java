@@ -9,10 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -21,10 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
@@ -34,8 +33,8 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 class AddedMembersTest {
 	private static final String THING = "net/minecraft/t/Thing";
 	private static final String GIVEN = "net/minecraft/t/Given";
-	private static final String MIXIN = MixinWriter.PACKAGE + "net/minecraft/t/ThingMembers";
 	private static AddedMembers.Result result;
+	private static Applied game;
 	private static Map<String, String> leftOut;
 	@TempDir
 	static Path temp;
@@ -43,6 +42,7 @@ class AddedMembersTest {
 	@BeforeAll
 	static void take() throws IOException, MetadataException {
 		result = MembersGame.take(temp.resolve("patches"));
+		game = new Applied(result, MembersGame.fixtures());
 		leftOut = new TreeMap<>();
 		for (Object entry : (List<?>) result.listing().get("left-out")) {
 			Map<?, ?> left = (Map<?, ?>) entry;
@@ -50,25 +50,39 @@ class AddedMembersTest {
 		}
 	}
 
-	private static ClassNode mixin(String name) {
-		assertNotNull(result.classes().get(name), () -> name + " is not among " + result.classes().keySet());
-		return NestedClasses.node(result.classes().get(name), 0);
+	/** The file of a class's recipes. */
+	private static ClassNode recipes(String name) {
+		assertNotNull(result.recipes().get(name), () -> name + " is not among " + result.recipes().keySet());
+		return NestedClasses.node(result.recipes().get(name), 0);
 	}
 
 	private static MethodNode method(ClassNode node, String name) {
 		return node.methods.stream().filter(method -> method.name.equals(name)).findFirst().orElseThrow(() -> new AssertionError("no " + name));
 	}
 
-	private static List<String> methods() {
-		return mixin(MIXIN).methods.stream().map(method -> method.name).toList();
+	private static List<String> methods(String name) {
+		return recipes(name).methods.stream().map(method -> method.name).toList();
+	}
+
+	private static List<String> fields(String name) {
+		return recipes(name).fields.stream().map(field -> field.name).toList();
+	}
+
+	private static Map<String, Integer> access(String name) {
+		return recipes(name).fields.stream().collect(Collectors.toMap(field -> field.name, field -> field.access));
 	}
 
 	@Test
 	void takesWhatThePatchWritesWhole() {
-		assertTrue(methods().containsAll(List.of("added", "ticker", "helper", "sealed", "anonymous", "pick", "toString")), methods().toString());
-		assertEquals(List.of("plain", "names", "SHARED", "seven", "computed"), mixin(MIXIN).fields.stream().map(field -> field.name).toList());
-		assertEquals("net/minecraft/t/Base", mixin(MIXIN).superName);
-		assertEquals(List.of("value", List.of(Type.getObjectType(THING))), mixin(MIXIN).invisibleAnnotations.get(0).values);
+		assertTrue(methods(THING).containsAll(List.of("added", "ticker", "helper", "sealed", "anonymous", "pick", "toString")),
+				methods(THING).toString());
+		assertEquals(List.of("SHARED", "computed", "names", "plain", "seven"), fields(THING));
+		assertEquals("net/minecraft/t/Base", game.node(THING).superName);
+		Object thing = game.make(THING);
+		assertEquals("thing", thing.toString());
+		assertEquals(3, Applied.call(game.game(THING), "helper"));
+		assertEquals(5, Applied.call(thing, "added", 5));
+		assertEquals(10, Applied.call(thing, "split", 5), "the game's own method stays");
 	}
 
 	@Test
@@ -88,7 +102,7 @@ class AddedMembersTest {
 		assertEquals("needs-initialiser", leftOut.get(THING + "#either:Ljava/lang/String;"));
 		assertEquals("interface-field", leftOut.get("net/minecraft/t/Action#LIMIT:I"));
 		assertEquals("abstract-in-concrete-class", leftOut.get("net/minecraft/t/Shape#area()I"));
-		assertFalse(methods().stream().anyMatch(name -> List.of("renamed", "partial", "done", "check", "serializable", "hold").contains(name)));
+		assertFalse(methods(THING).stream().anyMatch(name -> List.of("renamed", "partial", "done", "check", "serializable", "hold").contains(name)));
 	}
 
 	@Test
@@ -100,77 +114,68 @@ class AddedMembersTest {
 		assertEquals("unresolved", leftOut.get(needs + "#inside()Ljava/util/function/IntSupplier;"));
 		// It reads a variable the patch hands to a class that is vanilla's.
 		assertEquals("unresolved", leftOut.get(needs + "$1#captured()Ljava/lang/Object;"));
-		List<MethodNode> left = mixin(MixinWriter.PACKAGE + needs + "Members").methods;
-		assertEquals(2, left.size(), () -> left.stream().map(method -> method.name).toList().toString());
-		assertEquals("kept", left.get(0).name);
+		assertEquals(List.of("ffml$member$0", "kept"), methods(needs));
+		assertEquals(4, ((IntSupplier) Applied.call(game.make(needs), "kept")).getAsInt());
 	}
 
 	@Test
-	void makesStaticMembersPublicAndSyntheticAndDropsFinal() {
-		int helper = method(mixin(MIXIN), "helper").access;
-		assertEquals(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, helper);
-		assertEquals(Opcodes.ACC_PUBLIC, method(mixin(MIXIN), "sealed").access);
+	void givesAddedMembersThePlatformsAccessButLeavesMethodsOpenToOverride() {
+		assertEquals(Opcodes.ACC_PROTECTED | Opcodes.ACC_STATIC, method(recipes(THING), "helper").access);
+		assertEquals(Opcodes.ACC_PUBLIC, method(recipes(THING), "sealed").access, "a mod's subclass may have such a method");
+		String secrets = "net/minecraft/t/Secrets";
+		assertEquals(Map.of("own", Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "near", Opcodes.ACC_FINAL, "kin", Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL,
+				"tally", Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC), access(secrets));
+		assertEquals(Opcodes.ACC_PRIVATE, method(recipes(secrets), "quiet").access);
+		Object made = game.make(secrets);
+		assertEquals(List.of(), Applied.get(made, "own"));
+		assertNotNull(Applied.get(made, "near"));
+		assertNotNull(Applied.get(made, "kin"));
 	}
 
 	@Test
-	void makesHiddenInstanceFieldsPublicForTheRuntimesOwnCode() {
-		ClassNode secrets = mixin(MixinWriter.PACKAGE + "net/minecraft/t/SecretsMembers");
-		assertEquals(Map.of("own", Opcodes.ACC_PUBLIC, "near", Opcodes.ACC_PUBLIC, "kin", Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL,
-				"tally", Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC),
-				secrets.fields.stream().collect(Collectors.toMap(field -> field.name, field -> field.access)));
-		assertEquals(Opcodes.ACC_PRIVATE, method(secrets, "quiet").access);
-	}
-
-	@Test
-	void refersToLambdasThroughTheMixinAndToOtherMembersThroughTheTarget() {
-		AbstractInsnNode dynamic = null;
-		for (AbstractInsnNode insn : method(mixin(MIXIN), "ticker").instructions) {
-			if (insn instanceof InvokeDynamicInsnNode) dynamic = insn;
+	void givesAddedLambdasNamesThatCannotMeetTheGames() {
+		MethodNode ticker = method(recipes(THING), "ticker");
+		InvokeDynamicInsnNode dynamic = null;
+		for (AbstractInsnNode insn : ticker.instructions) {
+			if (insn instanceof InvokeDynamicInsnNode one) dynamic = one;
 		}
-		Handle handle = (Handle) ((InvokeDynamicInsnNode) dynamic).bsmArgs[1];
-		assertEquals(MIXIN, handle.getOwner());
-		MethodNode lambda = method(mixin(MIXIN), handle.getName());
-		for (AbstractInsnNode insn : lambda.instructions) {
-			if (insn instanceof FieldInsnNode field) assertEquals(THING, field.owner);
-		}
+		Handle handle = (Handle) dynamic.bsmArgs[1];
+		assertEquals(THING, handle.getOwner());
+		assertTrue(handle.getName().startsWith("ffml$member$"), handle.getName());
+		MethodNode lambda = method(recipes(THING), handle.getName());
+		assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC, lambda.access);
+		Object thing = game.make(THING);
+		((Runnable) Applied.call(thing, "ticker")).run();
+		assertEquals(1, Applied.get(thing, "count"));
 	}
 
 	@Test
-	void givesFieldsTheirFirstValuesWhereMixinLooksForThem() {
-		List<String> puts = new ArrayList<>();
-		for (String initialiser : List.of("<init>", "<clinit>")) {
-			for (AbstractInsnNode insn : method(mixin(MIXIN), initialiser).instructions) {
-				if (insn instanceof FieldInsnNode field) puts.add(initialiser + " " + field.owner + "." + field.name);
-			}
-		}
-		assertEquals(List.of("<init> " + THING + ".names", "<init> " + THING + ".seven", "<init> " + THING + ".computed",
-				"<clinit> " + THING + ".SHARED"), puts);
-		assertFalse(mixin(MixinWriter.PACKAGE + "net/minecraft/t/ScreenMembers").methods.stream().anyMatch(method -> method.name.startsWith("<")));
+	void givesFieldsTheirFirstValuesInTheGamesOwnInitialisers() {
+		assertEquals(List.of("<clinit>", "<init>"), methods(THING).stream().filter(name -> name.startsWith("<")).sorted().toList());
+		Object thing = game.make(THING);
+		assertEquals(List.of(), Applied.get(thing, "names"));
+		assertEquals(7, Applied.get(thing, "seven"));
+		assertEquals(4, Applied.get(thing, "computed"));
+		assertEquals(Map.of(), Applied.get(game.game(THING), "SHARED"));
+		assertFalse(methods("net/minecraft/t/Screen").stream().anyMatch(name -> name.startsWith("<")), "a constant needs no initialiser");
 	}
 
 	@Test
-	void setsValuesThatNeedAConstructorsParametersWhenItIsDone() {
-		ClassNode given = mixin(MixinWriter.PACKAGE + GIVEN + "Members");
-		assertEquals(Map.of("shout", Opcodes.ACC_PUBLIC, "later", Opcodes.ACC_PUBLIC, "holder", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
-				"seen", Opcodes.ACC_PUBLIC, "watcher", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL),
-				given.fields.stream().collect(Collectors.toMap(field -> field.name, field -> field.access)), "only a constructor may set a final field");
-		assertEquals(List.of("holder", "watcher"), stored(method(given, "<init>")));
-		List<MethodNode> setters = given.methods.stream().filter(method -> method.visibleAnnotations != null).toList();
-		assertEquals(1, setters.size(), "the other constructor hands over to the one that sets them");
-		assertEquals(List.of("shout", "seen", "later"), stored(setters.get(0)));
-		assertEquals("(JLjava/lang/String;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", setters.get(0).desc);
-		assertEquals(List.of("<init>(JLjava/lang/String;)V"), setters.get(0).visibleAnnotations.get(0).values.get(1));
+	void setsValuesThatNeedAConstructorsParametersWhereThePlatformSetsThem() {
+		assertEquals(Map.of("shout", Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "later", Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL,
+				"holder", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "seen", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+				"watcher", Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL), access(GIVEN));
+		assertEquals(1, methods(GIVEN).stream().filter("<init>"::equals).count(), "the other constructor hands over to the one that sets them");
+		for (Object given : List.of(game.make(GIVEN, 0L, "x"), game.make(GIVEN, "x"))) {
+			assertEquals("x!xx", Applied.call(given, "shout"));
+			// The name was set by then, as in the platform's constructor.
+			assertEquals("Given x", Applied.get(given, "seen"));
+			assertEquals("watcher", Applied.get(given, "watcher").toString());
+			assertNotNull(Applied.get(given, "holder"));
+		}
 		assertEquals("needs-initialiser", leftOut.get(GIVEN + "#changed:Ljava/lang/String;"), "it needs a parameter's later value");
 		assertEquals("needs-initialiser", leftOut.get(GIVEN + "#sometimes:Ljava/lang/Object;"));
 		assertEquals("needs-initialiser", leftOut.get("net/minecraft/t/Retold#first:Ljava/lang/Object;"), "vanilla hands it other things");
-	}
-
-	private static List<String> stored(MethodNode method) {
-		List<String> names = new ArrayList<>();
-		for (AbstractInsnNode insn : method.instructions) {
-			if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTFIELD) names.add(field.name);
-		}
-		return names;
 	}
 
 	@Test
@@ -178,32 +183,38 @@ class AddedMembersTest {
 		String filled = "net/minecraft/t/Filled";
 		assertEquals("needs-initialiser", leftOut.get(filled + "#FILLED:Ljava/util/List;"));
 		assertEquals("needs-initialiser", leftOut.get(filled + "#held:Ljava/util/List;"));
-		assertEquals(List.of("KEY", "USES_KEY"), mixin(MixinWriter.PACKAGE + filled + "Members").fields.stream().map(field -> field.name).toList());
+		assertEquals(List.of("KEY", "USES_KEY"), fields(filled));
+		assertEquals(List.of(), Applied.get(game.game(filled), "USES_KEY"));
 	}
 
 	@Test
 	void findsInitialisersInTheConstructorsVanillaOnesHandOverTo() {
-		ClassNode chain = mixin(MixinWriter.PACKAGE + "net/minecraft/t/ChainMembers");
-		assertEquals(List.of("items"), chain.fields.stream().map(field -> field.name).toList());
-		assertEquals("<init>", chain.methods.get(0).name);
+		assertEquals(List.of("items"), fields("net/minecraft/t/Chain"));
+		assertEquals(List.of("<init>"), methods("net/minecraft/t/Chain"));
+		assertEquals(List.of(), Applied.get(game.make("net/minecraft/t/Chain"), "items"));
 		assertEquals("needs-initialiser", leftOut.get("net/minecraft/t/Chain#size:I"));
 	}
 
 	@Test
-	void movesAnonymousClassesAndSwitchTablesInsideTheMixin() throws ReflectiveOperationException {
+	void putsAnonymousClassesAndSwitchTablesBesideTheClassAndInItsNest() throws ReflectiveOperationException {
 		// The platform's two anonymous classes take numbers vanilla uses for others; both still come along, vanilla's doesn't.
-		List<ClassNode> inner = List.of(mixin(MIXIN + "$1"), mixin(MIXIN + "$2"), mixin(MIXIN + "$3"));
-		assertFalse(inner.stream().anyMatch(node -> node.fields.stream().anyMatch(field -> field.name.equals("vanillas"))));
-		for (AbstractInsnNode insn : method(mixin(MIXIN), "early").instructions) {
+		List<ClassNode> helpers = Stream.of(1, 2, 3).map(number -> NestedClasses.node(result.classes().get(THING + "$ffml$" + number), 0)).toList();
+		assertFalse(helpers.stream().anyMatch(node -> node.fields.stream().anyMatch(field -> field.name.equals("vanillas"))));
+		helpers.forEach(helper -> assertEquals(THING, helper.nestHostClass));
+		for (AbstractInsnNode insn : method(recipes(THING), "early").instructions) {
 			if (insn instanceof TypeInsnNode made) assertTrue(result.classes().containsKey(made.desc), made.desc);
 		}
-		assertEquals(List.of(MIXIN + "$1", MIXIN + "$2", MIXIN + "$3"), mixin(MIXIN).innerClasses.stream().map(node -> node.name)
-				.filter(name -> name.startsWith(MIXIN)).sorted().toList());
-		ClassNode table = inner.stream().filter(NestedClasses::isSwitchMap).findFirst().orElseThrow();
+		ClassNode table = helpers.stream().filter(NestedClasses::isSwitchMap).findFirst().orElseThrow();
 		// Vanilla's switch over Shade shares the class; only the table the platform's code reads is written.
 		assertEquals(List.of("$SwitchMap$net$minecraft$t$Colour"), table.fields.stream().map(field -> field.name).toList());
 		// One table serves every switch of the file over an enum: vanilla's BLUE, then RED and GREEN.
 		assertArrayEquals(new int[] {2, 3, 1}, load(table, MembersGame.fixtures().vanilla()));
+
+		Object thing = game.make(THING);
+		assertTrue(Applied.call(thing, "early") instanceof Thread);
+		assertEquals("anonymous", Applied.call(thing, "anonymous").toString());
+		Object[] colours = game.game("net/minecraft/t/Colour").getEnumConstants();
+		assertEquals(List.of(1, 2, 0), Stream.of(colours).map(colour -> Applied.call(thing, "pick", colour)).toList());
 	}
 
 	@Test
@@ -216,7 +227,7 @@ class AddedMembersTest {
 
 	/** Runs a switch table's initialiser and returns the table. */
 	private static int[] load(ClassNode table, Map<String, byte[]> vanilla) throws ReflectiveOperationException {
-		byte[] bytes = MixinWriter.write(table, Map.of());
+		byte[] bytes = AddedClasses.write(table, Map.of());
 		ClassLoader loader = new ClassLoader(AddedMembersTest.class.getClassLoader()) {
 			@Override
 			protected Class<?> findClass(String name) throws ClassNotFoundException {
@@ -232,39 +243,45 @@ class AddedMembersTest {
 	}
 
 	@Test
-	void splitsMixinsBySide() {
-		assertEquals(List.of("net.minecraft.t.ScreenMembers"), result.config().get("client"));
-		assertEquals(Stream.of("Action", "Built", "Chain", "Filled", "Given", "Kind", "Loose", "Named", "Needs", "Quad", "Secrets", "Stacked", "Swapped", "Thing")
-				.map(name -> "net.minecraft.t." + name + "Members").toList(), result.config().get("mixins"));
-		assertTrue((mixin(MixinWriter.PACKAGE + "net/minecraft/t/ActionMembers").access & Opcodes.ACC_INTERFACE) != 0);
-		assertEquals(Boolean.TRUE, result.config().get("required"));
-		assertEquals("io.github.cmdralph.fabricatedfml.neoforge.members", result.config().get("package"));
+	void listsEachClassWithItsSide() {
+		Map<String, String> sides = ((List<?>) result.listing().get("classes")).stream().map(entry -> (Map<?, ?>) entry)
+				.collect(Collectors.toMap(entry -> ((String) entry.get("target")).substring("net/minecraft/t/".length()),
+						entry -> (String) entry.get("side")));
+		assertEquals("client", sides.remove("Screen"));
+		assertEquals(Set.of("common"), Set.copyOf(sides.values()));
+		assertEquals(result.recipes().size(), ((Map<?, ?>) result.listing().get("totals")).get("recipes"));
+		assertTrue((game.node("net/minecraft/t/Action").access & Opcodes.ACC_INTERFACE) != 0);
+		assertNotNull(method(recipes("net/minecraft/t/Action"), "twice"));
 	}
 
 	@Test
 	void takesTheBridgeOfATakenMethod() {
-		ClassNode screen = mixin(MixinWriter.PACKAGE + "net/minecraft/t/ScreenMembers");
+		ClassNode screen = recipes("net/minecraft/t/Screen");
 		assertEquals(List.of("()Ljava/lang/Object;", "()Ljava/lang/String;"),
 				screen.methods.stream().filter(method -> method.name.equals("get")).map(method -> method.desc).sorted().toList());
 		assertEquals(8, screen.fields.get(0).value);
 	}
 
 	@Test
-	void writesTheSameBytesEveryTimeAndRemovesOldClasses() throws IOException, MetadataException {
+	void writesTheSameBytesEveryTimeAndRemovesOldFiles() throws IOException, MetadataException {
 		AddedMembers.Result again = MembersGame.take(temp.resolve("again"));
+		assertEquals(result.recipes().keySet(), again.recipes().keySet());
+		result.recipes().forEach((name, bytes) -> assertArrayEquals(bytes, again.recipes().get(name), name));
 		assertEquals(result.classes().keySet(), again.classes().keySet());
 		result.classes().forEach((name, bytes) -> assertArrayEquals(bytes, again.classes().get(name), name));
 
 		Path out = temp.resolve("out");
-		Path old = out.resolve("classes/Old.class");
-		Files.createDirectories(old.getParent());
-		Files.write(old, new byte[1]);
+		List<Path> old = List.of(out.resolve("classes/Old.class"), out.resolve("recipes/a/Old.recipe"));
+		for (Path file : old) {
+			Files.createDirectories(file.getParent());
+			Files.write(file, new byte[1]);
+		}
 		AddedMembers.write(out, result);
-		assertFalse(Files.exists(old));
-		assertArrayEquals(result.classes().get(MIXIN), Files.readAllBytes(out.resolve("classes/" + MIXIN + ".class")));
+		old.forEach(file -> assertFalse(Files.exists(file), file.toString()));
+		assertArrayEquals(result.recipes().get(THING), Files.readAllBytes(out.resolve("recipes/" + THING + ".recipe")));
+		assertArrayEquals(result.classes().get(THING + "$Extra"), Files.readAllBytes(out.resolve("classes/" + THING + "$Extra.class")));
 		String listing = Files.readString(out.resolve(AddedMembers.LISTING));
 		AddedMembers.write(out, again);
 		assertEquals(listing, Files.readString(out.resolve(AddedMembers.LISTING)));
-		assertTrue(Files.exists(out.resolve(AddedMembers.CONFIG)));
 	}
 }

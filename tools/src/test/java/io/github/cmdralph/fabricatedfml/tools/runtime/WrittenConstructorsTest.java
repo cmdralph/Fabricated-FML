@@ -15,7 +15,8 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.tree.ClassNode;
 
-import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassPatcher;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
 class WrittenConstructorsTest {
 	/** The game's class; it has a lambda numbered like the one below. */
@@ -67,13 +68,12 @@ class WrittenConstructorsTest {
 		Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(PotConstructor.class), "other/B.class", new byte[0]));
 		WrittenConstructors.convert(ours);
 		String pot = Pot.class.getName().replace('.', '/');
-		assertEquals(java.util.Set.of(AddedConstructors.carrier(pot) + ".class", "other/B.class"), ours.keySet());
+		assertEquals(java.util.Set.of(ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX, "other/B.class"), ours.keySet());
 
 		ClassNode target = new ClassNode();
-		new ClassReader(bytes(Pot.class)).accept(target, 0);
-		ClassNode carrier = new ClassNode();
-		new ClassReader(ours.get(AddedConstructors.carrier(pot) + ".class")).accept(carrier, 0);
-		AddedConstructors.add(target, carrier);
+		new ClassReader(bytes(Pot.class)).accept(target, ClassReader.EXPAND_FRAMES);
+		ClassRecipes recipes = ClassRecipes.read(ours.get(ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX));
+		assertEquals(Map.of(), new ClassPatcher(target).apply(recipes, method -> true));
 		target.nestHostClass = null;
 		target.innerClasses.clear();
 		ClassWriter writer = new ClassWriter(0);
@@ -89,6 +89,19 @@ class WrittenConstructorsTest {
 		assertEquals(4, loaded.getField("size").get(made));
 		assertEquals(9, ((IntSupplier) loaded.getField("twice").get(made)).getAsInt());
 		assertEquals(6, ((IntSupplier) loaded.getField("twice").get(loaded.getConstructor(int.class).newInstance(3))).getAsInt());
+	}
+
+	@Test
+	void theConstructorsJoinTheOtherMembersOfTheClass() throws IOException {
+		String pot = Pot.class.getName().replace('.', '/');
+		String file = ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX;
+		Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(PotConstructor.class), file,
+				CompileStubsTest.type(pot, null, List.of("added"), Map.of("more()V", 0))));
+		WrittenConstructors.convert(ours);
+		ClassNode node = new ClassNode();
+		new ClassReader(ours.get(file)).accept(node, 0);
+		assertEquals(List.of("added"), node.fields.stream().map(field -> field.name).toList());
+		assertEquals(List.of("<init>", "ffml$written$1", "more"), node.methods.stream().map(method -> method.name).sorted().toList());
 	}
 
 	@Test

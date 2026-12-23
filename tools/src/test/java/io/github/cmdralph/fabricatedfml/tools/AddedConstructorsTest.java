@@ -21,12 +21,9 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
-import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
-import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.TypeInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
@@ -36,6 +33,7 @@ class AddedConstructorsTest {
 	private static final String BUILT = PACKAGE + "Built";
 
 	private static AddedMembers.Result result;
+	private static Applied game;
 	private static final Map<String, String> LEFT_OUT = new TreeMap<>();
 	@TempDir
 	static Path temp;
@@ -43,6 +41,7 @@ class AddedConstructorsTest {
 	@BeforeAll
 	static void take() throws IOException, MetadataException {
 		result = MembersGame.take(temp);
+		game = new Applied(result, MembersGame.fixtures());
 		for (Object entry : (List<?>) result.listing().get("left-out")) {
 			Map<?, ?> left = (Map<?, ?>) entry;
 			LEFT_OUT.put(((String) left.get("key")).substring(PACKAGE.length()), (String) left.get("reason"));
@@ -58,8 +57,13 @@ class AddedConstructorsTest {
 		return ((List<?>) entry(name).get("constructors")).stream().map(key -> ((String) key).substring((PACKAGE + name).length() + 7)).toList();
 	}
 
-	private static ClassNode carrier(String name) {
-		return NestedClasses.node(result.classes().get(ConstructorWriter.name(PACKAGE + name)), 0);
+	/** The file of a class's recipes. */
+	private static ClassNode recipes(String name) {
+		return NestedClasses.node(result.recipes().get(PACKAGE + name), 0);
+	}
+
+	private static List<String> fields(String name) {
+		return recipes(name).fields.stream().map(field -> field.name).toList();
 	}
 
 	private static MethodNode method(ClassNode node, String name, String desc) {
@@ -70,7 +74,6 @@ class AddedConstructorsTest {
 	void takesTheConstructorsThePatchWritesWhole() {
 		assertEquals(List.of("(ILjava/lang/String;)V", "(J)V", "(Ljava/lang/String;)V"), constructors("Built"));
 		assertEquals(List.of("(I)V"), constructors("Base"));
-		assertNull(entry("Base").get("mixin"));
 		assertEquals(List.of("()V", "(ILjava/lang/Object;)V"), constructors("Loose"));
 		assertEquals(List.of("(II)V"), constructors("Swapped"));
 		// Base's one, Built's three, Kind's one, Loose's two, Named's one and Swapped's one.
@@ -91,37 +94,38 @@ class AddedConstructorsTest {
 	}
 
 	@Test
-	void carriesConstructorsThatReferToTheTargetAndNameVanillasSuperclass() {
-		ClassNode carrier = carrier("Base");
-		assertEquals("java/lang/Object", carrier.superName);
-		assertNull(carrier.invisibleAnnotations);
-		for (AbstractInsnNode insn : method(carrier, "<init>", "(I)V").instructions) {
+	void addsConstructorsThatReferToTheTargetAndNameVanillasSuperclass() {
+		for (AbstractInsnNode insn : method(recipes("Base"), "<init>", "(I)V").instructions) {
 			if (insn instanceof MethodInsnNode call) assertEquals("java/lang/Object", call.owner);
 		}
-		for (AbstractInsnNode insn : method(carrier("Built"), "<init>", "(ILjava/lang/String;)V").instructions) {
+		for (AbstractInsnNode insn : method(recipes("Built"), "<init>", "(ILjava/lang/String;)V").instructions) {
 			if (insn instanceof FieldInsnNode put && put.getOpcode() == Opcodes.PUTFIELD) assertEquals(BUILT, put.owner);
 		}
+		Object built = game.make(BUILT, 7, "seven");
+		assertEquals(7, Applied.get(built, "id"));
+		assertEquals("seven", Applied.get(built, "label"));
+		assertEquals("GREEN", Applied.get(built, "colour").toString(), "the added constructor gives the other fields their values too");
 	}
 
 	@Test
 	void givesLambdasNamesOfTheirOwnInTheTarget() {
-		ClassNode carrier = carrier("Built");
-		Map<String, Integer> lambdas = new TreeMap<>();
-		for (MethodNode method : carrier.methods) {
-			if (!method.name.equals("<init>")) lambdas.put(method.name, method.access);
-		}
-		int expected = Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC;
-		assertEquals(Map.of("ffml$new$0", expected | Opcodes.ACC_STATIC, "ffml$new$1", expected), lambdas);
 		List<String> handles = new ArrayList<>();
-		for (MethodNode method : carrier.methods) {
+		Map<String, Integer> lambdas = new TreeMap<>();
+		for (MethodNode method : recipes("Built").methods) {
+			if (method.name.startsWith("ffml$member$")) lambdas.put(method.name, method.access);
 			for (AbstractInsnNode insn : method.instructions) {
-				if (insn instanceof InvokeDynamicInsnNode dynamic) {
-					Handle handle = (Handle) dynamic.bsmArgs[1];
+				if (insn instanceof InvokeDynamicInsnNode dynamic && dynamic.bsmArgs.length > 1 && dynamic.bsmArgs[1] instanceof Handle handle) {
 					handles.add(handle.getOwner() + "." + handle.getName());
 				}
 			}
 		}
-		assertEquals(List.of(BUILT + ".ffml$new$0", BUILT + ".ffml$new$1"), handles.stream().sorted().toList());
+		int expected = Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC;
+		assertEquals(Map.of("ffml$member$0", expected | Opcodes.ACC_STATIC, "ffml$member$1", expected), lambdas);
+		assertEquals(List.of(BUILT + ".ffml$member$0", BUILT + ".ffml$member$1"), handles.stream().sorted().toList());
+
+		Object built = game.make(BUILT, 5L);
+		((Runnable) Applied.get(built, "later")).run();
+		assertEquals(6, Applied.get(built, "id"));
 	}
 
 	@Test
@@ -129,28 +133,23 @@ class AddedConstructorsTest {
 		assertEquals(List.of(PACKAGE + "Kind#natural()Z"), entry("Kind").get("methods"));
 		assertEquals(List.of(PACKAGE + "Kind#natural:Z"), entry("Kind").get("fields"));
 		assertEquals(List.of("(JIZ)V"), constructors("Kind"), "the compiler's canonical constructor is nobody's code");
-		ClassNode kind = NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Kind")), 0);
-		assertEquals(List.of("natural"), kind.methods.stream().map(method -> method.name).toList(), "false needs no initialiser");
+		assertEquals(List.of("<init>", "natural"), recipes("Kind").methods.stream().map(method -> method.name).sorted().toList());
+		assertEquals(false, Applied.call(game.make(PACKAGE + "Kind", 1L, 2), "natural"), "false needs no initialiser");
+		assertEquals(true, Applied.call(game.make(PACKAGE + "Kind", 1L, 2, true), "natural"));
 
-		ClassNode quad = NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Quad")), 0);
-		assertEquals(List.of("tag", "names", "size"), quad.fields.stream().map(field -> field.name).toList());
-		List<Object> values = new ArrayList<>();
-		for (AbstractInsnNode insn : method(quad, "<init>", "()V").instructions) {
-			if (insn instanceof LdcInsnNode ldc) values.add(ldc.cst);
-			if (insn instanceof TypeInsnNode made) values.add(made.desc);
-			if (insn instanceof MethodInsnNode call) values.add(call.name);
-			if (insn instanceof FieldInsnNode put) values.add(put.name);
-		}
-		assertEquals(List.of("<init>", "none", "tag", "java/util/ArrayList", "<init>", "names", "of", "size", "size"), values);
-		assertEquals(List.of("extra"), NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Loose")), 0).fields.stream()
-				.map(field -> field.name).toList());
+		assertEquals(List.of("names", "size", "tag"), fields("Quad"));
+		Object quad = game.make(PACKAGE + "Quad", 1);
+		assertEquals("none", Applied.call(quad, "tag"));
+		assertEquals(List.of(), Applied.get(quad, "names"));
+		assertEquals(0, Applied.get(quad, "size"));
+		assertEquals(List.of("extra"), fields("Loose"));
 	}
 
 	@Test
 	void takesTheBridgeOfAComponentsAccessor() {
-		ClassNode named = NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Named")), 0);
 		assertEquals(List.of("()Ljava/lang/Object;", "()Ljava/lang/String;"),
-				named.methods.stream().filter(method -> method.name.equals("get")).map(method -> method.desc).sorted().toList());
+				recipes("Named").methods.stream().filter(method -> method.name.equals("get")).map(method -> method.desc).sorted().toList());
+		assertEquals("name", Applied.call(game.make(PACKAGE + "Named", 1), "get"));
 	}
 
 	@Test
@@ -165,16 +164,12 @@ class AddedConstructorsTest {
 
 	@Test
 	void givesFieldsValuesReadFromStaticFieldsThatAreThere() {
-		ClassNode built = NestedClasses.node(result.classes().get(MixinWriter.name(BUILT)), 0);
-		List<String> reads = new ArrayList<>();
-		for (AbstractInsnNode insn : method(built, "<init>", "()V").instructions) {
-			if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETSTATIC) reads.add(field.name);
-		}
-		assertEquals(List.of("GREEN"), reads);
+		assertEquals("GREEN", Applied.get(game.make(BUILT, 1), "colour").toString());
+		assertEquals("none", Applied.get(game.make(BUILT, 1), "label"));
 		assertEquals("needs-initialiser", LEFT_OUT.get("Reads#from:Ljava/lang/Object;"), "what it reads is left out");
 		assertEquals("needs-initialiser", LEFT_OUT.get("Listed#UNSET:Ljava/lang/Object;"));
-		assertEquals(List.of("kept"), NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Swapped")), 0).fields.stream()
-				.map(field -> field.name).toList(), "vanilla's constructor was replaced, the declaration's value was not");
+		assertEquals(List.of("kept"), fields("Swapped"), "vanilla's constructor was replaced, the declaration's value was not");
+		assertEquals(List.of(), Applied.get(game.make(PACKAGE + "Swapped", 1), "kept"));
 	}
 
 	@Test
@@ -187,26 +182,19 @@ class AddedConstructorsTest {
 
 	@Test
 	void keepsADeclarationsValueWhereAConstructorAssignsAgain() {
-		ClassNode stacked = NestedClasses.node(result.classes().get(MixinWriter.name(PACKAGE + "Stacked")), 0);
-		assertEquals(List.of("life", "owner"), stacked.fields.stream().map(field -> field.name).toList());
-		List<Integer> numbers = new ArrayList<>();
-		for (AbstractInsnNode insn : method(stacked, "<init>", "()V").instructions) {
-			if (insn instanceof IntInsnNode number) numbers.add(number.operand);
-		}
-		assertEquals(List.of(6000), numbers);
-		MethodNode setter = stacked.methods.stream().filter(method -> method.visibleAnnotations != null).findFirst().orElseThrow();
-		assertEquals("(ILorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", setter.desc);
-		List<String> stored = new ArrayList<>();
-		for (AbstractInsnNode insn : setter.instructions) {
-			if (insn instanceof FieldInsnNode field) stored.add(field.name);
-		}
-		assertEquals(List.of("life", "owner"), stored);
+		assertEquals(List.of("life", "owner"), fields("Stacked"));
+		Object plain = game.make(PACKAGE + "Stacked");
+		assertEquals(6000, Applied.get(plain, "life"));
+		assertNull(Applied.get(plain, "owner"));
+		Object aged = game.make(PACKAGE + "Stacked", 3);
+		assertEquals(3, Applied.get(aged, "life"));
+		assertEquals(3, Applied.get(aged, "owner"));
 	}
 
 	@Test
-	void writesTheSameConstructorClassesEveryTime() throws IOException, MetadataException {
+	void writesTheSameConstructorsEveryTime() throws IOException, MetadataException {
 		AddedMembers.Result again = MembersGame.take(temp.resolve("again"));
-		result.classes().forEach((name, bytes) -> assertArrayEquals(bytes, again.classes().get(name), name));
+		result.recipes().forEach((name, bytes) -> assertArrayEquals(bytes, again.recipes().get(name), name));
 		assertEquals(result.listing().toString(), again.listing().toString());
 	}
 

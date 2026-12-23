@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 
+import net.neoforged.fml.loading.FMLLoader;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -25,8 +26,10 @@ public final class EnumPlugin implements IMixinConfigPlugin {
 
 	private EnumAdditions additions;
 
+	/** Ours is the first of all plugins for translated mods: the runtime library is added before them. */
 	@Override
 	public void onLoad(String mixinPackage) {
+		FMLLoader.prepare();
 		try (InputStream in = EnumPlugin.class.getClassLoader().getResourceAsStream(TABLE)) {
 			if (in == null) throw new IOException(TABLE + " is missing");
 			additions = new EnumAdditions(LaunchState.get().enumPlan(), new String(in.readAllBytes(), StandardCharsets.UTF_8));

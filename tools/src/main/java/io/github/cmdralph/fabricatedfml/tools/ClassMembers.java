@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.tools;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,7 +32,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
-/** What the platform adds to one vanilla class, and which of it a mixin can give vanilla. */
+/** What the platform adds to one vanilla class, and which of it recipes can give vanilla. */
 final class ClassMembers {
 	final ClassNode vanilla;
 	final ClassNode patched;
@@ -43,11 +44,8 @@ final class ClassMembers {
 	final Map<MethodNode, List<MethodNode>> constructors = new LinkedHashMap<>();
 	/** The accessors of the taken record components, by component. */
 	final Map<String, MethodNode> accessors = new LinkedHashMap<>();
-	/** The instructions that give a field its first value, by field name; static fields apart. */
-	final Map<String, List<AbstractInsnNode>> values = new LinkedHashMap<>();
-	final Map<String, List<AbstractInsnNode>> staticValues = new LinkedHashMap<>();
-	/** The values set when a constructor of vanilla's is done, by its descriptor and in the order it sets them. */
-	final Map<String, Map<Integer, Assigned>> afterwards = new TreeMap<>();
+	/** What gives each field its first value in the game's methods, by field name. */
+	final Map<String, List<Insertion>> values = new LinkedHashMap<>();
 	/** The code of each field's value as a method, with the lambdas it makes. */
 	private final Map<String, List<List<MethodNode>>> valueCode = new LinkedHashMap<>();
 	/** The anonymous and local classes and switch tables the taken code uses. */
@@ -61,8 +59,24 @@ final class ClassMembers {
 	private final CopiedCode copied;
 	private final Map<String, ClassNode> helperNodes = new HashMap<>();
 
-	/** A field and the instructions that compute its value. */
-	record Assigned(FieldNode field, List<AbstractInsnNode> value) {
+	private ClassNode game;
+	private Placement placement;
+
+	/**
+	 * A field's value in one of the game's methods.
+	 *
+	 * @param method     the method, as name and descriptor
+	 * @param field      the field's name
+	 * @param order      where the value's statement is in the platform's code
+	 * @param parameters whether the value may use the method's parameters
+	 */
+	record Insertion(String method, String field, Placement.Place place, int order, boolean parameters, List<AbstractInsnNode> value) {
+		/** The order the values of one method go in. */
+		static final Comparator<Insertion> ORDER = Comparator.comparingInt((Insertion one) -> one.place.before())
+				.thenComparing(one -> one.place.atTarget())
+				// Off the platform's own place, what a declaration gives comes before what a constructor sets over it.
+				.thenComparingInt(one -> !one.place.aligned() && one.parameters ? 1 : 0)
+				.thenComparingInt(Insertion::order);
 	}
 
 	private ClassMembers(Platform platform, ClassNode vanilla, ClassNode patched) throws IOException {
@@ -76,7 +90,7 @@ final class ClassMembers {
 	/** Null when the platform adds no member to the class. */
 	static ClassMembers of(Platform platform, String name) throws IOException {
 		ClassNode vanilla = NestedClasses.node(platform.vanilla.get(name + ".class"), ClassReader.SKIP_CODE);
-		ClassNode patched = NestedClasses.node(platform.patched.get(name + ".class"), 0);
+		ClassNode patched = NestedClasses.node(platform.patched.get(name + ".class"), ClassReader.EXPAND_FRAMES);
 		Set<String> present = new HashSet<>();
 		vanilla.methods.forEach(method -> present.add(method.name + method.desc));
 		vanilla.fields.forEach(field -> present.add(field.name + ":" + field.desc));
@@ -100,9 +114,20 @@ final class ClassMembers {
 		return members;
 	}
 
-	/** Whether there is anything for a mixin to carry. */
-	boolean needsMixin() {
-		return !methods.isEmpty() || !fields.isEmpty();
+	/** Whether there is anything to give the game's class. */
+	boolean adds() {
+		return !methods.isEmpty() || !fields.isEmpty() || !constructors.isEmpty();
+	}
+
+	/** The game's class with its code, as recipes are written over it. */
+	ClassNode game() {
+		if (game == null) game = NestedClasses.node(platform.vanilla.get(vanilla.name + ".class"), ClassReader.EXPAND_FRAMES);
+		return game;
+	}
+
+	/** One of the game's methods, or null when the class doesn't have it. */
+	MethodNode gameMethod(String key) {
+		return game().methods.stream().filter(method -> (method.name + method.desc).equals(key)).findFirst().orElse(null);
 	}
 
 	/** Takes back a field, and the accessor of a record component with it. */
@@ -110,9 +135,6 @@ final class ClassMembers {
 		FieldNode field = fields.stream().filter(candidate -> candidate.name.equals(name)).findFirst().orElseThrow();
 		fields.remove(field);
 		values.remove(name);
-		staticValues.remove(name);
-		afterwards.values().forEach(assigned -> assigned.values().removeIf(entry -> entry.field().name.equals(name)));
-		afterwards.values().removeIf(Map::isEmpty);
 		valueCode.remove(name);
 		recount();
 		leave(key(name + ":" + field.desc), LeftOut.Reason.NEEDS_INITIALISER, why);
@@ -167,20 +189,19 @@ final class ClassMembers {
 		else if (vanilla.fields.stream().anyMatch(other -> other.name.equals(field.name))) leave(key, LeftOut.Reason.RETYPED_FIELD, null);
 		else if (!patch.writesField(field.name)) leave(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
 		else {
-			ClassNode code = NestedClasses.node(platform.vanilla.get(vanilla.name + ".class"), 0);
-			FieldValues value = FieldValues.of(code, patched, field, patch.declaresValue(field.name));
-			boolean isDefault = value.value().isEmpty() && value.afterwards().isEmpty();
-			if (!value.simple() || !isDefault && !patch.assigns(field.name)) leave(key, LeftOut.Reason.NEEDS_INITIALISER, null);
-			else if (value(key, field, value)) fields.add(field);
+			FieldValues value = FieldValues.of(game(), patched, field, patch.declaresValue(field.name));
+			if (!value.simple() || !value.uses().isEmpty() && !patch.assigns(field.name)) leave(key, LeftOut.Reason.NEEDS_INITIALISER, null);
+			else if (value(key, field, value.uses())) fields.add(field);
 		}
 	}
 
 	/** Takes what gives a field its value, or says why not. */
-	private boolean value(String key, FieldNode field, FieldValues value) {
+	private boolean value(String key, FieldNode field, List<FieldValues.Use> uses) {
 		List<List<MethodNode>> all = new ArrayList<>();
-		if (!value.value().isEmpty()) all.add(References.withLambdas(patched, setter(field, "()V", value.value())));
-		value.afterwards().forEach((desc, placed) -> all.add(References.withLambdas(patched, setter(field, desc, placed.value()))));
-		for (List<MethodNode> code : all) {
+		List<Insertion> insertions = new ArrayList<>();
+		for (FieldValues.Use use : uses) {
+			String desc = use.parameters() ? use.method().substring(use.method().indexOf('(')) : "()V";
+			List<MethodNode> code = References.withLambdas(patched, setter(field, desc, use.value()));
 			Set<String> used = new TreeSet<>();
 			collect(code, used, new TreeMap<>());
 			LeftOut refusal = refusal(key, code.get(0), code, used);
@@ -190,13 +211,31 @@ final class ClassMembers {
 				leftOut.add(refusal);
 				return false;
 			}
+			Placement.Result placed = place(use);
+			if (placed.place() == null) {
+				leave(key, LeftOut.Reason.NEEDS_INITIALISER, placed.why());
+				return false;
+			}
+			int order = use.source().instructions.indexOf(use.put());
+			insertions.add(new Insertion(use.method(), field.name, placed.place(), order, use.parameters(), use.value()));
+			all.add(code);
 		}
-		if (!value.value().isEmpty()) ((field.access & Opcodes.ACC_STATIC) != 0 ? staticValues : values).put(field.name, value.value());
-		value.afterwards().forEach((desc, placed) ->
-				afterwards.computeIfAbsent(desc, ignored -> new TreeMap<>()).put(placed.place(), new Assigned(field, placed.value())));
-		if (!all.isEmpty()) valueCode.put(field.name, all);
-		recount();
+		initialise(field.name, insertions, all);
 		return true;
+	}
+
+	/** Where a value goes in the game's method, or why it can go nowhere. */
+	Placement.Result place(FieldValues.Use use) {
+		if (placement == null) placement = new Placement(game(), patched);
+		return placement.place(gameMethod(use.method()), use);
+	}
+
+	/** Records what gives a field its value, with that code as methods and what they bring along. */
+	void initialise(String field, List<Insertion> insertions, List<List<MethodNode>> code) {
+		if (insertions.isEmpty()) return;
+		values.put(field, insertions);
+		valueCode.put(field, code);
+		recount();
 	}
 
 	/** A method that does nothing but give a field its value. */
@@ -207,18 +246,38 @@ final class ClassMembers {
 		value.forEach(insn -> setter.instructions.add(insn.clone(Map.of())));
 		setter.instructions.add(new FieldInsnNode(isStatic ? Opcodes.PUTSTATIC : Opcodes.PUTFIELD, vanilla.name, field.name, field.desc));
 		setter.instructions.add(new InsnNode(Opcodes.RETURN));
-		setter.maxStack = MixinWriter.stack(value.size());
+		setter.maxStack = stack(value.size());
 		setter.maxLocals = Type.getArgumentsAndReturnSizes(desc) >> 2;
 		return setter;
 	}
 
-	/** The code that gives a field its value, once for each constructor that has its own. */
+	/** A bound on the stack that values need: two slots for every instruction of the longest. */
+	static int stack(int instructions) {
+		return 2 + 2 * instructions;
+	}
+
+	/** The code that gives a field its value, once for each of the game's methods that does. */
 	List<List<MethodNode>> valueCode(String field) {
-		List<List<MethodNode>> code = valueCode.get(field);
-		if (code != null) return code;
-		List<AbstractInsnNode> value = values.get(field);
-		return value == null ? List.of()
-				: List.of(List.of(setter(fields.stream().filter(candidate -> candidate.name.equals(field)).findFirst().orElseThrow(), "()V", value)));
+		return valueCode.getOrDefault(field, List.of());
+	}
+
+	/**
+	 * The field of the platform's whose value a field's value reads in a method that only sets it later, or null. The value
+	 * would find it unset, which the platform's code doesn't.
+	 */
+	String readTooEarly(String field) {
+		for (Insertion insertion : values.getOrDefault(field, List.of())) {
+			for (AbstractInsnNode insn : insertion.value) {
+				if (!(insn instanceof FieldInsnNode read) || !read.owner.equals(vanilla.name) || read.name.equals(field)
+						|| read.getOpcode() != Opcodes.GETFIELD && read.getOpcode() != Opcodes.GETSTATIC) {
+					continue;
+				}
+				List<Insertion> there = values.getOrDefault(read.name, List.of()).stream()
+						.filter(other -> other.method.equals(insertion.method)).toList();
+				if (!there.isEmpty() && there.stream().noneMatch(other -> Insertion.ORDER.compare(other, insertion) < 0)) return read.name;
+			}
+		}
+		return null;
 	}
 
 	private void leave(String key, LeftOut.Reason reason, String detail) {

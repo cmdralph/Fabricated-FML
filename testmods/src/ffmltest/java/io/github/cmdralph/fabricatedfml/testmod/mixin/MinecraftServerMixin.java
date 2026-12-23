@@ -35,6 +35,7 @@ abstract class MinecraftServerMixin {
 			Checks.registry(level);
 			Checks.access(level);
 			Checks.added(level);
+			Checks.members(level);
 			Checks.enums(level);
 			Builders.check(level);
 		}

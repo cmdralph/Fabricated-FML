@@ -2,28 +2,25 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.AnnotationVisitor;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
-import org.objectweb.asm.tree.ClassNode;
 
-import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
-import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 
@@ -43,8 +40,18 @@ class PlatformTablesTest {
 		files.put(name + ".class", writer.toByteArray());
 	}
 
+	private static void nest(Path folder, String name, String host) throws IOException {
+		ClassWriter writer = new ClassWriter(0);
+		writer.visit(Opcodes.V21, Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE, name, null, "java/lang/Object", null);
+		if (host != null) writer.visitNestHost(host);
+		writer.visitEnd();
+		Path file = folder.resolve(name + ".class");
+		Files.createDirectories(file.getParent());
+		Files.write(file, writer.toByteArray());
+	}
+
 	@Test
-	void findsNewSuperclassesAndOpenedClasses() throws JsonException {
+	void findsNewSuperclassesAndOpenedClasses(@TempDir Path temp) throws IOException {
 		Map<String, byte[]> game = new TreeMap<>();
 		Map<String, byte[]> patched = new TreeMap<>();
 		add(game, "g/Same", "java/lang/Object", "()V");
@@ -60,34 +67,19 @@ class PlatformTablesTest {
 		add(patched, "p/Base", "java/lang/Object", "()V");
 		add(patched, "p/Picky", "java/lang/Object", "(I)V");
 
-		ClassWriter nested = new ClassWriter(0);
-		nested.visit(Opcodes.V21, Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE, "g/Same$In$New", null, "java/lang/Object", null);
-		nested.visitNestHost("g/Same");
-		nested.visitEnd();
-		patched.put("g/Same$In$New.class", nested.toByteArray());
+		Path generated = temp.resolve("classes");
+		nest(generated, "g/Same$In$New", "g/Same");
+		nest(generated, "g/Same$ffml$1", "g/Same");
+		// A class that is new as a whole names its own.
+		nest(generated, "p/New$In", "p/New");
+		nest(generated, "g/Apart", null);
 
-		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched),
-				"{\"classes\": [], \"left-out\": [], \"added-classes\": [{\"class\": \"g/Same$In$New\", \"side\": \"common\"}]}");
-		assertEquals(Map.of("g/Same", List.of("g/Same$In$New")), found.shapes().nested());
-		assertEquals(Set.of(), found.interfaces());
+		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched), List.of(generated, temp.resolve("none")));
+		assertEquals(Map.of("g/Same", List.of("g/Same$In$New", "g/Same$ffml$1")), found.shapes().nested());
+		assertEquals(Map.of(), found.shapes().constructors());
 		assertEquals(Map.of("g/Moved", "p/Base"), found.shapes().superclasses());
 		assertEquals(Set.of("g/Sealed"), found.shapes().unsealed());
 		assertEquals(Set.of("g/Other"), found.unfit());
-	}
-
-	@Test
-	void namesEachClassInAMixinForItsSide() throws JsonException {
-		Map<String, byte[]> files = PlatformTables.mixins(new PlatformTables.Found(new ClassShapes(Map.of("g/Both", "p/Base", "g/Screen$Row", "p/Base"), Set.of("g/Face"),
-				Map.of("g/Built", List.of("(J)V")), Map.of("g/Host", List.of("g/Host$New"))), Set.of("g/Face"), Set.of()), Set.of("g/Both.class", "g/Built.class", "g/Face.class", "g/Host.class"));
-		Map<String, Object> config = Json.parseObject(new String(files.get(PlatformTables.CONFIG), StandardCharsets.UTF_8));
-		assertEquals(List.of("g_Both", "g_Built", "g_Face", "g_Host"), config.get("mixins"));
-		assertEquals(List.of("g_Screen_Row"), config.get("client"));
-		ClassNode mixin = new ClassNode();
-		new ClassReader(files.get("io/github/cmdralph/fabricatedfml/neoforge/shapes/g_Screen_Row.class")).accept(mixin, 0);
-		assertEquals(List.of("value", List.of(Type.getObjectType("g/Screen$Row"))), mixin.invisibleAnnotations.get(0).values);
-		assertTrue(mixin.methods.isEmpty());
-		assertEquals(0, mixin.access & Opcodes.ACC_INTERFACE);
-		assertTrue((new ClassReader(files.get("io/github/cmdralph/fabricatedfml/neoforge/shapes/g_Face.class")).getAccess() & Opcodes.ACC_INTERFACE) != 0);
 	}
 
 	private static final String ENUMS = "net/neoforged/fml/common/asm/enumextension/";
