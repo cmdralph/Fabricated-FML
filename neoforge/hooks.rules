@@ -279,7 +279,6 @@ game net/minecraft/world/level/chunk/LevelChunk#getBlockEntity(Lnet/minecraft/co
 game net/minecraft/world/SimpleContainer#setItem(ILnet/minecraft/world/item/ItemStack;)V
 game net/minecraft/world/inventory/AnvilMenu#createResult()V
 game net/minecraft/world/item/ItemStack#addDetailsToTooltip(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/item/component/TooltipDisplay;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/TooltipFlag;Ljava/util/function/Consumer;)V
-game net/minecraft/world/item/ItemStack#hurtAndBreak(ILnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/level/ServerPlayer;Ljava/util/function/Consumer;)V
 game net/minecraft/world/item/ItemStack#hurtAndBreak(ILnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/EquipmentSlot;)V
 game net/minecraft/world/item/ItemStack#useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;
 game net/minecraft/world/item/crafting/CraftingRecipe#defaultCraftingReminder(Lnet/minecraft/world/item/crafting/CraftingInput;)Lnet/minecraft/core/NonNullList;
