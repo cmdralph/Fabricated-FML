@@ -40,6 +40,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - Screens for changing dimensions, stencil tests on pipeline snippets, FML's early loading screen.
 - Injections of other mods within `ItemStack#addAttributeTooltips` are skipped while a mod adds tooltip appenders between the game's
   lines.
+- Creative tabs of mods are ordered and paged by Fabric API, by their ids: `withTabsBefore` and `withTabsAfter` don't order them.
+- A `GuiRenderer` that a mod makes itself doesn't take NeoForge's registrations of picture-in-picture renderers.
 
 ## Networking
 - An optional NeoForge payload doesn't reach the Fabric port of the same mod.
