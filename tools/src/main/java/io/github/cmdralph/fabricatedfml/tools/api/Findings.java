@@ -242,7 +242,7 @@ final class Findings {
 	String toMarkdown(Map<String, Object> header) {
 		StringBuilder text = new StringBuilder("# Unresolved references of the ").append(header.get("platform")).append(" API\n\n");
 		text.append("API jar ").append(code(String.valueOf(header.get("api")))).append(", ").append(header.get("classesChecked"))
-				.append(" classes checked, ").append(header.get("classesSkipped")).append(" mixins and carriers skipped.\n\n");
+				.append(" classes checked, ").append(header.get("classesSkipped")).append(" mixins skipped.\n\n");
 		text.append("| Into | References | Missing classes | Missing members |\n|---|---|---|---|\n");
 		for (Target target : Target.values()) row(text, key(target), totals(reference -> reference.target() == target));
 		row(text, "all", totals(reference -> true));

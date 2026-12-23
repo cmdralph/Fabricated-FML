@@ -146,7 +146,7 @@ def defaultClashes = tasks.register('defaultClashes', JavaExec) {
 // A launch leaves a hook out that a Fabric mod's mixin doesn't fit. For Fabric API's mixins and our own that is decided here.
 def hookCheck = tasks.register('hookCheck', JavaExec) {
     def out = layout.buildDirectory.file('hook-check')
-    def shapes = file("${generated}/resources/fabricated-fml/shapes.json")
+    def shapes = file("${generated}/tables/data/shapes.json")
     def minecraft = sourceSets.main.compileClasspath
     inputs.files(runtimeJar, shapes, minecraft)
     outputs.file(out)

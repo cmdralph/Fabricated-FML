@@ -35,6 +35,7 @@ for version in "${versions[@]}"; do
 		platform="$(cd "$root/ci" && python3 -B -c 'import sys, seams; print(",".join(seams.jars(sys.argv[1])[2]))' "$version")"
 		java $main hookseams --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json"
 		java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$neoforge" "$out/members/classes,$out/hooks/classes" "$client" "$server"
+		java io.github.cmdralph.fabricatedfml.tools.runtime.MovedCalls "$out/resources/fabricated-fml/moved.json" "$out/members/recipes" "$out/hooks/recipes" "$neoforge" "$client" "$server"
 		printf '%s\n' "$stamp" > "$out/.stamp"
 	fi
 	tasks+=(":neoforge:$version:build")
