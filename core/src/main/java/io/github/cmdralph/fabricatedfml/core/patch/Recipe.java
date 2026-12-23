@@ -3,8 +3,10 @@ package io.github.cmdralph.fabricatedfml.core.patch;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.objectweb.asm.Handle;
@@ -303,34 +305,52 @@ public final class Recipe {
 			for (int next = 1; next <= copied.size(); next++) {
 				if (next < copied.size() && copied.get(next) > copied.get(next - 1)) continue;
 				LabelNode start = before.get(copied.get(from));
-				if (from == 0 && known != null && out.indexOf(known) < out.indexOf(start)) start = known;
-				unwritten(variable, start, after.get(copied.get(next - 1)), written, variables);
+				Set<AbstractInsnNode> own = new HashSet<>();
+				for (int i : copied.subList(from, next)) own.add(real(before.get(i)));
+				if (from == 0 && known != null && out.indexOf(known) < out.indexOf(start)) {
+					start = known;
+					own.add(real(known));
+				}
+				unwritten(variable, start, after.get(copied.get(next - 1)), own, written, variables);
 				from = next;
 			}
 		}
 
-		/** A stretch of a variable but for where the recipe's table has something in its slot. */
-		private void unwritten(LocalVariableNode variable, LabelNode start, LabelNode end, List<LocalVariableNode> written,
-				List<LocalVariableNode> variables) {
+		/**
+		 * A stretch of a variable but for where the recipe's table has something in its slot. Between two of those the slot is the
+		 * variable's only where some of its code is: one stretch may span other code that was put in between.
+		 *
+		 * @param own the instructions that the variable is there for
+		 */
+		private void unwritten(LocalVariableNode variable, LabelNode start, LabelNode end, Set<AbstractInsnNode> own,
+				List<LocalVariableNode> written, List<LocalVariableNode> variables) {
 			List<LocalVariableNode> there = new ArrayList<>(written);
 			there.removeIf(one -> one.index >= variable.index + size(variable) || variable.index >= one.index + size(one));
 			there.sort(Comparator.comparingInt(one -> out.indexOf(one.start)));
 			LabelNode from = start;
 			for (LocalVariableNode one : there) {
 				if (out.indexOf(one.start) >= out.indexOf(end)) break;
-				stretch(variable, from, one.start, variables);
+				stretch(variable, from, one.start, own, variables);
 				if (out.indexOf(one.end) > out.indexOf(from)) from = one.end;
 			}
-			stretch(variable, from, end, variables);
+			stretch(variable, from, end, own, variables);
 		}
 
-		/** An entry of a variable, where there is any code between the two. */
-		private void stretch(LocalVariableNode variable, LabelNode start, LabelNode end, List<LocalVariableNode> variables) {
-			for (AbstractInsnNode insn = start; out.indexOf(insn) < out.indexOf(end); insn = insn.getNext()) {
-				if (insn.getOpcode() < 0) continue;
-				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, start, end, variable.index));
-				return;
-			}
+		/** Java refuses a class that names one variable twice over the same code, as the pieces of two loops can. */
+		private void stretch(LocalVariableNode variable, LabelNode start, LabelNode end, Set<AbstractInsnNode> own,
+				List<LocalVariableNode> variables) {
+			boolean covers = false;
+			for (AbstractInsnNode insn = start; !covers && out.indexOf(insn) < out.indexOf(end); insn = insn.getNext()) covers = own.contains(insn);
+			if (!covers || variables.stream().anyMatch(one -> one.index == variable.index && one.name.equals(variable.name)
+					&& real(one.start) == real(start) && real(one.end) == real(end))) return;
+			variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, start, end, variable.index));
+		}
+
+		/** The instruction a label is at, or null for the end of the code. */
+		private static AbstractInsnNode real(AbstractInsnNode label) {
+			AbstractInsnNode insn = label;
+			while (insn != null && insn.getOpcode() < 0) insn = insn.getNext();
+			return insn;
 		}
 
 		private static int size(LocalVariableNode variable) {

@@ -1,8 +1,13 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassHierarchyResolver;
+import java.lang.classfile.MethodModel;
+import java.lang.classfile.attribute.LocalVariableInfo;
+import java.lang.classfile.attribute.LocalVariableTableAttribute;
 import java.lang.constant.ClassDesc;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -46,7 +51,7 @@ public final class Verification {
 	public String failure(byte[] bytes) {
 		try {
 			List<VerifyError> errors = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(hierarchy)).verify(bytes);
-			return errors.isEmpty() ? null : firstLine(errors.get(0).getMessage());
+			return errors.isEmpty() ? doubledVariable(bytes) : firstLine(errors.get(0).getMessage());
 		} catch (IllegalArgumentException e) {
 			return firstLine(e.getMessage());
 		}
@@ -57,8 +62,31 @@ public final class Verification {
 	 * libraries that are unknown, and does so whether or not something was added around it.
 	 */
 	Set<String> errors(byte[] bytes) {
-		return ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(hierarchy)).verify(bytes).stream()
+		Set<String> errors = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(hierarchy)).verify(bytes).stream()
 				.map(error -> brief(error.getMessage().replaceAll(" @\\d+", ""))).collect(Collectors.toCollection(LinkedHashSet::new));
+		String doubled = doubledVariable(bytes);
+		if (doubled != null) errors.add(doubled);
+		return errors;
+	}
+
+	/**
+	 * A variable that a method's table has twice over the same code, or null: the game's Java refuses such a class
+	 * ({@code ClassFormatError}), which the verifier here doesn't look at.
+	 */
+	private static String doubledVariable(byte[] bytes) {
+		for (MethodModel method : ClassFile.of().parse(bytes).methods()) {
+			LocalVariableTableAttribute table = method.findAttribute(Attributes.code())
+					.flatMap(code -> code.findAttribute(Attributes.localVariableTable())).orElse(null);
+			if (table == null) continue;
+			Set<List<Object>> seen = new HashSet<>();
+			for (LocalVariableInfo variable : table.localVariables()) {
+				String name = variable.name().stringValue();
+				if (!seen.add(List.of(name, variable.slot(), variable.startPc(), variable.length()))) {
+					return "Two variables " + name + " over the same code in " + method.methodName().stringValue() + method.methodType().stringValue();
+				}
+			}
+		}
+		return null;
 	}
 
 	/** Checks a class made of only what matters for the code in it. */
