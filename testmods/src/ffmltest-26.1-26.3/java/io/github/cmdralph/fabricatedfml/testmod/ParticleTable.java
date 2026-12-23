@@ -56,7 +56,7 @@ public final class ParticleTable {
 	static Map<Identifier, Object> byNumber() throws ReflectiveOperationException {
 		Map<Identifier, Object> providers = new HashMap<>();
 		for (Field field : ParticleResources.class.getDeclaredFields()) {
-			if (field.getType() != Int2ObjectMap.class) continue;
+			if (field.getType() != Int2ObjectMap.class || !field.getName().equals("providers")) continue;
 			field.setAccessible(true);
 			Object table = field.get(((ParticleEngineAccess) Minecraft.getInstance().particleEngine).ffmltest$resources());
 			for (var entry : ((Int2ObjectMap<?>) table).int2ObjectEntrySet()) {
