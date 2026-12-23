@@ -25,10 +25,14 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
  * @param clientPackages    internal name prefixes of classes a dedicated server doesn't have
  * @param suppliedLibraries the {@code group:artifact} of libraries that are there without a mod bundling them
  * @param unsupported       files whose presence in a jar means that it can't work, and why
+ * @param languageService   the interface whose implementations, listed by a library, are mod languages
+ * @param redirects         calls of its module layers that a mod language makes, {@code owner.name(desc)} to the
+ *                          {@code owner.name} of the static method that answers them on Fabric
  */
 public record Platform(String id, String name, String version, String minecraft, String namespace, String metadataPath, Map<String, String> loaders,
 		Map<String, String> mixinLevels, String defaultMixin, List<String> modMarkers, List<String> hookMarkers, List<String> tweakable,
-		List<String> clientPackages, List<String> suppliedLibraries, Map<String, String> unsupported) {
+		List<String> clientPackages, List<String> suppliedLibraries, Map<String, String> unsupported, String languageService,
+		Map<String, String> redirects) {
 	public Platform {
 		loaders = Map.copyOf(loaders);
 		mixinLevels = Map.copyOf(mixinLevels);
@@ -39,6 +43,7 @@ public record Platform(String id, String name, String version, String minecraft,
 		suppliedLibraries = List.copyOf(suppliedLibraries);
 		// By name, so that of two the same one is the reason at every launch.
 		unsupported = Collections.unmodifiableMap(new TreeMap<>(unsupported));
+		redirects = Map.copyOf(redirects);
 	}
 
 	public static Platform parse(String text) throws JsonException {
@@ -46,7 +51,8 @@ public record Platform(String id, String name, String version, String minecraft,
 		return new Platform(string(json, "id"), string(json, "name"), string(json, "version"), string(json, "minecraft"), string(json, "namespace"), string(json, "metadata"),
 				strings(json, "loaders"), strings(json, "mixinLevels"), string(json, "defaultMixin"), list(json, "modMarkers"),
 				list(json, "hookMarkers"), list(json, "tweakable"),
-				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"));
+				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"), string(json, "languageService"),
+				strings(json, "redirects"));
 	}
 
 	public boolean isTweakable(String internalName) {

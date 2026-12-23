@@ -19,6 +19,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -50,7 +53,7 @@ class SettlingTest {
 	}
 
 	private Settling.Outcome settle(String... off) throws Exception {
-		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
+		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), discovery.loaders());
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
 		try (JarPool pool = new JarPool()) {
 			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(off), (mods, checked, libraries, ids) -> {
@@ -84,6 +87,54 @@ class SettlingTest {
 	/** A mod of one class that extends another mod's, without saying that it needs that mod. */
 	private static TestJars extending(String id, String superName) {
 		return TranslationFixture.mod(id, "", TranslationFixture.type(id + "/Main", superName, "Lapi/Mod;", writer -> { }));
+	}
+
+	/** A library with the language {@code kotlin} 2, and {@code classes}. */
+	private static TestJars language(byte[]... classes) {
+		String loader = "lang/Loader";
+		TestJars jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\nImplementation-Version: 2\r\n\r\n")
+				.text("META-INF/services/api.Language", "lang.Loader")
+				.bytes(loader + ".class", TranslationFixture.type(loader, "api/Base", null, writer -> {
+					MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+					constructor.visitCode();
+					constructor.visitVarInsn(Opcodes.ALOAD, 0);
+					constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "api/Base", "<init>", "()V", false);
+					constructor.visitInsn(Opcodes.RETURN);
+					constructor.visitMaxs(0, 0);
+					MethodVisitor name = writer.visitMethod(Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
+					name.visitCode();
+					name.visitLdcInsn("kotlin");
+					name.visitInsn(Opcodes.ARETURN);
+					name.visitMaxs(0, 0);
+				}));
+		for (byte[] one : classes) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
+		return jar;
+	}
+
+	@Test
+	void aModIsToldWhichLanguageIsMissingOrTooOld() throws Exception {
+		add("kotlin", language());
+		add("served", TranslationFixture.mod("served", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));
+		add("newer", TranslationFixture.mod("newer", "modLoader = \"kotlin\"\nloaderVersion = \"[3,)\""));
+		add("other", TranslationFixture.mod("other", "modLoader = \"scala\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("served"), loaded(outcome));
+		assertEquals("newer needs the language loader kotlin 3 or later, but 2 is there", disabled(outcome).get("newer"));
+		assertEquals("other needs the language loader scala, which is not available", disabled(outcome).get("other"));
+		assertEquals(List.of(discovery.languages().get(0).jar()), outcome.libraries().stream().map(Discovery.Library::path).toList());
+	}
+
+	/** A language's jar has no mod it belongs to; a mod with other copies of its classes must still be told about them. */
+	@Test
+	void aLanguageJarBelongsToNoMod() throws Exception {
+		add("kotlin", language(TranslationFixture.type("dup/Shared", "api/Base", null, writer -> { })));
+		add("user", TranslationFixture.mod("user", "", TranslationFixture.type("user/Main", "gone/Type", "Lapi/Mod;", writer -> { }))
+				.text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("copy", "1", "copy.jar"))
+				.bytes("copy.jar", TestJars.create().bytes("dup/Shared.class", TranslationFixture.type("dup/Shared", null, writer -> { })).toBytes()));
+		add("fine", TranslationFixture.mod("fine", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("fine"), loaded(outcome));
+		assertTrue(disabled(outcome).get("user").contains("gone"), disabled(outcome).toString());
 	}
 
 	@Test

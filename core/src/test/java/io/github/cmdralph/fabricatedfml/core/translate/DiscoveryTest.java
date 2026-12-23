@@ -145,7 +145,7 @@ class DiscoveryTest {
 		assertEquals(List.of("its bundled jar inner.jar can't be used: it changes classes itself"), List.copyOf(discovery.unsupported().values()));
 	}
 
-	/** Kotlin for Forge is one: no mod itself, but it brings a mod language and a mod others ask for. */
+	/** One that brings no mod language: {@link ModLanguagesTest} has those that do. */
 	@Test
 	void aLibraryForThePlatformIsNotPassedOverInSilence() throws IOException {
 		byte[] library = TestJars.create().text("META-INF/services/api.Processor", "x").toBytes();
@@ -179,7 +179,7 @@ class DiscoveryTest {
 		Platform platform = TestPlatform.PLATFORM;
 		Platform strict = new Platform(platform.id(), platform.name(), platform.version(), platform.minecraft(), platform.namespace(),
 				platform.metadataPath(), platform.loaders(), platform.mixinLevels(), platform.defaultMixin(), platform.modMarkers(),
-				platform.hookMarkers(), platform.tweakable(), platform.clientPackages(), platform.suppliedLibraries(), unsupported);
+				platform.hookMarkers(), platform.tweakable(), platform.clientPackages(), platform.suppliedLibraries(), unsupported, platform.languageService(), platform.redirects());
 		TestJars jar = mod("strict", "");
 		unsupported.keySet().forEach(name -> jar.text(name, "x"));
 		Discovery found = new Discovery(strict, new TranslationCache(folder.resolve("strict"), true, true));

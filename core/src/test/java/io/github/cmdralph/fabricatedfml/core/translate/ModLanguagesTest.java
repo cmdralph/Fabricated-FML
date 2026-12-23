@@ -1,0 +1,352 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.zip.ZipFile;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
+
+class ModLanguagesTest {
+	private static final String SERVICE = "META-INF/services/api.Language";
+	private static final String MANIFEST = "META-INF/MANIFEST.MF";
+	private static final String BUNDLE = "META-INF/jarjar/metadata.json";
+	private static final String REFUSED = "the jar can't be used: it brings a mod language that can't be used: ";
+
+	@TempDir
+	Path folder;
+	private TranslationCache cache;
+	private Discovery discovery;
+
+	@BeforeEach
+	void start() throws IOException {
+		cache = new TranslationCache(folder.resolve("game"), true, true);
+		discovery = new Discovery(TestPlatform.PLATFORM, cache);
+	}
+
+	/** A language class; a part that is null is worked out by its method rather than written into it. */
+	private static byte[] type(String name, String language, String version, int access, String... interfaces) {
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		writer.visit(Opcodes.V17, access, name, null, "java/lang/Object", interfaces);
+		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+		method.visitCode();
+		method.visitVarInsn(Opcodes.ALOAD, 0);
+		method.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+		method.visitInsn(Opcodes.RETURN);
+		method.visitMaxs(0, 0);
+		method.visitEnd();
+		text(writer, "name", language);
+		text(writer, "version", version);
+		writer.visitEnd();
+		return writer.toByteArray();
+	}
+
+	private static void text(ClassWriter writer, String name, String value) {
+		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, name, "()Ljava/lang/String;", null, null);
+		method.visitCode();
+		if (value != null) {
+			method.visitLdcInsn(value);
+		} else {
+			method.visitVarInsn(Opcodes.ALOAD, 0);
+			method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Object", "toString", "()Ljava/lang/String;", false);
+		}
+		method.visitInsn(Opcodes.ARETURN);
+		method.visitMaxs(0, 0);
+		method.visitEnd();
+	}
+
+	private static byte[] type(String name, String language, String version) {
+		return type(name, language, version, Opcodes.ACC_PUBLIC, "api/Language");
+	}
+
+	private static String manifest(String kind, String version) {
+		return "Manifest-Version: 1.0\r\n" + (kind == null ? "" : "FMLModType: " + kind + "\r\n")
+				+ (version == null ? "" : "Implementation-Version: " + version + "\r\n") + "\r\n";
+	}
+
+	/** A library that brings the language {@code language}, its class in the package {@code lang}. */
+	private static TestJars library(String language, String version) {
+		return TestJars.create().text(MANIFEST, manifest("LIBRARY", version)).text(SERVICE, "# one\nlang.Loader # it\n\n")
+				.bytes("lang/Loader.class", type("lang/Loader", language, null));
+	}
+
+	private static String entry(String artifact, String version, String range) {
+		return "{\"identifier\": {\"group\": \"lib\", \"artifact\": \"" + artifact + "\"}, \"version\": {\"range\": \"" + range
+				+ "\", \"artifactVersion\": \"" + version + "\"}, \"path\": \"META-INF/jars/" + artifact + ".jar\"}";
+	}
+
+	private static TestJars bundling(TestJars jar, Map<String, TestJars> inner) throws IOException {
+		List<String> entries = new ArrayList<>();
+		for (Map.Entry<String, TestJars> one : inner.entrySet()) {
+			entries.add(entry(one.getKey(), "1.0", "[1,)"));
+			jar.bytes("META-INF/jars/" + one.getKey() + ".jar", one.getValue().toBytes());
+		}
+		return jar.text(BUNDLE, "{\"jars\": [" + String.join(",", entries) + "]}");
+	}
+
+	private static TestJars mod(String id, String more) {
+		return TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml(id, more));
+	}
+
+	private void add(String name, TestJars jar) throws IOException {
+		Path file = jar.write(folder.resolve(name));
+		assertTrue(Discovery.isCandidate(file, TestPlatform.PLATFORM), name);
+		discovery.add(file);
+	}
+
+	private List<String> languages() {
+		return discovery.languages().stream().map(one -> one.name() + " " + one.version() + " from " + one.source()).toList();
+	}
+
+	private List<String> ids() {
+		return discovery.mods().stream().map(mod -> mod.file().first().id()).toList();
+	}
+
+	private List<String> reasons() {
+		return discovery.refused().stream().map(Discovery.Refused::reason).toList();
+	}
+
+	/** The names of the jars for the class path, each told by a file only it has. */
+	private List<String> classPath(List<Candidate> loaded, Map<Candidate, String> broken) throws IOException {
+		List<String> names = new ArrayList<>();
+		for (Discovery.Library library : discovery.libraries(loaded, broken)) {
+			try (ZipFile zip = new ZipFile(library.path().toFile())) {
+				names.add(zip.stream().map(one -> one.getName()).filter(one -> one.startsWith("is/")).map(one -> one.substring(3)).findFirst().orElse("?"));
+			}
+		}
+		return names;
+	}
+
+	private List<Candidate> all() {
+		return discovery.mods().stream().map(ModJar::candidate).toList();
+	}
+
+	@Test
+	void aLibraryThatBringsALanguageGoesOnTheClassPath() throws IOException {
+		add("kotlin.jar", library("kotlin", "2.5").text("is/language", ""));
+		assertEquals(List.of(), reasons());
+		assertEquals(List.of("kotlin 2.5 from kotlin.jar"), languages());
+		assertEquals(Map.of("javafml", "3", "kotlin", "2.5"), discovery.loaders());
+		Discovery.Language language = discovery.languages().get(0);
+		assertEquals("lang.Loader", language.provider());
+		assertEquals("2.5", language.packageVersion());
+		assertEquals(List.of("lang"), language.packages());
+		assertEquals(List.of("language"), classPath(List.of(), new HashMap<>()));
+		assertEquals(language.jar(), discovery.libraries(List.of(), new HashMap<>()).get(0).path());
+		assertEquals(cache.sha256(folder.resolve("kotlin.jar")), TranslationCache.nestedSha(language.jar()));
+	}
+
+	@Test
+	void aVersionWrittenIntoTheClassGoesBeforeTheManifests() throws IOException {
+		add("kotlin.jar", library("kotlin", "2.5").bytes("lang/Loader.class", type("lang/Loader", "kotlin", "7")));
+		assertEquals(List.of("kotlin 7 from kotlin.jar"), languages());
+		assertEquals("2.5", discovery.languages().get(0).packageVersion());
+	}
+
+	/** As Kotlin for Forge is made: a jar that only carries the language, its libraries and a mod. */
+	@Test
+	void whatALibraryCarriesIsAllThere() throws IOException {
+		add("kff.jar", bundling(TestJars.create().text(MANIFEST, manifest("LIBRARY", null)).text("is/carrier", ""), Map.of(
+				"language", library("kotlin", "6").text("is/language", ""),
+				"helpers", TestJars.create().text(MANIFEST, manifest("GAMELIBRARY", null)).text("is/helpers", ""),
+				"mod", mod("kotlinmod", "modLoader = \"kotlin\""))));
+		assertEquals(List.of(), reasons());
+		assertEquals(List.of("kotlin 6 from kff.jar > language.jar"), languages());
+		assertEquals(List.of("kotlinmod"), ids());
+		assertEquals(List.of("language", "carrier", "helpers"), classPath(List.of(), new HashMap<>()));
+		assertTrue(discovery.libraries(all(), new HashMap<>()).stream().allMatch(library -> library.parent() == null));
+	}
+
+	/** As Kotlin Lang Forge is made: it describes a mod, which the platform doesn't list, as the jar is a library. */
+	@Test
+	void aLibraryThatDescribesAModAndBringsALanguageIsNoMod() throws IOException {
+		TestJars language = library("klf", "2").text(TestPlatform.METADATA, TestPlatform.toml("klf", "")).text("is/language", "");
+		add("klf.jar", bundling(language, Map.of("stdlib", TestJars.create().text("is/stdlib", ""))));
+		add("outer.jar", bundling(mod("outer", ""), Map.of("other", library("inner", "1").text(TestPlatform.METADATA, TestPlatform.toml("inner", "")))));
+		assertEquals(List.of(), reasons());
+		assertEquals(List.of("outer"), ids());
+		assertEquals(List.of("inner 1 from outer.jar > other.jar", "klf 2 from klf.jar"), languages());
+		assertEquals(List.of("?", "language", "stdlib"), classPath(List.of(), new HashMap<>()));
+	}
+
+	/** The platform looks for languages only among its libraries, so these don't bring one. */
+	@Test
+	void whatIsNoLibraryBringsNoLanguage() throws IOException {
+		add("plain.jar", mod("plain", "").text(SERVICE, "lang.Loader").bytes("lang/Loader.class", type("lang/Loader", "kotlin", "1")));
+		add("game.jar", bundling(mod("game", ""), Map.of("lib",
+				TestJars.create().text(MANIFEST, manifest("GAMELIBRARY", "1")).text(SERVICE, "lang.Loader").text("is/lib", ""))));
+		add("unread.jar", TestJars.create().text(SERVICE, "lang.Loader").bytes("lang/Loader.class", type("lang/Loader", "kotlin", "1")));
+		assertEquals(List.of("plain", "game"), ids());
+		assertEquals(List.of(), languages());
+		assertEquals(List.of("lib"), classPath(all(), new HashMap<>()));
+		assertEquals(List.of("the jar can't be used: it brings a mod language, but its manifest doesn't call it a library, so the platform wouldn't read it"),
+				reasons());
+	}
+
+	private String refusal(TestJars jar) throws IOException {
+		Discovery alone = new Discovery(TestPlatform.PLATFORM, cache);
+		Path file = jar.write(folder.resolve("broken.jar"));
+		alone.add(file);
+		assertEquals(List.of(), alone.languages());
+		assertEquals(List.of(), alone.libraries(List.of(), new HashMap<>()));
+		return alone.refused().get(0).reason();
+	}
+
+	private static TestJars broken(byte[] loader) {
+		TestJars jar = library("kotlin", "1");
+		return loader == null ? jar : jar.bytes("lang/Loader.class", loader);
+	}
+
+	@Test
+	void aLanguageThatCantBeToldWithoutRunningItIsRefused() throws IOException {
+		assertEquals(REFUSED + "lang.Missing isn't in it or can't be read", refusal(library("kotlin", "1").text(SERVICE, "lang.Missing")));
+		assertEquals(REFUSED + "lang.Loader isn't in it or can't be read", refusal(broken(new byte[] { 1, 2, 3 })));
+		assertEquals(REFUSED + "lang.Loader isn't in it or can't be read", refusal(broken(TestJars.classWithAnOversizedAttribute("lang/Loader"))));
+		for (String name : List.of("no class", "lang..Loader", "../Loader", "lang.1", "a".repeat(600))) {
+			assertEquals(REFUSED + "its list of them names what is no class", refusal(library("kotlin", "1").text(SERVICE, name)), name);
+		}
+		String many = IntStream.range(0, 17).mapToObj(i -> "lang.Loader" + i).collect(Collectors.joining("\n"));
+		assertEquals(REFUSED + "it lists more than 16", refusal(library("kotlin", "1").text(SERVICE, many)));
+		assertTrue(refusal(library("kotlin", "1").text(SERVICE, "#".repeat(20_000))).contains(SERVICE));
+		assertEquals(REFUSED + "lang.Loader is no class that can be made",
+				refusal(broken(type("lang/Loader", "kotlin", null, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "api/Language"))));
+		assertEquals(REFUSED + "lang.Loader is no class that can be made", refusal(broken(type("lang/Loader", "kotlin", null, 0, "api/Language"))));
+		assertEquals(REFUSED + "lang.Loader is none", refusal(broken(type("lang/Loader", "kotlin", null, Opcodes.ACC_PUBLIC))));
+		for (String name : new String[] { null, " ", "n".repeat(65) }) {
+			assertEquals(REFUSED + "lang.Loader doesn't give its name in a way that can be read without running it",
+					refusal(broken(type("lang/Loader", name, null))), name);
+		}
+		assertEquals(REFUSED + "kotlin names no version", refusal(library("kotlin", null)));
+	}
+
+	@Test
+	void aLanguageMayReachTheServiceThroughAnotherClass() throws IOException {
+		add("own.jar", library("own", "1").bytes("lang/Loader.class", type("lang/Loader", "own", null, Opcodes.ACC_PUBLIC, "lang/Between"))
+				.bytes("lang/Between.class", type("lang/Between", "x", null, Opcodes.ACC_PUBLIC, "api/Language")));
+		add("outside.jar", library("outside", "1").bytes("lang/Loader.class", type("lang/Loader", "outside", null, Opcodes.ACC_PUBLIC, "other/Base")));
+		assertEquals(List.of(), reasons());
+		assertEquals(List.of("outside 1 from outside.jar", "own 1 from own.jar"), languages());
+	}
+
+	@Test
+	void aBrokenLanguageLeavesOutWhatBundlesIt() throws IOException {
+		add("user.jar", bundling(mod("user", ""), Map.of("language", library("kotlin", null))));
+		add("carrier.jar", bundling(TestJars.create().text(MANIFEST, manifest("LIBRARY", null)),
+				Map.of("language", library("kotlin", null), "mod", mod("carried", ""))));
+		String problem = "its bundled jar language.jar can't be used: it brings a mod language that can't be used: kotlin names no version";
+		assertEquals(List.of(problem), List.copyOf(discovery.unsupported().values()));
+		assertEquals(List.of("the jar can't be used: " + problem), reasons());
+		assertEquals(List.of(), ids());
+		assertEquals(List.of(), languages());
+	}
+
+	@Test
+	void ofSeveralWithOneNameTheNewestIsTaken() throws IOException {
+		add("old.jar", library("kotlin", "1.9").text("is/old", ""));
+		add("new.jar", library("kotlin", "1.10").text("is/new", ""));
+		assertEquals(List.of("kotlin 1.10 from new.jar"), languages());
+		assertEquals(List.of("new"), classPath(List.of(), new HashMap<>()));
+		assertEquals(List.of("The mod language kotlin is in new.jar (1.10, which is used) and in old.jar (1.9)"), discovery.warnings());
+	}
+
+	@Test
+	void ofTwoEquallyNewTheOneInTheModsFolderIsTaken() throws IOException {
+		add("aaa.jar", bundling(mod("aaa", ""), Map.of("language", library("kotlin", "1").text("is/bundled", ""))));
+		add("zzz.jar", library("kotlin", "1").text("is/own", ""));
+		assertEquals(List.of("kotlin 1 from zzz.jar"), languages());
+		assertEquals(List.of("own"), classPath(all(), new HashMap<>()));
+	}
+
+	@Test
+	void thePlatformsOwnLanguagesAreNotReplaced() throws IOException {
+		add("java.jar", library("javafml", "99").text("is/java", ""));
+		assertEquals(List.of(), reasons());
+		assertEquals(List.of(), languages());
+		assertEquals(Map.of("javafml", "3"), discovery.loaders());
+		assertEquals(List.of(), classPath(List.of(), new HashMap<>()));
+		assertEquals(List.of("java.jar brings the mod language javafml, which the platform has itself: that one is used"), discovery.warnings());
+	}
+
+	/** Of one library's copies the platform takes one, whatever languages the others bring. */
+	@Test
+	void ofBundledCopiesOfOneLibraryOnlyTheOneUsedCounts() throws IOException {
+		byte[] old = library("kotlin", "9").text("is/old", "").toBytes();
+		byte[] current = library("kotlin", "2").text("is/current", "").toBytes();
+		add("a.jar", mod("mod_a", "").text(BUNDLE, "{\"jars\": [" + entry("language", "1.0", "[1,2)") + "]}").bytes("META-INF/jars/language.jar", old));
+		add("b.jar", mod("mod_b", "").text(BUNDLE, "{\"jars\": [" + entry("language", "2.0", "[2,)") + "]}").bytes("META-INF/jars/language.jar", current));
+		assertEquals(List.of("kotlin 2 from b.jar > language.jar"), languages());
+		assertEquals(List.of("current"), classPath(all(), new HashMap<>()));
+		assertTrue(discovery.warnings().stream().anyMatch(warning -> warning.startsWith("a.jar > language.jar asks for lib:language")),
+				discovery.warnings().toString());
+	}
+
+	/** A language is there for every mod, so what it came with can't leave with the mod that brought it. */
+	@Test
+	void whatCameWithALanguageStaysWhenItsModIsLeftOut() throws IOException {
+		add("user.jar", bundling(mod("user", ""), Map.of("language", library("kotlin", "1").text("is/language", ""), "stdlib",
+				TestJars.create().text("is/stdlib", ""))));
+		add("plain.jar", bundling(mod("plain", ""), Map.of("own", TestJars.create().text("is/own", ""))));
+		assertEquals(List.of("language", "stdlib"), classPath(List.of(), new HashMap<>()));
+		assertEquals(List.of("language", "own", "stdlib"), classPath(all(), new HashMap<>()));
+	}
+
+	@Test
+	void aLibraryNoModBringsLeavesNoModOutWhenNoCopyFits() throws IOException {
+		add("klf.jar", library("klf", "1").text(BUNDLE, "{\"jars\": [" + entry("stdlib", "1.0", "[1,2)") + "]}")
+				.bytes("META-INF/jars/stdlib.jar", TestJars.create().text("is/old", "").toBytes()));
+		add("kff.jar", library("kff", "1").text(BUNDLE, "{\"jars\": [" + entry("stdlib", "2.0", "[2,)") + "]}")
+				.bytes("META-INF/jars/stdlib.jar", TestJars.create().text("is/new", "").toBytes()));
+		Map<Candidate, String> broken = new HashMap<>();
+		assertEquals(List.of("?", "?", "new"), classPath(List.of(), broken));
+		assertEquals(Map.of(), broken);
+		assertEquals(1, discovery.warnings().size());
+		assertTrue(discovery.warnings().get(0).startsWith("klf.jar > stdlib.jar asks for lib:stdlib"), discovery.warnings().get(0));
+	}
+
+	@Test
+	void theCallsOfALanguagesClassesAreRedirectedBeforeIt() throws IOException {
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "lang/Container", null, "java/lang/Object", null);
+		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "find", "(Ljava/lang/ModuleLayer;)Ljava/util/Optional;", null, null);
+		method.visitCode();
+		method.visitVarInsn(Opcodes.ALOAD, 0);
+		method.visitLdcInsn("id");
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/ModuleLayer", "findModule", "(Ljava/lang/String;)Ljava/util/Optional;", false);
+		method.visitInsn(Opcodes.ARETURN);
+		method.visitMaxs(0, 0);
+		method.visitEnd();
+		writer.visitEnd();
+		add("calls.jar", library("calls", "1").bytes("lang/Container.class", writer.toByteArray()));
+		add("plain.jar", library("plain", "1"));
+		Path calls = discovery.languages().get(0).jar();
+		Path overlay = LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build");
+		try (ZipFile zip = new ZipFile(overlay.toFile())) {
+			assertEquals(List.of("lang/Container.class"), zip.stream().map(one -> one.getName()).filter(one -> one.endsWith(".class")).toList());
+			String rewritten = new String(zip.getInputStream(zip.getEntry("lang/Container.class")).readAllBytes(), StandardCharsets.ISO_8859_1);
+			assertTrue(rewritten.contains("ours/Layers") && rewritten.contains("(Ljava/lang/ModuleLayer;Ljava/lang/String;)Ljava/util/Optional;"), rewritten);
+		}
+		assertEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build"));
+		assertTrue(Files.isRegularFile(overlay));
+		assertNull(LanguageOverlay.of(discovery.languages().get(1).jar(), TestPlatform.PLATFORM, cache, "build"));
+	}
+}
