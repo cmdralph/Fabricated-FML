@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceManagerRegistryLoadTask;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.neoforged.neoforge.common.loot.LootTableIdCondition;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -23,7 +24,7 @@ abstract class LootTableIdMixin {
 	private <T> Either<T, Exception> ffml$named(Decoder<T> decoder, RegistryOps<JsonElement> ops, ResourceKey<T> key, Resource resource,
 			Operation<Either<T, Exception>> original) {
 		Either<T, Exception> read = original.call(decoder, ops, key, resource);
-		if (read.left().orElse(null) instanceof LootTable table && table.getLootTableId() == null) {
+		if (read.left().orElse(null) instanceof LootTable table && table.getLootTableId().equals(LootTableIdCondition.UNKNOWN_LOOT_TABLE)) {
 			table.setLootTableId(key.identifier());
 		}
 		return read;
