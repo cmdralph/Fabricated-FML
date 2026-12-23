@@ -52,6 +52,18 @@ The build stops at a clash that none settles (`DefaultClashes`).
 Ours compiles against stubs of the patched classes, so a mixin can name what another one adds. Sources are in `neoforge/src/runtime`,
 and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
+## Mod languages
+A jar may bring a language loader of its own, as Kotlin for Forge does: a library (`FMLModType: LIBRARY`, or a bundled jar with
+neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks nowhere else, so neither does Fabricated-FML.
+- `ModLanguages` reads each one's name from its class and its version from the class or the manifest, without running it. A jar
+  where that can't be done is refused. Of each name the newest is taken, where FML takes whichever it happens to read last, and
+  the platform's own are not replaced. The resolver checks `modLoader` and `loaderVersion` against these.
+- The language's jar, and what its jar in `mods/` bundles, are on the class path whichever mods load.
+- Before it goes a jar of the classes that call module layers, redirected as the runtime library's are (`LanguageOverlay`, the
+  `redirects` in `platform.json`).
+- Its packages get the version in its manifest, which Knot leaves out.
+- FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists.
+
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added
 as its server starts, missing ones leave the list once the world has loaded (`WorldRecorder`). Before a world is opened, or optimized,
