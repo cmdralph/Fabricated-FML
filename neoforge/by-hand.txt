@@ -50,3 +50,14 @@ net/minecraft/network/RegistryFriendlyByteBuf#connectionType:Lnet/neoforged/neof
 net/minecraft/network/RegistryFriendlyByteBuf#<init>(Lio/netty/buffer/ByteBuf;Lnet/minecraft/core/HolderGetter$Provider;Lnet/minecraft/core/registries/IdMapProvider;Lnet/neoforged/neoforge/network/connection/ConnectionType;)V
 net/minecraft/core/registries/BuiltinRegistryBuilder#registryOrder:Ljava/util/List;
 net/minecraft/core/registries/BuiltinRegistryBuilder#getRegistryOrder()Ljava/util/List;
+net/minecraft/world/level/block/FenceGateBlock#openSound:Lnet/minecraft/sounds/SoundEvent;
+net/minecraft/world/level/block/FenceGateBlock#closeSound:Lnet/minecraft/sounds/SoundEvent;
+net/minecraft/world/level/block/FenceGateBlock#<init>(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;Lnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundEvent;)V
+net/minecraft/world/level/block/FenceGateBlock#<init>(Ljava/util/Optional;Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;Ljava/util/Optional;Ljava/util/Optional;)V
+net/minecraft/world/entity/EntityType#onlyOpCanSetNbt:Z
+net/minecraft/world/entity/EntityType$Builder#setUpdateInterval(I)Lnet/minecraft/world/entity/EntityType$Builder;
+net/minecraft/world/entity/EntityType$Builder#setTrackingRange(I)Lnet/minecraft/world/entity/EntityType$Builder;
+net/minecraft/world/entity/EntityType$Builder#setShouldReceiveVelocityUpdates(Z)Lnet/minecraft/world/entity/EntityType$Builder;
+net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#<init>(Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;)V
+net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#combine(Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;)V
+net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#hasAttribute(Lnet/minecraft/core/Holder;)Z

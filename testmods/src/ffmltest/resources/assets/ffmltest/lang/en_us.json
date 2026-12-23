@@ -1,4 +1,6 @@
 {
 	"block.ffmltest.probe": "Probe Block",
-	"item.ffmltest.token": "Probe Token"
+	"item.ffmltest.token": "Probe Token",
+	"block.ffmltest.gate": "Glass Gate",
+	"entity.ffmltest.spot": "Spot"
 }

@@ -42,6 +42,7 @@ public final class FfmlTest {
 	public FfmlTest(IEventBus modBus) {
 		BLOCKS.register(modBus);
 		ITEMS.register(modBus);
+		Builders.register(modBus);
 		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));
 		modBus.addListener(RegisterEvent.class, event -> event.register(WORDS, Identifier.fromNamespaceAndPath(ID, "word"), () -> "word"));
 		modBus.addListener(RegisterEvent.class, event -> FILLED.add(event.getRegistryKey()));

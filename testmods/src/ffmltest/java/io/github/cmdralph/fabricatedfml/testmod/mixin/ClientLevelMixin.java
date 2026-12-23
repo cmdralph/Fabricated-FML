@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.testmod.mixin;
 
+import io.github.cmdralph.fabricatedfml.testmod.Builders;
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
 import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
@@ -33,6 +34,7 @@ abstract class ClientLevelMixin {
 			Checks.access(level);
 			Checks.added(level);
 			Checks.enums(level);
+			Builders.check(level);
 			SpriteCheck.pixel(level);
 		}
 		JoinCheck.clientTick();
