@@ -18,8 +18,10 @@ import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
  * @param fabric   id to version, as Fabric writes it, of the installed Fabric mods; an id with a dash is there with an
  *                 underscore too
  * @param loaders  language loader name to version
+ * @param missing  why a language loader that a jar brings isn't there, by its name
  */
-public record Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders) {
+public record Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders,
+		Map<String, String> missing) {
 	/** The version of a jar that names none; FML takes it to be in every range. */
 	static final String NO_VERSION = "0.0NONE";
 
@@ -30,6 +32,16 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 		new TreeMap<>(fabric).forEach((id, version) -> both.putIfAbsent(id.replace('-', '_'), version));
 		fabric = Map.copyOf(both);
 		loaders = Map.copyOf(loaders);
+		missing = Map.copyOf(missing);
+	}
+
+	public Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders) {
+		this(client, provided, fabric, loaders, Map.of());
+	}
+
+	/** The same with these language loaders, which depend on the mods that are there. */
+	public Environment withLoaders(Map<String, String> loaders, Map<String, String> missing) {
+		return new Environment(client, provided, fabric, loaders, missing);
 	}
 
 	/**
@@ -46,7 +58,7 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 				}
 			}
 		}
-		return new Environment(client, provided, spelled, loaders);
+		return new Environment(client, provided, spelled, loaders, missing);
 	}
 
 	/** The version of the Fabric mod that stands for a mod of the platform, as Fabric writes it, or null. */

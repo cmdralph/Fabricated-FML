@@ -59,6 +59,8 @@ public final class Settling {
 	private final Set<Candidate> suspects = new HashSet<>();
 	/** Of all jars, so that what is better stays so whichever of them are looked at: each step leads to something better. */
 	private final Releases releases;
+	/** Those that bundle a mod language, which is only there when they load. */
+	private final Set<Candidate> offering;
 	private Translation translation;
 
 	/** @param ids of all mods that will be there */
@@ -76,6 +78,7 @@ public final class Settling {
 	}
 
 	/**
+	 * @param environment what is there, but for the mod languages, which depend on the mods
 	 * @param taken the names of mixin configs that are used already, with whose they are
 	 * @param ours  those of the platform's runtime and seams, needed or not
 	 */
@@ -86,6 +89,7 @@ public final class Settling {
 		this.taken = taken;
 		this.ours = ours;
 		this.releases = Releases.of(discovery.mods().stream().map(ModJar::candidate).toList());
+		this.offering = discovery.offering();
 	}
 
 	/** Ends the settling, which has to begin again without these. */
@@ -152,7 +156,27 @@ public final class Settling {
 		out(best).forEach(others::addAll);
 		Map<Candidate, String> refused = new HashMap<>();
 		discovery.refused().forEach(jar -> jar.known().forEach(candidate -> refused.put(candidate, jar.reason())));
-		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, environment, releases), best.mods(), best.libraries(), best.ids());
+		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, this::beside, releases), best.mods(), best.libraries(),
+				best.ids());
+	}
+
+	/** What is there besides these mods: with the mod languages that they bring, or that are there whatever loads. */
+	private Environment beside(Collection<Candidate> mods) {
+		return environment.withLoaders(discovery.loaders(mods), discovery.missing(mods));
+	}
+
+	/**
+	 * Resolves these beside the mod languages of those that load: one that doesn't has no say in which there are. Each such
+	 * is left aside, first those that can't be loaded, as others may then take their place.
+	 */
+	private Resolution resolveBeside(Set<Candidate> some) {
+		Set<Candidate> there = new LinkedHashSet<>(some);
+		while (true) {
+			Resolution resolution = Resolver.resolve(List.copyOf(there), Map.of(), beside(there), releases);
+			Set<Candidate> out = resolution.disabled().stream().map(Rejection::candidate).filter(offering::contains).collect(Collectors.toSet());
+			if (out.isEmpty()) out = resolution.replaced().keySet().stream().filter(offering::contains).collect(Collectors.toSet());
+			if (!there.removeAll(out)) return resolution;
+		}
 	}
 
 	/**
@@ -249,7 +273,7 @@ public final class Settling {
 	/** Resolves these, and drops from them what others give way to although it can't be loaded itself. */
 	private Resolution resolve(Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
 		for (int step = 0; ; step++) {
-			Resolution resolution = Resolver.resolve(List.copyOf(left), Map.of(), environment, releases);
+			Resolution resolution = resolveBeside(left);
 			Set<Candidate> used = new HashSet<>(resolution.replaced().values());
 			Map<Candidate, String> broken = new LinkedHashMap<>();
 			for (Rejection rejection : resolution.disabled()) {

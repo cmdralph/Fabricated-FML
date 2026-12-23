@@ -104,7 +104,7 @@ final class Launch {
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
 		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
-				discovery.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
+				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
 			outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(),
@@ -218,7 +218,7 @@ final class Launch {
 		additions.add(new Addition(Json.write(metadata, true), List.of(runtime)));
 		List<Path> libraries = new ArrayList<>();
 		List<String> languages = new ArrayList<>();
-		for (Discovery.Language language : discovery.languages()) {
+		for (Discovery.Language language : discovery.languages(outcome.resolution().loaded())) {
 			Path overlay = LanguageOverlay.of(language.jar(), platform, cache, build);
 			if (overlay != null && !libraries.contains(overlay)) libraries.add(overlay);
 			if (language.packageVersion() != null) loader.definePackages(language.packages(), language.packageVersion());
@@ -249,7 +249,7 @@ final class Launch {
 		report.header("Minecraft", platform.minecraft() + (loader.isClient() ? " client" : " server")).header("Fabricated-FML", installed.get(MOD_ID))
 				.header(platform.name(), platform.version()).header("Fabric Loader", installed.get("fabricloader"));
 		if (installed.containsKey("fabric-api")) report.header("Fabric API", installed.get("fabric-api"));
-		for (Discovery.Language language : discovery.languages()) {
+		for (Discovery.Language language : discovery.languages(outcome.resolution().loaded())) {
 			report.header("Mod language", language.name() + " " + language.version() + " (" + language.source() + ")");
 		}
 		report.translations(translated.size(), reused.size());
@@ -271,7 +271,7 @@ final class Launch {
 			notLoading(refused.file(), refused.reason());
 		}
 		outcome.resolution().warnings().forEach(report::warning);
-		discovery.warnings().forEach(report::warning);
+		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);
 		report.write(loader.gameDir());
 	}
 

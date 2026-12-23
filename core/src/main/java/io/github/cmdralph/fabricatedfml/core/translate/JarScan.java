@@ -6,11 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.jar.Attributes;
 
@@ -70,8 +68,6 @@ final class JarScan {
 	final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jar, when it is used without being a mod or a language, as copied into the cache. */
 	final List<Path> carriers = new ArrayList<>();
-	/** What a jar that brings a language bundles: there whichever of its mods load, as the language may need it. */
-	final Set<Path> kept = new HashSet<>();
 	/** Why the jar can't be used; null when it can. */
 	String problem;
 
@@ -97,7 +93,6 @@ final class JarScan {
 				mods.add(new ModJar(candidate, jar, sha));
 				nested(archive, sha, outermost, candidate, 1);
 			}
-			if (!languages.isEmpty()) bundled.forEach(found -> kept.add(found.handle().path()));
 		} catch (IOException | UncheckedIOException e) {
 			problem = e.getMessage();
 		}
@@ -136,7 +131,7 @@ final class JarScan {
 		else offer(archive, provided, stored, name, null);
 	}
 
-	private void offer(SafeArchive archive, List<ModLanguages.Provided> provided, Path jar, String source, NestedJars.Found<Path> bundledAs)
+	private void offer(SafeArchive archive, List<ModLanguages.Provided> provided, Path jar, String source, NestedJars.Found<Discovery.Library> bundledAs)
 			throws IOException {
 		String packageVersion = Discovery.jarVersion(archive);
 		List<String> packages = ModLanguages.packages(archive);
@@ -225,8 +220,9 @@ final class JarScan {
 							reason = e.getMessage();
 						}
 					}
-					if (provided.isEmpty()) bundled.add(new NestedJars.Found<>(jar, name, outermost, new Discovery.Library(stored, parent)));
-					else offer(inner, provided, stored, name, new NestedJars.Found<>(jar, name, outermost, stored));
+					NestedJars.Found<Discovery.Library> found = new NestedJars.Found<>(jar, name, outermost, new Discovery.Library(stored, parent));
+					if (provided.isEmpty()) bundled.add(found);
+					else offer(inner, provided, stored, name, found);
 					if (reason != null) reason = "its bundled jar " + name.substring(name.lastIndexOf(" > ") + 3) + " can't be used: " + reason;
 					if (reason != null && parent == null) {
 						if (libraryProblem == null) libraryProblem = reason;

@@ -6,17 +6,21 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -78,9 +82,6 @@ public final class Discovery {
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
 	private final List<Path> carriers = new ArrayList<>();
-	/** What a jar that brings a language bundles: there whichever of its mods load, as the language may need it. */
-	private final Set<Path> kept = new HashSet<>();
-	private final Set<String> unmet = new LinkedHashSet<>();
 	private final Fence fence;
 
 	public Discovery(Platform platform, TranslationCache cache) {
@@ -224,7 +225,6 @@ public final class Discovery {
 		bundled.addAll(scan.bundled);
 		languages.addAll(scan.languages);
 		carriers.addAll(scan.carriers);
-		kept.addAll(scan.kept);
 	}
 
 	/** Without all of its parts none of them is used. */
@@ -246,44 +246,66 @@ public final class Discovery {
 		return Collections.unmodifiableMap(unsupported);
 	}
 
-	/** The mod languages that are there, one of each name. */
-	public List<Language> languages() {
-		return choice().languages();
+	/** The mods that bundle a mod language, which is only there when they load. */
+	Set<Candidate> offering() {
+		return languages.stream().map(ModLanguages.Offer::parent).filter(Objects::nonNull).collect(Collectors.toSet());
 	}
 
-	/** The versions of the platform's language loaders by name: its own and those the jars bring. */
-	public Map<String, String> loaders() {
+	/** The mod languages that are there beside these mods, one of each name: what mods that don't load bring doesn't count. */
+	public List<Language> languages(Collection<Candidate> loaded) {
+		return choice(loaded).languages();
+	}
+
+	/** The versions of the platform's language loaders by name beside these mods: its own and those the jars bring. */
+	Map<String, String> loaders(Collection<Candidate> there) {
 		Map<String, String> loaders = new HashMap<>(platform.loaders());
-		languages().forEach(language -> loaders.put(language.name(), language.version()));
+		languages(there).forEach(language -> loaders.put(language.name(), language.version()));
 		return loaders;
 	}
 
-	/** What there is to say about languages and libraries that several jars bring. */
-	public List<String> warnings() {
-		return Stream.concat(choice().warnings().stream(), unmet.stream()).distinct().toList();
+	/** Why a language that a jar brings isn't there beside these mods, by its name. */
+	Map<String, String> missing(Collection<Candidate> there) {
+		Set<Candidate> mods = Set.copyOf(there);
+		Map<String, String> missing = new TreeMap<>();
+		languages.stream().filter(offer -> offer.parent() != null && !mods.contains(offer.parent())).map(ModLanguages.Offer::language)
+				.sorted(Comparator.comparing(Language::source))
+				.forEach(language -> missing.putIfAbsent(language.name(), language.source() + " brings it, but only with a mod that isn't loaded"));
+		return missing;
 	}
 
-	private ModLanguages.Choice choice() {
-		return ModLanguages.choose(languages, platform.loaders().keySet());
+	/** What there is to say about languages and libraries that several jars bring, beside these mods. */
+	public List<String> warnings(Collection<Candidate> loaded) {
+		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
+		Stream<String> unmet = select(loaded).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
+		return Stream.concat(choice(loaded).warnings().stream(), unmet).distinct().toList();
+	}
+
+	private ModLanguages.Choice choice(Collection<Candidate> loaded) {
+		Set<Candidate> mods = Set.copyOf(loaded);
+		return ModLanguages.choose(languages.stream().filter(offer -> offer.parent() == null || mods.contains(offer.parent())).toList(),
+				platform.loaders().keySet());
+	}
+
+	private NestedJars.Selection<Library> select(Collection<Candidate> loaded) {
+		Set<Candidate> mods = Set.copyOf(loaded);
+		return NestedJars.select(bundled.stream()
+				.filter(found -> found.handle().parent() == null || mods.contains(found.handle().parent())).toList());
 	}
 
 	/**
-	 * The jars for the class path besides the mods': those of the languages, and the libraries these jars bundle, one copy
-	 * of each.
+	 * The jars for the class path besides the mods': those of the languages, and what is bundled beside them and by the mods,
+	 * one copy of each library.
 	 *
-	 * @param broken gets each jar whose copy of a library no other copy can stand in for, with the reason
+	 * @param broken gets each mod whose copy of a library no other copy can stand in for, with the reason
 	 */
 	public List<Library> libraries(List<Candidate> loaded, Map<Candidate, String> broken) {
-		Set<Candidate> alive = new HashSet<>(loaded);
-		NestedJars.Selection<Library> selection = NestedJars.select(bundled.stream()
-				.filter(found -> kept.contains(found.handle().path()) || alive.contains(found.handle().parent())).toList());
+		NestedJars.Selection<Library> selection = select(loaded);
 		selection.unmet().forEach(one -> {
 			Candidate parent = one.request().handle().parent();
-			if (alive.contains(parent)) broken.putIfAbsent(parent, one.reason());
-			else unmet.add(one.reason()); // no mod to leave out for it
+			if (parent != null) broken.putIfAbsent(parent, one.reason());
 		});
 		Set<Path> seen = new HashSet<>();
-		Stream<Library> own = Stream.concat(languages().stream().map(Language::jar), carriers.stream()).map(path -> new Library(path, null));
+		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.stream()).map(path -> new Library(path, null));
 		return Stream.concat(own, selection.chosen().stream().map(NestedJars.Found::handle)).filter(library -> seen.add(library.path())).toList();
 	}
 }

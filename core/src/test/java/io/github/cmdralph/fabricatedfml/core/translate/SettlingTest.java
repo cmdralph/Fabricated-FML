@@ -53,7 +53,7 @@ class SettlingTest {
 	}
 
 	private Settling.Outcome settle(String... off) throws Exception {
-		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), discovery.loaders());
+		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), TestPlatform.PLATFORM.loaders());
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
 		try (JarPool pool = new JarPool()) {
 			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(off), (mods, checked, libraries, ids) -> {
@@ -91,8 +91,13 @@ class SettlingTest {
 
 	/** A library with the language {@code kotlin} 2, and {@code classes}. */
 	private static TestJars language(byte[]... classes) {
+		return language("2", classes);
+	}
+
+	private static TestJars language(String version, byte[]... classes) {
 		String loader = "lang/Loader";
-		TestJars jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\nImplementation-Version: 2\r\n\r\n")
+		TestJars jar = TestJars.create()
+				.text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\nImplementation-Version: " + version + "\r\n\r\n")
 				.text("META-INF/services/api.Language", "lang.Loader")
 				.bytes(loader + ".class", TranslationFixture.type(loader, "api/Base", null, writer -> {
 					MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
@@ -121,7 +126,102 @@ class SettlingTest {
 		assertEquals(List.of("served"), loaded(outcome));
 		assertEquals("newer needs the language loader kotlin 3 or later, but 2 is there", disabled(outcome).get("newer"));
 		assertEquals("other needs the language loader scala, which is not available", disabled(outcome).get("other"));
-		assertEquals(List.of(discovery.languages().get(0).jar()), outcome.libraries().stream().map(Discovery.Library::path).toList());
+		assertEquals(List.of(discovery.languages(outcome.resolution().loaded()).get(0).jar()), outcome.libraries().stream().map(Discovery.Library::path).toList());
+	}
+
+	/** A jar that bundles one version of the library {@code artifact}, asking for it in {@code range}. */
+	private static TestJars bundling(TestJars jar, String artifact, String version, String range, TestJars inner) throws IOException {
+		String entry = "{\"identifier\": {\"group\": \"lib\", \"artifact\": \"" + artifact + "\"}, \"version\": {\"range\": \"" + range
+				+ "\", \"artifactVersion\": \"" + version + "\"}, \"path\": \"inner.jar\"}";
+		return jar.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + entry + "]}").bytes("inner.jar", inner.toBytes());
+	}
+
+	private static TestJars container() {
+		return TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\n\r\n");
+	}
+
+	private static TestJars stdlib(String version) {
+		return TestJars.create().text("is/stdlib", version);
+	}
+
+	/** A mod that will be left out: its class extends one that isn't there. */
+	private static TestJars broken(String id) {
+		return extending(id, "gone/Base");
+	}
+
+	private List<String> warnings(Settling.Outcome outcome) {
+		return discovery.warnings(outcome.resolution().loaded());
+	}
+
+	@Test
+	void aModThatIsNotLoadedHasNoSayInTheVersionOfALibrary() throws Exception {
+		TestJars language = bundling(language(), "stdlib", "2.4", "[2.4,)", stdlib("2.4"));
+		add("kotlin", language);
+		add("off_a", bundling(TranslationFixture.mod("off_a", ""), "stdlib", "2.4", "[2.4,2.5)", stdlib("2.4")));
+		add("off_b", bundling(TranslationFixture.mod("off_b", ""), "stdlib", "2.4", "[2.4,2.4.99]", stdlib("2.4")));
+		add("wanted", bundling(TranslationFixture.mod("wanted", ""), "stdlib", "2.5", "[2.5,)", stdlib("2.5")));
+		Settling.Outcome outcome = settle("off_a", "off_b");
+		assertEquals(List.of("wanted"), loaded(outcome));
+		assertEquals(List.of(), warnings(outcome));
+	}
+
+	@Test
+	void aModThatIsTurnedOffHasNoSayInTheVersionOfALanguage() throws Exception {
+		add("kff", bundling(container(), "kfflang", "6", "[6,)", language("6")));
+		add("off_a", bundling(TranslationFixture.mod("off_a", ""), "kfflang", "5", "[5,6)", language("5")));
+		add("off_b", bundling(TranslationFixture.mod("off_b", ""), "kfflang", "5", "[5,5.99]", language("5")));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[6,)\""));
+		Settling.Outcome outcome = settle("off_a", "off_b");
+		assertEquals(List.of("user"), loaded(outcome));
+		assertEquals(List.of(), warnings(outcome));
+	}
+
+	/** Whether a mod loads is only known once it is translated, so the language is chosen with the mods. */
+	@Test
+	void aModThatIsLeftOutHasNoSayInTheVersionOfALanguage() throws Exception {
+		add("kotlin", language("2"));
+		add("broken", bundling(broken("broken"), "language", "3", "[3,)", language("3")));
+		add("older", TranslationFixture.mod("older", "modLoader = \"kotlin\"\nloaderVersion = \"[2,3)\""));
+		add("newer", TranslationFixture.mod("newer", "modLoader = \"kotlin\"\nloaderVersion = \"[3,)\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("older"), loaded(outcome));
+		assertEquals("newer needs the language loader kotlin 3 or later, but 2 is there", disabled(outcome).get("newer"));
+		assertEquals(List.of(), warnings(outcome));
+	}
+
+	@Test
+	void aModThatLoadsBringsItsLanguageForItselfAndOthers() throws Exception {
+		add("bundles", bundling(TranslationFixture.mod("bundles", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""), "language", "2", "[2,)", language()));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("bundles", "user"), loaded(outcome).stream().sorted().toList());
+	}
+
+	/** The newer copy is dropped, so the older one and the language it brings are what is there, in whatever order. */
+	@Test
+	void theLanguageOfTheCopyThatIsUsedCounts() throws Exception {
+		TestJars older = bundling(TranslationFixture.mod("lib", ""), "language", "2", "[2,)", language("2"));
+		TestJars newer = bundling(TranslationFixture.mod("lib", "", TranslationFixture.type("lib/Main", "gone/Base", "Lapi/Mod;", writer -> { }))
+				.text(TestPlatform.METADATA, TestPlatform.toml("lib", "").replace("version = \"1.0\"", "version = \"2.0\"")), "language", "3", "[3,)",
+				language("3"));
+		for (List<String> order : List.of(List.of("older", "newer"), List.of("newer", "older"))) {
+			discovery = new Discovery(TestPlatform.PLATFORM, cache);
+			for (String name : order) add(name, name.equals("older") ? older : newer);
+			add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,3)\""));
+			Settling.Outcome outcome = settle();
+			assertEquals(List.of("lib", "user"), loaded(outcome).stream().sorted().toList(), order.toString());
+			assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
+		}
+	}
+
+	@Test
+	void aWarningIsOnlyAboutWhatIsUsed() throws Exception {
+		add("kotlin", bundling(language(), "stdlib", "2.4", "[2.4,2.5)", stdlib("2.4")));
+		add("gone", bundling(broken("gone"), "stdlib", "2.5", "[2.5,)", stdlib("2.5")));
+		add("fine", TranslationFixture.mod("fine", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("fine"), loaded(outcome));
+		assertEquals(List.of(), warnings(outcome));
 	}
 
 	/** A language's jar has no mod it belongs to; a mod with other copies of its classes must still be told about them. */

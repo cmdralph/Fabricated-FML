@@ -30,6 +30,7 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
 /**
  * The mod languages that jars bring, as the platform's {@code ServiceLoader} would find them among its libraries, but
@@ -57,7 +58,11 @@ final class ModLanguages {
 	}
 
 	/** @param bundled how a jar bundles it; null for one in the mods folder */
-	record Offer(Discovery.Language language, NestedJars.Found<Path> bundled) {
+	record Offer(Discovery.Language language, NestedJars.Found<Discovery.Library> bundled) {
+		/** The mod that brings it, without which it isn't there; null where no mod does. */
+		Candidate parent() {
+			return bundled == null ? null : bundled.handle().parent();
+		}
 	}
 
 	/** One language of each name, and what there is to say about the others. */
@@ -239,12 +244,13 @@ final class ModLanguages {
 	 */
 	static Choice choose(List<Offer> offers, Set<String> builtIn) {
 		List<String> warnings = new ArrayList<>();
-		NestedJars.Selection<Path> copies = NestedJars.select(offers.stream().map(Offer::bundled).filter(one -> one != null).distinct().toList());
+		NestedJars.Selection<Discovery.Library> copies = NestedJars.select(offers.stream().map(Offer::bundled).filter(one -> one != null).distinct().toList());
 		copies.unmet().forEach(unmet -> warnings.add(unmet.reason()));
-		Set<Path> used = copies.chosen().stream().map(NestedJars.Found::handle).collect(Collectors.toSet());
+		Set<Path> used = copies.chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
 		Map<String, List<Discovery.Language>> byName = offers.stream()
-				.filter(offer -> offer.bundled() == null || used.contains(offer.bundled().handle()))
-				.sorted(Comparator.<Offer, Boolean>comparing(offer -> offer.bundled() != null).thenComparing(offer -> offer.language().source()))
+				.filter(offer -> offer.bundled() == null || used.contains(offer.language().jar()))
+				.sorted(Comparator.<Offer, Boolean>comparing(offer -> offer.bundled() != null).thenComparing(offer -> offer.language().source())
+						.thenComparing(offer -> offer.language().jar()))
 				.map(Offer::language)
 				.collect(Collectors.groupingBy(Discovery.Language::name, TreeMap::new, Collectors.toList()));
 		List<Discovery.Language> chosen = new ArrayList<>();

@@ -117,7 +117,7 @@ class ModLanguagesTest {
 	}
 
 	private List<String> languages() {
-		return discovery.languages().stream().map(one -> one.name() + " " + one.version() + " from " + one.source()).toList();
+		return discovery.languages(all()).stream().map(one -> one.name() + " " + one.version() + " from " + one.source()).toList();
 	}
 
 	private List<String> ids() {
@@ -148,8 +148,8 @@ class ModLanguagesTest {
 		add("kotlin.jar", library("kotlin", "2.5").text("is/language", ""));
 		assertEquals(List.of(), reasons());
 		assertEquals(List.of("kotlin 2.5 from kotlin.jar"), languages());
-		assertEquals(Map.of("javafml", "3", "kotlin", "2.5"), discovery.loaders());
-		Discovery.Language language = discovery.languages().get(0);
+		assertEquals(Map.of("javafml", "3", "kotlin", "2.5"), discovery.loaders(all()));
+		Discovery.Language language = discovery.languages(all()).get(0);
 		assertEquals("lang.Loader", language.provider());
 		assertEquals("2.5", language.packageVersion());
 		assertEquals(List.of("lang"), language.packages());
@@ -162,7 +162,7 @@ class ModLanguagesTest {
 	void aVersionWrittenIntoTheClassGoesBeforeTheManifests() throws IOException {
 		add("kotlin.jar", library("kotlin", "2.5").bytes("lang/Loader.class", type("lang/Loader", "kotlin", "7")));
 		assertEquals(List.of("kotlin 7 from kotlin.jar"), languages());
-		assertEquals("2.5", discovery.languages().get(0).packageVersion());
+		assertEquals("2.5", discovery.languages(all()).get(0).packageVersion());
 	}
 
 	/** As Kotlin for Forge is made: a jar that only carries the language, its libraries and a mod. */
@@ -188,7 +188,8 @@ class ModLanguagesTest {
 		assertEquals(List.of(), reasons());
 		assertEquals(List.of("outer"), ids());
 		assertEquals(List.of("inner 1 from outer.jar > other.jar", "klf 2 from klf.jar"), languages());
-		assertEquals(List.of("?", "language", "stdlib"), classPath(List.of(), new HashMap<>()));
+		assertEquals(List.of("?", "language", "stdlib"), classPath(all(), new HashMap<>()));
+		assertEquals(List.of("language", "stdlib"), classPath(List.of(), new HashMap<>()));
 	}
 
 	/** The platform looks for languages only among its libraries, so these don't bring one. */
@@ -209,7 +210,7 @@ class ModLanguagesTest {
 		Discovery alone = new Discovery(TestPlatform.PLATFORM, cache);
 		Path file = jar.write(folder.resolve("broken.jar"));
 		alone.add(file);
-		assertEquals(List.of(), alone.languages());
+		assertEquals(List.of(), alone.languages(List.of()));
 		assertEquals(List.of(), alone.libraries(List.of(), new HashMap<>()));
 		return alone.refused().get(0).reason();
 	}
@@ -356,7 +357,7 @@ class ModLanguagesTest {
 		add("new.jar", library("kotlin", "1.10").text("is/new", ""));
 		assertEquals(List.of("kotlin 1.10 from new.jar"), languages());
 		assertEquals(List.of("new"), classPath(List.of(), new HashMap<>()));
-		assertEquals(List.of("The mod language kotlin is in new.jar (1.10, which is used) and in old.jar (1.9)"), discovery.warnings());
+		assertEquals(List.of("The mod language kotlin is in new.jar (1.10, which is used) and in old.jar (1.9)"), discovery.warnings(all()));
 	}
 
 	@Test
@@ -372,9 +373,9 @@ class ModLanguagesTest {
 		add("java.jar", library("javafml", "99").text("is/java", ""));
 		assertEquals(List.of(), reasons());
 		assertEquals(List.of(), languages());
-		assertEquals(Map.of("javafml", "3"), discovery.loaders());
+		assertEquals(Map.of("javafml", "3"), discovery.loaders(all()));
 		assertEquals(List.of(), classPath(List.of(), new HashMap<>()));
-		assertEquals(List.of("java.jar brings the mod language javafml, which the platform has itself: that one is used"), discovery.warnings());
+		assertEquals(List.of("java.jar brings the mod language javafml, which the platform has itself: that one is used"), discovery.warnings(all()));
 	}
 
 	/** Of one library's copies the platform takes one, whatever languages the others bring. */
@@ -386,18 +387,20 @@ class ModLanguagesTest {
 		add("b.jar", mod("mod_b", "").text(BUNDLE, "{\"jars\": [" + entry("language", "2.0", "[2,)") + "]}").bytes("META-INF/jars/language.jar", current));
 		assertEquals(List.of("kotlin 2 from b.jar > language.jar"), languages());
 		assertEquals(List.of("current"), classPath(all(), new HashMap<>()));
-		assertTrue(discovery.warnings().stream().anyMatch(warning -> warning.startsWith("a.jar > language.jar asks for lib:language")),
-				discovery.warnings().toString());
+		assertTrue(discovery.warnings(all()).stream().anyMatch(warning -> warning.startsWith("a.jar > language.jar asks for lib:language")),
+				discovery.warnings(all()).toString());
 	}
 
-	/** A language is there for every mod, so what it came with can't leave with the mod that brought it. */
+	// What a mod bundles goes with it, its language too; what a language jar that is no mod bundles is always there.
 	@Test
-	void whatCameWithALanguageStaysWhenItsModIsLeftOut() throws IOException {
+	void whatCameWithAModThatIsLeftOutGoesWithIt() throws IOException {
 		add("user.jar", bundling(mod("user", ""), Map.of("language", library("kotlin", "1").text("is/language", ""), "stdlib",
 				TestJars.create().text("is/stdlib", ""))));
-		add("plain.jar", bundling(mod("plain", ""), Map.of("own", TestJars.create().text("is/own", ""))));
-		assertEquals(List.of("language", "stdlib"), classPath(List.of(), new HashMap<>()));
-		assertEquals(List.of("language", "own", "stdlib"), classPath(all(), new HashMap<>()));
+		add("own.jar", bundling(library("own", "1").text("is/own", ""), Map.of("helper", TestJars.create().text("is/helper", ""))));
+		assertEquals(List.of("own 1 from own.jar"), discovery.languages(List.of()).stream()
+				.map(one -> one.name() + " " + one.version() + " from " + one.source()).toList());
+		assertEquals(List.of("own", "helper"), classPath(List.of(), new HashMap<>()));
+		assertEquals(List.of("language", "own", "helper", "stdlib"), classPath(all(), new HashMap<>()));
 	}
 
 	@Test
@@ -409,8 +412,8 @@ class ModLanguagesTest {
 		Map<Candidate, String> broken = new HashMap<>();
 		assertEquals(List.of("?", "?", "new"), classPath(List.of(), broken));
 		assertEquals(Map.of(), broken);
-		assertEquals(1, discovery.warnings().size());
-		assertTrue(discovery.warnings().get(0).startsWith("klf.jar > stdlib.jar asks for lib:stdlib"), discovery.warnings().get(0));
+		assertEquals(1, discovery.warnings(all()).size());
+		assertTrue(discovery.warnings(all()).get(0).startsWith("klf.jar > stdlib.jar asks for lib:stdlib"), discovery.warnings(all()).get(0));
 	}
 
 	@Test
@@ -428,7 +431,7 @@ class ModLanguagesTest {
 		writer.visitEnd();
 		add("calls.jar", library("calls", "1").bytes("lang/Container.class", writer.toByteArray()));
 		add("plain.jar", library("plain", "1"));
-		Path calls = discovery.languages().get(0).jar();
+		Path calls = discovery.languages(all()).get(0).jar();
 		Path overlay = LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build");
 		try (ZipFile zip = new ZipFile(overlay.toFile())) {
 			assertEquals(List.of("lang/Container.class"), zip.stream().map(one -> one.getName()).filter(one -> one.endsWith(".class")).toList());
@@ -437,6 +440,6 @@ class ModLanguagesTest {
 		}
 		assertEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build"));
 		assertTrue(Files.isRegularFile(overlay));
-		assertNull(LanguageOverlay.of(discovery.languages().get(1).jar(), TestPlatform.PLATFORM, cache, "build"));
+		assertNull(LanguageOverlay.of(discovery.languages(all()).get(1).jar(), TestPlatform.PLATFORM, cache, "build"));
 	}
 }
