@@ -178,6 +178,13 @@ class TestModChecksTest(unittest.TestCase):
             files["report"][-1] = "[DISABLED] ffmlbroken_dep: unreadable"
         self.assertEqual(["broken-dep", "broken-not-run"], self.check("broken", ran))
 
+    def test_the_mod_in_its_own_language_is_shown_to_run(self):
+        def good(files):
+            files["out"] += ["[ffmlin_lang] PASS constructed", "[ffmlin_lang] PASS item", "[ffmlin_lang] DONE"]
+            files["report"].append("Mod language: ffmllang 1 (ffmllang-1+26.3.jar)")
+        self.assertEqual([], self.check("language", good))
+        self.assertEqual(["language-used", "language-constructed", "language-item"], self.check("language"))
+
     def test_a_retranslation_fails(self):
         def translate(files):
             files["report"][0] = "Translated: 1"

@@ -1,0 +1,19 @@
+modLoader="ffmllang"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlin_lang"
+version="1"
+displayName="FFML In Its Own Language"
+description="Written in the test mod language, which its own loader makes."
+
+[[dependencies.ffmlin_lang]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmlin_lang]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"

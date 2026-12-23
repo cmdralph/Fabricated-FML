@@ -1,9 +1,10 @@
-// The test mods of one Minecraft version: ffmltest, one that needs a Fabric mod, and three broken ones that the translator
-// has to disable.
+// The test mods of one Minecraft version: ffmltest, one that needs a Fabric mod, three broken ones that the translator
+// has to disable, and a mod language of its own with a mod written in it.
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/src"
-def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep']
+def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep',
+		language: 'ffmllang', inLanguage: 'ffmlin_lang']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
@@ -44,6 +45,12 @@ otherMods.each { setName, id ->
 	}
 	tasks.named('assemble') { dependsOn jar }
 }
+
+// A library and no mod, which is what makes the platform look for a language in it.
+tasks.named('languageJar', Jar) {
+	manifest { attributes('FMLModType': 'LIBRARY', 'Implementation-Version': '1') }
+}
+sourceSets.inLanguage.compileClasspath = sourceSets.language.output + sourceSets.inLanguage.compileClasspath
 
 // Ahead of the game, so that the stand-in is the class javac sees.
 sourceSets.brokenLink.compileClasspath = sourceSets.linkStub.output + sourceSets.brokenLink.compileClasspath
