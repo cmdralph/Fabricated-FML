@@ -61,8 +61,8 @@ final class ServerEventsCheck {
 	static void check(ServerLevel level, BlockPos pos) {
 		running = true;
 		try {
-			Checks.report("spawning", level, spawning(level, pos));
-			Checks.report("blocks", level, blocks(level, pos));
+			Checks.run("spawning", level, () -> spawning(level, pos));
+			Checks.run("blocks", level, () -> blocks(level, pos));
 		} finally {
 			running = false;
 			kept = null;

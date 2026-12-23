@@ -113,14 +113,14 @@ final class WorldCheck {
 		running = true;
 
 		try {
-			Checks.report("anvil", level, anvil(level, pos, player));
-			Checks.report("enchant", level, enchant(level, player));
-			Checks.report("brewing", level, brewing(level, pos));
-			Checks.report("remainder", level, remainder());
-			Checks.report("containers", level, containers(level, pos));
-			Checks.report("chunk", level, chunk(level, pos));
-			Checks.report("structure", level, structure(level, pos));
-			Checks.report("wrapped", level, wrapped(level));
+			Checks.run("anvil", level, () -> anvil(level, pos, player));
+			Checks.run("enchant", level, () -> enchant(level, player));
+			Checks.run("brewing", level, () -> brewing(level, pos));
+			Checks.run("remainder", level, () -> remainder());
+			Checks.run("containers", level, () -> containers(level, pos));
+			Checks.run("chunk", level, () -> chunk(level, pos));
+			Checks.run("structure", level, () -> structure(level, pos));
+			Checks.run("wrapped", level, () -> wrapped(level));
 		} finally {
 			running = false;
 			Players.clear(level, pos);

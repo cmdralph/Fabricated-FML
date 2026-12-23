@@ -41,10 +41,14 @@ final class BowCheck {
 	}
 
 	static void check(ServerLevel level, BlockPos pos) {
-		AbstractSkeleton skeleton = (AbstractSkeleton) mob(level, "skeleton", pos);
-		Pillager pillager = (Pillager) mob(level, "pillager", pos.above(3));
+		Checks.run("bows", level, () -> bows(level, pos));
+		Checks.run("owner", level, () -> owner(level, pos));
+	}
+
+	private static @Nullable String bows(ServerLevel level, BlockPos pos) {
+		AbstractSkeleton skeleton = skeleton(level, pos);
+		Pillager pillager = (Pillager) Checks.withMonsters(level, () -> mob(level, "pillager", pos.above(3)));
 		SnowGolem golem = (SnowGolem) mob(level, "snow_golem", pos);
-		skeleton.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BOW.get()));
 		pillager.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CROSSBOW.get()));
 		golem.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BOW.get()));
 		skeleton.setTarget(pillager);
@@ -52,12 +56,21 @@ final class BowCheck {
 		pillager.setTarget(skeleton);
 		String problem = draws(skeleton, new RangedBowAttackGoal<>(skeleton, 1, 20, 15));
 		if (problem == null) problem = draws(golem, new RangedBowAttackGoal<>(golem, 1, 20, 15));
-		Checks.report("bows", level, problem == null ? draws(pillager, new RangedCrossbowAttackGoal<>(pillager, 1, 8)) : problem);
+		return problem == null ? draws(pillager, new RangedCrossbowAttackGoal<>(pillager, 1, 8)) : problem;
+	}
 
+	private static @Nullable String owner(ServerLevel level, BlockPos pos) {
+		AbstractSkeleton skeleton = skeleton(level, pos);
 		skeleton.getMainHandItem().hurtAndBreak(1, skeleton, EquipmentSlot.MAINHAND);
 		LivingEntity owner = BOW.get().owner;
-		Checks.report("owner", level, owner == skeleton ? null : "the bow of " + skeleton + " was worn down by " + owner);
 		BOW.get().owner = null;
+		return owner == skeleton ? null : "the bow of " + skeleton + " was worn down by " + owner;
+	}
+
+	private static AbstractSkeleton skeleton(ServerLevel level, BlockPos pos) {
+		AbstractSkeleton skeleton = (AbstractSkeleton) Checks.withMonsters(level, () -> mob(level, "skeleton", pos));
+		skeleton.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BOW.get()));
+		return skeleton;
 	}
 
 	private static Mob mob(ServerLevel level, String name, BlockPos pos) {

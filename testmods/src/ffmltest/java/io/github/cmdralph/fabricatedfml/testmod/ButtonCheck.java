@@ -24,7 +24,7 @@ public final class ButtonCheck {
 	}
 
 	public static void check(Level level) {
-		Checks.report("button", level, problem());
+		Checks.run("button", level, () -> problem());
 	}
 
 	private static @Nullable String problem() {

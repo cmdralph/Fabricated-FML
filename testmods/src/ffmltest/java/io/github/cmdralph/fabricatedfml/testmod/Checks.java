@@ -7,6 +7,7 @@ import io.netty.buffer.Unpooled;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -60,6 +61,18 @@ public final class Checks {
 		} else {
 			LOGGER.error("[ffmltest] FAIL {}: {} ({})", check, problem, side);
 		}
+	}
+
+	/** Makes a check and reports what it found. One that ends with an exception fails and leaves the others to run. */
+	static void run(String check, Level level, Supplier<@Nullable String> work) {
+		String problem;
+		try {
+			problem = work.get();
+		} catch (RuntimeException | LinkageError e) {
+			LOGGER.error("[ffmltest] {} ended early", check, e);
+			problem = "it ended with " + e;
+		}
+		report(check, level, problem);
 	}
 
 	/** The line a run goes on to, whatever the checks found. */
@@ -162,7 +175,7 @@ public final class Checks {
 		} else if (!book.copy().isOpen(shelf) || book.isFiltering(shelf) || book.isOpen(RecipeBookType.CRAFTING)) {
 			problem = "opening the recipe book " + shelf + " was not remembered for it alone";
 		} else if (level instanceof ServerLevel server) {
-			problem = wave(server, raider);
+			problem = withMonsters(server, () -> wave(server, raider));
 		}
 		report("enums", level, problem);
 	}
@@ -173,8 +186,6 @@ public final class Checks {
 
 	/** Null if a raid's first wave brings the one raider that the added type asks for. */
 	private static @Nullable String wave(ServerLevel level, Raid.RaiderType added) {
-		Difficulty before = level.getDifficulty();
-		level.getServer().setDifficulty(Difficulty.NORMAL, true); // on peaceful the game makes no raider
 		BlockPos center = level.getRespawnData().pos();
 		Raid raid = new Raid(center, Difficulty.NORMAL);
 		raid.spawnGroup(level, center);
@@ -182,10 +193,20 @@ public final class Checks {
 		long supplied = raiders.stream().filter(raider -> raider.getType() == TestEnums.illusioner()).count();
 		raiders.forEach(Raider::discard);
 		raid.stop();
-		level.getServer().setDifficulty(before, true);
 		return supplied == 1 ? null
 				: "a raid's first wave has " + supplied + " of the illusioner that " + added + " asks for, of "
 						+ raiders.size() + " raiders";
+	}
+
+	/** On peaceful, as the test worlds are, the game makes no monster. */
+	static <T> T withMonsters(ServerLevel level, Supplier<T> work) {
+		Difficulty before = level.getDifficulty();
+		level.getServer().setDifficulty(Difficulty.NORMAL, true);
+		try {
+			return work.get();
+		} finally {
+			level.getServer().setDifficulty(before, true);
+		}
 	}
 
 	private static Identifier id(String path) {

@@ -99,13 +99,13 @@ final class LivingCheck {
 		running = true;
 
 		try {
-			Checks.report("sleeping", level, sleeping(level, pos));
-			Checks.report("effects", level, effects(level, pos));
-			Checks.report("swimming", level, swimming(level, pos));
-			Checks.report("gliding", level, gliding(level, pos));
-			Checks.report("boat", level, boat(level, pos));
-			Checks.report("fishing", level, fishing(level, pos));
-			Checks.report("picking", level, picking(level, pos));
+			Checks.run("sleeping", level, () -> sleeping(level, pos));
+			Checks.run("effects", level, () -> effects(level, pos));
+			Checks.run("swimming", level, () -> swimming(level, pos));
+			Checks.run("gliding", level, () -> gliding(level, pos));
+			Checks.run("boat", level, () -> boat(level, pos));
+			Checks.run("fishing", level, () -> fishing(level, pos));
+			Checks.run("picking", level, () -> picking(level, pos));
 		} finally {
 			running = false;
 			allowSleep = false;

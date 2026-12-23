@@ -56,7 +56,7 @@ final class WorldGenCheck {
 	}
 
 	static void check(ServerLevel level) {
-		Checks.report("worldgen", level, problem(level));
+		Checks.run("worldgen", level, () -> problem(level));
 	}
 
 	private static @Nullable String problem(ServerLevel level) {

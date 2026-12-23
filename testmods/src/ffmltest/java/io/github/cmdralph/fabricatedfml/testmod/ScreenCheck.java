@@ -120,8 +120,8 @@ public final class ScreenCheck {
 				silencedResult = minecraft.getSoundManager().play(SILENCED);
 				minecraft.getSoundManager().play(REPLACED);
 				minecraft.getSoundManager().play(STREAM);
-				Checks.report("digging", level, digging(minecraft));
-				Checks.report("search", level, search(minecraft, level));
+				Checks.run("digging", level, () -> digging(minecraft));
+				Checks.run("search", level, () -> search(minecraft, level));
 			}
 			case OPEN -> {
 				under = new ProbeScreen("under");
@@ -129,13 +129,13 @@ public final class ScreenCheck {
 				ScreenVersion.open(minecraft, under, over);
 			}
 			case LOOK -> {
-				Checks.report("screen", level, screens());
+				Checks.run("screen", level, () -> screens());
 				ScreenVersion.close(minecraft);
 			}
 			case END -> {
-				Checks.report("pip", level, pictures());
-				Checks.report("pools", level, pools(minecraft));
-				Checks.report("sound", level, sounds());
+				Checks.run("pip", level, () -> pictures());
+				Checks.run("pools", level, () -> pools(minecraft));
+				Checks.run("sound", level, () -> sounds());
 				minecraft.getSoundManager().stop(SUBSTITUTE);
 				minecraft.getSoundManager().stop(STREAM);
 				Checks.report("input", level, moved ? null : "the player's input was read without the event");
