@@ -117,6 +117,7 @@ public final class Scenario {
 		Push.check(level, start.south(2 * APART));
 		ServerEventsCheck.check(level, start.south(3 * APART));
 		DrownCheck.check(level, start.south(3 * APART));
+		BowCheck.check(level, start.south(3 * APART));
 		WorldGenCheck.check(level);
 		onProbe = drop(level, start);
 		onStone = drop(level, start.south(APART));
