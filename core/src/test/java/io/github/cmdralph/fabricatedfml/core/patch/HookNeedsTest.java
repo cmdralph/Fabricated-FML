@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
 
 class HookNeedsTest {
 	private static HookClashes.Clash clash(String at, String mod) {
@@ -117,6 +118,51 @@ class HookNeedsTest {
 		}, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
 		List<HookClashes.Clash> clashes = List.of(clash("g/World#a()V", "a"));
 		assertEquals(clashes, HookNeeds.extend(clashes, none));
+	}
+
+	/** A library with a hook for each of the two methods of game.Level, and this file of what hooks rely on. */
+	private static GamePatches hooked(Map<String, List<String>> groups) {
+		byte[] game = MixinFixture.classes(
+				"package game; public class Level { public static int first() { return 1; } public static int second() { return 2; } }")
+				.get("game/Level");
+		byte[] platform = MixinFixture.classes(
+				"package game; public class Level { public static int first() { return 10; } public static int second() { return 20; } }")
+				.get("game/Level");
+		Map<String, byte[]> files = Map.of(ClassRecipes.HOOKS + "game/Level" + ClassRecipes.SUFFIX,
+				TestRecipes.file(game, platform, List.of("first()I", "second()I")), GamePatches.NEEDS,
+				needs(groups).getBytes(StandardCharsets.UTF_8));
+		return new GamePatches(files.keySet(), files::get, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+	}
+
+	@Test
+	void whatAMixedClassBringsComesWithAllItReliesOnButNothingThatStaysTheGames() throws IOException {
+		Map<String, List<String>> groups = new LinkedHashMap<>();
+		groups.put("game/Level#first()I", List.of("game/Stack#push()V game/Stack#other()V"));
+		groups.put("game/Stack#push()V", List.of("game/Stack#<init>()V", "game/Level#first()I"));
+		groups.put("game/Stack#other()V", List.of("game/Far#far()V"));
+		groups.put("game/Level#second()I", List.of("game/Gone#only()V"));
+
+		Map<String, Set<String>> wanted = PatchedGame.wanted(hooked(groups), Map.of(), Set.of("game/Level"),
+				Map.of("game/Level", Set.of("second()I"), "game/Stack", Set.of("other()V")));
+
+		assertEquals(Map.of("game/Level", Set.of("first()I"), "game/Stack", Set.of("<init>()V", "push()V")), wanted);
+	}
+
+	@Test
+	void whatTheSeamsBringIsKeptBesideWhatAMixedClassReliesOn() throws IOException {
+		Map<String, Set<String>> wanted = PatchedGame.wanted(hooked(Map.of("game/Level#first()I", List.of("game/Stack#push()V"))),
+				Map.of("game/Stack", Set.of("pop()V")), Set.of("game/Level"), Map.of());
+		assertEquals(Map.of("game/Level", Set.of("first()I", "second()I"), "game/Stack", Set.of("pop()V", "push()V")), wanted);
+	}
+
+	@Test
+	void theFileIsNotReadWhereNoMixinBringsAHook() throws IOException {
+		GamePatches patches = new GamePatches(List.of(GamePatches.NEEDS), name -> {
+			throw new AssertionError("read " + name);
+		}, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		Map<String, Set<String>> seams = Map.of("game/Level", Set.of("first()I"));
+		assertEquals(seams, PatchedGame.wanted(patches, seams, Set.of(), Map.of()));
+		assertEquals(seams, PatchedGame.wanted(patches, seams, Set.of("game/Other"), Map.of()));
 	}
 
 	@Test

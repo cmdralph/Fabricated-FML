@@ -16,7 +16,8 @@ final class HookGame {
 
 	/** The events, each a plain subclass of the bus's. */
 	private static final String[] PLAIN = {"Write", "Read", "Helper", "Push", "Pop", "CacheFill", "CacheUse", "MarkOne", "MarkTwo", "Enter",
-			"Leave", "Set", "Record", "Lookup", "Count", "A", "B", "Tag", "Depth", "Capture", "Change", "Receive", "Menu", "Heard", "Marked"};
+			"Leave", "Set", "Record", "Lookup", "Count", "A", "B", "Tag", "Depth", "Capture", "Change", "Receive", "Menu", "Heard", "Marked",
+			"Make", "MakeOther", "Use"};
 
 	private static String post(String event) {
 		return "net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event." + event + "Event());";
@@ -224,6 +225,26 @@ final class HookGame {
 				+	private String note;
 				+	public int depth;
 				+	private boolean capturing;
+				+	private String made;
+
+					public void make() {
+				+		%s
+				+		fillMade();
+					}
+
+					public void makeOther() {
+				+		%s
+				+		fillMade();
+					}
+				+
+				+	private void fillMade() {
+				+		this.made = "x";
+				+	}
+
+					public void use() {
+				+		%s
+				+		Object got = this.made;
+					}
 
 					public void write() {
 				+		%s
@@ -409,7 +430,7 @@ final class HookGame {
 				+		net.neoforged.neoforge.common.Hooks.loot();
 					}
 				}
-				""".formatted(post("Write"), post("Read"), post("Helper"), post("Push"), post("Pop"), post("CacheFill"), post("CacheUse"),
+				""".formatted(post("Make"), post("MakeOther"), post("Use"), post("Write"), post("Read"), post("Helper"), post("Push"), post("Pop"), post("CacheFill"), post("CacheUse"),
 				post("MarkOne"), post("MarkTwo"), post("Enter"), post("Leave"), post("Set"), post("Record"), post("Lookup"), post("Count"),
 				post("A"), post("B"), post("A"), post("Depth"), post("Heard"), post("Marked"), post("Tag"), post("Receive"), post("Menu"), post("Capture"),
 				post("Change")));

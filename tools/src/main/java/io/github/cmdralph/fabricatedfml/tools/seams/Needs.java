@@ -206,17 +206,37 @@ final class Needs {
 	}
 
 	/**
-	 * What each hook relies on for state, for when one is left out of a launch: groups of other hooks, of each of which one
-	 * has to be there. Who reads a field needs one of those that write it, but each writer that is required or a
+	 * What has to be loaded with each listed method: what {@link #all} says, and every hook of each group it relies on, as
+	 * which of them runs isn't known. Unlike {@link #all}, that follows what an added method writes back to the hooks that
+	 * call it, which without it give an added field no value.
+	 *
+	 * @param groups as {@link #groups} gives them
+	 */
+	Map<Listing.Method, Set<Listing.Method>> together(Map<Listing.Method, Set<Listing.Method>> all, Map<String, List<List<String>>> groups) {
+		Map<Listing.Method, Set<Listing.Method>> together = new TreeMap<>();
+		all.forEach((part, some) -> together.put(part, new TreeSet<>(some)));
+		groups.forEach((hook, some) -> {
+			Set<Listing.Method> with = together.computeIfAbsent(listed.get(hook), key -> new TreeSet<>());
+			some.forEach(group -> group.forEach(member -> with.add(listed.get(member))));
+		});
+		return together;
+	}
+
+	/**
+	 * What each hook relies on, for when one is left out of a launch or loaded by itself: groups of methods, of each of which
+	 * one has to be there. A method the platform adds that isn't always there, as only listed ones call it, is a group of its
+	 * own for each hook that runs it. The other groups are for state, of hooks only. Who reads a field needs one of those that write it, but each writer that is required or a
 	 * constructor of the field's class by itself, as what it makes would lack the value; who turns a flag on for a while
 	 * also needs one of those that read it. Only a hook can be left out: what an added method reads and writes counts for
 	 * the hooks that call it, and for no one else.
 	 *
+	 * @param owned the added methods that are only loaded with what calls them
 	 * @return by hook, as {@code class#name(args)ret}, its groups; all sorted
 	 */
-	Map<String, List<List<String>>> groups() {
+	Map<String, List<List<String>>> groups(Set<Listing.Method> owned) {
 		Map<Listing.Method, Set<Listing.Method>> runBy = runBy();
 		Map<String, Set<List<String>>> groups = new TreeMap<>();
+		owned.forEach(part -> runBy.getOrDefault(part, Set.of()).forEach(hook -> rely(groups, hook, List.of(part))));
 		states.forEach((field, state) -> {
 			if (isCounter(field, state)) return;
 			Map<Listing.Method, Set<String>> readers = byHook(state.reads, runBy, (access, hook) -> true);

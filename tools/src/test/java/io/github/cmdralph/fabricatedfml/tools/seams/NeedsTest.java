@@ -232,9 +232,14 @@ class NeedsTest {
 
 	@Test
 	void whatAnAddedMethodTouchesCountsForTheHooksThatCallIt() {
-		assertEquals(List.of(List.of("put()V")), groups("take()Ljava/lang/String;"));
-		assertNull(groups("put()V"));
+		assertEquals(List.of(List.of("look()Ljava/lang/String;"), List.of("put()V")), groups("take()Ljava/lang/String;"));
 		for (String added : ADDED) assertNull(groups(added), added);
+	}
+
+	@Test
+	void aPrivateHelperIsLoadedWithEachHookThatRunsItAlsoThroughAnother() {
+		assertEquals(List.of(List.of("deeper()V"), List.of("fill()V")), groups("put()V"));
+		assertEquals(List.of(List.of("lookup()Ljava/lang/String;")), groups("useTwo()V"));
 	}
 
 	/**
@@ -262,8 +267,8 @@ class NeedsTest {
 
 	@Test
 	void aCacheOrACounterIsNothingToRelyOn() {
-		assertNull(groups("useOne()V"));
-		assertNull(groups("useTwo()V"));
+		// Each only needs the helper it calls, not the other user of it.
+		assertEquals(List.of(List.of("lookup()Ljava/lang/String;")), groups("useOne()V"));
 		assertNull(groups("deepenOne()V"));
 		assertNull(groups("deepenTwo()V"));
 	}
