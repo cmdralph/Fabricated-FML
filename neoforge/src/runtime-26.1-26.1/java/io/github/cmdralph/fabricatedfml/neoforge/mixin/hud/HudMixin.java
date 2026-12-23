@@ -9,7 +9,6 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.spectator.SpectatorGui;
 import net.minecraft.client.gui.contextualbar.ContextualBarRenderer;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -62,6 +61,9 @@ abstract class HudMixin {
 
 	@Unique
 	private HudLayers ffml$layers;
+	/** Whether the game has drawn air bubbles in this frame; NeoForge asks about more fluids than water. */
+	@Unique
+	private boolean ffml$drewAir;
 
 	@Shadow
 	public void initModdedOverlays() {
@@ -183,15 +185,20 @@ abstract class HudMixin {
 		}
 	}
 
+	@Inject(method = "extractAirBubbles", at = @At(value = "INVOKE", target = HUD + "getAirBubbleYLine(II)I"))
+	private void ffml$drawsAir(CallbackInfo info) {
+		ffml$drewAir = true;
+	}
+
 	@WrapOperation(method = HEALTH, at = @At(value = "INVOKE", target = HUD + "extractAirBubbles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/entity/player/Player;III)V"))
 	private void ffml$air(Gui hud, GuiGraphicsExtractor graphics, Player player, int vehicleHearts, int y, int x, Operation<Void> original) {
 		if (ffml$layers.begin(VanillaGuiLayers.AIR_LEVEL, VanillaGuiLayers.VEHICLE_HEALTH)) {
 			ffml$layers.raiseRight(rightHeight);
+			ffml$drewAir = false;
 			original.call(hud, graphics, player, vehicleHearts, y, x);
 			ffml$layers.lower();
 
-			// As the game asks before it draws them.
-			if (player.isEyeInFluid(FluidTags.WATER) || player.getAirSupply() < player.getMaxAirSupply()) {
+			if (ffml$drewAir) {
 				rightHeight += 10;
 				ffml$layers.tookRight(10);
 			}
