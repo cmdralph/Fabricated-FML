@@ -36,6 +36,8 @@ class OwnSeamsTest {
 	private static Path listing;
 	private static Path hooks;
 	private static Map<String, Set<String>> needed;
+	/** The triggers of each seam, by the same call. */
+	private static final Map<String, List<Object>> TRIGGERS = new TreeMap<>();
 
 	@BeforeAll
 	static void run() throws Exception {
@@ -52,7 +54,7 @@ class OwnSeamsTest {
 		Main.main(new String[] {"hookseams", "--vanilla", vanilla.toString(), "--patched", patched.toString(), "--platform", platform.toString(),
 				"--listing", listing.toString(), "--out", hooks.toString()});
 		needed = needed(write("ours", ours(), Map.of("a", List.of("Shadowing"), "b", List.of("Asking"), "c", List.of("Calling"), "d", List.of("Turning"),
-				"e", List.of("Plain"), "always", List.of("Always"))), "a", "b", "c", "d", "e");
+				"e", List.of("Plain"), "f", List.of("Posting"), "g", List.of("Heard"), "always", List.of("Always"))), "a", "b", "c", "d", "e", "f", "g");
 	}
 
 	private static Map<String, String> ours() {
@@ -71,8 +73,14 @@ class OwnSeamsTest {
 					void ours(Runnable game) { capturing = true; game.run(); capturing = false; }
 				}""");
 		mixin(sources, "Plain", "@Mixin(net.minecraft.World.class) abstract class Plain { Object ours() { return \"x\"; } }");
+		mixin(sources, "Posting", "@Mixin(net.minecraft.World.class) abstract class Posting { void ours() { " + post("A") + " } }");
+		mixin(sources, "Heard", "@Mixin(net.minecraft.World.class) abstract class Heard { void ours() { " + post("Heard") + " } }");
 		mixin(sources, "Always", "@Mixin(net.minecraft.World.class) abstract class Always { @Shadow private String made; Object ours() { return made; } }");
 		return sources;
+	}
+
+	private static String post(String event) {
+		return "net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event." + event + "Event());";
 	}
 
 	private static void mixin(Map<String, String> sources, String name, String text) {
@@ -113,7 +121,7 @@ class OwnSeamsTest {
 			Set<String> own = new TreeSet<>();
 			if (seam.get("methods") instanceof Map<?, ?> map) Json.asList(map.get(WORLD)).forEach(method -> own.add(String.valueOf(method)));
 			methods.put(String.valueOf(seam.get("id")), own);
-			if (!seam.get("id").equals("runtime")) assertEquals(List.of("api/" + seam.get("id")), seam.get("triggers"));
+			TRIGGERS.put(String.valueOf(seam.get("id")), List.copyOf(Json.asList(seam.get("triggers"))));
 		}
 		return methods;
 	}
@@ -141,6 +149,18 @@ class OwnSeamsTest {
 	@Test
 	void aMixinThatReliesOnNoneBringsNone() {
 		assertEquals(Set.of(), needed.get("e"));
+	}
+
+	@Test
+	void aSeamLoadsForWhatTheHandWrittenFileSaysAndForWhatItsMixinsPost() {
+		assertEquals(List.of("api/e"), TRIGGERS.get("e"));
+		assertEquals(List.of("api/f", "net/neoforged/neoforge/event/AEvent"), TRIGGERS.get("f"));
+	}
+
+	/** What the platform listens to itself serves mods that nothing tells of. */
+	@Test
+	void aSeamThatPostsAnEventThePlatformListensToIsAlwaysThere() {
+		assertEquals(List.of(), TRIGGERS.get("g"));
 	}
 
 	@Test

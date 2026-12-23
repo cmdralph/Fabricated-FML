@@ -16,9 +16,9 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 
 /**
- * Writes the {@code seams.json} of the hand-written mixins with the generated hooks each of them relies on: one that asks
- * the platform to note what is placed needs the hooks that note it. The mixins are read as the hooks are, so that both
- * need by the same rules.
+ * Writes the {@code seams.json} of the hand-written mixins with the generated hooks each of them relies on, as one that asks
+ * the platform to note what is placed needs the hooks that note it, and with what in a mod asks for it on this version. The
+ * mixins are read as the hooks are, so that both load by the same rules. The hand-written file says what these can't see.
  */
 public final class OwnSeamsCommand {
 	/** The seam of what our mixins that are always there need. */
@@ -34,10 +34,10 @@ public final class OwnSeamsCommand {
 	 */
 	public static void run(Options options) throws IOException {
 		OwnMixins.Own own = OwnMixins.read(options.paths("ours"));
-		Set<Listing.Method> parts = new TreeSet<>();
-		own.mixins().values().forEach(parts::addAll);
+		Set<Listing.Method> all = new TreeSet<>();
+		own.mixins().values().forEach(all::addAll);
 		HookSeams.Result result = HookSeams.of(HookseamsCommand.game(options, own.classes()), HookseamsCommand.listing(options.path("listing")),
-				HookseamsCommand.files(options.paths("platform")), parts);
+				HookseamsCommand.files(options.paths("platform")), all);
 
 		Map<String, Set<String>> always = always(options.path("hooks"));
 		// Our runtime listens to events and runs the platform's code too, whenever a mod is there.
@@ -47,30 +47,40 @@ public final class OwnSeamsCommand {
 		Map<String, Object> file = parse(options.path("seams"));
 		List<Object> written = new ArrayList<>();
 		Set<String> listed = new TreeSet<>();
-		Map<String, Integer> sizes = new LinkedHashMap<>();
+		Map<String, String> sizes = new LinkedHashMap<>();
 		for (Object one : (List<?>) file.get("seams")) {
 			Map<String, Object> seam = new LinkedHashMap<>();
 			((Map<?, ?>) one).forEach((key, value) -> seam.put(String.valueOf(key), value));
 			Map<String, Set<String>> methods = methods(seam.get("methods"));
+			List<HookSeams.Own> parts = new ArrayList<>();
 			for (Object config : (List<?>) seam.get("configs")) {
 				listed.add(String.valueOf(config));
 				if (!own.mixins().containsKey(String.valueOf(config))) throw new IOException("The seam " + seam.get("id") + " names " + config + ", which isn't there");
-				own.mixins().get(String.valueOf(config)).forEach(part -> add(methods, result.own().get(part)));
+				own.mixins().get(String.valueOf(config)).forEach(part -> parts.add(result.own().get(part)));
 			}
+			parts.forEach(part -> add(methods, part.with()));
 			remove(methods, always);
 			if (!methods.isEmpty()) seam.put("methods", methods);
-			sizes.put(String.valueOf(seam.get("id")), size(methods));
+			// One without triggers is always there.
+			Set<String> triggers = new TreeSet<>();
+			if (seam.get("triggers") instanceof List<?> some) some.forEach(trigger -> triggers.add(String.valueOf(trigger)));
+			if (!triggers.isEmpty()) {
+				parts.forEach(part -> triggers.addAll(part.triggers()));
+				if (parts.stream().anyMatch(HookSeams.Own::always)) triggers.clear();
+			}
+			seam.put("triggers", List.copyOf(triggers));
+			sizes.put(String.valueOf(seam.get("id")), triggers.size() + "/" + size(methods));
 			written.add(seam);
 		}
 		own.mixins().forEach((config, methods) -> {
-			if (!listed.contains(config)) methods.forEach(part -> add(kept, result.own().get(part)));
+			if (!listed.contains(config)) methods.forEach(part -> add(kept, result.own().get(part).with()));
 		});
 		remove(kept, always);
 		kept.keySet().removeIf(type -> !type.startsWith("net/minecraft/") && !type.startsWith("com/mojang/"));
 		if (!kept.isEmpty()) written.add(Map.of("id", ALWAYS, "triggers", List.of(), "methods", kept));
-		sizes.put(ALWAYS, size(kept));
+		sizes.put(ALWAYS, "0/" + size(kept));
 		Files.writeString(options.path("out"), Json.write(Map.of("seams", written), false) + "\n");
-		System.out.println("Hooks our own seams need: " + sizes);
+		System.out.println("Our own seams, with their triggers and the hooks they need: " + sizes);
 	}
 
 	private static Map<String, Set<String>> always(Path hooks) throws IOException {

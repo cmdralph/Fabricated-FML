@@ -36,10 +36,18 @@ final class HookSeams {
 	 * @param silent the methods in which nothing tells what a mod would do about them, with what they use
 	 * @param totals counts for the build's log
 	 * @param needs  as {@link Needs#groups}
-	 * @param own    by a method of our own, the listed ones that have to be there with it, but for those that always are
+	 * @param own    what each method of our own asks for
 	 */
 	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals, Map<String, List<List<String>>> needs,
-			Map<Listing.Method, Set<Listing.Method>> own) {
+			Map<Listing.Method, Own> own) {
+	}
+
+	/**
+	 * @param with     the listed methods that have to be there with it, but for those that always are
+	 * @param triggers what in a mod tells that the method is needed
+	 * @param always   whether it is needed whatever the mods do
+	 */
+	record Own(Set<Listing.Method> with, Set<String> triggers, boolean always) {
 	}
 
 	private final Game game;
@@ -83,7 +91,13 @@ final class HookSeams {
 
 	private Result sort() throws IOException {
 		for (Listing.Method part : listing.methods()) read(part);
-		for (Listing.Method part : own) needs.add(part, game.node(part.owner()), method(game.node(part.owner()), part));
+		Map<Listing.Method, HookTriggers.Found> told = new TreeMap<>();
+		for (Listing.Method part : own) {
+			ClassNode owner = game.node(part.owner());
+			MethodNode method = method(owner, part);
+			needs.add(part, owner, method);
+			told.put(part, hooks.of(HookPoints.of(game, walk, part.owner(), method), owner, method));
+		}
 		readers();
 		Set<Listing.Method> owned = owned();
 		listing.methods().stream().filter(part -> part.kind() == Listing.Kind.ADDED && !owned.contains(part)).forEach(added::add);
@@ -112,12 +126,12 @@ final class HookSeams {
 		List<Seam> seams = seams(together, always, triggers, members);
 		if (!always.isEmpty()) seams.add(new Seam(ALWAYS, Set.of(), byClass(always)));
 		seams.sort((a, b) -> a.id().compareTo(b.id()));
-		Map<Listing.Method, Set<Listing.Method>> owns = new TreeMap<>();
+		Map<Listing.Method, Own> owns = new TreeMap<>();
 		for (Listing.Method part : own) {
 			Set<Listing.Method> with = closure(Set.of(part), together);
 			with.removeAll(own);
 			with.removeAll(always);
-			owns.put(part, with);
+			owns.put(part, new Own(with, told.get(part).triggers().keySet(), told.get(part).always()));
 		}
 		return new Result(seams, silent, totals(seams, always, always.size() - others, lone, owned), groups, owns);
 	}
