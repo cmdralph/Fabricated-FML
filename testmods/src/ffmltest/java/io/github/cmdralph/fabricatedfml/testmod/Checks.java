@@ -52,7 +52,10 @@ public final class Checks {
 
 	/** Logs what a check found on a level's side, once: it passes without a problem. */
 	public static void report(String check, Level level, @Nullable String problem) {
-		String side = level.isClientSide() ? "CLIENT" : "SERVER";
+		report(check, level.isClientSide() ? "CLIENT" : "SERVER", problem);
+	}
+
+	static void report(String check, String side, @Nullable String problem) {
 		if (!REPORTED.add(check + ' ' + side + ' ' + (problem == null))) {
 			return;
 		}

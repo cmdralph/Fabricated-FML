@@ -11,7 +11,7 @@
     "NetworkFiltersMixin",
     "NetworkRegistryMixin",
     "NewRegistryEventMixin",
-    "RegistryBufferAccess",
+    "RegistryManagerMixin",
     "RegistrySyncMixin",
     "RegistrySyncTaskMixin",
     "ServerConfigurationAccess",

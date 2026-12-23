@@ -84,8 +84,4 @@ public final class HookedCalls {
 
 	public static void assertIsSyncedBuiltInRegistry(ResourceKey<?> registry) {
 	}
-
-	/** Fabric API's registry sync restores the numbers itself. */
-	public static void revertToFrozen() {
-	}
 }

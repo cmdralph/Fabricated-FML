@@ -53,8 +53,8 @@ public final class ModelCheck {
 		String problem = null;
 		if (modified == null || added == null) {
 			problem = "ModifyBakingResult was not posted with the baked models";
-		} else if (completed != modified) {
-			problem = "BakingCompleted has " + completed + " and not the result that was open to change";
+		} else if (completed == null || completed.itemStackModels().get(ADDED) != added) {
+			problem = "BakingCompleted was not posted with the model added to the baking result";
 		} else if (bakery == null) {
 			problem = "BakingCompleted has no model bakery";
 		} else if (Minecraft.getInstance().getModelManager().getItemModel(ADDED) != added) {

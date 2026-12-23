@@ -61,6 +61,7 @@ public final class FfmlTest {
 			KeyCheck.register(modBus);
 			CommandCheck.register();
 			TagUpdateCheck.register();
+			NumbersCheck.register();
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
 			ModelKindCheck.register(modBus);

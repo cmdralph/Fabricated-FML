@@ -272,12 +272,12 @@ final class WorldCheck {
 		BlockEntity again = chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.IMMEDIATE);
 		if (again == null || again == removed || again.isRemoved()) return "a chunk answered " + again + " for a removed block entity";
 
-		BlockPos high = pos.above(64);
-		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(high.getY()));
-		if (!section.hasOnlyAir()) return "the section at " + high + " was not empty to begin with";
-		int x = high.getX() & 15;
-		int y = high.getY() & 15;
-		int z = high.getZ() & 15;
+		BlockPos low = pos.below(64);
+		LevelChunkSection section = chunk.getSection(chunk.getSectionIndex(low.getY()));
+		if (!section.hasOnlyAir()) return "the section at " + low + " was not empty to begin with";
+		int x = low.getX() & 15;
+		int y = low.getY() & 15;
+		int z = low.getZ() & 15;
 		// Into the section itself: a chunk puts no air of any kind into a section that holds only air.
 		section.setBlockState(x, y, z, VEIL.get().defaultBlockState());
 		boolean counted = !section.hasOnlyAir();

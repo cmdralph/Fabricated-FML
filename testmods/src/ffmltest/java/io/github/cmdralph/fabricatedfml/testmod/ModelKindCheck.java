@@ -43,9 +43,11 @@ public final class ModelKindCheck {
 	private static String problem(String what, BlockState state, int least, int most) {
 		BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
 		marked = 0;
+		// One source for all: the first numbers of sources with seeds in a row are alike.
+		RandomSource random = RandomSource.create(42);
 		for (int i = 0; i < DRAWS; i++) {
 			List<BlockStateModelPart> parts = new ArrayList<>();
-			model.collectParts(BlockAndTintGetter.EMPTY, BlockPos.ZERO, state, RandomSource.create(i), parts);
+			model.collectParts(BlockAndTintGetter.EMPTY, BlockPos.ZERO, state, random, parts);
 			if (parts.size() != 1) return what + " has " + parts.size() + " parts, not those of a cube";
 		}
 		return marked >= least && marked <= most ? null : what + " drew the mod's kind of model " + marked + " times of " + DRAWS;

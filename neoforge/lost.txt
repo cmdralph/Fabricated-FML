@@ -41,7 +41,6 @@ net/minecraft/server/WorldLoader#load
 net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket#<clinit>
 net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket#<clinit>
 net/minecraft/network/PacketBundleUnpacker#encode
-net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished
 net/minecraft/server/network/ServerConfigurationPacketListenerImpl#startConfiguration
 
 # Fabric API puts the block's position into these particles.

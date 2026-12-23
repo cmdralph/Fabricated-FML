@@ -124,6 +124,7 @@ language-used	*	server	language	report	Mod language: ffmllang 1 \(ffmllang-	the 
 language-constructed	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS constructed	the mod written in that language is what its loader made
 language-item	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS item	the item it registered on the bus its language gave it is in the game
 language-library-mixin	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS library-mixin	a mixin that only the manifest of its library names is in the game
+language-resources	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS resources	a file of a mod replaces that of the mod it depends on, whose id comes later
 language-no-fail	*	server	language language-reference	out	!\[ffmlin_lang\] FAIL	no check of that mod saw a wrong result
 published-loaded	26.3	server	published	report	\[(LOADED|UNPROVEN)\] simplebackups\b	the published mod is loaded
 published-done	26.3	server	published published-reference	out	Backup completed in	the mod says its backup is complete
@@ -150,6 +151,7 @@ host-no-exception	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vani
 net-tag	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS tag arrived	the client has the tag of a Fabric mod's synced dynamic registry
 net-large-client	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS large arrived \(client\)	a large configuration payload of a Fabric mod arrives whole (client)
 net-large-server	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
+ffml-numbers-client	26.1.2,26.2,26.3,26.4.1	client	joined	out	#1 \[ffmltest\] PASS numbers CLIENT\b	registries and block states take the numbers of a server, and their own again when the client leaves
 ffml-host-payload	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (dedicated server)
 ffml-host-channel	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes (dedicated server)
 ffml-host-config	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (dedicated server)

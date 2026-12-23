@@ -1,20 +1,25 @@
 package io.github.cmdralph.fabricatedfml.neoforge.network;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import io.github.cmdralph.fabricatedfml.neoforge.mixin.network.ServerConfigurationAccess;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.networking.v1.FabricServerConfigurationPacketListenerImpl;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
+import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
+import net.minecraft.network.protocol.configuration.ServerConfigurationPacketListener;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.network.ConfigurationTask;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.neoforged.neoforge.network.ConfigurationInitialization;
+import net.neoforged.neoforge.network.payload.ModdedNetworkQueryComponent;
 import net.neoforged.neoforge.network.payload.ModdedNetworkQueryPayload;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 /**
  * NeoForge's handshake with a client, beside Fabric's. NeoForge asks for the client's channels and waits for the answer
@@ -50,6 +55,15 @@ public final class Negotiation {
 	public static void negotiated(ServerConfigurationPacketListenerImpl listener) {
 		ConfigurationTask task = ((ServerConfigurationAccess) listener).ffml$currentTask();
 		if (task != null && task.type() == TYPE && listener.isAcceptingMessages()) tasks(listener).completeTask(TYPE);
+	}
+
+	/**
+	 * Takes the place of the call that sets a connection up. NeoForge makes it once more at the end for a client that isn't
+	 * its own, in case that was quicker than the handshake, and sends it NeoForge's payloads; here the handshake is over by
+	 * then, and such a client gets nothing it can't read.
+	 */
+	public static void initialize(ServerConfigurationPacketListener listener, Map<ConnectionProtocol, Set<ModdedNetworkQueryComponent>> channels) {
+		if (listener.getConnectionType().isNeoForge()) NetworkRegistry.initializeNeoForgeConnection(listener, channels);
 	}
 
 	private record Query() implements ConfigurationTask {

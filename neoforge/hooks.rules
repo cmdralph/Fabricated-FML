@@ -6,6 +6,10 @@
 #   variable [<first>-<last>] <class>#<name(args)ret> <variable>       the platform's method gets back a variable of the
 #                                                                      game's, a copy of a parameter, that a mixin names
 #   redirect [<first>-<last>] <owner>.<name(args)ret> <class>.<name>   a call in the added code goes to a static method
+#   both [<first>-<last>] <class>#<name(args)ret> <owner>.<name(args)ret> <class>.<name>
+#                                                                      a call that has more arguments than the game's in its
+#                                                                      place is made after it, and a static method takes both
+#                                                                      results and gives one
 
 # Fabric Loader starts the game and our runtime library loads the mods: NeoForge's client entry point would
 # start a second mod loader, open the early window and move the bootstrap behind Fabric's entry points.
@@ -137,11 +141,10 @@ game [26.1-26.2] net/minecraft/data/tags/TagsProvider#run(Lnet/minecraft/data/Ca
 
 # NeoForge's handshake runs beside Fabric's, in our network mixins. The methods below stay the game's: the
 # payload codecs are Fabric's, its configuration handshake starts the configuration phase, and it answers play
-# payloads ahead of NeoForge. NeoForge's finish of the configuration phase is replayed by a mixin.
+# payloads ahead of NeoForge.
 game net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket#<clinit>()V
 game net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket#<clinit>()V
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#startConfiguration()V
-game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished(Lnet/minecraft/network/protocol/configuration/ServerboundFinishConfigurationPacket;)V
 # NeoForge's version posts RegisterConfigurationTasksEvent, which its own tasks come from too. As a hook it would only
 # be applied where a mod listens to that, so a mixin posts it.
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#addOptionalTasks()V
@@ -368,13 +371,19 @@ redirect [26.1-26.3] net/neoforged/neoforge/registries/RegistryManager.isNonSync
 # The same on 26.4.
 redirect [26.4-26.4] net/neoforged/neoforge/registries/RegistryManager.assertIsSyncedBuiltInRegistry(Lnet/minecraft/resources/ResourceKey;)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.assertIsSyncedBuiltInRegistry
 
-# Fabric API's registry sync restores the numbers itself.
-redirect net/neoforged/neoforge/registries/RegistryManager.revertToFrozen()V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.revertToFrozen
-
 # A Fabric mod's payload has no NeoForge channel: NeoForge's handler and its check before sending leave it alone.
 redirect net/neoforged/neoforge/network/registration/NetworkRegistry.isModdedPayload(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)Z io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.isNeoForges
 redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/protocol/common/ServerCommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.checkNeoForgesPacket
 redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/protocol/common/ClientCommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.checkNeoForgesPacket
+
+# Builds a creative tab from the builder's added fields, through a function that only its constructor sets.
+always net/minecraft/world/item/CreativeModeTab$Builder#build()Lnet/minecraft/world/item/CreativeModeTab;
+
+# Where the configuration phase ends, a mixin of Fabric API wraps the game's call that makes the buffers, and mods
+# redirect NeoForge's.
+always net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished(Lnet/minecraft/network/protocol/configuration/ServerboundFinishConfigurationPacket;)V
+both net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished(Lnet/minecraft/network/protocol/configuration/ServerboundFinishConfigurationPacket;)V net/minecraft/network/RegistryFriendlyByteBuf.decorator(Lnet/minecraft/core/RegistryAccess;Lnet/neoforged/neoforge/network/connection/ConnectionType;)Ljava/util/function/Function; io/github/cmdralph/fabricatedfml/neoforge/network/PlayBuffers.joined
+redirect net/neoforged/neoforge/network/registration/NetworkRegistry.initializeNeoForgeConnection(Lnet/minecraft/network/protocol/configuration/ServerConfigurationPacketListener;Ljava/util/Map;)V io/github/cmdralph/fabricatedfml/neoforge/network/Negotiation.initialize
 
 # NeoForge's configuration tasks are a task of Fabric API's, which has to hear when the last of them has run.
 redirect net/minecraft/server/network/ServerConfigurationPacketListenerImpl.runConfiguration()V io/github/cmdralph/fabricatedfml/neoforge/network/Negotiation.negotiated
