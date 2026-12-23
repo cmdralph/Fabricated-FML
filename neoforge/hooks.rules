@@ -127,7 +127,9 @@ game [26.1-26.3] net/minecraft/resources/ResourceManagerRegistryLoadTask#load(Ln
 game [26.4-26.4] net/minecraft/resources/ResourceManagerRegistryLoadTask#load(Lnet/minecraft/core/HolderGetter$Provider;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 
 # Fabric API injects here, to apply resource conditions, to change loot tables and recipes, or to remove tag
-# entries. NeoForge's conditions and tag removals are not applied in these places.
+# entries. NeoForge's conditions and tag removals are not applied in these places, but our DataConditionsMixin
+# applies the conditions of the files that SimpleJsonResourceReloadListener reads.
+game [26.1-26.2] net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#scanDirectory(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;)V
 game [26.3-26.4] net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Ljava/util/Map;
 game net/minecraft/tags/TagLoader#load(Lnet/minecraft/server/packs/resources/ResourceManager;)Ljava/util/Map;
 game [26.3-26.4] net/minecraft/server/ReloadableServerRegistries#reload(Lnet/minecraft/core/LayeredRegistryAccess;Ljava/util/List;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
@@ -206,14 +208,45 @@ game [26.2-26.4] net/minecraft/client/renderer/LevelRenderer#submitBlockDestroyA
 game [26.2-26.4] net/minecraft/client/renderer/SubmitNodeCollection#submitMovingBlock(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/block/MovingBlockRenderState;I)V
 game [26.2-26.4] net/minecraft/client/renderer/extract/LevelExtractor#extractBlockOutline(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V
 game [26.4-26.4] net/minecraft/client/renderer/extract/LevelExtractor#extractPlayerState(Lnet/minecraft/client/Camera;Lnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/renderer/state/level/PlayerRenderState;)V
-game [26.3-26.3] net/minecraft/client/renderer/extract/LevelExtractor#getViewBlockingState(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/client/renderer/culling/Frustum;)Lnet/minecraft/world/level/block/state/BlockState;
+game [26.3-26.4] net/minecraft/client/renderer/extract/LevelExtractor#getViewBlockingState(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/client/renderer/culling/Frustum;)Lnet/minecraft/world/level/block/state/BlockState;
 game net/minecraft/client/renderer/chunk/SectionCompiler#compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;
 game net/minecraft/client/resources/model/ModelManager#discoverModelDependencies(Ljava/util/Map;Lnet/minecraft/client/resources/model/BlockStateModelLoader$LoadedModels;Lnet/minecraft/client/resources/model/ClientItemInfoLoader$LoadedClientInfos;)Lnet/minecraft/client/resources/model/ModelManager$ResolvedModels;
 game net/minecraft/client/resources/model/ModelManager#loadBlockModels(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 game net/minecraft/client/resources/model/SimpleModelWrapper#bake(Lnet/minecraft/client/resources/model/ModelBaker;Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/block/dispatch/ModelState;)Lnet/minecraft/client/renderer/block/dispatch/BlockStateModelPart;
 
+# Fabric API's main pass events are in the game's lambda, which NeoForge's version no longer runs. Our
+# LevelRendererMixin posts NeoForge's events from it.
+game [26.1-26.1] net/minecraft/client/renderer/LevelRenderer#addMainPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/culling/Frustum;Lorg/joml/Matrix4fc;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;ZLnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;)V
+game [26.2-26.2] net/minecraft/client/renderer/LevelRenderer#addMainPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;)V
+
+# NeoForge's version of 26.2 calls a new main pass with the model view, past the game's and Fabric API's events.
+redirect [26.2-26.2] net/minecraft/client/renderer/LevelRenderer.addMainPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lorg/joml/Matrix4fc;)V io/github/cmdralph/fabricatedfml/neoforge/HookedMainPass.addMainPass
+
+# Fabric API overwrites these to emit quads itself. Our DynamicBlockStateModelMixin gives that emitting the level
+# and state that NeoForge's models render by.
+game [26.1-26.1] net/minecraft/client/renderer/feature/BlockFeatureRenderer#renderBreakingBlockModelSubmits(Lnet/minecraft/client/renderer/SubmitNodeCollection;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V
+game net/minecraft/client/renderer/block/model/BlockStateModelWrapper#update(Lnet/minecraft/client/renderer/block/BlockModelRenderState;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/renderer/block/model/BlockDisplayContext;J)V
+
+# Fabric API adds the same geometry key to a multipart model, which NeoForge's callers use as well.
+game net/minecraft/client/renderer/block/dispatch/multipart/MultiPartModel#createGeometryKey(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/util/RandomSource;)Ljava/lang/Object;
+
+# Fabric API notes the position of the block in the player's view here. NeoForge's version asks its own method
+# for block and position, so on 26.2 Fabric's models give the overlay their particle without the level.
+game [26.1-26.2] net/minecraft/client/renderer/ScreenEffectRenderer#getViewBlockingState(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/level/block/state/BlockState;
+
+# NeoForge gives a snippet one more part, its stencil test, which cannot be applied on these versions anyway.
+game [26.1-26.2] com/mojang/blaze3d/pipeline/RenderPipeline$Builder#buildSnippet()Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
+
+# Fabric API carries the player's attachments over here. Our ClientPacketListenerMixin posts NeoForge's event;
+# its screens for a change of dimension are not shown.
+game net/minecraft/client/multiplayer/ClientPacketListener#handleRespawn(Lnet/minecraft/network/protocol/game/ClientboundRespawnPacket;)V
+
+# Fabric API takes the level it unloads by name here. Our MinecraftServerUnloadMixin posts NeoForge's event.
+game [26.1-26.1] net/minecraft/server/MinecraftServer#stopServer()V
+
 # The same for the server's players, commands and watchdog.
 game net/minecraft/server/dedicated/ServerWatchdog#createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;
+game net/minecraft/server/dedicated/ServerWatchdog#run()V
 game net/minecraft/server/commands/EnchantCommand#enchant(Lnet/minecraft/commands/CommandSourceStack;Ljava/util/Collection;Lnet/minecraft/core/Holder;I)I
 game [26.1-26.3] net/minecraft/server/level/ServerPlayer#openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;
 game [26.1-26.2] net/minecraft/server/level/ServerPlayer#startSleepInBed(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;
@@ -225,6 +258,8 @@ game net/minecraft/server/network/ServerGamePacketListenerImpl#handlePickItemFro
 game [26.1-26.3] net/minecraft/world/entity/Entity#updateSwimming()V
 game [26.4-26.4] net/minecraft/world/entity/EntityFluidInteraction#update(Lnet/minecraft/world/entity/Entity;Z)Z
 game net/minecraft/world/entity/LivingEntity#baseTick()V
+# Fabric API's fluids swim here. Our LivingEntityMixin lets an entity swim up in NeoForge's.
+game [26.1-26.3] net/minecraft/world/entity/LivingEntity#aiStep()V
 game [26.2-26.4] net/minecraft/world/entity/LivingEntity#canGlide()Z
 game net/minecraft/world/entity/LivingEntity#forceAddEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)V
 game net/minecraft/world/entity/LivingEntity#removeAllEffects()Z
@@ -236,6 +271,10 @@ game net/minecraft/world/entity/vehicle/boat/AbstractBoat#checkInWater()Z
 game net/minecraft/world/entity/vehicle/boat/AbstractBoat#isUnderwater()Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat$Status;
 
 # The same for items, containers and chunks.
+# Fabric API redirects the check of an item here. Our EnchantmentHelperMixin asks NeoForge's items around it.
+game net/minecraft/world/item/enchantment/EnchantmentHelper#getAvailableEnchantmentResults(ILnet/minecraft/world/item/ItemStack;Ljava/util/stream/Stream;)Ljava/util/List;
+# NeoForge drops a removed block entity before it looks, past the place where Fabric API tells of the removal.
+game net/minecraft/world/level/chunk/LevelChunk#getBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/chunk/LevelChunk$EntityCreationType;)Lnet/minecraft/world/level/block/entity/BlockEntity;
 game net/minecraft/world/SimpleContainer#setItem(ILnet/minecraft/world/item/ItemStack;)V
 game net/minecraft/world/inventory/AnvilMenu#createResult()V
 game net/minecraft/world/item/ItemStack#addDetailsToTooltip(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/item/component/TooltipDisplay;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/TooltipFlag;Ljava/util/function/Consumer;)V
