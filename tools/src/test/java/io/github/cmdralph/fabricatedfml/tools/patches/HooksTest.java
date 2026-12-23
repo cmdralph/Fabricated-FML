@@ -572,6 +572,44 @@ class HooksTest {
 		assertEquals("client", entry.get("side"));
 	}
 
+	/** Mixin runs the first values of a mixin's fields after the last such call, so there has to be none but the superclass's. */
+	@Test
+	void furtherObjectsOfAClassAreMadeOutsideItsConstructor() throws Exception {
+		Built built = built().add("net/minecraft/Pack", """
+				package net.minecraft;
+				import java.util.*;
+				public class Pack {
+					private final String name;
+					private final Object lock = new Object();
+				+	private final List<Pack> children = new ArrayList<>();
+				+	private Pack(String name, long size, List<String> children) {
+				+		for (String child : children) {
+				+			Pack made = new Pack(size > 0 ? child + size : new Object() == null ? "" : child, size - 1, List.of());
+				+			this.children.add(made);
+				+		}
+				+		this.name = name;
+				+	}
+					public Pack(String name) {
+				-		this.name = name;
+				+		this(name, 5, List.of("a", "b"));
+					}
+					public String toString() {
+				-		return name;
+				+		return name + children;
+					}
+					public static String make() { return new Pack("one").toString(); }
+				}
+				""").build(folder);
+
+		assertEquals("one[a5[], b5[]]", built.call("net/minecraft/Pack", "make"));
+		for (MethodNode method : built.cooked("net/minecraft/Pack").methods) {
+			if (!method.name.equals("<init>")) continue;
+			assertEquals(method.desc.equals("(Ljava/lang/String;)V") ? 1 : 2, Recipe.code(method).stream()
+					.filter(insn -> insn instanceof MethodInsnNode call && call.name.equals("<init>")
+							&& Set.of("net/minecraft/Pack", "java/lang/Object").contains(call.owner)).count(), method.desc);
+		}
+	}
+
 	/** Mixin asks for a variable's name at each frame, and a mixin that takes one by it fails where the name comes later. */
 	@Test
 	void aVariableHasItsNameFromWhereItIsStored() throws Exception {
