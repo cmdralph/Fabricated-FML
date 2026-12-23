@@ -1,12 +1,8 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.List;
+
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
@@ -44,13 +40,8 @@ final class BreakingCheck {
 		LevelRenderState render = new LevelRenderState();
 		render.cameraRenderState.pos = Vec3.ZERO;
 		render.blockBreakingRenderStates.add(breaking);
-		Object collector = Proxy.newProxyInstance(BreakingCheck.class.getClassLoader(), new Class<?>[] {SubmitNodeCollector.class},
-				(proxy, method, arguments) -> null);
-		Method submit = LevelRenderer.class.getDeclaredMethod("submitBlockDestroyAnimation", PoseStack.class,
-				SubmitNodeCollector.class, LevelRenderState.class);
-		submit.setAccessible(true);
 		asked = null;
-		submit.invoke(Minecraft.getInstance().levelRenderer, new PoseStack(), collector, render);
+		Cracks.submit(render);
 		if (asked == null) {
 			return "the block's own model was not asked for the cracks' parts";
 		}
