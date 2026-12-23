@@ -74,8 +74,9 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   without them otherwise. With `allHooks` in the settings every hook loads, which tells a hook that is wrong from one that is missing.
 - A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
   each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`).
-  Where that can't be told, the method may not change at all: a handler takes a variable that isn't found in the game's code either,
-  or takes variables of a mod that Loader runs by Mixin's rules of before 0.10.0, which aren't ported.
+  Where that can't be told, the method may not change at all: a handler takes a variable that isn't found anywhere it picks in the
+  game's code, or not at a place where Mixin makes up the variables, or takes variables of a mod that Loader runs by Mixin's rules of
+  before 0.10.0, which aren't ported.
   The player is told. What Fabric API's mixins and ours clash with is decided at build time in
   [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, a
   call of the game's that is made beside the one NeoForge has in its place, or a variable NeoForge dropped that a mixin names. The
