@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.testmod.mixin;
 
 import io.github.cmdralph.fabricatedfml.testmod.Builders;
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
+import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
 import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import java.util.function.BooleanSupplier;
@@ -35,6 +36,7 @@ abstract class ClientLevelMixin {
 			Checks.added(level);
 			Checks.enums(level);
 			Builders.check(level);
+			KeyCheck.check(level);
 			SpriteCheck.pixel(level);
 		}
 		JoinCheck.clientTick();

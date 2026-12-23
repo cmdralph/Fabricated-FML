@@ -12,6 +12,10 @@
         "net/neoforged/neoforge/capabilities/ICapabilityInvalidationListener"]},
     {"id": "clienttick", "configs": ["fabricated-fml.clienttick.mixins.json"],
       "triggers": ["net/neoforged/neoforge/client/event/ClientTickEvent", "net/neoforged/neoforge/client/event/ClientTickEvent$Pre",
-        "net/neoforged/neoforge/client/event/ClientTickEvent$Post"]}
+        "net/neoforged/neoforge/client/event/ClientTickEvent$Post"]},
+    {"id": "keymapping", "configs": ["fabricated-fml.keymapping.mixins.json"],
+      "triggers": ["net/neoforged/neoforge/client/event/RegisterKeyMappingsEvent", "net/minecraft/client/KeyMapping.<init>",
+        "net/minecraft/client/ToggleKeyMapping.<init>", "net/neoforged/neoforge/client/settings/IKeyConflictContext",
+        "net/neoforged/neoforge/client/settings/KeyModifier"]}
   ]
 }

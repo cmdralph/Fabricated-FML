@@ -2,5 +2,8 @@
 	"block.ffmltest.probe": "Probe Block",
 	"item.ffmltest.token": "Probe Token",
 	"block.ffmltest.gate": "Glass Gate",
-	"entity.ffmltest.spot": "Spot"
+	"entity.ffmltest.spot": "Spot",
+	"key.category.ffmltest.keys": "FFML Test",
+	"key.ffmltest.plain": "Plain Key",
+	"key.ffmltest.modified": "Key With Modifier"
 }

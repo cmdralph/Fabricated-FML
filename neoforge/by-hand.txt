@@ -50,6 +50,11 @@ net/minecraft/network/RegistryFriendlyByteBuf#connectionType:Lnet/neoforged/neof
 net/minecraft/network/RegistryFriendlyByteBuf#<init>(Lio/netty/buffer/ByteBuf;Lnet/minecraft/core/HolderGetter$Provider;Lnet/minecraft/core/registries/IdMapProvider;Lnet/neoforged/neoforge/network/connection/ConnectionType;)V
 net/minecraft/core/registries/BuiltinRegistryBuilder#registryOrder:Ljava/util/List;
 net/minecraft/core/registries/BuiltinRegistryBuilder#getRegistryOrder()Ljava/util/List;
+net/minecraft/client/KeyMapping#setKeyModifierAndCode(Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
+net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lcom/mojang/blaze3d/platform/InputConstants$Type;ILnet/minecraft/client/KeyMapping$Category;)V
+net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lcom/mojang/blaze3d/platform/InputConstants$Key;Lnet/minecraft/client/KeyMapping$Category;)V
+net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Type;ILnet/minecraft/client/KeyMapping$Category;)V
+net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Key;Lnet/minecraft/client/KeyMapping$Category;)V
 net/minecraft/world/level/block/FenceGateBlock#openSound:Lnet/minecraft/sounds/SoundEvent;
 net/minecraft/world/level/block/FenceGateBlock#closeSound:Lnet/minecraft/sounds/SoundEvent;
 net/minecraft/world/level/block/FenceGateBlock#<init>(Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;Lnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundEvent;)V
