@@ -315,6 +315,8 @@ class HookseamsTest {
 		assertTrue(added(signature).contains("drop"), "asked by an event as it is made: " + added(signature));
 		assertEquals(Set.of("drop", "slide", "slideFar"), added("net/minecraft/Slime.<init>"));
 		assertFalse(triggers().contains("net/minecraft/Slime"), "naming the class alone says nothing");
+		assertEquals(Set.of("drop", "slide", "slideFar"), added(API + "common/FakeBlock"), "the platform's own is only there for mods");
+		assertEquals(Set.of("drop", "slide", "slideFar"), added(API + "common/FakeBlockFactory"), "which may get it without naming it");
 	}
 
 	@Test

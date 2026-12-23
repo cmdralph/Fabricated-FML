@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
@@ -221,13 +222,13 @@ final class Game {
 	}
 
 	/**
-	 * The game classes that have their own of a method the patches add, below one of those an interface is put on: a mod's
-	 * subclass of one behaves as it does.
+	 * The classes of the game and the platform that have their own of a method the patches add, below one of those an
+	 * interface is put on: a mod's subclass of one behaves as it does.
 	 */
 	Set<String> overriders(String method, List<String> targets) {
 		if (overriding == null) {
 			overriding = new HashMap<>();
-			for (String path : patched.keySet()) {
+			for (String path : Stream.concat(patched.keySet().stream(), platform.keySet().stream()).toList()) {
 				if (!path.endsWith(".class")) continue;
 				String name = path.substring(0, path.length() - 6);
 				ClassIndex.ClassInfo info = after.get(name);

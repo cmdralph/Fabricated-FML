@@ -240,6 +240,19 @@ final class HookGame {
 					int size();
 				}
 				""");
+		sources.put("net/neoforged/neoforge/common/FakeBlock", """
+				package net.neoforged.neoforge.common;
+				public class FakeBlock extends net.minecraft.Block {
+					@Override
+					public float getFriction(net.minecraft.World world) { return 0; }
+				}
+				""");
+		sources.put("net/neoforged/neoforge/common/FakeBlockFactory", """
+				package net.neoforged.neoforge.common;
+				public class FakeBlockFactory {
+					public static net.minecraft.Block get() { return new FakeBlock(); }
+				}
+				""");
 		sources.put("net/neoforged/neoforge/common/Extra", "package net.neoforged.neoforge.common; public interface Extra {}");
 		sources.put("net/neoforged/neoforge/common/loot/LootModifierManager", """
 				package net.neoforged.neoforge.common.loot;

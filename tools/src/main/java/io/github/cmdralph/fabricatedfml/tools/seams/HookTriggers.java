@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.tools.seams;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,8 @@ final class HookTriggers {
 	private final Set<String> heard = new TreeSet<>();
 	/** The platform's classes that others of its classes tell an object by. */
 	private final Set<String> told = new HashSet<>();
+	/** By a class of the platform's, the public ones of its others that make an object of it. */
+	private final Map<String, Set<String>> makers = new HashMap<>();
 
 	HookTriggers(Game game, Facts facts, Walk walk, Names names) {
 		this.game = game;
@@ -85,6 +88,7 @@ final class HookTriggers {
 			for (MethodNode method : game.node(type).methods) {
 				listeners(method);
 				tells(type, method);
+				makes(type, method);
 			}
 		}
 	}
@@ -98,6 +102,16 @@ final class HookTriggers {
 				for (Object label : tested.bsmArgs) {
 					if (label instanceof Type type && type.getSort() == Type.OBJECT) told(owner, type.getInternalName());
 				}
+			}
+		}
+	}
+
+	private void makes(String owner, MethodNode method) {
+		if (!facts.isPublic(owner)) return;
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW && type.desc.startsWith(Game.PLATFORM)
+					&& !type.desc.equals(owner)) {
+				makers.computeIfAbsent(type.desc, made -> new TreeSet<>()).add(owner);
 			}
 		}
 	}
@@ -292,7 +306,8 @@ final class HookTriggers {
 
 	/**
 	 * A mod's subclass of a game class with its own of an extension method, such as of an axe, behaves as that does without
-	 * declaring anything: all it does is call the constructor. A mod that only uses the class does not load for that.
+	 * declaring anything: all it does is call the constructor. A mod that only uses the class does not load for that. The
+	 * platform's own subclass, such as its fake player, is only there for mods: they get one from it or from what makes it.
 	 */
 	private void overriding(Ref ref, Map<String, Set<String>> found) {
 		for (Trigger trigger : facts.of(ref)) {
@@ -300,7 +315,11 @@ final class HookTriggers {
 			// The first of the list is the interface itself; the rest are the game classes it is put on.
 			List<String> targets = trigger.on().subList(1, trigger.on().size());
 			for (String type : game.overriders(trigger.name(), targets)) {
-				if ((game.after.get(type).access() & Opcodes.ACC_FINAL) == 0) put(found, type + ".<init>", trigger.family());
+				if (type.startsWith(Game.PLATFORM)) {
+					if (!facts.isPublic(type)) continue;
+					put(found, type, trigger.family());
+					makers.getOrDefault(type, Set.of()).forEach(maker -> put(found, maker, trigger.family()));
+				} else if ((game.after.get(type).access() & Opcodes.ACC_FINAL) == 0) put(found, type + ".<init>", trigger.family());
 			}
 		}
 	}
