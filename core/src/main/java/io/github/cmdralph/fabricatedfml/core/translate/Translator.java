@@ -496,7 +496,8 @@ public final class Translator {
 
 	/**
 	 * The hash of those classes in a mod's jars of which another mod may have a copy, each with the copy that will be used.
-	 * There are hardly ever any. A copy in another jar goes by the hash of that jar: it may be too large to read it here.
+	 * There are hardly ever any. A copy in another jar goes by the hash of that jar: it may be too large to read it here. One
+	 * in a jar that has none here, as a language's overlay, goes by its own.
 	 *
 	 * @param files  the hash of each jar
 	 * @param others is told the jar a class is taken from that isn't the same as the mod's own
@@ -514,7 +515,7 @@ public final class Translator {
 				boolean inFabricToo = inFabric.computeIfAbsent(folder, one -> one.isEmpty() || world.fabric().test(one.replace('/', '.')));
 				if (from == jar && !inFabricToo) continue;
 				String used = inFabricToo ? hash(world, name, hashes) : null;
-				contested.put(name, inFabricToo ? used : files.get(from));
+				contested.put(name, inFabricToo || !files.containsKey(from) ? hash(world, name, hashes) : files.get(from));
 				if (from == jar || isSame(from, jar, entry)) continue;
 				if (used == null || used.equals(hash(from, entry))) others.accept(from);
 			}
