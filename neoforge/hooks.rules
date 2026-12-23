@@ -323,6 +323,12 @@ redirect net/neoforged/neoforge/common/CommonHooks.getModDataPacksWithVanilla()L
 always net/minecraft/world/entity/LivingEntity#createLivingAttributes()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;
 always net/minecraft/world/entity/player/Player#createAttributes()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;
 
+# A fluid model's constructor, which is hooked whatever the mods need, keeps the tint in NeoForge's field. The game's
+# field stays empty, so these, which read it, would leave the game's water without its colour.
+always net/minecraft/client/renderer/block/FluidModel#tintSource()Lnet/minecraft/client/color/block/BlockTintSource;
+always net/minecraft/client/renderer/block/FluidModel$Unbaked#tintSource()Lnet/minecraft/client/color/block/BlockTintSource;
+always net/minecraft/client/renderer/block/FluidModel$Unbaked#bake(Lnet/minecraft/client/resources/model/sprite/MaterialBaker;Lnet/minecraft/client/resources/model/ModelDebugName;)Lnet/minecraft/client/renderer/block/FluidModel;
+
 # Fabric API's event after an entity is hurt takes the damage before it was blocked by its name, which NeoForge 26.1 dropped.
 variable [26.1-26.1] net/minecraft/world/entity/LivingEntity#hurtServer(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z originalDamage
 
