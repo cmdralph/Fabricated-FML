@@ -174,7 +174,7 @@ game net/minecraft/network/protocol/configuration/ConfigurationProtocols#<clinit
 # additions included. A mixin of ours puts the filters back behind the game's new handlers.
 game net/minecraft/network/Connection#setupOutboundProtocol(Lnet/minecraft/network/ProtocolInfo;)V
 
-# Fabric API injects here.
+# Fabric API injects here. A mixin of ours does what NeoForge does.
 game [26.3-26.4] net/minecraft/client/multiplayer/ClientPacketListener#handleUpdateTags(Lnet/minecraft/network/protocol/common/ClientboundUpdateTagsPacket;)V
 
 # Fabric API's mixins do not fit NeoForge's versions of the methods below (input, screens and sound). What

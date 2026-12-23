@@ -52,6 +52,7 @@ public final class FfmlTest {
 		if (FMLEnvironment.getDist().isClient()) {
 			KeyCheck.register(modBus);
 			CommandCheck.register();
+			TagUpdateCheck.register();
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
 			SectionCheck.register();

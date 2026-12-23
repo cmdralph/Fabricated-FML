@@ -11,6 +11,7 @@ import io.github.cmdralph.fabricatedfml.testmod.PayloadCheckClient;
 import io.github.cmdralph.fabricatedfml.testmod.SectionCheck;
 import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
 import io.github.cmdralph.fabricatedfml.testmod.StandaloneCheck;
+import io.github.cmdralph.fabricatedfml.testmod.TagUpdateCheck;
 import io.github.cmdralph.fabricatedfml.testmod.TintCheck;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
@@ -48,6 +49,7 @@ abstract class ClientLevelMixin {
 			KeyCheck.check(level);
 			ButtonCheck.check(level);
 			CommandCheck.check(level);
+			TagUpdateCheck.check(level);
 			SpriteCheck.pixel(level);
 			StandaloneCheck.check(level);
 			TintCheck.check(level);
