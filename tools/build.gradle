@@ -19,6 +19,7 @@ dependencies {
     implementation project(':core')
     implementation "org.ow2.asm:asm:${asm_version}"
     implementation "org.ow2.asm:asm-tree:${asm_version}"
+    implementation "org.ow2.asm:asm-analysis:${asm_version}"
     implementation "org.ow2.asm:asm-commons:${asm_version}"
 
     testImplementation platform("org.junit:junit-bom:${junit_version}")

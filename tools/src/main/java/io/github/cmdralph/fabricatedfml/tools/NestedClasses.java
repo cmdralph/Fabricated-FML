@@ -33,7 +33,7 @@ public final class NestedClasses {
 		return dollar >= 0 && dollar + 1 < name.length() && Character.isDigit(name.charAt(dollar + 1));
 	}
 
-	static boolean isSwitchMap(ClassNode node) {
+	public static boolean isSwitchMap(ClassNode node) {
 		if ((node.access & Opcodes.ACC_SYNTHETIC) == 0 || node.fields.isEmpty()) return false;
 		for (FieldNode field : node.fields) {
 			if (!field.name.startsWith("$SwitchMap$")) return false;
@@ -41,7 +41,7 @@ public final class NestedClasses {
 		return true;
 	}
 
-	static ClassNode node(byte[] bytes, int parsingOptions) {
+	public static ClassNode node(byte[] bytes, int parsingOptions) {
 		ClassNode node = new ClassNode();
 		new ClassReader(bytes).accept(node, parsingOptions);
 		return node;

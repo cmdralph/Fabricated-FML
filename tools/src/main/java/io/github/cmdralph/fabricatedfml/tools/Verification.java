@@ -16,14 +16,14 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
  * Asks the JDK's bytecode verifier whether code would pass in the game as it is at runtime, without the platform's changed
  * superclasses. A method that fails would stop its whole class from loading.
  */
-final class Verification {
+public final class Verification {
 	private final ClassHierarchyResolver hierarchy;
 
 	/**
 	 * @param classes what is there at runtime: the game, the platform's own classes and those added to the game. A game
 	 *                class that isn't among them isn't there; a library's class that isn't passes as anything.
 	 */
-	Verification(ClassIndex classes) {
+	public Verification(ClassIndex classes) {
 		hierarchy = desc -> {
 			String descriptor = desc.descriptorString();
 			String name = descriptor.substring(1, descriptor.length() - 1);
@@ -35,7 +35,7 @@ final class Verification {
 	}
 
 	/** Why the class doesn't verify, or null when it does. */
-	String check(byte[] bytes) {
+	public String check(byte[] bytes) {
 		try {
 			List<VerifyError> errors = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(hierarchy)).verify(bytes);
 			return errors.isEmpty() ? null : brief(errors.get(0).getMessage());
