@@ -13,9 +13,11 @@ import java.util.stream.Stream;
 import com.mojang.logging.LogUtils;
 import io.github.cmdralph.fabricatedfml.bridge.LaunchState;
 import io.github.cmdralph.fabricatedfml.neoforge.LanguageLoaders;
+import io.github.cmdralph.fabricatedfml.neoforge.MixinAudit;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.FMLVersion;
 import net.neoforged.fml.IBindingsProvider;
+import net.neoforged.fml.classloading.transformation.ClassProcessorAuditSource;
 import net.neoforged.fml.jarcontents.JarContents;
 import net.neoforged.fml.loading.moddiscovery.FabricMods;
 import net.neoforged.fml.loading.moddiscovery.ModFile;
@@ -104,6 +106,10 @@ public final class FMLLoader implements AutoCloseable {
 
 	public ClassLoader getCurrentClassLoader() {
 		return FMLLoader.class.getClassLoader();
+	}
+
+	public ClassProcessorAuditSource getClassTransformerAuditLog() {
+		return new MixinAudit();
 	}
 
 	public ProgramArgs getProgramArgs() {

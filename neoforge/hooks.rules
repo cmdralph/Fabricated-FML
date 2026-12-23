@@ -20,6 +20,9 @@ game net/minecraft/SharedConstants#<clinit>()V
 game [26.4-26.4] net/minecraft/util/DevUtil#<clinit>()V
 game net/minecraft/network/chat/contents/TranslatableContents#<init>(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V
 
+# The overload it would call is ours and calls this method: the game's limit of 64 flags stays.
+game net/minecraft/world/flag/FeatureFlagRegistry$Builder#create(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/world/flag/FeatureFlag;
+
 # NeoForge compiles away the call that wraps the standard streams, which a Fabric API mixin injects before.
 game [26.1-26.3] net/minecraft/server/Bootstrap#bootStrap()V
 
