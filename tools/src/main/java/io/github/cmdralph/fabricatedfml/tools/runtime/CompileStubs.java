@@ -125,8 +125,9 @@ public final class CompileStubs {
 		for (String member : members) {
 			int desc = member.indexOf('(');
 			if (desc < 0) {
-				int colon = member.indexOf(':');
-				target.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, member.substring(0, colon), member.substring(colon + 1), null, null));
+				String name = member.substring(0, member.indexOf(':'));
+				if (target.fields.stream().anyMatch(field -> field.name.equals(name))) continue;
+				target.fields.add(new FieldNode(Opcodes.ACC_PUBLIC, name, member.substring(name.length() + 1), null, null));
 				continue;
 			}
 			target.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, member.substring(0, desc), member.substring(desc), null, null));

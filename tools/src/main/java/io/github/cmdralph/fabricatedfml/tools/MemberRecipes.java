@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -106,7 +107,10 @@ final class MemberRecipes {
 		for (Map.Entry<String, Map<ClassMembers.Insertion, MethodNode>> method : byMethod.entrySet()) {
 			all.add(initialised(members.gameMethod(method.getKey()), method.getValue()));
 		}
-		return ClassRecipes.write(members.game(), all, members.fields);
+		// Our own code may give a field its value later than a final one can take it.
+		Stream<FieldNode> declared = members.declared.stream()
+				.map(field -> new FieldNode(field.access & ~Opcodes.ACC_FINAL, field.name, field.desc, field.signature, null));
+		return ClassRecipes.write(members.game(), all, Stream.concat(members.fields.stream(), declared).toList());
 	}
 
 	/**

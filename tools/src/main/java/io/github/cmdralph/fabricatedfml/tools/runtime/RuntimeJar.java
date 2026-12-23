@@ -130,7 +130,9 @@ public final class RuntimeJar {
 	/** The generated members, and those the generator leaves to our own code, must all be added by something of ours. */
 	static void requireListed(Map<String, Object> listing, Map<String, Object> additions, Map<String, byte[]> ours) {
 		List<String> missing = new ArrayList<>();
-		Map<String, List<String>> wanted = ByHand.of(listing);
+		Map<String, List<String>> byHand = ByHand.of(listing);
+		Map<String, List<String>> wanted = new TreeMap<>();
+		byHand.forEach((target, members) -> wanted.put(target, new ArrayList<>(members)));
 		for (Object one : (List<?>) listing.get("classes")) {
 			Map<?, ?> generated = (Map<?, ?>) one;
 			for (String kind : List.of("methods", "fields", "constructors")) {
@@ -146,7 +148,9 @@ public final class RuntimeJar {
 			if (recipes != null) {
 				ClassNode node = read(recipes);
 				node.methods.forEach(method -> there.add(method.name + method.desc));
-				node.fields.forEach(field -> there.add(field.name + ":" + field.desc));
+				// The recipes only declare a field that our own code gives its value.
+				node.fields.stream().map(field -> field.name + ":" + field.desc)
+						.filter(field -> !byHand.getOrDefault(target, List.of()).contains(field)).forEach(there::add);
 			}
 			members.stream().filter(member -> !there.contains(member)).forEach(member -> missing.add(target + "#" + member));
 		});

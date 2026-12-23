@@ -41,6 +41,11 @@ final class ClassMembers {
 	/** The lambdas the methods make, which go with them. */
 	final List<MethodNode> lambdas = new ArrayList<>();
 	final List<FieldNode> fields = new ArrayList<>();
+	/**
+	 * The fields our own code adds, for the class to have before any mixin: Mixin gives a mod's mixin only the fields that are
+	 * there when it starts on the class.
+	 */
+	final List<FieldNode> declared = new ArrayList<>();
 	/** The taken constructors, each with the lambdas it makes. */
 	final Map<MethodNode, List<MethodNode>> constructors = new LinkedHashMap<>();
 	/** The accessors of the taken record components, by component. */
@@ -149,7 +154,10 @@ final class ClassMembers {
 	 * Takes a field without a value, which the hooks of the game's methods that set it give it; or says why those can't.
 	 */
 	String fill(FieldNode field) {
-		if (byHand.contains(key(field.name + ":" + field.desc))) return "our own code adds it";
+		if (byHand.contains(key(field.name + ":" + field.desc))) {
+			if (!isInterface() && !declared.contains(field)) declared.add(field);
+			return "our own code adds it";
+		}
 		Filling filling = Filling.of(platform, game(), patched, field);
 		if (filling.obstacle() != null) return filling.obstacle();
 		for (String method : filling.methods()) {
@@ -162,7 +170,7 @@ final class ClassMembers {
 
 	/** Whether there is anything to give the game's class. */
 	boolean adds() {
-		return !methods.isEmpty() || !fields.isEmpty() || !constructors.isEmpty();
+		return !methods.isEmpty() || !fields.isEmpty() || !constructors.isEmpty() || !declared.isEmpty();
 	}
 
 	/** The game's class with its code, as recipes are written over it. */

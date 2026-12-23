@@ -74,8 +74,9 @@ class CompileStubsTest {
 	void whatIsWrittenByHandIsDeclaredToo() {
 		Map<String, byte[]> game = Map.of("g/A.class", type("g/A", null, List.of(), Map.of("<init>()V", Opcodes.ACC_PRIVATE)));
 		ClassNode node = new ClassNode();
-		new ClassReader(CompileStubs.stubs(Map.of(), Map.of(), Map.of("g/A", List.of("size:I", "<init>(J)V")), game).get("g/A.class")).accept(node, 0);
-		assertEquals(List.of("size:I"), node.fields.stream().map(field -> field.name + ":" + field.desc).toList());
+		Map<String, byte[]> recipes = Map.of("g/A.recipe", type("g/A", null, List.of("declared"), Map.of()));
+		new ClassReader(CompileStubs.stubs(recipes, Map.of(), Map.of("g/A", List.of("declared:I", "size:I", "<init>(J)V")), game).get("g/A.class")).accept(node, 0);
+		assertEquals(List.of("declared:I", "size:I"), node.fields.stream().map(field -> field.name + ":" + field.desc).toList());
 		assertEquals(List.of("<init>()V " + Opcodes.ACC_PUBLIC, "<init>(J)V " + Opcodes.ACC_PUBLIC),
 				node.methods.stream().map(method -> method.name + method.desc + " " + method.access).toList());
 	}

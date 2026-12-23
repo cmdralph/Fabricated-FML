@@ -265,6 +265,17 @@ class AddedMembersTest {
 		assertEquals(8, screen.fields.get(0).value);
 	}
 
+	/** A mod's mixin can use only a field that the class has before any mixin. */
+	@Test
+	void aFieldOurOwnCodeAddsIsDeclaredWithoutAValue() throws IOException, MetadataException {
+		String chain = "net/minecraft/t/Chain";
+		AddedMembers.Result ours = MembersGame.take(temp.resolve("ours"), chain + "#size:I", "net/minecraft/t/Action#LIMIT:I");
+		assertEquals(List.of("items", "size"), NestedClasses.node(ours.recipes().get(chain), 0).fields.stream().map(field -> field.name).toList());
+		assertTrue(((List<?>) ours.listing().get("left-out")).stream().map(entry -> (Map<?, ?>) entry)
+				.anyMatch(left -> left.get("key").equals(chain + "#size:I") && left.get("reason").equals("by-hand")));
+		assertEquals(List.of(), NestedClasses.node(ours.recipes().get("net/minecraft/t/Action"), 0).fields, "an interface's field is a constant");
+	}
+
 	@Test
 	void writesTheSameBytesEveryTimeAndRemovesOldFiles() throws IOException, MetadataException {
 		AddedMembers.Result again = MembersGame.take(temp.resolve("again"));

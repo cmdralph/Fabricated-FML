@@ -106,6 +106,8 @@ class RuntimeJarTest {
 		RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x:I")), Map.of());
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x:J")), Map.of()));
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), Map.of()));
+		// The recipes declare it and give it no value.
+		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), recipes(List.of("x"), Map.of())));
 	}
 
 	@Test
