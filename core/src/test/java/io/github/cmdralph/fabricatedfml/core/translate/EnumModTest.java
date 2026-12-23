@@ -181,6 +181,16 @@ class EnumModTest {
 	}
 
 	@Test
+	void givesOneNameOfAnEnumThatABundledLibraryBringsToOne() throws Exception {
+		String entry = COLOUR + " ABC_X (Ljava/lang/String;I)V [\"a\",1]";
+		add("a", adding("abc", entry));
+		add("b", adding("ab", entry));
+		add("owner", TranslationFixture.mod("owner", "").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("colours", "1.0", "colours.jar"))
+				.bytes("colours.jar", TestJars.create().bytes(COLOUR + ".class", colour(true)).toBytes()));
+		assertEquals(List.of("abc", "owner"), loaded(settle()));
+	}
+
+	@Test
 	void leavesOutAJarWhoseModsAddOneName() throws Exception {
 		add("pair", SettlingFolders.holding(adding("one", "game/Kind ONETWO_A ()V"), adding("onetwo", "game/Kind ONETWO_A ()V")));
 		add("other", adding("other", "game/Kind OTHER_A ()V"));
