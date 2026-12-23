@@ -29,11 +29,14 @@ class WrittenConstructorsTest {
 		}
 	}
 
-	static class PotConstructor extends Pot {
+	abstract static class PotConstructor extends Pot {
 		public PotConstructor(String size, int more) {
 			super(size.length());
 			twice = () -> this.size * 2 + more;
 		}
+
+		@Override
+		public abstract String toString();
 	}
 
 	static class WithField extends Pot {
