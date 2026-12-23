@@ -36,6 +36,8 @@ public final class Underfoot {
 			setPos(getX(), getY() + 0.5, getZ());
 			fallDistance = 10;
 			move(MoverType.SELF, new Vec3(0, -1, 0));
+			// From 26.4 on it lands here.
+			applyEffectsFromBlocks();
 		}
 	}
 }
