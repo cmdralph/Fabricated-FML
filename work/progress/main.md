@@ -1,7 +1,7 @@
 # Progress: main session
 
 **Phase 2 is finished**, on branch `dev/phase-2`, local only (23 December 2026). Phase 1 is approved (`dev/phase-0`). Nothing is pushed.
-Phase 3 begins on `dev/phase-3`.
+Phase 3 is under way on `dev/phase-3`.
 
 ## Done
 - Phase 0: `scripts/boot.sh <version>` boots a plain Fabric server and client on all five versions; a failing check fails the run.
@@ -23,8 +23,20 @@ Last full check: the unit tests, the tests of `ci/`, and 100 checks in the game 
 44 of 61 load without C2ME, which stops the game (bundled mods and refused jars count). On this Mac, busy with other work, translating
 took 24 s and the start from the cache 1.3 s; 7 s and 0.7 s when it had less to do. Phase 5 asks for 0.3 s.
 
+## Phase 3: each corpus mod alone, compared with NeoForge
+`ci/corpus_run.py <version> --probe` puts the test mod `ffmlprobe` beside each mod and compares what it finds with
+`ci/corpus/probe/<version>/`, recorded on NeoForge with `--on platform --probe`. Recorded so far: 26.3 only.
+
+26.3, server and client: 5 mods pass on both sides, 1 runs without anything to compare, 14 are off on both, 1 is a Fabric mod too. The
+others fail on a side or are off on one. On NeoForge 45 of the 50 start on a server.
+
+What the failures looked at so far need is nearly always NeoForge's code inside the game's own methods (attributes, creative tabs, key
+mappings, data maps, sprites of particles, targets of the mods' own mixins).
+
 ## Next command
-- `git switch dev/phase-3`: `ci/corpus_run.py` starts each corpus mod alone. Then the causes of its failures, most mods first.
+- Merge `p3-enums` (constants of enums) and `p3-languages` (Kotlin) once their second round of review is done; build, then
+  `scripts/boot.sh <version>` with every run, and the corpus mods that need them.
+- Record the probe on NeoForge for 26.1.2, 26.2 and 26.4.1.
 
 ## Known gaps
 - 683 methods of the game call into NeoForge on 26.3. Five seams are written: lifecycle, entity join, friction, level tick, client tick.
@@ -55,4 +67,7 @@ took 24 s and the start from the cache 1.3 s; 7 s and 0.7 s when it had less to 
 - `ci/corpus.py pin` answers from its own cache; `--fresh` asks Modrinth again. The jars are in this worktree's `.cache/mods`.
 
 ## Blockers
-- None.
+- Architecture point 4 waits for approval: generate NeoForge's changes inside the game's methods at build time, and write by hand only
+  where they clash with Fabric API. The prototype is on `dev/generated-hooks` (`tools/patches`, `core/patch/Recipe`): 4,452 to 5,804
+  methods per version, 2 that fail on each, 96 to 104 places where a mixin of Fabric API no longer fits, about 30 classes on 26.3 that the
+  JVM's verifier refuses. It has not run in the game.
