@@ -18,7 +18,7 @@ game [26.4-26.4] net/minecraft/util/DevUtil#<clinit>()V
 game net/minecraft/network/chat/contents/TranslatableContents#<init>(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V
 
 # NeoForge compiles away the call that wraps the standard streams, which a Fabric API mixin injects before.
-game net/minecraft/server/Bootstrap#bootStrap()V
+game [26.1-26.3] net/minecraft/server/Bootstrap#bootStrap()V
 
 # The game would name neoforge as its brand, to Fabric mods and to servers.
 game net/minecraft/client/ClientBrandRetriever#getClientModName()Ljava/lang/String;
@@ -120,7 +120,6 @@ game net/minecraft/resources/RegistryDataLoader#<clinit>()V
 # read what only NeoForge's version of load would give them.
 game net/minecraft/resources/RegistryDataLoader#load(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/List;Ljava/util/List;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 game net/minecraft/resources/RegistryDataLoader#load(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceProvider;Ljava/util/List;Ljava/util/List;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
-game net/minecraft/resources/RegistryDataLoader$1#create(Lnet/minecraft/resources/RegistryDataLoader$RegistryData;Ljava/util/Map;)Lnet/minecraft/resources/RegistryLoadTask;
 game net/minecraft/resources/RegistryLoadTask#registerElements(Ljava/util/stream/Stream;)V
 game net/minecraft/resources/RegistryLoadTask$PendingRegistration#loadFromResource(Lcom/mojang/serialization/Decoder;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/server/packs/resources/Resource;)Lcom/mojang/datafixers/util/Either;
 game net/minecraft/resources/ResourceManagerRegistryLoadTask#<init>(Lnet/minecraft/resources/RegistryDataLoader$RegistryData;Lcom/mojang/serialization/Lifecycle;Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;)V
@@ -152,7 +151,6 @@ game [26.1-26.2] net/minecraft/data/tags/TagsProvider#run(Lnet/minecraft/data/Ca
 # Fabric API also injects into the payload codecs and the configuration phase.
 game net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket#<clinit>()V
 game net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket#<clinit>()V
-game net/minecraft/network/protocol/common/custom/CustomPacketPayload$1#findCodec(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/network/codec/StreamCodec;
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#startConfiguration()V
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished(Lnet/minecraft/network/protocol/configuration/ServerboundFinishConfigurationPacket;)V
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V
