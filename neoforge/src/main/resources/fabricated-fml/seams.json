@@ -104,6 +104,10 @@
       "net/neoforged/neoforge/client/event/MovementInputUpdateEvent",
       "net/neoforged/neoforge/common/NeoForgeMod.CREATIVE_FLIGHT",
       "net/neoforged/neoforge/fluids/FluidType"
+    ]},
+    {"id": "break-reset", "configs": ["fabricated-fml.breakreset.mixins.json"], "triggers": [
+      "shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z",
+      "shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;)Z"
     ]}
   ]
 }
