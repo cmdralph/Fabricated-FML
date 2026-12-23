@@ -11,6 +11,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -276,7 +277,7 @@ public final class TranslationCache {
 						return new Entry(target, draft.metadata());
 					} catch (IOException e) {
 						// Another launch sharing the game directory moved its copy in first: look at it below.
-						if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || attempt == STORE_ATTEMPTS) throw e;
+						if (attempt == STORE_ATTEMPTS) throw e;
 						continue;
 					}
 				}
@@ -284,16 +285,21 @@ public final class TranslationCache {
 				// or left by a launch that didn't reuse it. The same files stay as they are; others are replaced. A record
 				// of them other than this translation's is written over (an edited entry.json, which reading it rejected:
 				// kept, the mod would be translated again each launch), the files staying.
-				if (holdsSameFiles(target, hashes(draft.metadata()))) {
-					lastUsed.put(name, launch);
-					if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
-						AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
-						notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+				try {
+					if (holdsSameFiles(target, hashes(draft.metadata()))) {
+						if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
+							AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
+							notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+						}
+						lastUsed.put(name, launch);
+						return new Entry(target, draft.metadata());
 					}
-					return new Entry(target, draft.metadata());
+					if (attempt == STORE_ATTEMPTS) throw new IOException("Could not replace the cache entry " + name + ": another launch keeps storing it");
+					setAside(target);
+				} catch (NoSuchFileException e) {
+					// Another launch cleaned it up meanwhile, or set it aside to put its own there.
+					if (attempt == STORE_ATTEMPTS) throw e;
 				}
-				if (attempt == STORE_ATTEMPTS) throw new IOException("Could not replace the cache entry " + name + ": another launch keeps storing it");
-				setAside(target);
 			}
 		} finally {
 			deleteQuietly(tmp);

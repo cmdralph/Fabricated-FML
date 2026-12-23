@@ -18,6 +18,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -287,6 +290,27 @@ class TranslationCacheTest {
 		assertArrayEquals(new byte[] {2}, Files.readAllBytes(repaired.file("overlay.jar")));
 		try (var left = Files.list(cache.root().resolve("tmp"))) {
 			assertEquals(0, left.count(), "what was set aside is deleted");
+		}
+	}
+
+	/** The entry is there, but was not used for so long that the other launch deletes it just then. */
+	@Test
+	void storesAnEntryAnotherLaunchIsCleaningUp(@TempDir Path game) throws Exception {
+		// It takes a while to read, so that some of the rounds hit the moment between finding it and using it.
+		Map<String, Object> record = Map.of("broken", IntStream.range(0, 50_000).mapToObj(i -> "x".repeat(90) + i).toList());
+		TranslationCache cache = new TranslationCache(game, true, true);
+		String name = TranslationCache.entryName("old_mod", "77".repeat(32));
+		TranslationCache.Draft draft = TranslationCache.draft(Map.of("overlay.jar", new byte[] {1}), record);
+		for (int round = 0; round < 40; round++) {
+			Path entry = cache.store(name, draft).dir();
+			long delay = round * 2;
+			Thread other = new Thread(() -> {
+				LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(delay));
+				for (String file : List.of("overlay.jar", "entry.json", "")) entry.resolve(file).toFile().delete();
+			});
+			other.start();
+			cache.store(name, draft);
+			other.join();
 		}
 	}
 
