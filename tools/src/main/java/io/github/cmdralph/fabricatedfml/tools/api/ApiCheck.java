@@ -22,11 +22,14 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
+import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.core.link.LinkChecker;
 
 /**
  * Link-checks the platform's own API jar against the unpatched game. What does not resolve is what still has to be
- * provided on Fabric. The class tweaker, the members mixins add and the changed class shapes close gaps when given.
+ * provided on Fabric. The recipes in the jar, the class tweaker, the members mixins add and the changed class shapes close gaps
+ * when given.
  */
 public final class ApiCheck {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
@@ -58,7 +61,7 @@ public final class ApiCheck {
 			platformName = mappings::forgeClass;
 		}
 
-		ClassBytesSource game = shapes.over(inputs.game()::get);
+		ClassBytesSource game = patched(options.api(), shapes).over(inputs.game()::get, Map.of());
 		ClassIndex world = new ClassIndex(game.or(inputs.api()::get).or(inputs.platform()::get).or(inputs.libraries()::get),
 				tweaks, shapes.withConstructors(additions));
 		LinkChecker checker = new LinkChecker(world);
@@ -69,7 +72,7 @@ public final class ApiCheck {
 			try {
 				ClassNode node = new ClassNode();
 				new ClassReader(each.getValue()).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-				if (isMixin(node) || options.carriers() != null && node.name.startsWith(options.carriers() + "/")) {
+				if (isMixin(node)) {
 					skipped++;
 					continue;
 				}
@@ -93,6 +96,16 @@ public final class ApiCheck {
 		if (options.markdown() != null) write(options.markdown(), findings.toMarkdown(header));
 		log.println(options.api().getFileName() + ": " + checked + " classes checked, " + findings.summary());
 		log.println("Library jars left out as copies of the game: " + inputs.leftOut());
+	}
+
+	/** The game with what the recipes in the jar make of it, where it has any. */
+	private static GamePatches patched(Path api, ClassShapes shapes) throws InputException {
+		try {
+			Map<String, byte[]> files = Jars.read(List.of(api));
+			return new GamePatches(files.keySet(), files::get, shapes);
+		} catch (IOException e) {
+			throw new InputException("Cannot read " + api + " (" + e + ")", e);
+		}
 	}
 
 	private static boolean isMixin(ClassNode node) {

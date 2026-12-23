@@ -18,9 +18,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
 class ApiCheckTest {
 	private static final String LEVEL = "net/minecraft/world/Level";
@@ -117,20 +121,27 @@ class ApiCheckTest {
 	}
 
 	@Test
-	void skipsClassesThatOnlyCarryCode() throws Exception {
-		String carriers = API.substring(0, API.lastIndexOf('/'));
-		Map<String, Object> report = check("--carriers", carriers);
-		assertEquals(List.of(), references(report));
-		assertEquals(0, number(report, "classesChecked"));
-		assertEquals(3, number(report, "classesSkipped"));
-		assertEquals(2, number(check("--carriers", carriers.substring(0, carriers.length() - 1)), "classesChecked"));
-	}
-
-	@Test
 	void additionsCloseAGap() throws Exception {
 		Path additions = Files.writeString(dir.resolve("additions.json"), "{\"" + LEVEL + "\": [\"getData()V\"]}");
 		List<String> found = references(check("--additions", additions.toString()));
 		assertTrue(!found.contains(MISSING_DATA) && found.contains(PRIVATE_SEED) && found.contains(MISSING_ATTACH), found.toString());
+	}
+
+	@Test
+	void recipesInTheJarCloseAGap() throws Exception {
+		ClassNode level = new ClassNode();
+		level.name = LEVEL;
+		MethodNode added = new MethodNode(Opcodes.ACC_PUBLIC, "getData", "()V", null, null);
+		added.instructions.add(new InsnNode(Opcodes.RETURN));
+		added.maxLocals = 1;
+		new Jar().file(ClassRecipes.MEMBERS + LEVEL + ClassRecipes.SUFFIX, ClassRecipes.write(level, List.of(added), List.of()))
+				.add(Jar.type(API).code(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "use", "(L" + LEVEL + ";)V", code -> {
+					code.visitVarInsn(Opcodes.ALOAD, 0);
+					code.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LEVEL, "getData", "()V", false);
+					code.visitVarInsn(Opcodes.ALOAD, 0);
+					code.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LEVEL, "getMore", "()V", false);
+				})).write(api);
+		assertEquals(List.of("MISSING_METHOD game " + LEVEL + " getMore()V 1"), references(check()));
 	}
 
 	@Test

@@ -97,8 +97,7 @@ def ours(minecraft, scratch):
     platform = modules + nested(fabric + [game.fabric_api(minecraft)], scratch)
     libraries = [path for name, path in entries if not name.startswith("net.neoforged")] + vanilla(minecraft)
     return "neoforge", platform, libraries, ["--api", runtime, "--tweaks", os.path.join(scratch, "runtime.classtweaker"),
-                                             "--additions", os.path.join(scratch, "additions.json"), "--shapes", shapes,
-                                             "--carriers", "io/github/cmdralph/fabricatedfml/neoforge/constructors"]
+                                             "--additions", os.path.join(scratch, "additions.json"), "--shapes", shapes]
 
 
 def check(minecraft, name, parts):

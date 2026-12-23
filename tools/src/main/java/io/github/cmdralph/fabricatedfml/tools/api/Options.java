@@ -12,15 +12,14 @@ import java.util.Set;
  *
  * @param libraries folders, searched for jars at any depth, and single jars; where two hold a class, the first given wins
  * @param forge     {@code null} for NeoForge
- * @param tweaks    {@code null} where the option is left out, as for {@code additions}, {@code shapes}, {@code carriers} and {@code markdown}
+ * @param tweaks    {@code null} where the option is left out, as for {@code additions}, {@code shapes} and {@code markdown}
  */
 record Options(List<Path> game, List<Path> libraries, Path api, List<Path> platform, Forge forge, Path tweaks, Path additions,
-		Path shapes, String carriers, Path out, Path markdown) {
+		Path shapes, Path out, Path markdown) {
 	static final String USAGE = """
 			ApiCheck neoforge|forge --game <jar,...> --libraries <folder or jar,...> --api <jar> --platform <jar,...>
 			    [--tweaks <class tweaker>] [--additions <json>] [--shapes <json>]
-			    [--carriers <package>] --out <json> [--markdown <file>]
-			--carriers names classes that never run: their code goes into the game's classes.
+			    --out <json> [--markdown <file>]
 			forge also needs: --obf-to-srg <tsrg> --class-names <Mojang mappings> --intermediary <jar>
 			Where two libraries hold a class, the first given wins: list the game's own before a folder that has others.""";
 
@@ -29,7 +28,7 @@ record Options(List<Path> game, List<Path> libraries, Path api, List<Path> platf
 	}
 
 	private static final Set<String> COMMON = Set.of("--game", "--libraries", "--api", "--platform", "--tweaks", "--additions",
-			"--shapes", "--carriers", "--out", "--markdown");
+			"--shapes", "--out", "--markdown");
 	private static final Set<String> FORGE = Set.of("--obf-to-srg", "--class-names", "--intermediary");
 
 	static Options parse(String... args) throws InputException {
@@ -48,7 +47,7 @@ record Options(List<Path> game, List<Path> libraries, Path api, List<Path> platf
 				? new Forge(required(values, "--obf-to-srg"), required(values, "--class-names"), required(values, "--intermediary"))
 				: null;
 		return new Options(list(values, "--game"), list(values, "--libraries"), required(values, "--api"), list(values, "--platform"),
-				mappings, optional(values, "--tweaks"), optional(values, "--additions"), optional(values, "--shapes"), values.get("--carriers"),
+				mappings, optional(values, "--tweaks"), optional(values, "--additions"), optional(values, "--shapes"),
 				required(values, "--out"), optional(values, "--markdown"));
 	}
 
