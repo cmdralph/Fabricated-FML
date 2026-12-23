@@ -7,7 +7,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
-/** A command of the client, with a rule and an argument that no server could send. */
+/** A command of the client, with an argument that no server of 26.4 could send. */
 public final class CommandCheck {
 	private static final int NUMBER = 7;
 	private static int given;
@@ -17,7 +17,6 @@ public final class CommandCheck {
 
 	static void register() {
 		NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, event -> event.getDispatcher().register(Commands.literal(FfmlTest.ID)
-				.requires(source -> source.getEntity() != null)
 				.then(Commands.argument("number", IntegerArgumentType.integer()).executes(context -> {
 					given = IntegerArgumentType.getInteger(context, "number");
 					return given;
