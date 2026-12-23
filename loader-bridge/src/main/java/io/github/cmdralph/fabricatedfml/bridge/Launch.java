@@ -46,6 +46,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Platform;
+import io.github.cmdralph.fabricatedfml.core.translate.ResourceOrder;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 import io.github.cmdralph.fabricatedfml.core.translate.Settling;
 import io.github.cmdralph.fabricatedfml.core.translate.Settling.Outcome;
@@ -283,6 +284,7 @@ final class Launch {
 					"name", "Libraries of " + platform.name() + " mods", "depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())),
 					"mixins", libraryMixins(outcome, checked, opened)), true), languages.classPath()));
 		}
+		ResourceOrder order = new ResourceOrder((String) metadata.get("id"));
 		for (Translated mod : outcome.mods()) {
 			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
 			List<String> texts;
@@ -291,7 +293,7 @@ final class Launch {
 			} catch (MetadataException e) {
 				throw new IllegalStateException("Metadata that was fine before isn't now", e);
 			}
-			for (String text : texts) additions.add(new Addition(text, jars));
+			for (String text : texts) additions.add(new Addition(order.add(text, opened.get(mod.mod().path())), jars));
 		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
 				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), languages.languages(), library.enumPlan()));
