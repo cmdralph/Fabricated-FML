@@ -23,6 +23,7 @@ import org.objectweb.asm.Opcodes;
 import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
@@ -68,7 +69,8 @@ abstract class SettlingFolders {
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false), limits);
 		looks = 0;
 		try (JarPool pool = new JarPool()) {
-			outcome = new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(), (mods, checked, libraries, ids) -> {
+			outcome = new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of(), EnumTable.EMPTY)
+					.settle(List.of(), (mods, checked, libraries, ids) -> {
 				assertTrue(++looks < 1000, "it never ends");
 				there = mods.stream().map(mod -> mod.candidate().source()).toList();
 				beforeLook.accept(looks);

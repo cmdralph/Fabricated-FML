@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -237,7 +238,26 @@ class EnumExtenderTest {
 		}
 		byte[] extended = extend(bytes(COLOUR), entries.toArray(EnumEntry[]::new));
 		int real = code(extended, "<clinit>") - code(bytes(COLOUR), "<clinit>");
-		int measured = entries.stream().mapToInt(EnumExtender::size).sum();
+		EnumInfo about = EnumInfo.of(node(bytes(COLOUR)), API);
+		int measured = entries.stream().mapToInt(entry -> EnumExtender.size(entry, about)).sum();
+		assertTrue(measured >= real && measured <= real * 13 / 10, measured + " for " + real);
+	}
+
+	@Test
+	void measuresWhatThePlatformsPatchAddsToAConstant() {
+		EnumPatch paths = new EnumPatch(List.of(), Map.of(), Map.of(), true, null);
+		EnumInfo about = new EnumInfo(Set.of(), Set.of(), Set.of(), -1, 0, null, paths);
+		List<EnumEntry> entries = new ArrayList<>();
+		for (int i = 0; i < 300; i++) {
+			entries.add(new EnumEntry("alpha", COLOUR, "ALPHA_F" + i, TEXT_NUMBER, new EnumEntry.FromField(SOURCES, "COLOUR")));
+			entries.add(new EnumEntry("alpha", COLOUR, "ALPHA_M" + i, TEXT_NUMBER, new EnumEntry.FromMethod(SOURCES, "colour")));
+		}
+		ClassNode node = node(bytes(COLOUR));
+		EnumExtender.extend(node, entries, about, API);
+		ClassWriter writer = new ClassWriter(0);
+		node.accept(writer);
+		int real = code(writer.toByteArray(), "<clinit>") - code(bytes(COLOUR), "<clinit>");
+		int measured = entries.stream().mapToInt(entry -> EnumExtender.size(entry, about)).sum();
 		assertTrue(measured >= real && measured <= real * 13 / 10, measured + " for " + real);
 	}
 

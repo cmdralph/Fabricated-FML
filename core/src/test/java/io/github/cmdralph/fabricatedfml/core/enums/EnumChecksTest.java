@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -163,55 +162,5 @@ class EnumChecksTest {
 				return null;
 			}
 		}
-	}
-
-	@Test
-	void givesANameToTheModWithTheLongestIdThatFitsIt() {
-		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
-		mods.put("abc", List.of(constants("abc", GAME, "ABC_X", "()V")));
-		mods.put("fine", List.of(constants("fine", GAME, "FINE_X", "()V"), constants("fine", COLOUR, "ABC_X", "()V")));
-		mods.put("ab", List.of(constants("ab", GAME, "ABC_X", "()V")));
-		assertEquals(Map.of("ab", "Found duplicate field ABC_X for enum g/Kind, provided by mods ab and abc; abc keeps it, as its id fits the name best"),
-				EnumChecks.clashes(mods));
-	}
-
-	@Test
-	void leavesAModThatLosesOnlyToOneThatLosesItself() {
-		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
-		mods.put("p", List.of(constants("ab", GAME, "ABC_X", "()V")));
-		mods.put("q", List.of(constants("abc", GAME, "ABC_X", "()V"), constants("de", GAME, "DEF_X", "()V")));
-		mods.put("r", List.of(constants("def", GAME, "DEF_X", "()V")));
-		assertEquals(Set.of("q"), EnumChecks.clashes(mods).keySet());
-		// Two jars that each lose to the other: the later one goes.
-		mods.clear();
-		mods.put("p", List.of(constants("ab", GAME, "ABC_X", "()V"), constants("def", GAME, "DEF_X", "()V")));
-		mods.put("q", List.of(constants("abc", GAME, "ABC_X", "()V"), constants("de", GAME, "DEF_X", "()V")));
-		assertEquals(Set.of("q"), EnumChecks.clashes(mods).keySet());
-	}
-
-	private static List<EnumEntry> many(String mod, String target, int count) {
-		List<EnumEntry> entries = new ArrayList<>();
-		for (int i = 0; i < count; i++) entries.add(constants(mod, target, mod + "_" + i, "(IIIIIIII)V", 100, 100, 100, 100, 100, 100, 100, 100));
-		return entries;
-	}
-
-	@Test
-	void leavesOutTheModThatUsesUpTheRoomAndNotWhicheverComesLater() {
-		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
-		mods.put("small", many("small", GAME, 1));
-		mods.put("huge", many("huge", GAME, 1900));
-		mods.put("later", many("later", GAME, 100));
-		assertEquals(Map.of("huge", "its constants take the most room in g.Kind, to which the mods add more than an enum can take"),
-				EnumChecks.clashes(mods));
-		// What goes for that takes no name from another mod.
-		mods.put("hu", List.of(constants("hu", GAME, "huge_0", "()V")));
-		assertEquals(Set.of("huge"), EnumChecks.clashes(mods).keySet());
-	}
-
-	@Test
-	void keepsModsWhoseConstantsAreFarFromFillingAnEnum() {
-		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
-		for (String mod : List.of("aaa", "bbb", "ccc", "ddd")) mods.put(mod, many(mod, GAME, 250));
-		assertEquals(Map.of(), EnumChecks.clashes(mods));
 	}
 }

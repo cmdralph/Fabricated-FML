@@ -22,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
@@ -53,7 +54,8 @@ class SettlingTest {
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
 		try (JarPool pool = new JarPool()) {
-			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(off), (mods, checked, libraries, ids) -> {
+			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of(), EnumTable.EMPTY)
+					.settle(List.of(off), (mods, checked, libraries, ids) -> {
 				if (checked.size() == mods.size()) rounds++;
 				else tries++;
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);

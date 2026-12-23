@@ -76,7 +76,7 @@ class EnumModTest {
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), fixture.enums, cache, TestPlatform.parts(false));
 		try (JarPool pool = new JarPool()) {
-			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(), (mods, checked, libraries, ids) -> {
+			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of(), fixture.enums).settle(List.of(), (mods, checked, libraries, ids) -> {
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
 				World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
 				return translator.translate(mods, checked, libraries, open, world, ids);
@@ -145,6 +145,31 @@ class EnumModTest {
 		assertEquals(List.of("abc", "other"), loaded(outcome));
 		assertEquals(Map.of("ab", "Found duplicate field ABC_X for enum game/Kind, provided by mods ab and abc; abc keeps it, as its id fits the name best"),
 				disabled(outcome));
+	}
+
+	@Test
+	void countsNothingForAnEnumThatNobodyHas() throws Exception {
+		add("a", adding("abc", "other/Missing ABC_X ()V"));
+		add("b", adding("ab", "other/Missing ABC_X ()V"));
+		assertEquals(List.of("ab", "abc"), loaded(settle()));
+	}
+
+	@Test
+	void givesOneNameOfAnEnumThatAModBringsToOne() throws Exception {
+		String entry = COLOUR + " ABC_X (Ljava/lang/String;I)V [\"a\",1]";
+		add("a", adding("abc", entry));
+		add("b", adding("ab", entry));
+		add("owner", TranslationFixture.mod("owner", "").bytes(COLOUR + ".class", colour(true)));
+		assertEquals(List.of("abc", "owner"), loaded(settle()));
+	}
+
+	@Test
+	void leavesOutAJarWhoseModsAddOneName() throws Exception {
+		add("pair", SettlingFolders.holding(adding("one", "game/Kind ONETWO_A ()V"), adding("onetwo", "game/Kind ONETWO_A ()V")));
+		add("other", adding("other", "game/Kind OTHER_A ()V"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("other"), loaded(outcome));
+		assertTrue(disabled(outcome).get("one").contains("provided by mods one and onetwo"), disabled(outcome).get("one"));
 	}
 
 	private static byte[] colour(boolean withNumberConstructor) throws IOException {

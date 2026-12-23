@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -244,6 +245,16 @@ public final class Discovery {
 			}
 		}
 		return entries;
+	}
+
+	/** Those of the classes that the jar has; none where it can't be opened any more, which translating it finds. */
+	static Set<String> classesAmong(Path jar, Set<String> classes) {
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+			return archive.classEntryNames().stream().map(entry -> entry.substring(0, entry.length() - ".class".length()))
+					.filter(classes::contains).collect(Collectors.toSet());
+		} catch (IOException e) {
+			return Set.of();
+		}
 	}
 
 	/** The constants that the jar's mods add to enums. */

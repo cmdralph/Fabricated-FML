@@ -99,7 +99,8 @@ final class Launch {
 		seams = Seams.parse(text("seams.json"));
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
 				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
-		translator = new Translator(platform, seams, EnumTable.parse(text("enums.json")), cache, keyParts);
+		EnumTable enums = EnumTable.parse(text("enums.json"));
+		translator = new Translator(platform, seams, enums, cache, keyParts);
 		fabric = loader.mods();
 
 		discovery = new Discovery(platform, cache);
@@ -107,8 +108,8 @@ final class Launch {
 		environment = environment.askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
-			outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(),
-					(mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
+			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs(), enums);
+			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 		}
 		add(outcome);
 		write(outcome);

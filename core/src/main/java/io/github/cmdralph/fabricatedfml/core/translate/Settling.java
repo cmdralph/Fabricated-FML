@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,10 +16,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.config.Config;
-import io.github.cmdralph.fabricatedfml.core.enums.EnumChecks;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumClashes;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
@@ -50,6 +53,12 @@ public final class Settling {
 	private final Environment environment;
 	private final Map<String, String> taken;
 	private final Collection<String> ours;
+	private final EnumTable enums;
+	private final EnumClashes clashes;
+	/** The enums that mods add to and the game hasn't, so only a mod or a library can. */
+	private final Set<String> enumsOfMods = new HashSet<>();
+	/** Which of those each jar that was looked into has. */
+	private final Map<Path, Set<String>> enumsOfJars = new HashMap<>();
 	private final Map<Candidate, ModJar> mods = new LinkedHashMap<>();
 	/** Those that aren't tried, with the reason. */
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
@@ -80,13 +89,17 @@ public final class Settling {
 	/**
 	 * @param taken the names of mixin configs that are used already, with whose they are
 	 * @param ours  those of the platform's runtime and seams, needed or not
+	 * @param enums the game's enums that mods may add constants to
 	 */
-	public Settling(Discovery discovery, Platform platform, Environment environment, Map<String, String> taken, Collection<String> ours) {
+	public Settling(Discovery discovery, Platform platform, Environment environment, Map<String, String> taken, Collection<String> ours,
+			EnumTable enums) {
 		this.discovery = discovery;
 		this.platform = platform;
 		this.environment = environment;
 		this.taken = taken;
 		this.ours = ours;
+		this.enums = enums;
+		this.clashes = new EnumClashes(enums);
 		this.releases = Releases.of(discovery.mods().stream().map(ModJar::candidate).toList());
 	}
 
@@ -107,6 +120,11 @@ public final class Settling {
 		for (ModJar mod : discovery.mods()) {
 			if (mod.file().mods().stream().anyMatch(one -> off.contains(one.id()))) unusable.put(mod.candidate(), "turned off in config/" + Config.FILE_NAME);
 			else if (!unusable.containsKey(mod.candidate())) mods.put(mod.candidate(), mod);
+		}
+		for (Candidate candidate : mods.keySet()) {
+			for (EnumEntry entry : discovery.enumEntries(candidate)) {
+				if (!enums.enums().containsKey(entry.target())) enumsOfMods.add(entry.target());
+			}
 		}
 		while (true) {
 			try {
@@ -286,21 +304,37 @@ public final class Settling {
 			}
 		}
 		if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));
-		if (broken.isEmpty()) leaveOutEnumClashes(loading);
+		if (broken.isEmpty()) leaveOutEnumClashes(loading, libraries);
 		return new Outcome(resolution, result, libraries, ids);
 	}
 
 	/**
-	 * Mods that add one constant to one enum stop the platform, so neither is tried beside the other again: each of them would
-	 * be fine alone.
+	 * What mods add to one enum may stop the platform, though each of them would be fine alone. What {@link EnumClashes}
+	 * names of them, and only that, is left out for good: tried beside the others again, it would bring the clash back.
 	 */
-	private void leaveOutEnumClashes(List<ModJar> loading) {
-		Map<ModJar, List<EnumEntry>> added = new LinkedHashMap<>();
-		loading.forEach(mod -> added.put(mod, discovery.enumEntries(mod.candidate())));
-		Map<ModJar, String> clashes = EnumChecks.clashes(added);
-		if (!clashes.isEmpty()) {
-			throw new Changed(clashes.entrySet().stream().map(one -> Translated.clashing(one.getKey(), one.getValue())).toList());
-		}
+	private void leaveOutEnumClashes(List<ModJar> loading, List<Library> libraries) {
+		Map<String, List<ModJar>> jars = loading.stream()
+				.collect(Collectors.groupingBy(mod -> mod.candidate().jar(), LinkedHashMap::new, Collectors.toList()));
+		Map<String, List<EnumEntry>> added = new LinkedHashMap<>();
+		jars.forEach((jar, some) -> added.put(jar, some.stream().flatMap(mod -> discovery.enumEntries(mod.candidate()).stream()).toList()));
+		if (added.values().stream().allMatch(List::isEmpty)) return;
+		Map<String, EnumClashes.Lost> lost = clashes.find(added, enumsOfMods(loading, libraries)::contains);
+		if (lost.isEmpty()) return;
+		throw new Changed(lost.entrySet().stream().map(one -> {
+			ModJar mod = jars.get(one.getKey()).stream()
+					.filter(some -> some.candidate().file().mods().stream().anyMatch(its -> its.id().equals(one.getValue().mod())))
+					.findFirst().orElseThrow();
+			return Translated.clashing(mod, one.getValue().reason());
+		}).toList());
+	}
+
+	/** Those of {@link #enumsOfMods} that one of the jars has. */
+	private Set<String> enumsOfMods(List<ModJar> loading, List<Library> libraries) {
+		Set<String> there = new HashSet<>();
+		if (enumsOfMods.isEmpty()) return there;
+		Stream.concat(loading.stream().map(ModJar::path), libraries.stream().map(Library::path))
+				.forEach(jar -> there.addAll(enumsOfJars.computeIfAbsent(jar, one -> Discovery.classesAmong(one, enumsOfMods))));
+		return there;
 	}
 
 	private static String reason(Translated one) {

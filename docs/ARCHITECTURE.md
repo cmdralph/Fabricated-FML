@@ -61,10 +61,12 @@ them (`EnumPatch`: the methods' bodies, and the constructor and field where noth
 the build can't read this takes no constants. The launcher puts an empty mixin for each enum in a jar beside the runtime
 library and hands the list of constants over in memory (`EnumPlan`, `LaunchState`): a file of it on the class path could be
 any mod's. `EnumPlugin` writes the code FML's `RuntimeEnumExtender` writes into the class (`EnumExtender`), so names,
-ordinals, arguments and `getExtensionInfo` are NeoForge's. A constant's name starts with its mod's id, so of mods that add
-one name, the one with the longest id keeps it and the others are left out. Where the mods add more code to one enum than
-its initialiser can hold, those that add the most are left out. Where the game's own code can't take a constant it didn't
-make, a mixin of ours does what NeoForge's patch does.
+ordinals, arguments and `getExtensionInfo` are NeoForge's. What mods add to one enum is weighed by jar in the mods folder
+(`EnumClashes`), in one pass, as nothing stops it after a time. Where they add more code to an enum than its initialiser can
+hold, those that add the most are left out. A constant's name starts with its mod's id, so of the others that add one name,
+the one with the longest id keeps it. Entries for an
+enum that nobody has count for nothing. Where the game's own code can't take a constant it didn't make, a mixin of ours does
+what NeoForge's patch does.
 
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added

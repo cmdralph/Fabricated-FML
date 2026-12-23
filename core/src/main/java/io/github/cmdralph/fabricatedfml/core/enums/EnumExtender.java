@@ -62,15 +62,15 @@ public final class EnumExtender {
 	}
 
 	/**
-	 * The bytes of code that adding the constant puts into the enum's static initialiser, at most a few more: measured
-	 * without knowing the enum, so as if a computed name were checked. What goes into the method that makes the array of
-	 * values is less for each constant, and so doesn't fill that first.
+	 * The bytes of code that adding the constant puts into the enum's static initialiser, at most a few more. What goes
+	 * into the method that makes the array of values is less for each constant, and so doesn't fill that first.
+	 *
+	 * @param about what the platform says of the enum, whose patch adds code of its own to some constants
 	 */
-	static int size(EnumEntry entry) {
+	static int size(EnumEntry entry, EnumInfo about) {
 		ClassNode node = new ClassNode();
 		node.name = entry.target();
 		EnumExtender extender = new EnumExtender(node, "");
-		EnumInfo about = new EnumInfo(Set.of(), Set.of(), Set.of(), -1, 0, null, EnumPatch.NONE);
 		CodeSizeEvaluator size = new CodeSizeEvaluator(null);
 		code(code -> {
 			extender.create(code, entry, Short.MAX_VALUE, about);
