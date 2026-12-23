@@ -87,8 +87,11 @@ public final class Discovery {
 	private final VersionMemory versions = new VersionMemory();
 	private final BundledLibraries bundled = new BundledLibraries(versions);
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
-	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
-	private final List<Path> carriers = new ArrayList<>();
+	/**
+	 * The jars in the mods folder that are used without being a mod or a language, as copied into the cache, each with its
+	 * name in the folder.
+	 */
+	private final Map<Path, String> carriers = new LinkedHashMap<>();
 	/** The language jars that can't be used, as a jar in the mods folder brings them, with the reason. */
 	private final Map<Part, String> unlinkable = new HashMap<>();
 	/** By language jar, what goes before it on the class path. */
@@ -274,7 +277,7 @@ public final class Discovery {
 		enums.putAll(scan.enums);
 		bundled.add(scan.bundled);
 		languages.addAll(scan.languages);
-		carriers.addAll(scan.carriers);
+		scan.carriers.forEach(carrier -> carriers.putIfAbsent(carrier, name));
 	}
 
 	/** Without all of its parts none of them is used. */
@@ -358,7 +361,7 @@ public final class Discovery {
 		Predicate<Candidate> beside = parent -> parent == null || parents.contains(parent);
 		return Stream.of(Stream.of(jar),
 				languages.stream().filter(offer -> beside.test(offer.parent())).map(offer -> offer.language().jar()),
-				carriers.stream(),
+				carriers.keySet().stream(),
 				bundled.all().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path())).flatMap(Function.identity()).distinct().toList();
 	}
 
@@ -436,6 +439,25 @@ public final class Discovery {
 	}
 
 	/**
+	 * Where a jar for the class path that no mod answers for comes from.
+	 *
+	 * @param jar    the name of the jar in the mods folder that brings it
+	 * @param source what the player sees of where it is
+	 */
+	public record Origin(String jar, String source) {
+	}
+
+	/** Of a language's jar or one that no mod brings, as {@link #libraries} lists them; the first jar that brings it counts. */
+	public Origin origin(Path library) {
+		return Stream.of(Stream.ofNullable(carriers.get(library)).map(name -> new Origin(name, name)),
+				languages.stream().filter(offer -> offer.language().jar().equals(library))
+						.map(offer -> new Origin(offer.owner(), offer.language().source())),
+				bundled.all().filter(found -> found.handle().parent() == null && found.handle().path().equals(library))
+						.map(found -> new Origin(found.owner(), found.source())))
+				.flatMap(Function.identity()).findFirst().orElseThrow();
+	}
+
+	/**
 	 * The jars for the class path besides the mods': those of the languages, and what is bundled beside them and by the mods,
 	 * one copy of each library. A copy whose language isn't used is still the library that mods bring; it comes after the
 	 * languages that are, whose classes are the ones that run.
@@ -449,7 +471,7 @@ public final class Discovery {
 			if (parent != null) broken.putIfAbsent(parent, one.reason());
 		});
 		Set<Path> seen = new HashSet<>();
-		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.stream()).map(path -> new Library(path, null));
+		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.keySet().stream()).map(path -> new Library(path, null));
 		return Stream.concat(own, selection.chosen().stream().map(NestedJars.Found::handle)).filter(library -> seen.add(library.path())).toList();
 	}
 }
