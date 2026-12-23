@@ -245,12 +245,10 @@
  },
  "evilcraft": {
   "client": {
-   "differences": [
-    "lacks key_mappings: key.evilcraft.exaltedCrafting=evilcraft:main, key.evilcraft.fart=evilcraft:main",
-    "extra key_mappings: key.evilcraft.exaltedCrafting: []=evilcraft:main, key.evilcraft.fart: []=evilcraft:main"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks key_mappings: key.evilcraft.exaltedCrafting=evilcraft:main, key.evilcraft.fart=evilcraft:main"
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -388,69 +386,61 @@
  },
  "integrated-crafting": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
-    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
+   "result": "passed"
   },
   "version": "26.4.1-1.4.7-954"
  },
  "integrated-dynamics": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
-    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
+   "result": "passed"
   },
   "version": "26.4.1-1.33.4-2611"
  },
  "integrated-terminals": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
-    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
+   "result": "passed"
   },
   "version": "26.4.1-1.7.0-1175"
  },
  "integrated-tunnels": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
-    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
-    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
+   "result": "passed"
   },
   "version": "26.4.1-1.9.6-905"
  },
@@ -503,11 +493,10 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "extra tags minecraft:block #reap:logs: minecraft:bamboo_block"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: extra tags minecraft:block #reap:logs: minecraft:bamboo_block"
+   "result": "passed"
   },
   "version": "neoforge-1.2.1+26.4.1"
  },
