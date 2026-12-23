@@ -37,6 +37,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - Hoppers prefer a container entity to a block that only has a capability. While a mod with item capabilities is installed, an idle hopper
   makes one more search for entities.
 - Fluid types: no `LivingBreatheEvent` or `LivingDrownEvent` for an eye in a fluid that only a Fabric mod's tag makes one to drown in.
+- On 26.4 a fluid that sets none of NeoForge's properties, and isn't named after a NeoForge mod, goes by the game's tags as a Fabric
+  mod's does.
 - NeoForge's gliding attribute can make a player glide, but taking it away doesn't keep one with an elytra on the ground
   (26.2 to 26.4).
 - Particles of sprinting and landing don't get NeoForge's block position. On 26.3 only the particles are skipped after a block's own
@@ -74,7 +76,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 
 ## Libraries
 - All jars share one class path, the mods' before the libraries'. A library with its own copy of a class that a mod has too
-  sees the mod's, where on NeoForge a plain library keeps its own.
+  sees the mod's, where on NeoForge a plain library keeps its own. The check still counts what the library's own copy of a mixin
+  would add.
 - The mixins of the libraries that no mod brings are checked without what NeoForge mods add to classes or open, so one that
   needs such a member may be left out.
 - Only a mixin config that certainly can't be applied is reported. Doubts about their mixins and code are not.
