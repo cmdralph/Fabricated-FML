@@ -1,10 +1,13 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,12 +17,14 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
-import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -40,6 +45,12 @@ final class ModLanguages {
 	/** More supertypes than any class has that isn't made to be walked for ever. */
 	private static final int MAX_SUPERTYPES = 64;
 	private static final String SUFFIX = ".class";
+	/** For all that one jar in the mods folder bundles, at any depth: real ones bring one or two languages of a few KB. */
+	private static final int MAX_LANGUAGES = 64;
+	private static final long MAX_READ = 16 << 20;
+	/** What reading a class costs at least, however small it is. */
+	private static final int MIN_READ = 4 << 10;
+	private static final String TOO_MUCH = "telling its mod languages apart takes too much";
 
 	/** A language a jar brings, and the class that is it. */
 	record Provided(String name, String version, String provider) {
@@ -56,6 +67,21 @@ final class ModLanguages {
 	private ModLanguages() {
 	}
 
+	/** What may still be spent on the languages of one jar in the mods folder. */
+	static final class Allowance {
+		private int languages = MAX_LANGUAGES;
+		private long read = MAX_READ;
+
+		private void language() throws ArchiveException {
+			if (--languages < 0) throw broken(TOO_MUCH);
+		}
+
+		private void read(long bytes) throws ArchiveException {
+			read -= Math.max(bytes, MIN_READ);
+			if (read < 0) throw broken(TOO_MUCH);
+		}
+	}
+
 	/**
 	 * The languages a jar brings; none when it lists none.
 	 *
@@ -63,7 +89,7 @@ final class ModLanguages {
 	 * @param jarVersion the version its manifest gives, or null
 	 * @throws ArchiveException with the reason, where one can't be told without running it
 	 */
-	static List<Provided> read(SafeArchive archive, String service, String jarVersion) throws ArchiveException {
+	static List<Provided> read(SafeArchive archive, String service, String jarVersion, Allowance allowance) throws ArchiveException {
 		byte[] file = archive.read("META-INF/services/" + service, MAX_SERVICE_FILE);
 		if (file == null) return List.of();
 		Set<String> classes = new LinkedHashSet<>();
@@ -76,21 +102,74 @@ final class ModLanguages {
 			if (classes.size() > MAX_PROVIDERS) throw broken("it lists more than " + MAX_PROVIDERS);
 		}
 		List<Provided> provided = new ArrayList<>(classes.size());
-		for (String type : classes) provided.add(provided(archive, service.replace('.', '/'), type, jarVersion));
+		for (String type : classes) {
+			allowance.language();
+			provided.add(provided(new Jar(archive, allowance), service.replace('.', '/'), type, jarVersion));
+		}
 		return provided;
 	}
 
-	private static Provided provided(SafeArchive archive, String service, String type, String jarVersion) throws ArchiveException {
-		ClassBytesSource jar = name -> archive.read(name + SUFFIX, ClassBytesSource.MAX_PARSED);
-		ClassNode node = parse(jar, type.replace('.', '/'));
-		if (node == null) throw broken(type + " isn't in it or can't be read");
-		if (!isConstructible(node)) throw broken(type + " is no class that can be made");
-		if (!mayBe(jar, node, service)) throw broken(type + " is none");
-		String name = constant(jar, node, "name");
+	/** The classes of a jar, read for no more than what tells a language apart, each counted as it is read. */
+	private record Jar(SafeArchive archive, Allowance allowance) {
+		/** Null where the jar doesn't have the class or it can't be read. */
+		Outline outline(String name, boolean withCode) throws ArchiveException {
+			Fence.check();
+			long size = archive.declaredSize(name + SUFFIX);
+			if (size < 0) return null;
+			allowance.read(size);
+			Outline outline = new Outline();
+			int options = ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES | (withCode ? 0 : ClassReader.SKIP_CODE);
+			ClassBytesSource source = one -> archive.read(one + SUFFIX, ClassBytesSource.MAX_PARSED);
+			return source.visit(name, outline, options) ? outline : null;
+		}
+	}
+
+	/** A class's names, and the two methods that say what language it is. */
+	private static final class Outline extends ClassVisitor {
+		private int access;
+		private final List<String> above = new ArrayList<>();
+		private String superName;
+		private boolean hasConstructor;
+		/** The first method of each name that could give a text, by its name. */
+		private final Map<String, MethodNode> methods = new HashMap<>();
+
+		Outline() {
+			super(Opcodes.ASM9);
+		}
+
+		@Override
+		public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
+			this.access = access;
+			this.superName = superName;
+			if (interfaces != null) above.addAll(Arrays.asList(interfaces));
+			if (superName != null) above.add(superName);
+		}
+
+		@Override
+		public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+			if (name.equals("<init>") && descriptor.equals("()V") && (access & Opcodes.ACC_PUBLIC) != 0) hasConstructor = true;
+			if ((access & Opcodes.ACC_STATIC) != 0 || !descriptor.equals("()Ljava/lang/String;") || !name.equals("name") && !name.equals("version")
+					|| methods.containsKey(name)) return null;
+			MethodNode method = new MethodNode(access, name, descriptor, null, null);
+			methods.put(name, method);
+			return method;
+		}
+
+		boolean isConstructible() {
+			return hasConstructor && (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE)) == 0 && (access & Opcodes.ACC_PUBLIC) != 0;
+		}
+	}
+
+	private static Provided provided(Jar jar, String service, String type, String jarVersion) throws ArchiveException {
+		Outline outline = jar.outline(type.replace('.', '/'), true);
+		if (outline == null) throw broken(type + " isn't in it or can't be read");
+		if (!outline.isConstructible()) throw broken(type + " is no class that can be made");
+		if (!mayBe(jar, outline, service, type)) throw broken(type + " is none");
+		String name = constant(jar, outline, "name");
 		if (name == null || name.isBlank() || name.length() > MAX_NAME) {
 			throw broken(type + " doesn't give its name in a way that can be read without running it");
 		}
-		String version = constant(jar, node, "version");
+		String version = constant(jar, outline, "version");
 		if (version == null) version = jarVersion;
 		if (version == null || version.isBlank() || version.length() > MAX_VERSION) throw broken(name + " names no version");
 		return new Provided(name, version, type);
@@ -108,52 +187,42 @@ final class ModLanguages {
 		return true;
 	}
 
-	private static ClassNode parse(ClassBytesSource jar, String name) {
-		return jar.readNode(name, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-	}
-
-	private static boolean isConstructible(ClassNode node) {
-		return (node.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE)) == 0 && (node.access & Opcodes.ACC_PUBLIC) != 0 && node.methods.stream()
-				.anyMatch(method -> method.name.equals("<init>") && method.desc.equals("()V") && (method.access & Opcodes.ACC_PUBLIC) != 0);
-	}
-
 	/** Whether the class implements the service; one that reaches it through another jar is taken to. */
-	private static boolean mayBe(ClassBytesSource jar, ClassNode node, String service) {
-		List<ClassNode> left = new ArrayList<>(List.of(node));
+	private static boolean mayBe(Jar jar, Outline outline, String service, String type) throws ArchiveException {
+		Deque<String> open = new ArrayDeque<>(outline.above);
 		Set<String> seen = new HashSet<>();
-		while (!left.isEmpty() && seen.size() <= MAX_SUPERTYPES) {
-			ClassNode type = left.remove(left.size() - 1);
-			List<String> above = new ArrayList<>(type.interfaces);
-			if (type.superName != null) above.add(type.superName);
-			for (String name : above) {
-				if (name.equals(service)) return true;
-				if (name.startsWith("java/") || !seen.add(name)) continue;
-				ClassNode found = parse(jar, name);
-				if (found == null) return true;
-				left.add(found);
-			}
+		while (!open.isEmpty()) {
+			String name = open.remove();
+			if (name.equals(service)) return true;
+			if (name.startsWith("java/") || !seen.add(name)) continue;
+			if (seen.size() > MAX_SUPERTYPES) throw broken(type + " has more supertypes than can be followed");
+			Outline found = jar.outline(name, false);
+			if (found == null) return true;
+			open.addAll(found.above);
 		}
 		return false;
 	}
 
 	/** What a method without arguments returns, when it is one text written into it, here or in a class above in the jar. */
-	private static String constant(ClassBytesSource jar, ClassNode node, String method) {
-		ClassNode type = node;
+	private static String constant(Jar jar, Outline outline, String method) throws ArchiveException {
+		Outline type = outline;
 		for (int depth = 0; type != null && depth <= MAX_SUPERTYPES; depth++) {
-			for (MethodNode one : type.methods) {
-				if (!one.name.equals(method) || !one.desc.equals("()Ljava/lang/String;") || (one.access & Opcodes.ACC_STATIC) != 0) continue;
-				List<AbstractInsnNode> code = new ArrayList<>(2);
-				for (AbstractInsnNode insn : one.instructions) {
-					if (insn.getOpcode() < 0) continue;
-					if (code.size() == 2) return null;
-					code.add(insn);
-				}
-				return code.size() == 2 && code.get(0) instanceof LdcInsnNode ldc && ldc.cst instanceof String text
-						&& code.get(1).getOpcode() == Opcodes.ARETURN ? text : null;
-			}
-			type = type.superName == null ? null : parse(jar, type.superName);
+			MethodNode one = type.methods.get(method);
+			if (one != null) return text(one);
+			type = type.superName == null ? null : jar.outline(type.superName, true);
 		}
 		return null;
+	}
+
+	private static String text(MethodNode method) {
+		List<AbstractInsnNode> code = new ArrayList<>(2);
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn.getOpcode() < 0) continue;
+			if (code.size() == 2) return null;
+			code.add(insn);
+		}
+		return code.size() == 2 && code.get(0) instanceof LdcInsnNode ldc && ldc.cst instanceof String text
+				&& code.get(1).getOpcode() == Opcodes.ARETURN ? text : null;
 	}
 
 	/** The packages of a jar's classes, as Java names them. */

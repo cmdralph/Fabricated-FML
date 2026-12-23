@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
@@ -246,6 +248,94 @@ class ModLanguagesTest {
 		add("outside.jar", library("outside", "1").bytes("lang/Loader.class", type("lang/Loader", "outside", null, Opcodes.ACC_PUBLIC, "other/Base")));
 		assertEquals(List.of(), reasons());
 		assertEquals(List.of("outside 1 from outside.jar", "own 1 from own.jar"), languages());
+	}
+
+	/** A class of nearly the size that is still parsed, all of it names that nothing uses. */
+	private static byte[] large(String name) {
+		ClassWriter writer = new ClassWriter(0);
+		writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, name, null, "java/lang/Object", null);
+		for (int i = 0; i < 15; i++) writer.newConst((char) ('a' + i) + "x".repeat(60_000));
+		writer.visitEnd();
+		return writer.toByteArray();
+	}
+
+	/** A library whose loader has this many interfaces in the jar before the one that makes it a language. */
+	private static TestJars withInterfaces(int count, boolean large) {
+		String[] names = IntStream.range(0, count + 1).mapToObj(i -> i < count ? "lang/I" + i : "api/Language").toArray(String[]::new);
+		TestJars jar = library("kotlin", "1").bytes("lang/Loader.class", type("lang/Loader", "kotlin", null, Opcodes.ACC_PUBLIC, names));
+		for (int i = 0; i < count; i++) {
+			jar.bytes(names[i] + ".class", large ? large(names[i]) : type(names[i], "x", null, Opcodes.ACC_PUBLIC, new String[0]));
+		}
+		return jar;
+	}
+
+	/** A class may name thousands of interfaces, each of which would be read. */
+	@Test
+	void supertypesAreCountedAsEachIsRead() throws IOException {
+		// The service itself is named last, so that all before it are followed.
+		String[] names = IntStream.range(0, 101).mapToObj(i -> i < 100 ? "lang/I" + i : "lang/Last").toArray(String[]::new);
+		TestJars jar = library("kotlin", "1").bytes("lang/Loader.class", type("lang/Loader", "kotlin", null, Opcodes.ACC_PUBLIC, names))
+				.bytes("lang/Last.class", type("lang/Last", "x", null, Opcodes.ACC_PUBLIC, "api/Language"));
+		for (int i = 0; i < 100; i++) jar.bytes(names[i] + ".class", type(names[i], "x", null, Opcodes.ACC_PUBLIC, new String[0]));
+		assertEquals(REFUSED + "lang.Loader has more supertypes than can be followed", refusal(jar));
+	}
+
+	/** The limit is for a jar in the mods folder: each jar it bundles may hold as much again. */
+	@Test
+	void readingLanguagesHasALimitForEachJarInTheModsFolder() throws IOException {
+		assertEquals(List.of(), reasonsOf(withInterfaces(3, true)));
+		Map<String, TestJars> inner = new HashMap<>();
+		for (int i = 0; i < 7; i++) inner.put("language" + i, withInterfaces(3, true).text("is/" + i, ""));
+		add("many.jar", bundling(TestJars.create().text(MANIFEST, manifest("LIBRARY", null)), inner));
+		assertEquals(1, reasons().size());
+		assertTrue(reasons().get(0).endsWith("it brings a mod language that can't be used: telling its mod languages apart takes too much"),
+				reasons().get(0));
+		assertEquals(List.of(), languages());
+		add("own.jar", library("own", "1"));
+		assertEquals(List.of("own 1 from own.jar"), languages());
+	}
+
+	@Test
+	void aJarInTheModsFolderBringsOnlySoManyLanguages() throws IOException {
+		String providers = IntStream.range(0, 16).mapToObj(i -> "lang.Loader" + i).collect(Collectors.joining("\n"));
+		Map<String, TestJars> inner = new HashMap<>();
+		for (int i = 0; i < 5; i++) {
+			TestJars jar = library("kotlin", "1").text(SERVICE, providers).text("is/" + i, "");
+			for (int j = 0; j < 16; j++) jar.bytes("lang/Loader" + j + ".class", type("lang/Loader" + j, "l" + j, null));
+			inner.put("language" + i, jar);
+		}
+		add("many.jar", bundling(TestJars.create().text(MANIFEST, manifest("LIBRARY", null)), inner));
+		assertEquals(1, reasons().size());
+		assertTrue(reasons().get(0).endsWith("it brings a mod language that can't be used: telling its mod languages apart takes too much"),
+				reasons().get(0));
+	}
+
+	/** Whatever in a jar takes too much, it is refused alone, and those that need its mods are told. */
+	@Test
+	void findingWhatAJarHoldsIsFenced() throws IOException {
+		discovery = new Discovery(TestPlatform.PLATFORM, cache, new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1));
+		add("large.jar", bundling(TestJars.create().text(MANIFEST, manifest("LIBRARY", null)),
+				Map.of("language", library("kotlin", "1"), "mod", mod("carried", ""))));
+		assertEquals(List.of("the jar can't be used: checking it takes too much memory"), reasons());
+		assertEquals(List.of("carried"), discovery.refused().get(0).known().stream().map(one -> one.file().first().id()).toList());
+		assertEquals(List.of(), ids());
+		assertEquals(List.of(), languages());
+	}
+
+	/** Its mods are still known, so that those who need them can be told what became of them. */
+	@Test
+	void whatARefusedLanguageJarCarriesIsKnown() throws IOException {
+		add("broken.jar", bundling(library("kotlin", null), Map.of("mod", mod("carried", ""))));
+		add("kindless.jar", bundling(TestJars.create().text(SERVICE, "lang.Loader"), Map.of("mod", mod("also_carried", ""))));
+		assertEquals(List.of(List.of("carried"), List.of("also_carried")),
+				discovery.refused().stream().map(jar -> jar.known().stream().map(one -> one.file().first().id()).toList()).toList());
+		assertEquals(List.of(), ids());
+	}
+
+	private List<String> reasonsOf(TestJars jar) throws IOException {
+		Discovery alone = new Discovery(TestPlatform.PLATFORM, cache);
+		alone.add(jar.write(folder.resolve("alone.jar")));
+		return alone.refused().stream().map(Discovery.Refused::reason).toList();
 	}
 
 	@Test
