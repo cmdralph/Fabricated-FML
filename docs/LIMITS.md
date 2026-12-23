@@ -60,10 +60,15 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - The text of the watchdog's message, which shows the stacks of threads as the game prints them.
 - The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
 
+## Libraries that no mod brings
+- Their mixins are checked without what NeoForge mods add to classes or open, so one that needs such a member may be left
+  out.
+- Only a mixin config that certainly can't be applied is reported. Doubts about their mixins and code are not.
+
 ## Damaged and crafted jars
 - A broken library is checked again beside each add-on that has an access transformer, about a second each on the first launch.
 - A refused jar that ran out of time costs its 15 seconds again at each launch, and once more for its second chance; up to four times
-  where it is slow beside some mods only.
+  where it is slow beside some mods only. A library that no mod brings and that runs out costs them once at each launch.
 - The settling is no search for the best set: made-up folders of copies that need one another can lose one that would have fitted.
 - Mods of one jar may be lost on account of one another: a jar that is out is tried again only as a whole.
 - Two jars that need each other's classes without saying so, together with a clash of libraries, may both stay out.
