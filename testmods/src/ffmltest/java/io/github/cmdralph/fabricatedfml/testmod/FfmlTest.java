@@ -46,6 +46,8 @@ public final class FfmlTest {
 		ITEMS.register(modBus);
 		Builders.register(modBus);
 		PayloadCheck.register(modBus);
+		WorldGenCheck.register(modBus);
+		ServerEventsCheck.register(modBus);
 		if (FMLEnvironment.getDist().isClient()) {
 			KeyCheck.register(modBus);
 			PayloadCheckClient.register(modBus);

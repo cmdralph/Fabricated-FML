@@ -1,0 +1,5 @@
+{
+  "type": "neoforge:clear_spawns",
+  "structures": "minecraft:swamp_hut",
+  "categories": ["monster"]
+}

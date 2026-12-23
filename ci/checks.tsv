@@ -28,6 +28,9 @@ ffml-enums-server	*	*	testmod testmod-client every-hook every-hook-client broken
 ffml-builders-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS builders SERVER\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (server)
 ffml-tags-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS tags SERVER\b	a tag file takes entries out of the tag again
 ffml-loot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS loot SERVER\b	loot tables are read as NeoForge reads them: conditions, their ids, and the event that can drop one (server)
+ffml-spawning-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS spawning SERVER\b	a mod stops a mob from spawning, and only when it says so (server)
+ffml-blocks-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS blocks SERVER\b	a mod stops a player from breaking and placing a block, hears of an item's use, and gives a pot its own plant (server)
+ffml-worldgen-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS worldgen SERVER\b	data files of the mod change a biome and a structure, with NeoForge's modifiers and sets and with its own (server)
 ffml-push-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
 ffml-underfoot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
 ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
@@ -60,8 +63,8 @@ ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-cl
 ffml-attachment-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	*	*	testmod	out#2	#14 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-joined	*	client	testmod-client	out#2	#18 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server	*	*	testmod	out#2	#17 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-joined	*	client	testmod-client	out#2	#21 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
 ffml-again-client	*	client	testmod-client	out#2	#24 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch

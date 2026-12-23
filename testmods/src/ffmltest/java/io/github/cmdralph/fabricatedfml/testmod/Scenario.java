@@ -115,6 +115,8 @@ public final class Scenario {
 		lane(level, start.south(APART), Blocks.STONE.defaultBlockState());
 		Underfoot.check(level, start);
 		Push.check(level, start.south(2 * APART));
+		ServerEventsCheck.check(level, start.south(3 * APART));
+		WorldGenCheck.check(level);
 		onProbe = drop(level, start);
 		onStone = drop(level, start.south(APART));
 	}
