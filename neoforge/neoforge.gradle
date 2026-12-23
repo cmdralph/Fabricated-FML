@@ -104,16 +104,19 @@ processResources {
     inputs.properties(values)
     filesMatching(['fabric.mod.json', '*.mixins.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) }
     from("${generated}/tables/data") { into 'fabricated-fml' }
+    // Declared as a file too: a missing one would be left out of the jar without a word.
+    inputs.file("${generated}/hooks/hooks.json")
+    from("${generated}/hooks/hooks.json") { into 'fabricated-fml' }
 }
 
 // NeoForge's published classes with ours, as neoforge/runtime.rules says, and what is generated for the game's classes.
 def runtimeJar = tasks.register('runtimeLibrary', JavaExec) {
     def out = layout.buildDirectory.file('runtime/runtime.jar')
     def rules = file("${rootDir}/neoforge/runtime.rules")
-    def folders = files(sourceSets.runtime.output, "${generated}/resources", "${generated}/members/classes")
+    def folders = files(sourceSets.runtime.output, "${generated}/resources", "${generated}/members/classes", "${generated}/hooks/classes")
     // Recipes go where the launcher looks for them.
-    def recipes = [members: file("${generated}/members/recipes")]
-    def listings = files("${generated}/members/members.json")
+    def recipes = [members: file("${generated}/members/recipes"), hooks: file("${generated}/hooks/recipes")]
+    def listings = files("${generated}/members/members.json", "${generated}/hooks/listing.json")
     def minecraft = sourceSets.main.compileClasspath
     def jars = configurations.pieces
     dependsOn sourceSets.runtime.classesTaskName
