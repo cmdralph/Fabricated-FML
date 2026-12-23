@@ -1,0 +1,271 @@
+package io.github.cmdralph.fabricatedfml.core.translate;
+
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mixin;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.mixinAdding;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
+import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.withInterfaces;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+import io.github.cmdralph.fabricatedfml.core.Fence;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
+import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
+import io.github.cmdralph.fabricatedfml.core.translate.LibraryCheck.Checked;
+
+class LibraryCheckTest {
+	private static final String SEAMS = "{\"seams\": ["
+			+ "{\"id\": \"event\", \"configs\": [], \"triggers\": [\"api/Event\", \"file:data/tags\"]},"
+			+ "{\"id\": \"level\", \"configs\": [], \"triggers\": [\"never/Hit\"], \"methods\": {\"game/Level\": [\"tick()V\"]}}]}";
+
+	@TempDir
+	Path folder;
+	private final TranslationFixture fixture = new TranslationFixture();
+	/** The classes of the mods. */
+	private final Map<String, byte[]> mods = new HashMap<>();
+	/** Which jar in the mods folder brings a library, where it isn't one of its own. */
+	private final Map<Path, String> owners = new HashMap<>();
+	/** How often a library was looked into: the seams are asked for then only. */
+	private final AtomicInteger looks = new AtomicInteger();
+	private final AtomicBoolean slow = new AtomicBoolean();
+	private Fence.Limits limits = Fence.Limits.DEFAULT;
+	private ClassBytesSource game = fixture.game::get;
+
+	private Library library(TestJars jar) throws IOException {
+		return new Library(new TranslationCache(folder.resolve("game"), true, true).storeNested(jar.toBytes()), null);
+	}
+
+	private static TestJars jar(String configs, byte[]... classes) {
+		TestJars jar = TestJars.create().text("META-INF/MANIFEST.MF",
+				"Manifest-Version: 1.0\r\nFMLModType: GAMELIBRARY\r\n" + (configs == null ? "" : "MixinConfigs: " + configs + "\r\n") + "\r\n");
+		for (byte[] one : classes) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
+		return jar;
+	}
+
+	private static String config(String mixinPackage, String... mixins) {
+		return "{\"package\": \"" + mixinPackage + "\", \"required\": true, \"mixins\": [\"" + String.join("\", \"", mixins) + "\"]}";
+	}
+
+	private static byte[] listener(String name) {
+		return type(name, null, writer -> {
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "on", "(Lapi/Event;)V", null, null);
+			code.visitCode();
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(0, 1);
+			code.visitEnd();
+		});
+	}
+
+	private static byte[] anInterface(String name) {
+		ClassWriter writer = new ClassWriter(0);
+		writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, name, null, TranslationFixture.OBJECT, null);
+		return writer.toByteArray();
+	}
+
+	/** A library with a config that applies and one that names a mixin it doesn't have. */
+	private static TestJars mixins() {
+		return jar("good.json,bad.json", mixinAdding("lib/good/Adds", "game/Level", "added")).text("good.json", config("lib.good", "Adds"))
+				.text("bad.json", config("lib.bad", "Gone"));
+	}
+
+	/** One launch. */
+	private List<Checked> check(KeyParts parts, Library... libraries) throws IOException {
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Seams seams;
+		try {
+			seams = Seams.deferred("{\"seams\": []}", () -> {
+				looks.incrementAndGet();
+				return SEAMS;
+			});
+		} catch (JsonException e) {
+			throw new AssertionError(e);
+		}
+		LibraryCheck check = new LibraryCheck(TestPlatform.PLATFORM, seams, cache, parts, limits);
+		try (JarPool pool = new JarPool()) {
+			OpenJars jars = open(pool, libraries);
+			World world = new World(game, ClassBytesSource.EMPTY, ((ClassBytesSource) mods::get).or(jars), fixture.tweaks, fixture.additions,
+					fixture::fabricHas, name -> {
+						while (slow.get() && name.equals("slow")) Fence.check();
+						return false;
+					});
+			List<Checked> checked = check.check(List.of(libraries), path -> owners.getOrDefault(path, path.toString()), jars, world);
+			cache.finish(3);
+			return checked;
+		}
+	}
+
+	private List<Checked> check(Library... libraries) throws IOException {
+		return check(TestPlatform.parts(false), libraries);
+	}
+
+	private static OpenJars open(JarPool pool, Library... libraries) {
+		return new OpenJars(List.of(libraries).stream().map(Library::path).toList(), pool);
+	}
+
+	private List<String> registered(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
+		try (JarPool pool = new JarPool()) {
+			return LibraryCheck.registered(List.of(libraries), checked, open(pool, libraries), taken);
+		}
+	}
+
+	@Test
+	void aListenerAndTheFilesOfALibraryNeedTheirSeams() throws IOException {
+		Checked one = check(library(jar(null, listener("lib/Listener")))).get(0);
+		assertEquals(Set.of("api/Event"), one.triggers());
+		assertNull(one.problem());
+		assertEquals(Set.of("file:data/tags"), check(library(jar(null).text("data/lib/tags/item/x.json", "{}"))).get(0).triggers());
+	}
+
+	@Test
+	void aMixinOfALibraryIntoAChangedClassNeedsThatClass() throws IOException {
+		Checked one = check(library(mixins())).get(0);
+		assertEquals(Set.of("@game/Level"), one.triggers());
+		assertEquals(Map.of("game/Level", List.of("added()V")), one.additions());
+	}
+
+	@Test
+	void aConfigThatCantBeAppliedIsLeftOutAndTheOtherStays() throws IOException {
+		Library library = library(mixins());
+		List<Checked> checked = check(library);
+		assertEquals(Set.of("bad.json"), checked.get(0).leftOut().keySet());
+		assertEquals(List.of("good.json"), registered(checked, Set.of(), library));
+		List<String> warnings = checked.get(0).warnings("tools.jar", "Test Platform");
+		assertEquals(1, warnings.size(), warnings.toString());
+		assertTrue(warnings.get(0).startsWith("The mixin config bad.json of the library tools.jar is left out, as it can't be applied: "
+				+ "mixin bad.json, lib/bad/Gone: "), warnings.get(0));
+	}
+
+	/** The class path gives the first library's file to whoever asks for the name. */
+	@Test
+	void aNameIsRegisteredOnceAndForTheFirstLibraryThatHasIt() throws IOException {
+		Library broken = library(jar("shared.json").text("shared.json", config("first", "Gone")));
+		Library fine = library(jar("shared.json,own.json,taken.json", mixinAdding("second/Adds", "game/Level", "added"))
+				.text("shared.json", config("second", "Adds")).text("own.json", config("second", "Adds")).text("taken.json", "{}"));
+		List<Checked> checked = check(broken, fine);
+		assertEquals(List.of("own.json"), registered(checked, Set.of("taken.json"), broken, fine));
+	}
+
+	/** A mod's library is checked with the mod. */
+	@Test
+	void aLibraryThatAModBringsIsPassedOver() throws IOException {
+		Path jar = library(mixins()).path();
+		Library bundled = new Library(jar, new Candidate(null, "mod.jar", false, "mod.jar"));
+		assertEquals(List.of(), check(bundled));
+		assertEquals(List.of("good.json", "bad.json"), registered(List.of(), Set.of(), bundled));
+	}
+
+	@Test
+	void theSecondLaunchAnswersFromTheCacheWithoutLookingIntoTheJar() throws IOException {
+		Library library = library(mixins().bytes("lib/Listener.class", listener("lib/Listener")));
+		List<Checked> first = check(library);
+		assertEquals(1, looks.get());
+		assertEquals(first, check(library));
+		assertEquals(1, looks.get());
+	}
+
+	@Test
+	void aChangedJarOrGameOrWhatItLookedAtIsLookedIntoAgain() throws IOException {
+		Library library = library(jar(null, listener("lib/Listener")).text("note", "1"));
+		mods.put("api/Event", type("api/Event", null, writer -> { }));
+		check(library);
+		check(library(jar(null, listener("lib/Listener")).text("note", "2")));
+		assertEquals(2, looks.get());
+		check(TestPlatform.parts(false).withGame("another"), library);
+		assertEquals(3, looks.get());
+		fixture.additions.put("game/Level", List.of("more()V"));
+		check(library);
+		assertEquals(4, looks.get());
+		check(library);
+		assertEquals(4, looks.get());
+	}
+
+	@Test
+	void aClassOfAModThatItLookedAtCountsAsItIsNow() throws IOException {
+		Library library = library(jar("a.json", mixinAdding("lib/Adds", "mod/Thing", "added")).text("a.json", config("lib", "Adds")));
+		assertEquals(Map.of("mod/Thing", List.of()), check(library).get(0).additions());
+		mods.put("mod/Thing", type("mod/Thing", null, writer -> { }));
+		assertEquals(Map.of("mod/Thing", List.of("added()V")), check(library).get(0).additions());
+		assertEquals(2, looks.get());
+	}
+
+	@Test
+	void aLibraryThatTakesTooLongCostsOnlyTheJarThatBringsIt() throws IOException {
+		Library hostile = library(jar("slow.json").text("slow.json", config("slow", "Gone")));
+		Library beside = library(jar(null, listener("lib/Listener")));
+		Library good = library(mixins());
+		owners.put(hostile.path(), "hostile.jar");
+		owners.put(beside.path(), "hostile.jar");
+		limits = new Fence.Limits(Duration.ofSeconds(2), Duration.ofSeconds(60), 64 << 20);
+		slow.set(true);
+		List<Checked> checked = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> check(hostile, beside, good));
+		assertEquals(Fence.TOO_LONG, checked.get(0).problem());
+		assertEquals(Fence.TOO_LONG, checked.get(1).problem());
+		assertNull(checked.get(2).problem());
+		assertEquals(Set.of("@game/Level"), checked.get(2).triggers());
+		assertEquals(List.of("good.json"), registered(checked, Set.of(), hostile, beside, good));
+		assertEquals(List.of("Of the library hostile.jar nothing is known: " + Fence.TOO_LONG
+				+ ". Its mixins are left out, and what it needs of Test Platform may be missing"), checked.get(0).warnings("hostile.jar", "Test Platform"));
+		// Nothing was kept of it.
+		slow.set(false);
+		assertNull(check(hostile, beside, good).get(0).problem());
+	}
+
+	@Test
+	void aLibraryWhoseMixinsGiveTooManyInterfacesHasNoneApplied() throws IOException {
+		String[] interfaces = IntStream.range(0, 300).mapToObj(i -> "lib/I" + i).toArray(String[]::new);
+		TestJars jar = jar("a.json", withInterfaces(mixin("lib/mixin/Gives", List.of("game/Level"), writer -> { }), interfaces))
+				.text("a.json", config("lib.mixin", "Gives"));
+		for (String name : interfaces) jar.bytes(name + ".class", anInterface(name));
+		Library library = library(jar);
+		List<Checked> checked = check(library);
+		assertEquals("its mixins give classes more interfaces than can be kept track of", checked.get(0).problem());
+		assertEquals(Map.of(), checked.get(0).additions());
+		assertEquals(List.of(), registered(checked, Set.of(), library));
+	}
+
+	@Test
+	void whatFollowsFromADiskThatFailedIsNotKept() throws IOException {
+		Library library = library(mixins());
+		game = name -> {
+			throw new IOException("the disk failed");
+		};
+		assertThrows(IOException.class, () -> check(library));
+		game = fixture.game::get;
+		assertEquals(Set.of("bad.json"), check(library).get(0).leftOut().keySet());
+		assertEquals(2, looks.get());
+	}
+
+	@Test
+	void whatLibrariesAddIsBesideWhatWasAddedBefore() {
+		World world = new World(game, ClassBytesSource.EMPTY, ClassBytesSource.EMPTY, fixture.tweaks,
+				Map.of("game/Level", new ArrayList<>(List.of("a()V"))), name -> false, name -> false);
+		World more = world.adding(List.of(Map.of("game/Level", List.of("b()V")), Map.of("game/Other", List.of("c()V"))));
+		assertEquals(Map.of("game/Level", List.of("a()V", "b()V"), "game/Other", List.of("c()V")), more.additions());
+		assertEquals(Map.of("game/Level", List.of("a()V")), world.additions());
+	}
+}

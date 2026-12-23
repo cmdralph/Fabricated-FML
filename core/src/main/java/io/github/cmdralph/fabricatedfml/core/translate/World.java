@@ -1,8 +1,10 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -22,5 +24,14 @@ public record World(ClassBytesSource game, ClassBytesSource base, ClassBytesSour
 		Predicate<String> fabric, Predicate<String> packages) {
 	public World {
 		additions = Map.copyOf(additions);
+	}
+
+	/** This world with what more mixins add to its classes. */
+	public World adding(List<Map<String, List<String>>> more) {
+		Map<String, List<String>> all = new HashMap<>(additions);
+		for (Map<String, List<String>> one : more) {
+			one.forEach((target, members) -> all.merge(target, members, (before, added) -> Stream.concat(before.stream(), added.stream()).toList()));
+		}
+		return new World(game, base, mods, tweaks, all, fabric, packages);
 	}
 }

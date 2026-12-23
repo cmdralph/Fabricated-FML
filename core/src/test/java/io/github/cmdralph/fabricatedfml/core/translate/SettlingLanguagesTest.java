@@ -75,6 +75,19 @@ class SettlingLanguagesTest extends SettlingCase {
 	}
 
 	@Test
+	void whatNoModBringsSaysWhichJarInTheModsFolderItIsFrom() throws Exception {
+		add("kotlin", language());
+		add("carrier", listing(container(), List.of(entry("lib", "1", "[1,)", "lang.jar"), entry("stdlib", "1", "[1,)", "stdlib.jar")))
+				.bytes("lang.jar", languages("1", "scala").toBytes()).bytes("stdlib.jar", stdlib("1").toBytes()));
+		add("holder", listing(container(), List.of(entry("other", "1", "[1,)", "deeper.jar"))).bytes("deeper.jar",
+				bundling(container(), "lib", "2", "[1,)", languages("2", "groovy")).toBytes()));
+		List<String> origins = settle().libraries().stream().map(library -> discovery.origin(library.path()))
+				.map(origin -> origin.jar() + ": " + origin.source()).sorted().toList();
+		assertEquals(List.of("carrier.jar: carrier.jar", "carrier.jar: carrier.jar > stdlib.jar", "holder.jar: holder.jar",
+				"holder.jar: holder.jar > deeper.jar", "holder.jar: holder.jar > deeper.jar > inner.jar", "kotlin.jar: kotlin.jar"), origins);
+	}
+
+	@Test
 	void aModIsToldWhichLanguageIsMissingOrTooOld() throws Exception {
 		add("kotlin", language());
 		add("served", TranslationFixture.mod("served", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));

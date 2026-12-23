@@ -132,7 +132,12 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   language.
 - Its packages get the version in its manifest, which Knot leaves out.
 - The mixin configs that the manifest of a library names (`MixinConfigs`), a language's jar or not, are registered with
-  Fabric Loader. Those of a bundled library are checked with the mod that brings it.
+  Fabric Loader. Those of a library that a mod brings are checked with that mod.
+- A library that no mod brings (a language's jar, a jar in `mods/` that carries one, and what such a jar bundles) is looked
+  at by itself (`LibraryCheck`), as no mod's check covers it: the seams its code and files need count like a mod's, a
+  mixin config that can't be applied is left out and the player told, and what its other mixins add to classes is there
+  when the mods are checked. It is checked against the game, the platform and the Fabric mods, not against what the
+  platform's mods add or open. Its code is not linked.
 - FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists. It catches
   nothing a jar's loader throws, so its calls of `loadMod` and `validate` go through ours, and a loader that can't be made, or
   isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the report and the world
@@ -160,6 +165,9 @@ begins again without it. One whose bytes are the same as before may only have go
 anew, three times at most. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
 What takes time for a large one, writing and hashing its record, counts as work on the jar.
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
+A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, what a
+mod's covers for all mods alike, and what the platform and Fabric mods open and add; the classes of others that were looked
+at are listed with their hashes, as for a mod.
 
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
@@ -168,6 +176,8 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   and no more than 16 MB of them and 64 languages for one jar in `mods/`.
 - Looking into a jar and checking its mod languages run behind the same `Fence` as the checks of mods. All the language
   jars that one jar in `mods/` brings share its limit, and nothing is kept of one that ran out.
+- So does looking at the libraries that no mod brings, with a limit of its own for each jar in `mods/`. One that runs out
+  stays on the class path, but none of its mixin configs is used and the player is told.
 - `Fence` runs all work on a jar in the mods folder within 15 seconds of processor time and 64 MB of results, which the members of its
   classes count into. The slowest real mod takes about one second, three on a busy computer, and the largest gives 13 MB. When memory
   runs out, the checks that are left run again one by one, and the jar that fills it alone is refused.

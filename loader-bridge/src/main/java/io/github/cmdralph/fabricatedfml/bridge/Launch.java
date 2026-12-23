@@ -32,7 +32,6 @@ import io.github.cmdralph.fabricatedfml.core.patch.HookClashes;
 import io.github.cmdralph.fabricatedfml.core.patch.PatchedGame;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
-import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
@@ -42,6 +41,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
 import io.github.cmdralph.fabricatedfml.core.translate.KeyParts;
+import io.github.cmdralph.fabricatedfml.core.translate.LibraryCheck;
 import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
@@ -52,6 +52,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Settling.Outcome;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator;
 import io.github.cmdralph.fabricatedfml.core.translate.Translator.Translated;
 import io.github.cmdralph.fabricatedfml.core.translate.Verdict;
+import io.github.cmdralph.fabricatedfml.core.translate.World;
 import io.github.cmdralph.fabricatedfml.core.world.InstalledNow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,6 +79,7 @@ final class Launch {
 	private List<String> gameKey;
 	private List<Installed> fabric;
 	private Translator translator;
+	private LibraryCheck libraryCheck;
 	// By jar: a mod is looked at again when another turns out broken.
 	private final Set<String> translated = new HashSet<>();
 	private final Set<String> reused = new HashSet<>();
@@ -117,8 +119,9 @@ final class Launch {
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
 			// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
-			translator = new Translator(platform, seams, enums, cache,
-					keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()) + new TreeMap<>(place.brought()))));
+			KeyParts forGame = keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()) + new TreeMap<>(place.brought())));
+			translator = new Translator(platform, seams, enums, cache, forGame);
+			libraryCheck = new LibraryCheck(platform, seams, cache, forGame);
 			discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
 			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs(), enums);
 			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
@@ -198,8 +201,11 @@ final class Launch {
 	}
 
 	private List<Translated> translate(Workplace place, List<ModJar> mods, List<ModJar> checked, List<Library> libraries, Set<String> ids) throws IOException {
-		OpenJars jars = place.open(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Library::path)).toList());
-		List<Translated> result = translator.translate(mods, checked, libraries, jars, place.with(jars), ids);
+		OpenJars jars = open(place, mods.stream().map(ModJar::path), libraries);
+		World world = place.with(jars);
+		// What the libraries that no mod brings add to classes is there for the mods too.
+		World added = world.adding(check(libraries, jars, world).stream().map(LibraryCheck.Checked::additions).toList());
+		List<Translated> result = translator.translate(mods, checked, libraries, jars, added, ids);
 		for (Translated one : result) {
 			if (!one.fromCache()) translated.add(one.mod().sha256());
 			else if (!translated.contains(one.mod().sha256())) reused.add(one.mod().sha256());
@@ -207,6 +213,13 @@ final class Launch {
 		return result;
 	}
 
+	private static OpenJars open(Workplace place, Stream<Path> mods, List<Library> libraries) {
+		return place.open(Stream.concat(mods, libraries.stream().map(Library::path)).toList());
+	}
+
+	private List<LibraryCheck.Checked> check(List<Library> libraries, OpenJars jars, World world) throws IOException {
+		return libraryCheck.check(libraries, library -> discovery.origin(library).jar(), jars, world);
+	}
 
 	/** What the Fabric mods do to the game, looked at again only when one of the mods changes. */
 	private FabricEffects fabricEffects(GamePatches patches, ClassBytesSource game, ClassBytesSource others)
@@ -248,6 +261,12 @@ final class Launch {
 		if (outcome.mods().isEmpty()) return;
 		Set<String> triggers = new TreeSet<>(allHooks ? seams.triggers() : Set.of());
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
+		OpenJars opened = open(place, outcome.mods().stream().map(mod -> mod.mod().path()), outcome.libraries());
+		List<LibraryCheck.Checked> checked = check(outcome.libraries(), opened, place.with(opened));
+		for (LibraryCheck.Checked library : checked) {
+			triggers.addAll(library.triggers());
+			tell(library);
+		}
 		Map<String, Object> metadata = new LinkedHashMap<>(Json.parseObject(text("runtime.json")));
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
 		configs.addAll(seams.configs(triggers));
@@ -262,7 +281,7 @@ final class Launch {
 		if (!languages.classPath().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
 					"name", "Libraries of " + platform.name() + " mods", "depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())),
-					"mixins", libraryMixins(place, outcome)), true), languages.classPath()));
+					"mixins", libraryMixins(outcome, checked, opened)), true), languages.classPath()));
 		}
 		for (Translated mod : outcome.mods()) {
 			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
@@ -281,15 +300,20 @@ final class Launch {
 	}
 
 	/** The mixin configs that libraries bring. The platform passes over a name that is there already, and Fabric Loader stops at it. */
-	private List<String> libraryMixins(Workplace place, Outcome outcome) throws IOException, JsonException {
+	private List<String> libraryMixins(Outcome outcome, List<LibraryCheck.Checked> checked, OpenJars jars) throws IOException, JsonException {
 		Set<String> names = new HashSet<>(loader.mixinConfigs().keySet());
 		names.addAll(ourConfigs());
 		for (Translated mod : outcome.mods()) {
 			MixinConfigs.applied(mod.mod().file(), outcome.ids()).forEach(config -> names.add(config.config()));
 		}
-		OpenJars jars = place.open(outcome.libraries().stream().map(Library::path).toList());
-		return outcome.libraries().stream().flatMap(library -> MixinConfigs.ofLibrary(jars.get(library.path())).stream()).map(MixinConfig::config)
-				.filter(names::add).toList();
+		return LibraryCheck.registered(outcome.libraries(), checked, jars, names);
+	}
+
+	private void tell(LibraryCheck.Checked library) {
+		for (String warning : library.warnings(discovery.origin(library.path()).source(), platform.name())) {
+			LOGGER.warn("{}", Lines.clean(warning, 2000));
+			report.warning(warning);
+		}
 	}
 
 	private void patchGame(Workplace place, Set<String> triggers) throws IOException, ReflectiveOperationException {

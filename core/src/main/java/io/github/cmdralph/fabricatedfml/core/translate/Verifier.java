@@ -3,12 +3,14 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.Predicate;
@@ -18,6 +20,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -96,9 +99,10 @@ final class Verifier {
 		new EnumChecks(enums, index).check(constants, problem -> note(broken, problem));
 		// The hooks that read what the platform added to an enum serve the constants a mod adds to it.
 		constants.forEach(constant -> seams.extended(constant.target(), triggers));
-		mixins(jar, configs, index, "", broken, unproven, triggers);
+		mixins(jar, configs, index, triggers, (config, result) -> note(result, "", broken, unproven));
 		for (SafeArchive library : libraries) {
-			mixins(library, MixinConfigs.ofLibrary(library), index, "a library it bundles: ", broken, unproven, triggers);
+			mixins(library, MixinConfigs.ofLibrary(library), index, triggers,
+					(config, result) -> note(result, "a library it bundles: ", broken, unproven));
 		}
 
 		LinkChecker links = new LinkChecker(index);
@@ -130,24 +134,64 @@ final class Verifier {
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
 	}
 
-	/** Notes what is wrong with a jar's mixins, and what they need. */
-	private void mixins(SafeArchive jar, List<MixinConfig> configs, ClassIndex index, String whose, Set<String> broken, Set<String> unproven,
-			Set<String> triggers) {
+	/**
+	 * What checking a library that no mod brings found.
+	 *
+	 * @param leftOut   the mixin configs that can't be applied, each with why
+	 * @param additions what the mixins of its other configs add to classes
+	 */
+	record Looked(Set<String> triggers, Map<String, List<String>> leftOut, Map<String, List<String>> additions) {
+	}
+
+	/**
+	 * What a library that no mod brings needs of the platform, and what its mixins do. Its other code isn't linked: nothing
+	 * can turn it off, and what it names is often optional.
+	 *
+	 * @param reads   as for {@link #verify}
+	 * @param members as for {@link #verify}
+	 */
+	Looked look(SafeArchive library, Consumer<String> reads, LongConsumer members) {
+		FileTriggers files = seams.files();
+		ClassIndex index = world.view(Map.of(), name -> {
+			if (!library.contains(name + ".class")) reads.accept(name);
+		});
+		Set<String> triggers = new TreeSet<>();
+		Map<String, List<String>> leftOut = new LinkedHashMap<>();
+		Map<String, List<String>> additions = new HashMap<>();
+		mixins(library, MixinConfigs.ofLibrary(library), index, triggers, (config, result) -> {
+			Set<String> broken = new LinkedHashSet<>();
+			note(result, "", broken, new LinkedHashSet<>());
+			if (!broken.isEmpty()) leftOut.put(config, List.copyOf(broken));
+			else result.additions().forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
+		});
+		eachClass(library, members, new LinkedHashSet<>(), node -> seams.collect(node, index, triggers));
+		files.collect(library, triggers);
+		return new Looked(triggers, leftOut, additions);
+	}
+
+	/** Checks each of a jar's configs, and notes what its mixins need. */
+	private void mixins(SafeArchive jar, List<MixinConfig> configs, ClassIndex index, Set<String> triggers,
+			BiConsumer<String, MixinChecker.Result> found) {
 		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
 		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
 		for (MixinConfig config : configs) {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
 					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
-			for (MixinProblem problem : result.problems()) note(problem.broken() ? broken : unproven, whose + describe(problem));
+			found.accept(config.config(), result);
 			// As Mixin resolves them, a refmap included.
 			result.targets().forEach(target -> seams.mixedInto(target, triggers));
 		}
 	}
 
+	private static void note(MixinChecker.Result result, String whose, Set<String> broken, Set<String> unproven) {
+		for (MixinProblem problem : result.problems()) note(problem.broken() ? broken : unproven, whose + describe(problem));
+	}
+
 	/** A class too broken to look at must not stop the launch: the game may never load it. */
 	private static void eachClass(SafeArchive jar, LongConsumer members, Set<String> unproven, Consumer<ClassNode> check) {
 		for (String entry : jar.classEntryNames()) {
+			Fence.check();
 			try {
 				byte[] data = readQuietly(jar, entry);
 				if (data != null) members.accept(ClassIndex.sizeOfMembers(data));

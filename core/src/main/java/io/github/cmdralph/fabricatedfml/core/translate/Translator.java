@@ -60,7 +60,8 @@ public final class Translator {
 	/** For all of a mod's access transformers together: the platform's own, far longer than any mod's, is a tenth of this. */
 	private static final int MAX_ACCESS = 4 << 20;
 	/** Characters of the names of other mods' classes a mod looks at, all of which its entry keeps; large mods' take 1 %. */
-	private static final int MAX_READS = 4 << 20;
+	static final int MAX_READS = 4 << 20;
+	static final String TOO_MANY_READS = "it names more classes of other mods than can be kept track of";
 	/**
 	 * For the interfaces that the mixins of one jar in the mods folder give to classes, its bundled mods' included: every
 	 * mod that uses such a class has to look at them. Counts the names and {@link #TEXT} for each; real jars reach 13,000.
@@ -71,6 +72,7 @@ public final class Translator {
 	private static final String OVERLAY = "overlay.jar";
 	private static final String TWEAKS = "mod.classtweaker";
 	private static final String REPLACED = "its jar changed while the game was starting; start the game again";
+	static final String TOO_MANY_INTERFACES = "its mixins give classes more interfaces than can be kept track of";
 	/** In an entry: the hash of what all mixins together add to the game. */
 	private static final String ADDED = "allAdditions";
 	/** In an entry: about how many bytes were counted for its content, without the additions. */
@@ -344,9 +346,10 @@ public final class Translator {
 			if (effects.containsKey(mod)) byMod.put(mod, effects.get(mod).additions());
 		}
 		jobs.forEach(job -> byMod.put(job.mod(), job.additions()));
-		Set<String> excessive = givingTooManyInterfaces(byMod);
+		Set<String> excessive = givingTooManyInterfaces(
+				byMod.entrySet().stream().map(one -> Map.entry(one.getKey().candidate().jar(), one.getValue())).toList());
 		mods.stream().filter(mod -> excessive.contains(mod.candidate().jar()))
-				.forEach(mod -> refused.put(mod, "its mixins give classes more interfaces than can be kept track of"));
+				.forEach(mod -> refused.put(mod, TOO_MANY_INTERFACES));
 		if (!refused.isEmpty()) return without(mods, refused);
 		// Any mod may use what another's mixins add to the game, so a result holds only as long as all of that is the same.
 		Map<String, List<String>> added = new TreeMap<>();
@@ -355,7 +358,7 @@ public final class Translator {
 				added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members)));
 		added.values().removeIf(List::isEmpty);
 		added.replaceAll((target, members) -> members.stream().distinct().sorted().toList());
-		String state = state(added, world.tweaks());
+		String state = state(added, world.tweaks(), platform.namespace());
 		jobs.replaceAll(job -> job.in(state));
 		// It counts for what it did when it was made, or a jar could be refused at one launch and not at the next.
 		fenced(jobs.stream().filter(job -> job.cached() != null).toList(), Job::mod, () -> null, (none, job) -> job.cached(),
@@ -400,14 +403,18 @@ public final class Translator {
 		return mods.stream().map(results::get).toList();
 	}
 
-	/** The names of the jars in the mods folder that go past the limits. */
-	private static Set<String> givingTooManyInterfaces(Map<ModJar, Map<String, List<String>>> additions) {
+	/**
+	 * The names of the jars in the mods folder that go past the limits.
+	 *
+	 * @param additions what the mixins of each mod or library add, with the name of its jar in the mods folder
+	 */
+	static Set<String> givingTooManyInterfaces(List<Map.Entry<String, Map<String, List<String>>>> additions) {
 		Set<String> excessive = new HashSet<>();
 		Map<String, Map<String, Integer>> counts = new HashMap<>();
 		Map<String, Long> lengths = new HashMap<>();
-		additions.forEach((mod, byTarget) -> {
-			String jar = mod.candidate().jar();
-			byTarget.forEach((target, entries) -> {
+		additions.forEach(one -> {
+			String jar = one.getKey();
+			one.getValue().forEach((target, entries) -> {
 				List<String> interfaces = entries.stream().filter(ClassIndex::isInterface).toList();
 				if (interfaces.isEmpty()) return;
 				int count = counts.computeIfAbsent(jar, name -> new HashMap<>()).merge(target, interfaces.size(), Integer::sum);
@@ -450,7 +457,7 @@ public final class Translator {
 	}
 
 	/** About how many bytes texts, and maps and lists of them, take: at least as many as in an entry's record. */
-	private static long size(Object value) {
+	static long size(Object value) {
 		if (value instanceof Map<?, ?> map) return map.entrySet().stream().mapToLong(one -> size(one.getKey()) + size(one.getValue())).sum();
 		if (value instanceof Collection<?> all) return TEXT + all.stream().mapToLong(Translator::size).sum();
 		return TEXT + (value instanceof String text ? Json.length(text) : 0);
@@ -521,14 +528,14 @@ public final class Translator {
 	}
 
 	/** The hash of what is open in the game and added to it, taken piece by piece: together it may be very long. */
-	private String state(Map<String, List<String>> added, ClassTweaks tweaks) {
+	static String state(Map<String, List<String>> added, ClassTweaks tweaks, String namespace) {
 		MessageDigest digest = Hashing.sha256Digest();
 		added.forEach((target, members) -> {
 			add(digest, target);
 			digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(members.size()).flip());
 			members.forEach(member -> add(digest, member));
 		});
-		digest.update(tweaks.write(platform.namespace()).getBytes(StandardCharsets.UTF_8));
+		digest.update(tweaks.write(namespace).getBytes(StandardCharsets.UTF_8));
 		return HexFormat.of().formatHex(digest.digest());
 	}
 
@@ -539,7 +546,7 @@ public final class Translator {
 		digest.update(bytes.flip());
 	}
 
-	private static String inRound(String name, int round) {
+	static String inRound(String name, int round) {
 		return round == 0 ? name : name + "." + round;
 	}
 
@@ -580,16 +587,26 @@ public final class Translator {
 		Job job = one.job();
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
-		Consumer<String> note = type -> {
+		AtomicLong members = new AtomicLong();
+		Verdict found = verifier.verify(job.jar(), job.mod().file(), job.libraries(), job.configs(), noting(world, hashes, reads, length),
+				members::addAndGet);
+		List<String> broken = new ArrayList<>(one.broken());
+		broken.addAll(found.broken());
+		if (length.get() > MAX_READS) broken.add(TOO_MANY_READS);
+		return new Checked(one, broken, found, reads, members.get() + size(reads) + size(broken) + size(found.unproven()));
+	}
+
+	/**
+	 * Is told the classes outside a jar that a result depends on, and keeps those of other mods, there or not.
+	 *
+	 * @param reads  gets each with its hash
+	 * @param length gets the characters of their names; past {@link #MAX_READS} no more are kept
+	 */
+	static Consumer<String> noting(World world, Map<String, String> hashes, Map<String, String> reads, AtomicLong length) {
+		return type -> {
 			if (type.startsWith("java/") || reads.containsKey(type) || length.get() > MAX_READS) return;
 			if (!inBase(world, type) && reads.put(type, hash(world, type, hashes)) == null) length.addAndGet(type.length());
 		};
-		AtomicLong members = new AtomicLong();
-		Verdict found = verifier.verify(job.jar(), job.mod().file(), job.libraries(), job.configs(), note, members::addAndGet);
-		List<String> broken = new ArrayList<>(one.broken());
-		broken.addAll(found.broken());
-		if (length.get() > MAX_READS) broken.add("it names more classes of other mods than can be kept track of");
-		return new Checked(one, broken, found, reads, members.get() + size(reads) + size(broken) + size(found.unproven()));
 	}
 
 	private TranslationCache.Draft draft(Checked one, String state) throws IOException {
@@ -629,19 +646,22 @@ public final class Translator {
 		return strings(entry.metadata().get(key));
 	}
 
-	private static List<String> strings(Object value) {
+	static List<String> strings(Object value) {
 		return value instanceof List<?> list ? list.stream().map(String::valueOf).toList() : List.of();
 	}
 
 	private static Map<String, List<String>> additions(TranslationCache.Entry entry) {
-		Map<String, List<String>> additions = new HashMap<>();
-		if (entry.metadata().get("additions") instanceof Map<?, ?> all) {
-			all.forEach((target, members) -> additions.put(String.valueOf(target), strings(members)));
-		}
-		return additions;
+		return lists(entry.metadata().get("additions"));
 	}
 
-	private static boolean unchanged(TranslationCache.Entry entry, World world, Map<String, String> hashes) {
+	/** A record's map of lists of texts. */
+	static Map<String, List<String>> lists(Object value) {
+		Map<String, List<String>> lists = new HashMap<>();
+		if (value instanceof Map<?, ?> all) all.forEach((key, texts) -> lists.put(String.valueOf(key), strings(texts)));
+		return lists;
+	}
+
+	static boolean unchanged(TranslationCache.Entry entry, World world, Map<String, String> hashes) {
 		if (!(entry.metadata().get("reads") instanceof Map<?, ?> reads)) return false;
 		return isAsIn(reads, world, hashes);
 	}
