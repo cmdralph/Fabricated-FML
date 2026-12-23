@@ -216,6 +216,24 @@ class HookseamsTest {
 	}
 
 	@Test
+	void alwaysLoadsWhatHasToBeThereWithWhatThatNeeds() throws Exception {
+		List<Map<String, Object>> methods = METHODS.entrySet().stream().map(method -> Map.<String, Object>of("method", method.getKey(), "kind",
+				method.getValue(), "required", method.getKey().startsWith("read("))).toList();
+		Path listed = Files.writeString(folder.resolve("required.json"),
+				Json.write(Map.of("classes", List.of(Map.of("class", WORLD, "side", "common", "methods", methods))), false));
+		Map<String, Object> seamed = build(listed, "required");
+
+		Set<String> always = new TreeSet<>();
+		for (Object one : Json.asList(seamed.get("seams"))) {
+			Map<?, ?> seam = (Map<?, ?>) one;
+			if (Json.asList(seam.get("triggers")).isEmpty()) always.addAll(methodsOf(seam));
+		}
+		// Only a trigger loads it otherwise, and what it reads is written by the other.
+		assertFalse(loaded().contains("read"));
+		assertTrue(always.containsAll(List.of("read", "write")), always.toString());
+	}
+
+	@Test
 	void alwaysLoadsWhatNoModCanBeSeenToNeed() {
 		// A tag a data file fills, the platform's network, and its own button to what mods registered.
 		assertTrue(loaded().containsAll(List.of("tagged", "receive", "menu")), loaded().toString());

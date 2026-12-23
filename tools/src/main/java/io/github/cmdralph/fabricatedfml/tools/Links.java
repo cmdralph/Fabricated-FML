@@ -24,6 +24,7 @@ public final class Links {
 	private final List<ClassMembers> classes;
 	private final AddedClasses added;
 	private final Set<String> byHand;
+	private final Map<String, Set<String>> hooked;
 
 	private ClassIndex index;
 	private Access access;
@@ -33,7 +34,8 @@ public final class Links {
 	private record Fault(LeftOut.Reason reason, String detail) {
 	}
 
-	private Links(Platform platform, List<ClassMembers> classes, AddedClasses added, Set<String> byHand) {
+	private Links(Platform platform, List<ClassMembers> classes, AddedClasses added, Set<String> byHand, Map<String, Set<String>> hooked) {
+		this.hooked = hooked;
 		this.platform = platform;
 		this.classes = classes;
 		this.added = added;
@@ -43,10 +45,12 @@ public final class Links {
 	/**
 	 * @param added  the whole classes that are copied into the game
 	 * @param byHand the members our own mixins add
+	 * @param hooked the methods and constructors the hooks bring, by class
 	 * @return what has to be opened for what stays
 	 */
-	static ClassTweaks prune(Platform platform, List<ClassMembers> classes, AddedClasses added, Set<String> byHand) {
-		Links links = new Links(platform, classes, added, byHand);
+	static ClassTweaks prune(Platform platform, List<ClassMembers> classes, AddedClasses added, Set<String> byHand,
+			Map<String, Set<String>> hooked) {
+		Links links = new Links(platform, classes, added, byHand, hooked);
 		boolean changed = true;
 		while (changed) changed = links.pass();
 		// Nothing was dropped in the last pass, so it saw exactly what stays.
@@ -64,6 +68,7 @@ public final class Links {
 			members.put(taken.vanilla.name, names);
 		}
 		for (String key : byHand) members.computeIfAbsent(key.substring(0, key.indexOf('#')), name -> new ArrayList<>()).add(key.substring(key.indexOf('#') + 1));
+		hooked.forEach((name, methods) -> members.computeIfAbsent(name, key -> new ArrayList<>()).addAll(methods));
 		index = platform.atRuntime(Set.copyOf(added.taken), members);
 		access = new Access(platform, index);
 		boolean changed = added.prune(access);
@@ -74,6 +79,7 @@ public final class Links {
 				Fault fault = fault(taken, code);
 				if (fault != null) {
 					taken.constructors.remove(constructor.getKey());
+					taken.recount();
 					taken.leftOut.add(new LeftOut(taken.key(constructor.getKey().name + constructor.getKey().desc), fault.reason(),
 							fault.detail()));
 					changed = true;

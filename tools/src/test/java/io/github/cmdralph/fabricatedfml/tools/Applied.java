@@ -14,6 +14,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassPatcher;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
@@ -38,6 +39,15 @@ final class Applied extends ClassLoader {
 				if (node.nestMembers == null) node.nestMembers = new ArrayList<>();
 				node.nestMembers.add(other);
 			});
+			ClassWriter writer = new ClassWriter(0);
+			node.accept(writer);
+			classes.put(name, writer.toByteArray());
+		});
+		// And for the superclasses the platform changes.
+		ClassShapes shapes = Shapes.of(game.vanilla(), Jars.classes(game.patched()), method -> false).table();
+		shapes.superclasses().keySet().forEach(name -> {
+			ClassNode node = NestedClasses.node(classes.get(name), ClassReader.EXPAND_FRAMES);
+			shapes.apply(node);
 			ClassWriter writer = new ClassWriter(0);
 			node.accept(writer);
 			classes.put(name, writer.toByteArray());

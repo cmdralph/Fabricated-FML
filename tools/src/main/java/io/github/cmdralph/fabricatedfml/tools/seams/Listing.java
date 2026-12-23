@@ -25,8 +25,11 @@ record Listing(List<Method> methods) {
 		ADDED
 	}
 
-	/** @param method as {@code name(args)ret} */
-	record Method(String owner, String method, Kind kind) implements Comparable<Method> {
+	/**
+	 * @param method   as {@code name(args)ret}
+	 * @param required it gives an added field its value or calls a new superclass's constructor, so it is always there
+	 */
+	record Method(String owner, String method, Kind kind, boolean required) implements Comparable<Method> {
 		String at() {
 			return owner + "#" + method;
 		}
@@ -55,7 +58,7 @@ record Listing(List<Method> methods) {
 				if (!(each instanceof Map<?, ?> method) || !(method.get("method") instanceof String signature)) {
 					throw new JsonException("A method of " + owner + " has no name");
 				}
-				methods.add(new Method(owner, signature, kind(method.get("kind"), owner + "#" + signature)));
+				methods.add(new Method(owner, signature, kind(method.get("kind"), owner + "#" + signature), Boolean.TRUE.equals(method.get("required"))));
 			}
 		}
 		return new Listing(methods);

@@ -74,7 +74,8 @@ class LinksTest {
 		vanilla.keySet().removeIf(path -> path.startsWith("lib/"));
 		patched.keySet().removeIf(path -> path.startsWith("lib/"));
 		Map<String, byte[]> platform = Fixtures.platformJar(patched, "", "{\"net/minecraft/p/Scaling\": [\"lib/Extensible\"]}");
-		listing = new Listing(AddedMembers.take(new Platform(vanilla, vanilla.keySet(), patched, platform, game.patches(temp)), Set.of()));
+		// Every method stays the game's, so that no hook can give a field its value and the reason for leaving it out is listed.
+		listing = new Listing(AddedMembers.take(new Platform(vanilla, vanilla.keySet(), patched, platform, game.patches(temp), method -> true), Set.of()));
 	}
 
 	@Test

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
@@ -35,6 +36,8 @@ public final class Platform {
 	public final ClassIndex tweaked;
 	/** The patched game with the platform's classes: what declares what there, and how widely. */
 	public final ClassIndex patchedGame;
+	/** The superclasses the platform changes and the classes it unseals, as the game at runtime has them. */
+	public final Shapes shapes;
 
 	/** What {@link #client} and {@link #server} are built from. */
 	private final ClassBytesSource clientClasses;
@@ -42,6 +45,8 @@ public final class Platform {
 	private final Set<String> serverPaths;
 	private final ClassBytesSource own;
 	private final ClassTweaks tweaks;
+	/** Whether a method, as {@code class#name(args)ret}, stays the game's. */
+	private final Predicate<String> kept;
 	private final Map<String, List<String>> injected;
 	private final Set<String> bridged = new TreeSet<>();
 	private final Path patches;
@@ -54,6 +59,13 @@ public final class Platform {
 	 */
 	public Platform(Map<String, byte[]> vanilla, Set<String> serverPaths, Map<String, byte[]> patched, Map<String, byte[]> neoforge, Path patches)
 			throws IOException, MetadataException {
+		this(vanilla, serverPaths, patched, neoforge, patches, method -> false);
+	}
+
+	/** @param kept whether a method, as {@code class#name(args)ret}, stays the game's, whatever the platform does with it */
+	public Platform(Map<String, byte[]> vanilla, Set<String> serverPaths, Map<String, byte[]> patched, Map<String, byte[]> neoforge, Path patches,
+			Predicate<String> kept) throws IOException, MetadataException {
+		this.kept = kept;
 		this.vanilla = vanilla;
 		this.serverPaths = serverPaths;
 		this.patched = NestedClasses.align(vanilla, patched);
@@ -68,8 +80,10 @@ public final class Platform {
 		// Anonymous ones count too: the verifier has to know what they extend.
 		ClassBytesSource added = name -> PlatformTweaks.TWEAKABLE.test(name) && !vanilla.containsKey(name + ".class")
 				? this.patched.get(name + ".class") : null;
-		ClassBytesSource both = name -> serverPaths.contains(name + ".class") ? vanilla.get(name + ".class") : null;
-		clientClasses = Jars.classes(vanilla).or(own).or(added);
+		shapes = Shapes.of(vanilla, Jars.classes(this.patched).or(own), kept);
+		ClassBytesSource shaped = shaped();
+		ClassBytesSource both = name -> serverPaths.contains(name + ".class") ? shaped.read(name) : null;
+		clientClasses = shaped.or(own).or(added);
 		serverClasses = both.or(own).or(added);
 		client = new Verification(new ClassIndex(clientClasses));
 		server = new Verification(new ClassIndex(serverClasses));
@@ -85,6 +99,21 @@ public final class Platform {
 		}
 	}
 
+	/** The game's classes with the superclasses they have at runtime. */
+	private ClassBytesSource shaped() {
+		return shapes.table().over(Jars.classes(vanilla));
+	}
+
+	/** Whether a method, as {@code class#name(args)ret}, stays the game's. */
+	boolean kept(String method) {
+		return kept.test(method);
+	}
+
+	/** The superclass a class of the game has at runtime. */
+	public String superName(ClassNode vanillaClass) {
+		return shapes.table().superclasses().getOrDefault(vanillaClass.name, vanillaClass.superName);
+	}
+
 	/** As {@link #server} or {@link #client}, with more classes in the game. */
 	Verification verification(boolean onServer, ClassBytesSource more) {
 		return new Verification(new ClassIndex((onServer ? serverClasses : clientClasses).or(more)));
@@ -97,7 +126,7 @@ public final class Platform {
 	 * @param members what is added to classes, written as {@link ClassIndex} takes it
 	 */
 	ClassIndex atRuntime(Set<String> added, Map<String, List<String>> members) {
-		ClassBytesSource classes = Jars.classes(vanilla).or(own).or(name -> added.contains(name) ? patched.get(name + ".class") : null);
+		ClassBytesSource classes = shaped().or(own).or(name -> added.contains(name) ? patched.get(name + ".class") : null);
 		return new ClassIndex(classes, tweaks, members);
 	}
 

@@ -20,14 +20,18 @@ final class MembersGame {
 	private MembersGame() {
 	}
 
-	/** Takes the members of this game, with the patches written to the folder. */
+	/**
+	 * Takes the members of this game, with the patches written to the folder. Every method stays the game's, so that no hook
+	 * can give a field its value: what can't be put in by itself is left out.
+	 */
 	static AddedMembers.Result take(Path patches, String... byHand) throws IOException, MetadataException {
 		Fixtures game = fixtures();
 		Map<String, byte[]> vanilla = game.vanilla();
 		Map<String, byte[]> patched = game.patched();
 		var server = new java.util.HashSet<>(vanilla.keySet());
 		server.remove("net/minecraft/t/Screen.class");
-		return AddedMembers.take(new Platform(vanilla, server, patched, Fixtures.platformJar(patched, "", "{}"), game.patches(patches)), java.util.Set.of(byHand));
+		Platform platform = new Platform(vanilla, server, patched, Fixtures.platformJar(patched, "", "{}"), game.patches(patches), method -> true);
+		return AddedMembers.take(platform, java.util.Set.of(byHand));
 	}
 
 	static Fixtures fixtures() {
@@ -49,6 +53,23 @@ final class MembersGame {
 					public Base() {}
 				+
 				+	public Base(int seed) {}
+				}
+				""").add("net/neoforged/t/Picky", """
+				package net.neoforged.t;
+				public class Picky {
+					public Picky(int limit) {}
+					public static void take(Picky picky) {}
+				}
+				""").add("net/minecraft/t/Stuck", """
+				package net.minecraft.t;
+				-public class Stuck {
+				+public class Stuck extends net.neoforged.t.Picky {
+				-	public Stuck() {}
+				+	public Stuck() { super(1); }
+				+
+				+	public void hold() {
+				+		net.neoforged.t.Picky.take(this);
+				+	}
 				}
 				""").add("net/minecraft/t/Colour", """
 				package net.minecraft.t;

@@ -51,7 +51,7 @@ class PlatformTablesTest {
 	}
 
 	@Test
-	void findsNewSuperclassesAndOpenedClasses(@TempDir Path temp) throws IOException {
+	void findsNewSuperclassesAndOpenedClasses(@TempDir Path temp) throws JsonException, IOException {
 		Map<String, byte[]> game = new TreeMap<>();
 		Map<String, byte[]> patched = new TreeMap<>();
 		add(game, "g/Same", "java/lang/Object", "()V");
@@ -74,12 +74,20 @@ class PlatformTablesTest {
 		nest(generated, "p/New$In", "p/New");
 		nest(generated, "g/Apart", null);
 
-		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched), List.of(generated, temp.resolve("none")));
+		List<Path> folders = List.of(generated, temp.resolve("none"));
+		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched), folders, "{\"classes\": [{\"target\": \"g/Same\"}]}");
 		assertEquals(Map.of("g/Same", List.of("g/Same$In$New", "g/Same$ffml$1")), found.shapes().nested());
 		assertEquals(Map.of(), found.shapes().constructors());
 		assertEquals(Map.of("g/Moved", "p/Base"), found.shapes().superclasses());
 		assertEquals(Set.of("g/Sealed"), found.shapes().unsealed());
 		assertEquals(Set.of("g/Other"), found.unfit());
+
+		// One whose constructors the hooks replace goes in although it takes other arguments.
+		String listing = "{\"classes\": [{\"target\": \"g/Other\", \"superclass\": \"p/Picky\"}]}";
+		PlatformTables.Found replaced = PlatformTables.shapes(game, Jars.classes(patched), folders, listing);
+		assertEquals(Map.of("g/Moved", "p/Base", "g/Other", "p/Picky"), replaced.shapes().superclasses());
+		assertEquals(Set.of(), replaced.unfit());
+		assertThrows(JsonException.class, () -> PlatformTables.shapes(game, Jars.classes(patched), folders, "{}"));
 	}
 
 	private static final String ENUMS = "net/neoforged/fml/common/asm/enumextension/";

@@ -16,8 +16,6 @@ import java.util.stream.Stream;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodInsnNode;
-import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
@@ -27,6 +25,7 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
+import io.github.cmdralph.fabricatedfml.tools.Shapes;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
@@ -55,7 +54,7 @@ public final class PlatformTables {
 		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(5).map(Path::of).toList());
 
 		String listing = Files.readString(Path.of(args[1]));
-		Found found = shapes(game, Jars.classes(patched).or(platform), generated);
+		Found found = shapes(game, Jars.classes(patched).or(platform), generated, listing);
 		write(out.resolve("data/shapes.json"), found.shapes().write().getBytes(StandardCharsets.UTF_8));
 		EnumTable enums = enums(game, Jars.classes(patched), listing);
 		write(out.resolve("data/enums.json"), enums.write().getBytes(StandardCharsets.UTF_8));
@@ -73,25 +72,30 @@ public final class PlatformTables {
 		Files.write(file, data);
 	}
 
-	static Found shapes(Map<String, byte[]> game, ClassBytesSource patched, List<Path> generated) throws IOException {
-		Map<String, String> superclasses = new TreeMap<>();
-		Set<String> unsealed = new TreeSet<>();
-		Set<String> unfit = new TreeSet<>();
-		ClassBytesSource vanilla = Jars.classes(game);
-		for (String path : game.keySet()) {
-			// The platform's extra anonymous classes shift the numbers of the game's: the same name isn't the same class.
-			if (!path.endsWith(".class") || path.matches(".*\\$\\d+\\.class")) continue;
-			String name = path.substring(0, path.length() - ".class".length());
-			ClassNode before = vanilla.readNode(name, ClassReader.SKIP_DEBUG);
-			ClassNode after = patched.readNode(name, ClassReader.SKIP_CODE);
-			if (before == null || after == null || before.superName == null) continue;
-			if (before.permittedSubclasses != null && after.permittedSubclasses == null) unsealed.add(name);
-			if (before.superName.equals(after.superName)) continue;
-			if (fits(before, patched.readNode(after.superName, ClassReader.SKIP_CODE))) superclasses.put(name, after.superName);
-			else unfit.add(name);
-		}
+	/**
+	 * A superclass goes in when the game's constructors can call it as they are, or when the listing of members says that
+	 * the hooks replace them.
+	 */
+	static Found shapes(Map<String, byte[]> game, ClassBytesSource patched, List<Path> generated, String listing) throws IOException, JsonException {
+		// Nothing is replaced here: what the generator can replace, the listing names.
+		Shapes fitting = Shapes.of(game, patched, method -> true);
+		Map<String, String> superclasses = new TreeMap<>(fitting.table().superclasses());
+		superclasses.putAll(replacedSuperclasses(listing));
+		Set<String> unfit = new TreeSet<>(fitting.unfit());
+		unfit.removeAll(superclasses.keySet());
 		// The added constructors are in the files of the members.
-		return new Found(new ClassShapes(superclasses, unsealed, Map.of(), nested(generated, vanilla)), unfit);
+		return new Found(new ClassShapes(superclasses, fitting.table().unsealed(), Map.of(), nested(generated, Jars.classes(game))), unfit);
+	}
+
+	private static Map<String, String> replacedSuperclasses(String text) throws JsonException {
+		Map<String, String> superclasses = new TreeMap<>();
+		if (!(Json.parseObject(text, Integer.MAX_VALUE).get("classes") instanceof List<?> classes)) throw new JsonException("The listing has no classes");
+		for (Object one : classes) {
+			if (one instanceof Map<?, ?> target && target.get("superclass") instanceof String parent) {
+				superclasses.put(String.valueOf(target.get("target")), parent);
+			}
+		}
+		return superclasses;
 	}
 
 	/**
@@ -156,19 +160,6 @@ public final class PlatformTables {
 			}
 		}
 		return classes;
-	}
-
-	/** Whether every constructor of the class can call the new superclass's instead of the old one's. */
-	private static boolean fits(ClassNode node, ClassNode parent) {
-		if (parent == null) return false;
-		for (MethodNode method : node.methods) {
-			if (!method.name.equals("<init>")) continue;
-			MethodInsnNode call = ClassShapes.superCall(method, node.superName);
-			if (call != null && parent.methods.stream().noneMatch(one -> one.name.equals("<init>") && one.desc.equals(call.desc) && (one.access & Opcodes.ACC_PRIVATE) == 0)) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	/**

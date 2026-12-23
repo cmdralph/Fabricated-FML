@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -50,12 +51,19 @@ final class ClassMembers {
 	private final Map<String, List<List<MethodNode>>> valueCode = new LinkedHashMap<>();
 	/** The anonymous and local classes and switch tables the taken code uses. */
 	final Set<String> helpers = new TreeSet<>();
+	/**
+	 * The fields that are taken without a value, by name, each with the game's methods whose hooks give it one, as
+	 * {@code class#name(args)ret}: they have to be the platform's.
+	 */
+	final Map<String, List<String>> filled = new LinkedHashMap<>();
 	/** The fields of each switch table that the taken code reads. */
 	final Map<String, Set<String>> switches = new TreeMap<>();
 	final List<LeftOut> leftOut = new ArrayList<>();
 
 	final PatchText patch;
 	private final Platform platform;
+	/** The members our own code adds, as {@code class#member}. */
+	private final Set<String> byHand;
 	private final CopiedCode copied;
 	private final Map<String, ClassNode> helperNodes = new HashMap<>();
 
@@ -79,16 +87,17 @@ final class ClassMembers {
 				.thenComparingInt(Insertion::order);
 	}
 
-	private ClassMembers(Platform platform, ClassNode vanilla, ClassNode patched) throws IOException {
+	private ClassMembers(Platform platform, ClassNode vanilla, ClassNode patched, Set<String> byHand) throws IOException {
 		this.platform = platform;
+		this.byHand = byHand;
 		this.vanilla = vanilla;
 		this.patched = patched;
 		this.copied = new CopiedCode(platform.nest(vanilla.name));
 		this.patch = platform.patch(vanilla.name);
 	}
 
-	/** Null when the platform adds no member to the class. */
-	static ClassMembers of(Platform platform, String name) throws IOException {
+	/** Null when the platform adds nothing to the class that this is about. */
+	static ClassMembers of(Platform platform, String name, Set<String> byHand) throws IOException {
 		ClassNode vanilla = NestedClasses.node(platform.vanilla.get(name + ".class"), ClassReader.SKIP_CODE);
 		ClassNode patched = NestedClasses.node(platform.patched.get(name + ".class"), ClassReader.EXPAND_FRAMES);
 		Set<String> present = new HashSet<>();
@@ -101,8 +110,8 @@ final class ClassMembers {
 				&& !(components.contains(method.name) && method.desc.startsWith("()") && (method.access & Opcodes.ACC_SYNTHETIC) == 0)).toList();
 		List<FieldNode> addedFields = patched.fields.stream().filter(field -> (field.access & Opcodes.ACC_SYNTHETIC) == 0
 				&& !present.contains(field.name + ":" + field.desc) && !components.contains(field.name)).toList();
-		if (addedMethods.isEmpty() && addedFields.isEmpty() && components.isEmpty()) return null;
-		ClassMembers members = new ClassMembers(platform, vanilla, patched);
+		if (addedMethods.isEmpty() && addedFields.isEmpty() && components.isEmpty() && !platform.shapes.constructors().containsKey(name)) return null;
+		ClassMembers members = new ClassMembers(platform, vanilla, patched, byHand);
 		addedFields.forEach(members::field);
 		components.forEach(new RecordComponents(members)::add);
 		Constructors constructors = new Constructors(members);
@@ -111,7 +120,40 @@ final class ClassMembers {
 			else if ((method.access & Opcodes.ACC_SYNTHETIC) == 0) members.method(method);
 		}
 		addedMethods.stream().filter(method -> (method.access & Opcodes.ACC_BRIDGE) != 0).forEach(bridge -> members.bridge(bridge, present));
+		members.captured(present);
 		return members;
+	}
+
+	/**
+	 * The variables of an enclosing method, and the enclosing object, that the platform's nested class keeps and the game's
+	 * doesn't, where taken code reads them: fields the compiler made, which only a constructor fills.
+	 */
+	private void captured(Set<String> present) {
+		Set<String> read = new HashSet<>();
+		Stream.concat(Stream.concat(methods.stream(), lambdas.stream()), constructors.values().stream().flatMap(List::stream))
+				.flatMap(code -> References.of(code).stream()).filter(reference -> vanilla.name.equals(reference.owner()))
+				.forEach(reference -> read.add(reference.name() + ":" + reference.desc()));
+		for (FieldNode field : patched.fields) {
+			String member = field.name + ":" + field.desc;
+			if ((field.access & Opcodes.ACC_SYNTHETIC) == 0 || present.contains(member) || !read.contains(member)) continue;
+			String obstacle = fill(field);
+			if (obstacle != null) leave(key(member), LeftOut.Reason.NEEDS_INITIALISER, obstacle);
+		}
+	}
+
+	/**
+	 * Takes a field without a value, which the hooks of the game's methods that set it give it; or says why those can't.
+	 */
+	String fill(FieldNode field) {
+		if (byHand.contains(key(field.name + ":" + field.desc))) return "our own code adds it";
+		Filling filling = Filling.of(platform, game(), patched, field);
+		if (filling.obstacle() != null) return filling.obstacle();
+		for (String method : filling.methods()) {
+			if (platform.kept(method)) return "a rule keeps " + method + " the game's";
+		}
+		if (!fields.contains(field)) fields.add(field);
+		if (!filling.methods().isEmpty()) filled.put(field.name, filling.methods());
+		return null;
 	}
 
 	/** Whether there is anything to give the game's class. */
@@ -130,13 +172,19 @@ final class ClassMembers {
 		return game().methods.stream().filter(method -> (method.name + method.desc).equals(key)).findFirst().orElse(null);
 	}
 
-	/** Takes back a field, and the accessor of a record component with it. */
+	/**
+	 * Takes back a field's value. The field stays where hooks can give it one, and goes with it otherwise, as does the
+	 * accessor of a record component.
+	 */
 	void drop(String name, String why) {
 		FieldNode field = fields.stream().filter(candidate -> candidate.name.equals(name)).findFirst().orElseThrow();
-		fields.remove(field);
 		values.remove(name);
 		valueCode.remove(name);
 		recount();
+		String obstacle = fill(field);
+		if (obstacle == null) return;
+		fields.remove(field);
+		why += "; " + obstacle;
 		leave(key(name + ":" + field.desc), LeftOut.Reason.NEEDS_INITIALISER, why);
 		MethodNode accessor = accessors.remove(name);
 		if (accessor != null) {
@@ -155,12 +203,17 @@ final class ClassMembers {
 	}
 
 	/** Works out again which lambdas and classes go along. */
-	private void recount() {
+	void recount() {
 		lambdas.clear();
 		helpers.clear();
 		switches.clear();
 		List<List<MethodNode>> all = new ArrayList<>();
 		methods.forEach(method -> all.add(References.withLambdas(patched, method)));
+		constructors.forEach((constructor, made) -> {
+			List<MethodNode> code = new ArrayList<>(List.of(constructor));
+			code.addAll(made);
+			all.add(code);
+		});
 		valueCode.values().forEach(all::addAll);
 		for (List<MethodNode> code : all) {
 			Set<String> used = new TreeSet<>();
@@ -178,25 +231,45 @@ final class ClassMembers {
 		return vanilla.name + "#" + member;
 	}
 
+	/** Whether the class gets a new superclass whose constructors take other arguments than the old one's. */
+	boolean replacesSuperclass() {
+		return platform.shapes.constructors().containsKey(vanilla.name);
+	}
+
 	private boolean isInterface() {
 		return (vanilla.access & Opcodes.ACC_INTERFACE) != 0;
 	}
 
 	private void field(FieldNode field) {
-		String key = key(field.name + ":" + field.desc);
-		if ((field.access & Opcodes.ACC_ENUM) != 0) leave(key, LeftOut.Reason.ENUM_CONSTANT, null);
-		else if (isInterface()) leave(key, LeftOut.Reason.INTERFACE_FIELD, null);
-		else if (vanilla.fields.stream().anyMatch(other -> other.name.equals(field.name))) leave(key, LeftOut.Reason.RETYPED_FIELD, null);
-		else if (!patch.writesField(field.name)) leave(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
-		else {
-			FieldValues value = FieldValues.of(game(), patched, field, patch.declaresValue(field.name));
-			if (!value.simple() || !value.uses().isEmpty() && !patch.assigns(field.name)) leave(key, LeftOut.Reason.NEEDS_INITIALISER, null);
-			else if (value(key, field, value.uses())) fields.add(field);
+		if ((field.access & Opcodes.ACC_ENUM) != 0) {
+			leave(key(field.name + ":" + field.desc), LeftOut.Reason.ENUM_CONSTANT, null);
+			return;
 		}
+		LeftOut unvalued = unvalued(field);
+		if (unvalued == null) {
+			fields.add(field);
+			return;
+		}
+		String obstacle = fill(field);
+		if (obstacle == null) return;
+		leave(unvalued.key(), unvalued.reason(), unvalued.detail() == null ? obstacle : unvalued.detail() + "; " + obstacle);
 	}
 
-	/** Takes what gives a field its value, or says why not. */
-	private boolean value(String key, FieldNode field, List<FieldValues.Use> uses) {
+	/** Takes what gives a field its value in the game's methods, or says why that can't be put there by itself. */
+	private LeftOut unvalued(FieldNode field) {
+		String key = key(field.name + ":" + field.desc);
+		if (isInterface()) return new LeftOut(key, LeftOut.Reason.INTERFACE_FIELD, null);
+		if (vanilla.fields.stream().anyMatch(other -> other.name.equals(field.name))) return new LeftOut(key, LeftOut.Reason.RETYPED_FIELD, null);
+		if (!patch.writesField(field.name)) return new LeftOut(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
+		FieldValues value = FieldValues.of(game(), patched, field, patch.declaresValue(field.name));
+		if (!value.simple() || !value.uses().isEmpty() && !patch.assigns(field.name)) {
+			return new LeftOut(key, LeftOut.Reason.NEEDS_INITIALISER, null);
+		}
+		return value(key, field, value.uses());
+	}
+
+	/** Takes what gives a field its value in the game's methods, or says why not. */
+	private LeftOut value(String key, FieldNode field, List<FieldValues.Use> uses) {
 		List<List<MethodNode>> all = new ArrayList<>();
 		List<Insertion> insertions = new ArrayList<>();
 		for (FieldValues.Use use : uses) {
@@ -207,21 +280,15 @@ final class ClassMembers {
 			LeftOut refusal = refusal(key, code.get(0), code, used);
 			String error = refusal == null ? verify(code, used) : null;
 			if (error != null) refusal = new LeftOut(key, LeftOut.Reason.WOULD_NOT_VERIFY, error);
-			if (refusal != null) {
-				leftOut.add(refusal);
-				return false;
-			}
+			if (refusal != null) return refusal;
 			Placement.Result placed = place(use);
-			if (placed.place() == null) {
-				leave(key, LeftOut.Reason.NEEDS_INITIALISER, placed.why());
-				return false;
-			}
+			if (placed.place() == null) return new LeftOut(key, LeftOut.Reason.NEEDS_INITIALISER, placed.why());
 			int order = use.source().instructions.indexOf(use.put());
 			insertions.add(new Insertion(use.method(), field.name, placed.place(), order, use.parameters(), use.value()));
 			all.add(code);
 		}
 		initialise(field.name, insertions, all);
-		return true;
+		return null;
 	}
 
 	/** Where a value goes in the game's method, or why it can go nowhere. */
@@ -330,7 +397,8 @@ final class ClassMembers {
 		carry(code, used, tables);
 	}
 
-	private void carry(List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
+	/** Records the lambdas a method makes and the classes it uses, which go with it. */
+	void carry(List<MethodNode> code, Set<String> used, Map<String, Set<String>> tables) {
 		for (MethodNode lambda : code.subList(1, code.size())) {
 			if (!lambdas.contains(lambda)) lambdas.add(lambda);
 		}
@@ -389,7 +457,16 @@ final class ClassMembers {
 
 	String verify(List<MethodNode> code, Set<String> used) {
 		Verification game = platform.onServer(vanilla.name) ? platform.server : platform.client;
-		String error = game.check(patched(), platform.interfaces(vanilla), code);
+		ClassNode as = patched();
+		as.interfaces = platform.interfaces(vanilla);
+		for (MethodNode method : code) {
+			// A copy: the new superclass goes into a constructor's call of the old one's.
+			MethodNode copy = new MethodNode(method.access, method.name, method.desc, null, null);
+			method.accept(copy);
+			as.methods.add(copy);
+		}
+		platform.shapes.table().apply(as);
+		String error = game.check(as);
 		for (String name : used) {
 			if (error != null || NestedClasses.isSwitchMap(helper(name))) continue;
 			ClassWriter writer = new ClassWriter(0);
@@ -399,7 +476,7 @@ final class ClassMembers {
 		return error;
 	}
 
-	/** The class as vanilla declares it, at the platform's class file version. */
+	/** The class as vanilla declares it, at the platform's class file version and without methods. */
 	private ClassNode patched() {
 		ClassNode as = new ClassNode();
 		as.visit(patched.version, vanilla.access, vanilla.name, null, vanilla.superName, null);

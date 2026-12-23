@@ -10,7 +10,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
@@ -22,6 +24,7 @@ import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
+import io.github.cmdralph.fabricatedfml.tools.Causes;
 import io.github.cmdralph.fabricatedfml.tools.CopiedCode;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
@@ -53,8 +56,6 @@ public final class Hooks {
 	public static void run(Options options) throws IOException, MetadataException {
 		long start = System.nanoTime();
 		Map<String, byte[]> neoforge = Jars.read(List.of(options.path("neoforge")));
-		Platform platform = new Platform(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("server"))).keySet(),
-				Jars.read(List.of(options.path("patched"))), neoforge, options.path("patches"));
 		MemberList members;
 		try {
 			members = MemberList.parse(Files.readString(options.path("members"), StandardCharsets.UTF_8));
@@ -63,13 +64,31 @@ public final class Hooks {
 		}
 		String minecraft = options.path("minecraft").toString();
 		HookRules rules = HookRules.parse(options.has("rules") ? Files.readString(options.path("rules"), StandardCharsets.UTF_8) : "", minecraft);
+		Platform platform = new Platform(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("server"))).keySet(),
+				Jars.read(List.of(options.path("patched"))), neoforge, options.path("patches"), rules::game);
 		Result result = generate(Games.of(platform, neoforge, members, rules), options.path("patches"));
 		write(options.path("out"), result);
 		System.out.println("Hooks: " + result.listing().get("totals") + " in " + (System.nanoTime() - start) / 1_000_000_000 + " s");
 	}
 
-	/** @param patches the platform's patch folder */
+	/**
+	 * The hooks as the build takes them: every rule found something, every method that has to have one has it, and what is
+	 * left out for needing something says what that goes back to.
+	 *
+	 * @param patches the platform's patch folder
+	 */
 	static Result generate(Games games, Path patches) throws IOException {
+		Result result = draft(games, patches);
+		games.rules().checkUsed();
+		requireAll(games, result);
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> leftOut = (List<Map<String, Object>>) result.listing().get("left-out");
+		Causes.explain(leftOut, Map.of(), games.members().leftOut(), games.platform().patchedGame);
+		return result;
+	}
+
+	/** The hooks that go with these members, whatever is still missing: the members may yet change. */
+	static Result draft(Games games, Path patches) throws IOException {
 		Map<String, List<String>> sources = new TreeMap<>();
 		games.platform().vanilla.keySet().stream().filter(path -> path.endsWith(".class") && games.platform().patched.containsKey(path))
 				.map(path -> path.substring(0, path.length() - 6)).filter(PlatformTweaks.TWEAKABLE)
@@ -97,8 +116,33 @@ public final class Hooks {
 		});
 		Validation validation = new Validation(games, targets);
 		validation.run();
-		games.rules().checkUsed();
 		return result(games, targets, leftOut, validation);
+	}
+
+	/**
+	 * A field that is there but never filled is worse than one that isn't, and a class with a new superclass can't keep a
+	 * constructor that calls the old one's.
+	 *
+	 * @throws IllegalStateException naming every method that has to have a hook and has none, with why
+	 */
+	private static void requireAll(Games games, Result result) {
+		Set<String> types = new TreeSet<>(games.members().filling().keySet());
+		types.addAll(games.platform().shapes.constructors().keySet());
+		List<String> missing = new ArrayList<>();
+		for (String type : types) {
+			ClassNode recipes = result.recipes().containsKey(type) ? Games.node(result.recipes().get(type), ClassReader.SKIP_CODE) : null;
+			for (String method : new TreeSet<>(games.required(type))) {
+				if (recipes != null && recipes.methods.stream().anyMatch(one -> (one.name + one.desc).equals(method))) continue;
+				String key = type + "#" + method;
+				missing.add(key + " (" + ((List<?>) result.listing().get("left-out")).stream().map(one -> (Map<?, ?>) one)
+						.filter(one -> one.get("key").equals(key)).map(one -> String.valueOf(one.get("detail"))).findFirst()
+						.orElse("the game's is the same") + ")");
+			}
+		}
+		if (!missing.isEmpty()) {
+			throw new IllegalStateException("These methods have to get hooks, as they give added fields their values or call the constructor "
+					+ "of a new superclass, and don't; a rule that keeps one the game's leaves what needs it out: " + missing);
+		}
 	}
 
 	private static Unit unit(Games games, Path patches, String outer, List<String> classes, List<String> numbered)
@@ -116,7 +160,8 @@ public final class Hooks {
 			if (Arrays.equals(vanilla, patched) || NestedClasses.isSwitchMap(Games.node(vanilla, ClassReader.SKIP_CODE))) continue;
 			ClassNode game = Games.node(vanilla, 0);
 			ClassNode after = helpers.normalised(name);
-			Helpers.gameSuperCalls(after, game.superName);
+			// Where the constructors are replaced by the platform's for the new superclass, they call that one's.
+			if (!games.platform().shapes.constructors().containsKey(name)) Helpers.gameSuperCalls(after, game.superName);
 			List<Selection.Picked> picked = new Selection(games, game, after, lines, leftOut).pick();
 			if (picked.isEmpty()) continue;
 			if (copied == null) copied = new CopiedCode(games.platform().nest(name));
@@ -146,7 +191,9 @@ public final class Hooks {
 			for (String method : target.methods()) {
 				String kind = target.drafts().get(method).kind().name().toLowerCase(java.util.Locale.ROOT);
 				kinds.merge(kind, 1, Integer::sum);
-				methods.add(ordered("method", method, "kind", kind));
+				Map<String, Object> one = ordered("method", method, "kind", kind);
+				if (games.required(target.name()).contains(method)) one.put("required", true);
+				methods.add(one);
 			}
 			Map<String, Object> entry = ordered("class", target.name(), "side", games.platform().onServer(target.name()) ? "common" : "client");
 			entry.put("methods", methods);

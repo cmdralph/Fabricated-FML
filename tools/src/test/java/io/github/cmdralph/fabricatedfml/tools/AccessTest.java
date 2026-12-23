@@ -37,7 +37,8 @@ class AccessTest {
 		Fixtures game = game();
 		Map<String, byte[]> vanilla = game.vanilla();
 		Map<String, byte[]> patched = game.patched();
-		platform = new Platform(vanilla, vanilla.keySet(), patched, Fixtures.platformJar(patched, "", "{}"), game.patches(temp));
+		// Every method stays the game's, so that no hook can give a field its value and the reason for leaving it out is listed.
+		platform = new Platform(vanilla, vanilla.keySet(), patched, Fixtures.platformJar(patched, "", "{}"), game.patches(temp), method -> true);
 		listing = new Listing(AddedMembers.take(platform, Set.of()));
 	}
 
