@@ -709,6 +709,25 @@ class LinkCheckerTest {
 		});
 
 		assertEquals(List.of("MISSING_METHOD game/Item none()V", "MISSING_FIELD game/Item none:I"), world.problems());
+		assertEquals(ClassIndex.Resolution.UNKNOWN, world.index().resolveMethod("game/Item", "none()V"), "whoever has it may be there another time");
+	}
+
+	/** The JVM looks through a class's interfaces before its superclass. */
+	@Test
+	void aConstantThatAMixinGivesIsNearerThanASuperclassesField() {
+		world.add(INTERFACE | PUBLIC, "compat/Logging", OBJECT, List.of(), writer -> field(writer, PUBLIC | STATIC | FINAL, "LOG", "I"));
+		world.type("game/Mob", "game/Entity");
+		world.additions.put("game/Mob", List.of("compat/Logging"));
+		for (int access : new int[] {PRIVATE | STATIC, World.PROTECTED, PUBLIC}) {
+			world.add(PUBLIC, "game/Entity", OBJECT, List.of(), writer -> field(writer, access, "LOG", "I"));
+			world.use(code -> code.visitFieldInsn(GETSTATIC, "game/Mob", "LOG", "I"));
+			assertEquals(none(), world.problems(), "access " + access);
+			world.use(code -> code.visitFieldInsn(GETSTATIC, "game/Entity", "LOG", "I"));
+			assertEquals(1, world.problems().size(), "access " + access);
+		}
+		world.add(PUBLIC, "game/Mob", "game/Entity", List.of(), writer -> field(writer, PRIVATE | STATIC, "LOG", "I"));
+		world.use(code -> code.visitFieldInsn(GETSTATIC, "game/Mob", "LOG", "I"));
+		assertEquals(List.of("NOT_ACCESSIBLE game/Mob LOG:I"), world.problems());
 	}
 
 	/** The mod whose mixin adds the interface answers for that, not every one that has a class below. */
@@ -758,6 +777,18 @@ class LinkCheckerTest {
 		assertEquals(List.of("ABSTRACT_METHOD game/Shape draw()V", "ABSTRACT_METHOD game/Shape draw()V"), world.problems());
 		world.additions.put("game/Base", List.of("compat/Round"));
 		assertEquals(none(), world.problems());
+
+		List<String> many = IntStream.range(0, 300).mapToObj(i -> "evil/I" + i).toList();
+		many.forEach(name -> world.add(INTERFACE | PUBLIC, name, OBJECT, List.of(), writer -> {
+		}));
+		world.additions.put("game/Base", many.subList(0, 200));
+		assertEquals(2, world.problems().size());
+		world.additions.put("game/Base", many);
+		assertEquals(none(), world.problems(), "one that isn't looked at may have the code");
+	}
+
+	private static void fill(ClassWriter writer) {
+		for (int i = 0; i < 20; i++) writer.visitField(PUBLIC | STATIC | FINAL, "text" + i, "Ljava/lang/String;", null, i + "x".repeat(60_000)).visitEnd();
 	}
 
 	/** Its file is too large to look into, not absent, and nothing is known of what it has. */
@@ -765,11 +796,12 @@ class LinkCheckerTest {
 	void aClassTooLargeToLookIntoIsThere() {
 		world.add(PUBLIC | ABSTRACT, "mod/Large", "game/Base", List.of(), writer -> {
 			empty(writer, PUBLIC | STATIC, "own", "()V");
-			for (int i = 0; i < 20; i++) writer.visitField(PUBLIC | STATIC | Opcodes.ACC_FINAL, "text" + i, "Ljava/lang/String;", null, i + "x".repeat(60_000)).visitEnd();
+			fill(writer);
 		});
 		world.add(PUBLIC | ABSTRACT, "game/Base", OBJECT, List.of(), writer -> {
 			method(writer, PUBLIC | ABSTRACT, "draw", "()V");
 			empty(writer, World.PRIVATE | STATIC, "own", "()V");
+			field(writer, World.PRIVATE | STATIC, "text1", "Ljava/lang/String;");
 		});
 		world.use("mod/Use", "mod/Large", code -> {
 			call(code, INVOKESTATIC, "mod/Large", "own", "()V");
@@ -781,6 +813,51 @@ class LinkCheckerTest {
 		});
 		assertEquals(List.of("INCOMPATIBLE_CLASS mod/Large"), world.problems());
 		assertEquals(ClassIndex.Resolution.UNKNOWN, world.index().resolveMethod("mod/Use", "gone()V"));
+	}
+
+	/** It may have the code of a method that one above it only declares, or a static one of the same name. */
+	@Test
+	void anInterfaceTooLargeToLookIntoMayHaveTheMethod() {
+		world.add(INTERFACE | PUBLIC, "lib/Task", OBJECT, List.of(), writer -> method(writer, PUBLIC | ABSTRACT, "run", "()V"));
+		world.add(INTERFACE | PUBLIC, "lib/Large", OBJECT, List.of("lib/Task"), writer -> {
+			empty(writer, PUBLIC, "run", "()V");
+			fill(writer);
+		});
+		world.type("lib/Base", OBJECT, "lib/Large");
+		world.add(PUBLIC, "mod/Use", "lib/Base", List.of(), writer -> method(writer, PUBLIC, "run", "()V", code -> {
+			code.visitVarInsn(Opcodes.ALOAD, 0);
+			call(code, INVOKESPECIAL, "lib/Base", "run", "()V");
+			code.visitMethodInsn(INVOKESTATIC, "lib/Large", "run", "()V", true);
+			code.visitInsn(Opcodes.RETURN);
+		}));
+		assertEquals(none(), world.problems());
+		world.add(INTERFACE | PUBLIC, "lib/Large", OBJECT, List.of("lib/Task"), writer -> {
+		});
+		assertEquals(List.of("ABSTRACT_METHOD lib/Task run()V", "INCOMPATIBLE_CLASS lib/Task run()V"), world.problems());
+	}
+
+	@Test
+	void aNestHostTooLargeToLookIntoMayListTheClass() {
+		nest(true);
+		world.add(PUBLIC, "mod/Outer", OBJECT, List.of(), writer -> {
+			field(writer, PRIVATE, "secret", "I");
+			fill(writer);
+		});
+		assertEquals(none(), world.problems("mod/Outer$Other"));
+	}
+
+	/** Each result that depends on them keeps their names. */
+	@Test
+	void interfacesWithNamesNoRealOnesHaveMakeNothingMissing() {
+		List<String> given = IntStream.range(0, 100).mapToObj(i -> "evil/" + "x".repeat(300) + i).toList();
+		given.forEach(name -> world.add(INTERFACE | PUBLIC, name, OBJECT, List.of(), writer -> {
+		}));
+		world.type("game/Block");
+		world.use(code -> call(code, INVOKEVIRTUAL, "game/Block", "maybe", "()V"));
+		world.additions.put("game/Block", given.subList(0, 40));
+		assertEquals(List.of("MISSING_METHOD game/Block maybe()V"), world.problems());
+		world.additions.put("game/Block", given);
+		assertEquals(none(), world.problems());
 	}
 
 	/** Past the limit nobody knows what is there, so nothing is said of it. */

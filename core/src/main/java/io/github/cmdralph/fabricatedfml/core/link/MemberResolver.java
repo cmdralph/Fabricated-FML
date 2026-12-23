@@ -129,7 +129,8 @@ final class MemberResolver {
 		// One of an interface that a mixin gives comes before what another only declares.
 		if (found.found() != null && !(found.found().has(Opcodes.ACC_ABSTRACT) && own.interfaces().containsKey(found.found().declaring()))) return found;
 		Hierarchy wide = widened(query.owner(), own);
-		if (wide == own) return found;
+		// Here it is only declared at most, and what isn't looked into may have its code.
+		if (wide == own) return found.found() != null && own.isCut() ? Lookup.UNKNOWN : found;
 		Lookup more = findMethod(wide, query);
 		return wide.isCut() && (more.found() == null || more.found().has(Opcodes.ACC_ABSTRACT)) ? Lookup.UNKNOWN : more;
 	}
@@ -162,9 +163,15 @@ final class MemberResolver {
 	private Lookup findField(Query query) {
 		Hierarchy own = hierarchy(query.owner());
 		Lookup found = findField(own, query);
-		if (found.found() != null || found.isUnknown()) return found;
+		if (found.isUnknown() || found.found() != null && isNearest(query.owner(), found.found())) return found;
 		Hierarchy wide = widened(query.owner(), own);
-		return wide == own ? found : findField(wide, query);
+		if (wide == own) return found;
+		return wide.isCut() ? Lookup.UNKNOWN : findField(wide, query);
+	}
+
+	/** One of an interface that a mixin gives comes before a superclass's, which makes a difference where not all may read that. */
+	private static boolean isNearest(String owner, Found field) {
+		return field.declaring().equals(owner) || field.has(Opcodes.ACC_PUBLIC) && field.has(Opcodes.ACC_STATIC);
 	}
 
 	private static Lookup findField(Hierarchy hierarchy, Query query) {
