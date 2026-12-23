@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 import io.netty.buffer.Unpooled;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -38,7 +37,7 @@ final class NumbersCheck {
 	static void register() {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			// A world of the client's own has its server in the same game, with the same registries.
-			if (event.getPlayer() != null && !left && !Minecraft.getInstance().hasSingleplayerServer()) leaving();
+			if (event.getConnection() != null && !left && !event.getConnection().isMemoryConnection()) leaving();
 		});
 		NeoForge.EVENT_BUS.addListener(ClientStoppedEvent.class, event -> {
 			if (left) Checks.report("numbers", "CLIENT", problem == null ? afterwards() : problem);
@@ -50,15 +49,20 @@ final class NumbersCheck {
 		custom = BuiltInRegistries.STAT_TYPE.getId(CUSTOM);
 		RegistryManager.applySnapshot(Map.of(BuiltInRegistries.BLOCK.key().identifier(), without(BuiltInRegistries.BLOCK, PROBE),
 				BuiltInRegistries.STAT_TYPE.key().identifier(), without(BuiltInRegistries.STAT_TYPE, CUSTOM)), false);
-		if (BuiltInRegistries.BLOCK.getId(FfmlTest.PROBE.get()) >= 0) problem = "a block the server lacks has a number";
+		if (isNumbered()) problem = "a block the server lacks has a number";
 		else problem = states("with the server's numbers");
 	}
 
 	private static @Nullable String afterwards() {
 		int now = BuiltInRegistries.STAT_TYPE.getId(CUSTOM);
 		if (now != custom) return "an entry had the number " + custom + ", and " + now + " after leaving a server without it";
-		if (BuiltInRegistries.BLOCK.getId(FfmlTest.PROBE.get()) < 0) return "a block has no number after leaving a server without it";
+		if (!isNumbered()) return "a block has no number after leaving a server without it";
 		return states("after leaving");
+	}
+
+	/** What has no number is given that of air. */
+	private static boolean isNumbered() {
+		return BuiltInRegistries.BLOCK.byId(BuiltInRegistries.BLOCK.getId(FfmlTest.PROBE.get())) == FfmlTest.PROBE.get();
 	}
 
 	/** The numbers of the states go by those of their blocks. */
