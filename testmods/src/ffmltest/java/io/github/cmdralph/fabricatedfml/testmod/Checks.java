@@ -32,6 +32,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeSpecialEffects;
+import net.neoforged.fml.classloading.transformation.TransformingClassLoader;
 import net.neoforged.neoforge.common.damagesource.IDeathMessageProvider;
 import net.neoforged.neoforge.common.damagesource.IScalingFunction;
 import net.neoforged.neoforge.network.connection.ConnectionType;
@@ -145,6 +146,8 @@ public final class Checks {
 	public static void members(Level level) {
 		ItemEntity item = new ItemEntity(level, 0, 0, 0, new ItemStack(FfmlTest.TOKEN.get()));
 		report("members", level, ((AddedProbe) item).ffmltest$probe());
+		report("loader", level, Checks.class.getClassLoader() instanceof TransformingClassLoader ? null
+				: "the mod's class loader, " + Checks.class.getClassLoader() + ", doesn't pass for NeoForge's");
 	}
 
 	/**

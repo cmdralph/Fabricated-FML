@@ -27,7 +27,8 @@ class PlatformFilesTest {
 				"clientPackages": ["game/client/"], "suppliedLibraries": ["lib:supplied"],
 				"unsupported": {"META-INF/services/api.Processor": "it changes classes itself"}, "languageService": "api.Language",
 				"languageBase": "api/Base", "versionLookup": "api/Jar.version(Ljava/lang/Class;)Ljava/util/Optional;",
-				"redirects": {"java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "ours/Layers.findModule"}}""");
+				"redirects": {"java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "ours/Layers.findModule"},
+				"typeChecks": {"api/Loader": "ours/Loaders.is"}}""");
 		assertEquals(TestPlatform.PLATFORM, read);
 		assertTrue(read.isClientOnly("game/client/Screen"));
 		assertFalse(read.isClientOnly("game/Level"));

@@ -6,7 +6,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-/** Sends calls in a class to static methods that stand in for what they call. */
+/** Sends calls in a class, and its questions for the type of an object, to static methods that stand in for them. */
 public final class Redirects {
 	/** Where a call goes. */
 	@FunctionalInterface
@@ -16,12 +16,20 @@ public final class Redirects {
 		 *         to leave the call as it is
 		 */
 		String of(String owner, String name, String descriptor);
+
+		/**
+		 * @return the {@code owner.name} of the static method that says of any object whether it is of a type, or null to
+		 *         leave the question as it is
+		 */
+		default String ofCheck(String type) {
+			return null;
+		}
 	}
 
 	private Redirects() {
 	}
 
-	/** The class with its calls redirected, or {@code data} itself when none of them is. */
+	/** The class with its calls and questions redirected, or {@code data} itself when none of them is. */
 	public static byte[] apply(byte[] data, Targets targets) {
 		ClassReader reader = new ClassReader(data);
 		boolean[] changed = {false};
@@ -33,14 +41,21 @@ public final class Redirects {
 					@Override
 					public void visitMethodInsn(int opcode, String owner, String called, String desc, boolean isInterface) {
 						String target = opcode == Opcodes.INVOKESPECIAL ? null : targets.of(owner, called, desc);
-						if (target == null) {
-							super.visitMethodInsn(opcode, owner, called, desc, isInterface);
-							return;
-						}
+						if (target == null) super.visitMethodInsn(opcode, owner, called, desc, isInterface);
+						else call(target, opcode == Opcodes.INVOKESTATIC ? desc : "(L" + owner + ";" + desc.substring(1));
+					}
+
+					@Override
+					public void visitTypeInsn(int opcode, String type) {
+						String target = opcode == Opcodes.INSTANCEOF ? targets.ofCheck(type) : null;
+						if (target == null) super.visitTypeInsn(opcode, type);
+						else call(target, "(Ljava/lang/Object;)Z");
+					}
+
+					private void call(String target, String desc) {
 						changed[0] = true;
 						int dot = target.lastIndexOf('.');
-						String to = opcode == Opcodes.INVOKESTATIC ? desc : "(L" + owner + ";" + desc.substring(1);
-						super.visitMethodInsn(Opcodes.INVOKESTATIC, target.substring(0, dot), target.substring(dot + 1), to, false);
+						super.visitMethodInsn(Opcodes.INVOKESTATIC, target.substring(0, dot), target.substring(dot + 1), desc, false);
 					}
 				};
 			}

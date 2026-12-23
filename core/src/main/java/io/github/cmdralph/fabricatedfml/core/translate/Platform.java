@@ -31,11 +31,13 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
  * @param versionLookup     the {@code owner.name(desc)} of the static method with which it looks that version up
  * @param redirects         calls of its module layers that a mod language makes, {@code owner.name(desc)} to the
  *                          {@code owner.name} of the static method that answers them on Fabric
+ * @param typeChecks        its types that mods ask an object for and Fabric has another class for, each to the
+ *                          {@code owner.name} of the static method that answers whether any object is what they mean
  */
 public record Platform(String id, String name, String version, String minecraft, String namespace, String metadataPath, Map<String, String> loaders,
 		Map<String, String> mixinLevels, String defaultMixin, List<String> modMarkers, List<String> hookMarkers, List<String> tweakable,
 		List<String> clientPackages, List<String> suppliedLibraries, Map<String, String> unsupported, String languageService,
-		String languageBase, String versionLookup, Map<String, String> redirects) {
+		String languageBase, String versionLookup, Map<String, String> redirects, Map<String, String> typeChecks) {
 	public Platform {
 		loaders = Map.copyOf(loaders);
 		mixinLevels = Map.copyOf(mixinLevels);
@@ -47,6 +49,7 @@ public record Platform(String id, String name, String version, String minecraft,
 		// By name, so that of two the same one is the reason at every launch.
 		unsupported = Collections.unmodifiableMap(new TreeMap<>(unsupported));
 		redirects = Map.copyOf(redirects);
+		typeChecks = Map.copyOf(typeChecks);
 	}
 
 	public static Platform parse(String text) throws JsonException {
@@ -55,7 +58,7 @@ public record Platform(String id, String name, String version, String minecraft,
 				strings(json, "loaders"), strings(json, "mixinLevels"), string(json, "defaultMixin"), list(json, "modMarkers"),
 				list(json, "hookMarkers"), list(json, "tweakable"),
 				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"), string(json, "languageService"),
-				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"));
+				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"), strings(json, "typeChecks"));
 	}
 
 	public boolean isTweakable(String internalName) {

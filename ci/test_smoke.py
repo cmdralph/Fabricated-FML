@@ -18,7 +18,7 @@ import smoke  # noqa: E402
 # A client that prints a line and then runs until it is stopped.
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
 # What both sides check, and what only a server does.
-SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "tags")
+SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "loader", "enums", "builders", "tags")
 SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning", "blocks", "drown", "bows", "owner",
                                  "worldgen", "anvil", "enchant", "brewing", "remainder", "containers", "chunk", "structure",
                                  "wrapped", "sleeping", "effects", "swimming", "gliding", "boat", "fishing", "picking")

@@ -149,10 +149,11 @@ public final class Translator {
 	}
 
 	/**
-	 * @param reads the classes of other mods it looked at, there or not, each with its hash
-	 * @param size  about how many bytes it takes, with the members of the mod's classes
+	 * @param reads    the classes of other mods it looked at, there or not, each with its hash
+	 * @param answered {@link TypeChecks#answered}
+	 * @param size     about how many bytes it takes, with the members of the mod's classes
 	 */
-	private record Checked(Prepared prepared, List<String> broken, Verdict found, Map<String, String> reads, long size) {
+	private record Checked(Prepared prepared, List<String> broken, Verdict found, Map<String, String> reads, Map<String, byte[]> answered, long size) {
 	}
 
 	/**
@@ -397,7 +398,7 @@ public final class Translator {
 		Map<Job, Prepared> byJob = new IdentityHashMap<>();
 		prepared.forEach(one -> byJob.put(one.job(), one));
 		List<Checked> done = fenced(open, Job::mod, () -> verifier(world, tweaks, added),
-				(verifier, job) -> check(byJob.get(job), verifier, world, hashes), Checked::size, refused).stream().filter(Objects::nonNull).toList();
+				(verifier, job) -> check(byJob.get(job), verifier, new TypeChecks(platform.typeChecks()), world, hashes), Checked::size, refused).stream().filter(Objects::nonNull).toList();
 		// Its size is counted already. For a large one it takes long, as reading it does at the next launch.
 		List<TranslationCache.Draft> drafts = fenced(done, one -> one.prepared().job().mod(), () -> null, (none, one) -> draft(one, state), draft -> 0, refused);
 		if (!reads.areGood()) return List.of();
@@ -594,17 +595,19 @@ public final class Translator {
 		return new Prepared(job, tweaks, broken, notes);
 	}
 
-	private static Checked check(Prepared one, Verifier verifier, World world, Map<String, String> hashes) {
+	private static Checked check(Prepared one, Verifier verifier, TypeChecks checks, World world, Map<String, String> hashes) throws IOException {
 		Job job = one.job();
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
 		Verdict found = verifier.verify(job.jar(), job.mod().file(), job.libraries(), job.configs(), noting(world, hashes, reads, length),
-				members::addAndGet);
+				members::addAndGet, checks);
+		Map<String, byte[]> answered = checks.answered(job.jar());
+		long copies = answered.values().stream().mapToLong(copy -> copy.length).sum();
 		List<String> broken = new ArrayList<>(one.broken());
 		broken.addAll(found.broken());
 		if (length.get() > MAX_READS) broken.add(TOO_MANY_READS);
-		return new Checked(one, broken, found, reads, members.get() + size(reads) + size(broken) + size(found.unproven()));
+		return new Checked(one, broken, found, reads, answered, members.get() + copies + size(reads) + size(broken) + size(found.unproven()));
 	}
 
 	/**
@@ -635,9 +638,11 @@ public final class Translator {
 		byte[] text = prepared.tweaks().write(platform.namespace()).getBytes(StandardCharsets.UTF_8);
 		Map<String, byte[]> files = new LinkedHashMap<>();
 		files.put(TWEAKS, text);
-		if (!prepared.tweaks().isEmpty()) {
+		if (!prepared.tweaks().isEmpty() || !one.answered().isEmpty()) {
+			Map<String, byte[]> beside = new TreeMap<>(one.answered());
+			beside.put(tweakerPath(job.mod()), text);
 			ByteArrayOutputStream jar = new ByteArrayOutputStream();
-			DeterministicJarWriter.write(jar, Map.of(tweakerPath(job.mod()), text));
+			DeterministicJarWriter.write(jar, beside);
 			files.put(OVERLAY, jar.toByteArray());
 		}
 		return TranslationCache.draft(files, metadata);

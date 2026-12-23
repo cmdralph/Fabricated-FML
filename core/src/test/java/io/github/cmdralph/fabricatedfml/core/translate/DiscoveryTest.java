@@ -203,7 +203,7 @@ class DiscoveryTest {
 		Platform strict = new Platform(platform.id(), platform.name(), platform.version(), platform.minecraft(), platform.namespace(),
 				platform.metadataPath(), platform.loaders(), platform.mixinLevels(), platform.defaultMixin(), platform.modMarkers(),
 				platform.hookMarkers(), platform.tweakable(), platform.clientPackages(), platform.suppliedLibraries(), unsupported, platform.languageService(), platform.languageBase(),
-				platform.versionLookup(), platform.redirects());
+				platform.versionLookup(), platform.redirects(), platform.typeChecks());
 		TestJars jar = mod("strict", "");
 		unsupported.keySet().forEach(name -> jar.text(name, "x"));
 		Discovery found = new Discovery(strict, new TranslationCache(folder.resolve("strict"), true, true));

@@ -27,6 +27,9 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
    step 3 again. Doubts only go into the report. An interface that a mixin gives another class, missing or not, is only ever
    the fault of the mod with the mixin (`InterfaceChecks`), not of those whose classes are below. A mixin that Mixin itself only
    leaves out, for a superclass that doesn't fit or a wrong `@Implements`, adds nothing and turns nothing off.
+   A mod that asks whether an object, its class loader above all, is of a type that Fabric has another class for is told what it
+   means to ask: the classes that ask go into the small jar with the question answered (`TypeChecks`, the `typeChecks` in
+   `platform.json`). A mod that also casts to the type keeps its question.
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
    and mixins are its job from here. The game's classes get NeoForge's changes (below). The report is written.
 6. Our `main` entrypoint runs NeoForge's own loading (`CommonModLoader`): construction, registries, registration, configs. The

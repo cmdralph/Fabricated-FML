@@ -25,6 +25,7 @@ ffml-friction-server	*	*	testmod testmod-client every-hook every-hook-client bro
 ffml-slide-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS slide SERVER\b	the friction changed how far an item slid (server)
 ffml-added-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS added SERVER\b	members NeoForge adds to the game's classes give what they should (server)
 ffml-members-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS members SERVER\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (server)
+ffml-loader-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS loader SERVER\b	a mod that asks whether its class loader is NeoForge's is told yes (server)
 ffml-enums-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS enums SERVER\b	the constants a mod adds to the game's enums are there and do what the game's own do, a raid wave among them (server)
 ffml-builders-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS builders SERVER\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (server)
 ffml-tags-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS tags SERVER\b	a tag file takes entries out of the tag again
@@ -71,6 +72,7 @@ ffml-event-client	*	client	testmod-client every-hook-client testmod-reference-cl
 ffml-friction-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
 ffml-added-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS added CLIENT\b	members NeoForge adds to the game's classes give what they should (client)
 ffml-members-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS members CLIENT\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (client)
+ffml-loader-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS loader CLIENT\b	a mod that asks whether its class loader is NeoForge's is told yes (client)
 ffml-enums-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS enums CLIENT\b	the constants a mod adds to the game's enums are there and do what the game's own do (client)
 ffml-builders-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS builders CLIENT\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (client)
 ffml-tags-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tags CLIENT\b	a tag file takes entries out of the tag again (client)
@@ -103,9 +105,9 @@ ffml-cracks-client	*	client	testmod-client every-hook-client testmod-reference-c
 ffml-sprites-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS sprites CLIENT\b	a mod's sprite source is told what metadata the atlas asks for
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	*	*	testmod	out#2	#35 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-joined	*	client	testmod-client	out#2	#39 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-client	*	client	testmod-client	out#2	#45 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-server	*	*	testmod	out#2	#36 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-joined	*	client	testmod-client	out#2	#40 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-client	*	client	testmod-client	out#2	#46 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly

@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -32,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -173,6 +175,65 @@ class TranslatorTest {
 		Translator.Translated one = translate(mod("plain", null, type("plain/Main", "Lapi/Mod;", writer -> { }))).get(0);
 		assertNull(one.overlay());
 		assertNull(one.tweaker());
+	}
+
+	/** A static method that asks whether an object is a loader of the platform's, or casts it to one. */
+	private static byte[] asks(String name, int opcode) {
+		return type(name, null, writer -> {
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "ask", "(Ljava/lang/Object;)V", null, null);
+			code.visitCode();
+			code.visitVarInsn(Opcodes.ALOAD, 0);
+			code.visitTypeInsn(opcode, "api/Loader");
+			code.visitInsn(Opcodes.POP);
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(0, 0);
+			code.visitEnd();
+		});
+	}
+
+	private static List<String> calls(byte[] type) {
+		List<String> calls = new ArrayList<>();
+		new ClassReader(type).accept(new ClassVisitor(Opcodes.ASM9) {
+			@Override
+			public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+				return new MethodVisitor(Opcodes.ASM9) {
+					@Override
+					public void visitMethodInsn(int opcode, String owner, String called, String desc, boolean isInterface) {
+						calls.add(owner + "." + called + desc);
+					}
+
+					@Override
+					public void visitTypeInsn(int opcode, String type) {
+						calls.add(type);
+					}
+				};
+			}
+		}, 0);
+		return calls;
+	}
+
+	@Test
+	void aQuestionForATypeOfThePlatformsIsAnsweredInACopy() throws IOException {
+		Path jar = mod("curious", null, asks("curious/Main", Opcodes.INSTANCEOF), type("curious/Other", null, writer -> { }));
+		byte[] before = Files.readAllBytes(jar);
+		Translator.Translated one = translate(jar).get(0);
+		assertEquals(List.of(), one.verdict().broken());
+		try (ZipFile overlay = new ZipFile(one.overlay().toFile())) {
+			assertEquals(List.of("ours/Loaders.is(Ljava/lang/Object;)Z"),
+					calls(overlay.getInputStream(overlay.getEntry("curious/Main.class")).readAllBytes()));
+			assertNull(overlay.getEntry("curious/Other.class"));
+			assertNotNull(overlay.getEntry(one.tweaker()));
+		}
+		assertArrayEquals(before, Files.readAllBytes(jar));
+		Translator.Translated again = translate(jar).get(0);
+		assertTrue(again.fromCache());
+		assertEquals(one.overlay(), again.overlay());
+	}
+
+	/** What says yes may be another object than the platform's, which would fail at the cast. */
+	@Test
+	void aModThatAlsoCastsToTheTypeKeepsItsQuestion() throws IOException {
+		assertNull(translate(mod("caster", null, asks("caster/Main", Opcodes.INSTANCEOF), asks("caster/Use", Opcodes.CHECKCAST))).get(0).overlay());
 	}
 
 	@Test

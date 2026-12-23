@@ -31,5 +31,8 @@
   "redirects": {
     "java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "io/github/cmdralph/fabricatedfml/neoforge/Layers.findModule",
     "java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class;": "io/github/cmdralph/fabricatedfml/neoforge/Layers.forName"
+  },
+  "typeChecks": {
+    "net/neoforged/fml/classloading/transformation/TransformingClassLoader": "io/github/cmdralph/fabricatedfml/neoforge/GameLoader.is"
   }
 }

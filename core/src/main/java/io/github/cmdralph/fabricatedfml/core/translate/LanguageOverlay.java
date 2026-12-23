@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -57,27 +58,34 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 
 	private static Map<String, byte[]> rewritten(Path jar, Platform platform) throws IOException {
 		Redirects.Targets targets = (owner, method, desc) -> platform.redirects().get(owner + "." + method + desc);
-		Map<String, byte[]> changed = new LinkedHashMap<>();
-		long size = 0;
+		Map<String, byte[]> changed;
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			for (String name : archive.classEntryNames()) {
-				Fence.check();
-				if (archive.declaredSize(name) > ClassBytesSource.MAX_PARSED) continue;
-				byte[] data;
-				try {
-					data = archive.read(name);
-				} catch (ArchiveException e) {
-					continue; // the class loader can't read it either
-				}
-				byte[] redirected = Redirects.applyIfSafe(data, targets);
-				if (redirected == data || size + redirected.length > MAX_REWRITTEN) continue;
-				size += redirected.length;
-				changed.put(name, redirected);
-			}
+			changed = rewritten(archive, archive.classEntryNames(), targets);
 		}
 		if (changed.isEmpty()) return Map.of();
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		DeterministicJarWriter.write(out, changed);
 		return Map.of(FILE, out.toByteArray());
+	}
+
+	/** Those of a jar's classes that change, by their entries. */
+	static Map<String, byte[]> rewritten(SafeArchive jar, Collection<String> classes, Redirects.Targets targets) throws IOException {
+		Map<String, byte[]> changed = new LinkedHashMap<>();
+		long size = 0;
+		for (String name : classes) {
+			Fence.check();
+			if (jar.declaredSize(name) > ClassBytesSource.MAX_PARSED) continue;
+			byte[] data;
+			try {
+				data = jar.read(name);
+			} catch (ArchiveException e) {
+				continue; // the class loader can't read it either
+			}
+			byte[] redirected = Redirects.applyIfSafe(data, targets);
+			if (redirected == data || size + redirected.length > MAX_REWRITTEN) continue;
+			size += redirected.length;
+			changed.put(name, redirected);
+		}
+		return changed;
 	}
 }

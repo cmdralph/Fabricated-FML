@@ -86,8 +86,10 @@ final class Verifier {
 	 * @param reads     is told each class outside the jar that the result depends on, there or not
 	 * @param members   is told about how many bytes the members of each class take: any other mod may name it, and then has
 	 *                  them in memory
+	 * @param checks    looks at each class of the mod's own
 	 */
-	Verdict verify(SafeArchive jar, ModFile file, List<Bundled> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members) {
+	Verdict verify(SafeArchive jar, ModFile file, List<Bundled> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members,
+			TypeChecks checks) {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
@@ -111,6 +113,7 @@ final class Verifier {
 
 		LinkChecker links = new LinkChecker(index);
 		eachClass(jar, members, unproven, node -> {
+			checks.look(node);
 			seams.collect(node, index, triggers);
 			// A mixin's code runs in its target; the mixin check knows what it can reach there.
 			if (isMixin(node)) return;
