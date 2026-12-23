@@ -1,10 +1,12 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -22,6 +24,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.CustomBlockOutlineRenderer;
+import net.neoforged.neoforge.client.event.ConfigureMainRenderTargetEvent;
 import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jspecify.annotations.Nullable;
@@ -39,6 +42,7 @@ public final class RenderCheck {
 	/** What the screen effect event is asked about while this check draws, and null otherwise. */
 	private static @Nullable List<String> covering;
 	private static boolean overlayAsked;
+	private static boolean mainTargetAsked;
 
 	private RenderCheck() {
 	}
@@ -47,11 +51,34 @@ public final class RenderCheck {
 		NeoForge.EVENT_BUS.addListener(ExtractBlockOutlineRenderStateEvent.class, RenderCheck::outline);
 		ScreenEffectEvents.register();
 		OilOverlay.register(modBus);
+		modBus.addListener(ConfigureMainRenderTargetEvent.class, event -> {
+			mainTargetAsked = true;
+			event.enableStencil();
+		});
 	}
 
 	public static void check(Level level) {
 		report("outline", level, () -> outlineOf(level));
 		report("overlay", level, () -> overlaysOf(level));
+		report("stencil", level, RenderCheck::stencil);
+	}
+
+	/** The main render target is made as a mod asks, with a stencil buffer where the version has such a format. */
+	private static @Nullable String stencil() throws ReflectiveOperationException {
+		if (!mainTargetAsked) {
+			return "ConfigureMainRenderTargetEvent was not posted";
+		}
+		Minecraft minecraft = Minecraft.getInstance();
+		Object owner = Arrays.stream(Minecraft.class.getDeclaredFields()).anyMatch(one -> one.getName().equals("mainRenderTarget"))
+				? minecraft : minecraft.gameRenderer;
+		Object format = ((RenderTarget) field(owner, "mainRenderTarget")).getDepthTexture().getFormat();
+		// 26.1 names its formats TextureFormat, of which the game here has none with a stencil.
+		Class<?> type = ((Enum<?>) format).getDeclaringClass();
+		if (type.getSimpleName().equals("TextureFormat")) {
+			return null;
+		}
+		return (boolean) type.getMethod("hasStencilAspect").invoke(format) ? null
+				: "the main render target's depth format " + format + " has no stencil";
 	}
 
 	/** Whether the check asks now; what it asks about is cancelled, so nothing is drawn. */

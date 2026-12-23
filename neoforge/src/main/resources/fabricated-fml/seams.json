@@ -99,6 +99,18 @@
         "submit(FLnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;Z)V"
       ],
       "net/minecraft/client/renderer/state/level/PlayerRenderState": ["reset()V"]
+    }},
+    {"id": "main-target", "configs": [], "triggers": [
+      "net/neoforged/neoforge/client/event/ConfigureMainRenderTargetEvent"
+    ], "methods": {
+      "com/mojang/blaze3d/opengl/DirectStateAccess": ["bindFrameBufferTextures(IIIII)V"],
+      "com/mojang/blaze3d/opengl/GlCommandEncoder": ["clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V", "copyTextureToTexture(Lcom/mojang/blaze3d/textures/GpuTexture;Lcom/mojang/blaze3d/textures/GpuTexture;IIIIIII)V"],
+      "com/mojang/blaze3d/opengl/FrameBufferCache": ["createFbo(Lcom/mojang/blaze3d/opengl/FrameBufferCache$CacheKey;Lcom/mojang/blaze3d/opengl/DirectStateAccess;Ljava/util/List;Lcom/mojang/blaze3d/opengl/FrameBufferAttachment;)I"],
+      "com/mojang/blaze3d/opengl/FrameBufferCache$CacheKey": ["<init>(Ljava/util/List;Lcom/mojang/blaze3d/opengl/FrameBufferAttachment;)V"],
+      "com/mojang/renderpearl/backend/opengl/GlCommandEncoder": ["copyTextureToTexture(Lcom/mojang/renderpearl/api/textures/GpuTexture;Lcom/mojang/renderpearl/api/textures/GpuTexture;IIIIIII)V"],
+      "com/mojang/renderpearl/backend/opengl/FrameBufferCache": ["createFbo(Lcom/mojang/renderpearl/backend/opengl/FrameBufferCache$CacheKey;Lcom/mojang/renderpearl/backend/opengl/DirectStateAccess;Ljava/util/List;Lcom/mojang/renderpearl/backend/opengl/FrameBufferAttachment;I)I"],
+      "com/mojang/renderpearl/backend/opengl/FrameBufferCache$CacheKey": ["<init>(Ljava/util/List;Lcom/mojang/renderpearl/backend/opengl/FrameBufferAttachment;I)V"],
+      "com/mojang/blaze3d/resource/RenderTargetDescriptor": ["prepare(Lcom/mojang/blaze3d/pipeline/RenderTarget;)V"]
     }}
   ]
 }
