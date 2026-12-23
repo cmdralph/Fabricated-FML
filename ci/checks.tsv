@@ -33,6 +33,7 @@ ffml-spawning-server	*	*	testmod testmod-client every-hook every-hook-client bro
 ffml-blocks-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS blocks SERVER\b	a mod stops a player from breaking and placing a block, hears of an item's use, and gives a pot its own plant (server)
 ffml-drown-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS drown SERVER\b	a mob loses air in a mod's fluid, and none in air (server)
 ffml-bows-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS bows SERVER\b	monsters draw a mod's own bow and crossbow (server)
+ffml-owner-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS owner SERVER\b	an item hears which mob wears it down (server)
 ffml-worldgen-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS worldgen SERVER\b	data files of the mod change a biome and a structure, with NeoForge's modifiers and sets and with its own (server)
 ffml-push-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
 ffml-underfoot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
@@ -70,8 +71,8 @@ ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-cl
 ffml-attachment-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	*	*	testmod	out#2	#19 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-joined	*	client	testmod-client	out#2	#23 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server	*	*	testmod	out#2	#20 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-joined	*	client	testmod-client	out#2	#24 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
 ffml-again-client	*	client	testmod-client	out#2	#28 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch

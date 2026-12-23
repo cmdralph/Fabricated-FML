@@ -1,11 +1,14 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.ai.goal.RangedCrossbowAttackGoal;
@@ -21,10 +24,10 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jspecify.annotations.Nullable;
 
-/** Monsters that hold a mod's own bow or crossbow draw it. */
+/** Monsters that hold a mod's own bow or crossbow draw it, and the bow hears who wears it down. */
 final class BowCheck {
 	private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(FfmlTest.ID);
-	private static final DeferredItem<BowItem> BOW = ITEMS.registerItem("bow", BowItem::new);
+	private static final DeferredItem<Bow> BOW = ITEMS.registerItem("bow", Bow::new);
 	private static final DeferredItem<CrossbowItem> CROSSBOW = ITEMS.registerItem("crossbow", CrossbowItem::new);
 	/** Longer than a monster has to see its target before it draws. */
 	private static final int TICKS = 40;
@@ -45,6 +48,11 @@ final class BowCheck {
 		pillager.setTarget(skeleton);
 		String problem = draws(skeleton, new RangedBowAttackGoal<>(skeleton, 1, 20, 15));
 		Checks.report("bows", level, problem == null ? draws(pillager, new RangedCrossbowAttackGoal<>(pillager, 1, 8)) : problem);
+
+		skeleton.getMainHandItem().hurtAndBreak(1, skeleton, EquipmentSlot.MAINHAND);
+		LivingEntity owner = BOW.get().owner;
+		Checks.report("owner", level, owner == skeleton ? null : "the bow of " + skeleton + " was worn down by " + owner);
+		BOW.get().owner = null;
 	}
 
 	private static Monster monster(ServerLevel level, String name, BlockPos pos) {
@@ -62,5 +70,21 @@ final class BowCheck {
 			goal.tick();
 		}
 		return monster.isUsingItem() && monster.getUsedItemHand() == InteractionHand.MAIN_HAND ? null : monster.getMainHandItem() + " is never drawn";
+	}
+
+	private static final class Bow extends BowItem {
+		private @Nullable LivingEntity owner;
+
+		private Bow(Properties properties) {
+			super(properties);
+		}
+
+		// The callback takes an item up to Minecraft 26.2, then a stack.
+		@Override
+		@SuppressWarnings({"rawtypes", "unchecked"})
+		public int damageItem(ItemStack stack, int amount, @Nullable LivingEntity entity, Consumer onBroken) {
+			owner = entity;
+			return amount;
+		}
 	}
 }
