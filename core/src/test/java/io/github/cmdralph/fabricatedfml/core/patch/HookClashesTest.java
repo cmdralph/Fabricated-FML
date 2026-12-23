@@ -248,6 +248,23 @@ class HookClashesTest {
 	}
 
 	@Test
+	void whatReliesOnAHookThatStaysAwayStaysAwayTooAlsoInWhatIsKept() throws IOException {
+		byte[] file = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), HOOKED);
+		byte[] needs = "{\"game/World#tick()V\": [[\"game/World#save()V\"]]}".getBytes(StandardCharsets.UTF_8);
+		String path = ClassRecipes.HOOKS + WORLD + ClassRecipes.SUFFIX;
+		GamePatches patches = new GamePatches(List.of(path, GamePatches.NEEDS),
+				name -> name.equals(path) ? file : name.equals(GamePatches.NEEDS) ? needs : null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		List<Installed> mods = List.of(mod("m", "@Overwrite public void save() { }"));
+
+		FabricEffects found = FabricEffects.of(cache, "fabric-mods-needs", mods, game(), ClassBytesSource.EMPTY, patches, true, () -> { });
+		assertEquals(Map.of(WORLD, Set.of("save()V", "tick()V")), found.kept());
+		assertEquals("it relies on game.World#save, which stays the game's", found.clashes().get(1).reason());
+		assertEquals(found, FabricEffects.of(cache, "fabric-mods-needs", mods, game(), ClassBytesSource.EMPTY, patches, true, () -> { }));
+	}
+
+	@Test
 	void whatTheFabricModsDoIsOnlyFoundAnewUnderAnotherName() throws IOException {
 		TranslationCache cache = new TranslationCache(folder, true, true);
 		List<Installed> mods = List.of(mod("m", "@Overwrite public void save() { }", "public void more() { }"));

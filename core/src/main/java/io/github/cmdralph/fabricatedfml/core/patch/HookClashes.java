@@ -66,6 +66,8 @@ public final class HookClashes {
 		}
 	}
 
+	static final Comparator<Clash> ORDER = Comparator.comparing(Clash::type).thenComparing(Clash::method).thenComparing(Clash::mod);
+
 	private final GamePatches patches;
 	/** The game with all that isn't a hook. */
 	private final ClassBytesSource others;
@@ -85,7 +87,8 @@ public final class HookClashes {
 	/**
 	 * @param mods the mods with their mixins
 	 * @param game the game's classes before any change of ours
-	 * @return each method once for each mod that keeps it the game's, in a fixed order
+	 * @return each method once for each mod that keeps it the game's, and once each that stays for relying on one of those
+	 *         ({@link HookNeeds}), in a fixed order
 	 */
 	public static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
 		return find(mods, game, patches, client, MixinProbe.WORK);
@@ -97,13 +100,14 @@ public final class HookClashes {
 		ClassBytesSource others = patches.over(classes, (type, method) -> false).memoised();
 		try {
 			// Each mod is looked at for itself, and there may be many.
-			return mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
+			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
 				try {
 					return of(mod, others, patches, new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work), classes).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
-			}).sorted(Comparator.comparing(Clash::type).thenComparing(Clash::method).thenComparing(Clash::mod)).toList();
+			}).sorted(ORDER).toList();
+			return HookNeeds.extend(clashes, patches);
 		} catch (UncheckedIOException e) {
 			throw new IOException(e.getCause().getMessage(), e.getCause());
 		}

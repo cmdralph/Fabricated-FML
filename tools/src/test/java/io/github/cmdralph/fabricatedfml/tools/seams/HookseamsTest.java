@@ -355,6 +355,17 @@ class HookseamsTest {
 	}
 
 	@Test
+	void writesWhatEachHookReliesOnWhereAsked() throws Exception {
+		Path needs = folder.resolve("some/needs.json");
+		build(listing, "needs", "--needs", needs.toString());
+		String written = Files.readString(needs);
+		Map<String, Object> read = Json.parseObject(written);
+
+		assertEquals(List.of(List.of(WORLD + "#push()V")), read.get(WORLD + "#pop()V"), written);
+		assertEquals(Json.write(read, false), written);
+	}
+
+	@Test
 	void refusesAListingThatDoesntFitTheGame() throws IOException {
 		Path gone = Files.writeString(folder.resolve("gone.json"),
 				"{\"classes\": [{\"class\": \"net/minecraft/World\", \"methods\": [{\"method\": \"gone()V\", \"kind\": \"changed\"}]}]}");

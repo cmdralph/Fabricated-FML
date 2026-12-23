@@ -20,7 +20,8 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Finds the generated hooks that Fabric API's mixins or our own no longer fit. The launch would leave such a hook out, for
- * every player: so each has to be looked at, and be in {@code neoforge/hooks.rules} or be settled by a mixin of ours.
+ * every player: so each has to be looked at, and be in {@code neoforge/hooks.rules} or be settled by a mixin of ours. So has
+ * each hook that relies on one of those ({@code needs.json}), which the launch would leave out with it.
  *
  * <p>Arguments: the file to write when there is none, the runtime library, the table of class shapes, then the class path
  * with the game and Fabric API.

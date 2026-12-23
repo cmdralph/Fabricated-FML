@@ -39,8 +39,15 @@ public final class GamePatches {
 	 */
 	public static final String MOVED = "fabricated-fml/moved.json";
 
+	/**
+	 * What each hook relies on, as {@code class#name(args)ret}: groups of hooks in the same form, of each of which one has
+	 * to be there.
+	 */
+	public static final String NEEDS = "fabricated-fml/needs.json";
+
 	private final Files files;
 	private final boolean moves;
+	private final boolean needs;
 	private final ClassShapes shapes;
 	private final Set<String> hooked = new TreeSet<>();
 	private final Set<String> membered = new TreeSet<>();
@@ -50,6 +57,7 @@ public final class GamePatches {
 		this.files = files;
 		this.shapes = shapes;
 		moves = names.contains(MOVED);
+		needs = names.contains(NEEDS);
 		for (String name : names) {
 			if (!name.endsWith(ClassRecipes.SUFFIX)) continue;
 			String path = name.substring(0, name.length() - ClassRecipes.SUFFIX.length());
@@ -92,6 +100,11 @@ public final class GamePatches {
 			throw new IOException("Can't read " + MOVED, e);
 		}
 		return moved;
+	}
+
+	/** The file that {@link #NEEDS} names, or null where there is none. */
+	byte[] needs() throws IOException {
+		return needs ? files.read(NEEDS) : null;
 	}
 
 	/** The classes to patch when these have hooks that are wanted: those, and all that get additions or another shape. */

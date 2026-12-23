@@ -35,8 +35,9 @@ final class HookSeams {
 	 * @param seams  sorted by id
 	 * @param silent the methods in which nothing tells what a mod would do about them, with what they use
 	 * @param totals counts for the build's log
+	 * @param needs  as {@link Needs#groups}
 	 */
-	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals) {
+	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals, Map<String, List<List<String>>> needs) {
 	}
 
 	private final Game game;
@@ -92,7 +93,7 @@ final class HookSeams {
 		List<Seam> seams = seams(all, always, triggers, members);
 		if (!always.isEmpty()) seams.add(new Seam(ALWAYS, Set.of(), byClass(always)));
 		seams.sort((a, b) -> a.id().compareTo(b.id()));
-		return new Result(seams, silent, totals(seams, always, lone, owned));
+		return new Result(seams, silent, totals(seams, always, lone, owned), needs.groups());
 	}
 
 	/**

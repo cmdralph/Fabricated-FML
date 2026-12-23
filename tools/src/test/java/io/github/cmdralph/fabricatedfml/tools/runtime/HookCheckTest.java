@@ -16,6 +16,7 @@ import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
+import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 import io.github.cmdralph.fabricatedfml.tools.patches.MethodRecipes;
 import io.github.cmdralph.fabricatedfml.tools.seams.Compiled;
 
@@ -87,6 +88,17 @@ class HookCheckTest {
 		assertEquals(List.of("g/World#tick()V: api, m/WorldMixin: it replaces tick()V"), found);
 		assertEquals(found, HookCheck.find(library(), NO_SHAPES, GAME,
 				List.of(mod("tick()", "{\"config\": \"api.mixins.json\", \"environment\": \"client\"}"))));
+	}
+
+	/** Both are named: the one that no longer fits, and the one that can't be there without it. */
+	@Test
+	void namesWhatReliesOnAHookThatNoLongerFits() throws Exception {
+		Map<String, byte[]> library = library();
+		library.put(GamePatches.NEEDS, "{\"g/Other#pop()V\": [[\"g/World#tick()V\"]]}".getBytes(StandardCharsets.UTF_8));
+		List<String> found = HookCheck.find(library, NO_SHAPES, GAME, List.of(mod("tick()", "\"api.mixins.json\"")));
+		assertEquals(List.of("g/Other#pop()V: api, m/WorldMixin: it relies on g.World#tick, which stays the game's",
+				"g/World#tick()V: api, m/WorldMixin: it replaces tick()V"), found);
+		assertEquals(List.of(), HookCheck.find(library, NO_SHAPES, GAME, List.of()));
 	}
 
 	@Test
