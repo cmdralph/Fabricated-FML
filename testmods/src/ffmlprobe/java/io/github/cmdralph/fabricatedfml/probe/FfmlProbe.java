@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.probe;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -15,6 +16,8 @@ import org.jspecify.annotations.Nullable;
  * done". The same jar runs on NeoForge and on us, and ci/corpus_run.py compares the two files.
  *
  * <p>This part looks at a dedicated server, a few ticks after it has started. A client is {@link ProbeClient}'s.
+ *
+ * <p>It also logs which kind of mod container it was given, which is the mod language that loaded it.
  */
 @Mod(FfmlProbe.ID)
 public final class FfmlProbe {
@@ -27,7 +30,8 @@ public final class FfmlProbe {
 	/** The server's commands, as the event that fills them has them: the one way to them on every version. */
 	private @Nullable CommandDispatcher<CommandSourceStack> commands;
 
-	public FfmlProbe() {
+	public FfmlProbe(ModContainer container) {
+		Findings.LOGGER.info("PROBE container {}", container.getClass().getName());
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> commands = event.getDispatcher());
 		NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, this::started);
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, this::tick);

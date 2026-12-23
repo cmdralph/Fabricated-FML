@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Starts each corpus mod alone, with what it needs: ci/corpus_run.py <minecraft> [<slug>...] [options].
 
-A server first, then a client in the world it left. ci/corpus-checks.tsv says what has to be seen of a mod's own work.
+A server first, then a client in the world it left. ci/corpus-checks.tsv says what has to be seen of a mod's own work,
+and what a run needs for that to be seen. A side that Modrinth lists a mod as unsupported on passes without a check, as
+long as all else holds. --part N/M runs the Nth of M shares of the mods, for runs that may not take long.
 Results go to ci/corpus/results/<minecraft>.json, or with --on platform, where the real NeoForge runs the same servers, to
 <minecraft>-platform.json. Folders: run/<minecraft>/corpus/<slug>[-platform]-<side>. Use it through scripts/heavy.sh.
 
@@ -11,6 +13,7 @@ and a run on ours passes when it writes the same.
 """
 import argparse
 import collections
+import glob
 import json
 import os
 import re
@@ -41,6 +44,9 @@ TOML_TABLE = re.compile(r"\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
 TOML_MOD_ID = re.compile(r"""\s*modId\s*=\s*["']([^"']+)["']""")
 # What a probe writes that doesn't show a mod to have added anything.
 NOT_CONTENT = ("side", "errors", "tried", "commands")
+# What a row of ci/corpus-checks.tsv can need of its run, as words name=value in its column "needs".
+NEEDS = ("look", "option", "language")
+MOD_LOADER = re.compile(rb"""(?m)^modLoader[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*')""")
 
 
 def needed(item, pinned):
@@ -234,7 +240,8 @@ def outcome(minecraft, item, run, directory, rows):
     """What a side's run shows: {"result", "why" or "checks"}.
 
     disabled: we turned the mod off and the game runs. failed: the game or a check of the mod did not do as it should.
-    unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there.
+    unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there, or
+    "nothing_to_see" says why there is nothing of the mod's to look for on this side.
     fabric: the jar is for both platforms, and Fabric Loader runs it, not we.
     """
     lines = check_log.lines_of(directory, "report") if run["on"] == "fabric" else []
@@ -257,28 +264,76 @@ def outcome(minecraft, item, run, directory, rows):
     lost = [row["id"] for row in rows if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"]))[0]]
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
-    return {"result": "passed", "checks": [row["id"] for row in rows]} if rows else {"result": "unchecked"}
+    if rows:
+        return {"result": "passed", "checks": [row["id"] for row in rows]}
+    if item.get(run["side"] + "_side") == "unsupported":
+        return {"result": "passed", "nothing_to_see": "Modrinth lists the mod as unsupported on the " + run["side"]}
+    return {"result": "unchecked"}
 
 
 def checks_of(rows, slug, minecraft, side):
     return [row for row in rows if row["mod"] == slug and row["side"] == side and check_log.names(row["versions"], minecraft)]
 
 
+def needs(rows):
+    """What checks need of their run: the values asked for under each name of NEEDS."""
+    asked = {name: [] for name in NEEDS}
+    for row in rows:
+        for word in row.get("needs", "").split():
+            name, _, value = word.partition("=")
+            if name not in asked or not value:
+                raise ValueError("%s needs %r, which no run can give" % (row["id"], word))
+            asked[name].append(value)
+    return asked
+
+
+def set_options(directory, wanted):
+    """Puts key:value lines into a client's options.txt, in place of those the run's folder was made with."""
+    path = os.path.join(directory, "options.txt")
+    with open(path) as f:
+        lines = f.read().splitlines()
+    keys = {line.partition(":")[0] for line in wanted}
+    with open(path, "w") as f:
+        f.write("\n".join([line for line in lines if line.partition(":")[0] not in keys] + wanted) + "\n")
+
+
+def speak(directory, language):
+    """Has the probe in a run's folder loaded by another mod language than javafml, by rewriting its mods.toml."""
+    for jar in glob.glob(os.path.join(directory, "mods", "ffmlprobe-*.jar")):
+        with zipfile.ZipFile(jar) as archive:
+            entries = [(entry, archive.read(entry)) for entry in archive.infolist()]
+        with zipfile.ZipFile(jar, "w") as archive:
+            for entry, data in entries:
+                if entry.filename == "META-INF/neoforge.mods.toml":
+                    data, count = MOD_LOADER.subn(lambda _: b'modLoader="%s"' % language.encode(), data)
+                    if not count:
+                        raise game.GameError("%s has no modLoader line to change" % jar)
+                archive.writestr(entry, data)
+
+
 def run_side(minecraft, item, pinned, side, rows, options):
     suffix = "-platform" if options.on == "platform" else ""
     name = item["slug"] + suffix
     ours = options.on == "fabric"
+    asked = needs(rows)
+    probe = options.probe or asked["look"] or asked["language"]
+    # The platform's recordings are of the probe as a javafml mod; in another language only the checks read its run.
+    compared = options.probe and not asked["language"]
     # A server is told to stop only once the probe is through; the platform's client has nothing else that stops it.
-    first = ["wait PROBE done"] if options.probe and side == "server" else []
+    first = ["wait PROBE done"] if compared and side == "server" else []
     run = {"run": os.path.join("corpus", name + "-" + side), "side": side, "on": options.on, "config": "",
            "until": "PROBE done" if options.probe and side == "client" and not ours else "",
            "mods": " ".join(filter(None, [OURS if ours else "", "harness" if side == "client" and ours else "",
-                                          PROBE_MOD if options.probe else ""])),
+                                          PROBE_MOD if probe else ""])),
            "world": os.path.join("corpus", name + "-server") if side == "client" else "",
            "commands": " ; ".join(filter(None, first + [row["commands"] for row in rows]))}
     directory = smoke.run_folder(minecraft, run["run"])
     smoke.prepare(directory, minecraft, run, options)
-    if options.probe and side == "server":
+    if asked["option"] and side == "client":
+        set_options(directory, asked["option"])
+    for language in asked["language"][:1]:
+        speak(directory, language)
+    if compared and side == "server":
         # An empty server stops ticking after a minute, which a large mod's probe may take.
         with open(os.path.join(directory, "server.properties"), "a") as f:
             f.write("pause-when-empty-seconds=0\n")
@@ -287,9 +342,13 @@ def run_side(minecraft, item, pinned, side, rows, options):
         if not os.path.isfile(source):
             raise game.GameError("%s is not there: fetch it with ci/corpus.py fetch %s" % (source, minecraft))
         shutil.copy2(source, os.path.join(directory, "mods", entry["file"]))
-    smoke.launch(smoke.command(minecraft, run, directory, options), run, directory, 1, options)
+    started = options
+    if asked["look"]:
+        looks = "-Dffml.probe.look=" + ",".join(sorted(set(asked["look"])))
+        started = argparse.Namespace(**dict(vars(options), jvm=options.jvm + [looks]))
+    smoke.launch(smoke.command(minecraft, run, directory, started), run, directory, 1, started)
     result = outcome(minecraft, item, run, directory, rows)
-    return probed(minecraft, item, run, directory, result) if options.probe else result
+    return probed(minecraft, item, run, directory, result) if compared else result
 
 
 def store(minecraft, on, slug, result):
@@ -307,6 +366,15 @@ def store(minecraft, on, slug, result):
     os.replace(path + ".new", path)
 
 
+def part(text):
+    """N/M as (N, M): the Nth of M parts."""
+    found = re.match(r"(\d+)/(\d+)$", text)
+    number, count = map(int, found.groups()) if found else (0, 0)
+    if not 1 <= number <= count:
+        raise argparse.ArgumentTypeError("%r is no part; 1/2 is the first of two" % text)
+    return number, count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("minecraft")
@@ -315,6 +383,7 @@ def main():
     parser.add_argument("--side", choices=("server", "client"), action="append", help="only this side; a client needs the server's world")
     parser.add_argument("--probe", action="store_true", help="compare what the probe finds with the platform's")
     parser.add_argument("--timeout", type=int, default=240, help="seconds one launch may take")
+    parser.add_argument("--part", type=part, default=(1, 1), metavar="N/M", help="only the Nth of M equal shares of the mods")
     options = parser.parse_args()
     if options.on == "platform" and "client" in (options.side or ()) and not options.probe:
         parser.error("a client needs the harness, which is a Fabric mod, or --probe")
@@ -330,12 +399,16 @@ def main():
     wrong = sorted({row["mod"] for row in rows if check_log.names(row["versions"], options.minecraft)} - slugs)
     if wrong:
         parser.error("ci/corpus-checks.tsv has checks for mods that are not in the corpus: " + ", ".join(wrong))
+    try:
+        needs(rows)
+    except ValueError as error:
+        parser.error("ci/corpus-checks.tsv: %s" % error)
     with open(os.path.join(corpus.PINS, options.minecraft + ".json")) as f:
         mods = json.load(f)["mods"]
     failed = 0
-    for item in mods:
-        if options.slugs and item["slug"] not in options.slugs:
-            continue
+    number, count = options.part
+    # Every Mth mod, so that the parts are equally long and each holds some of every kind.
+    for item in [item for item in mods if not options.slugs or item["slug"] in options.slugs][number - 1::count]:
         result = {}
         sides = ("server",) if options.on == "platform" and not options.probe else ("server", "client")
         for side in options.side or sides:
@@ -346,7 +419,8 @@ def main():
             except game.GameError as error:
                 result[side] = {"result": "failed", "why": "setup: %s" % error}
             print("%-9s %s %s (%.0f s) %s" % (result[side]["result"], item["slug"], side, time.time() - start,
-                                              result[side].get("why", "")[:160]), flush=True)
+                                              result[side].get("why", result[side].get("nothing_to_see", ""))[:160]),
+                  flush=True)
             for line in result[side].get("differences", ()):
                 print("          " + line)
         failed += any(one["result"] == "failed" for one in result.values())

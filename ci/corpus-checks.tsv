@@ -5,23 +5,39 @@
 # commands: what the server is told once it is up, separated by " ; "; "wait <pattern>" waits for a line. The commands of
 #   all checks of a mod are given in this order.
 # file, pattern: as in ci/checks.tsv.
-id	mod	versions	side	commands	file	pattern	description
+# needs: what a run needs for that to be seen, words name=value separated by spaces; the other columns may end before it.
+#   look=<what>: the probe mod comes along, with or without --probe, and its client looks at that: it has the game do
+#     something and logs "PROBE look ..." lines, which stay out of probe.json. leaves: which particles oak leaves let fall
+#     when they tick. title: the widgets of a title screen. tooltips: what a few foods' tooltips say, by translation key.
+#     create-world: the world creation screen is opened. rain: how hard it rains on a client low down and above the clouds.
+#   option=<key>:<value>: a line of the client's options.txt, in place of what runs have otherwise.
+#   language=<loader>: the probe mod comes along, to be loaded by this mod language instead of javafml. Its constructor
+#     logs "PROBE container <class>"; its findings are compared with nothing.
+id	mod	versions	side	commands	file	pattern	description	needs
 beyond-storage-config	beyond_storage_addon	26.2	server		config/beyondstorage.properties	^targetNetworkId=-1$	it wrote its settings, with no network chosen yet
+better-modlist-title-button	better-modlist	26.3	client		out	PROBE look title widgets: .*com\.terraformersmc\.modmenu\.gui\.widget\.	the title screen has its mods button	look=title
 c2me-neoforge-command	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	server	c2me notick	out	No-tick chunk pending chunk loads: \d+	its own /c2me notick command answers with the no-tick loader's queue length
 c2me-neoforge-storage	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	server		out	Storage thread .*C2ME Storage #\d+.* stopped	its storage threads, which replace the game's chunk IO, ran and shut down
 c2me-neoforge-random	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	client		out	(Not e|E)nforcing safe world random access	the world's random was replaced by its checked one
 coroutil-command	coroutil	26.2	server	coro config common save	out	Saving all coro configs to disk	its /coro command saves its config registry and says so
 coroutil-config	coroutil	26.2	client		config/CoroUtil/General.toml	^\s*\w+ = 	it wrote its settings (client)
+defaultworldtype-presets	defaultworldtype	26.4.1	client		config/defaultworldtype/world-presets.txt	possible world-presets found:	a world creation screen made it list the world types into its file	look=create-world
+disable-accessibility-screen-join	disable-accessibility-screen	26.4.1	client		out	HARNESS joined a world|PROBE done	a first start, with the accessibility screen still to come, goes straight into the world	option=onboardAccessibility:true
+fallingleavesforge-particles	fallingleavesforge	26.1.2,26.2,26.3	client		out	PROBE look leaves particles: .*de\.cheaterpaul\.fallingleaves\.	leaves that tick let its own leaf particles fall	look=leaves
 flowerymooblooms-variants-server	friends-and-foes-flowery-mooblooms-forge	26.3	server		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (server)
 flowerymooblooms-variants-client	friends-and-foes-flowery-mooblooms-forge	26.3	client		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (client)
+foodeffecttooltips-golden-apple	foodeffecttooltips	26.4.1	client		out	PROBE look tooltip minecraft:golden_apple: .*foodeffecttooltips\.food\.whenEaten	a golden apple's tooltip lists what eating it does	look=tooltips
 head-in-the-clouds-rain-below	head-in-the-clouds	26.4.1	server	forceload add 0 0 ; fillbiome 0 176 0 15 255 15 minecraft:plains ; setblock 8 179 8 minecraft:stone ; setblock 2 249 2 minecraft:stone ; weather rain 6000 ; summon minecraft:armor_stand 8 180 8 {Tags:["hitc_low"],CustomName:"HitcLow",Invulnerable:1b,Fire:6000s} ; summon minecraft:armor_stand 2 250 2 {Tags:["hitc_high"],CustomName:"HitcHigh",Invulnerable:1b,Fire:6000s} ; data get entity @e[tag=hitc_low,limit=1] Fire ; data get entity @e[tag=hitc_high,limit=1] Fire	out	HitcLow has the following entity data: -?\d{1,2}s\b	control: rain puts out a burning armor stand below the clouds
 head-in-the-clouds-dry-above	head-in-the-clouds	26.4.1	server		out	HitcHigh has the following entity data: [1-9]\d{3}s\b	no rain falls above the clouds: a burning armor stand there stays alight
+head-in-the-clouds-rain-client	head-in-the-clouds	26.4.1	client		out	PROBE look rain at y 64: 1\.0, at y 300: 0\.0$	a client has no rain to draw above the clouds	look=rain
 jade-addons-plugin-server	jade-addons-forge	26.1.2	server		out	Start loading plugin from Jade Addons: snownee\.jadeaddons\.JadeAddonsBase	Jade found the addon's plugin and loads it (server)
 jade-addons-no-fail-server	jade-addons-forge	26.1.2	server		out	!Failed to load plugin from Jade Addons	the addon's plugin registered without an error (server)
 jade-addons-plugin-client	jade-addons-forge	26.1.2	client		out	Start loading plugin from Jade Addons: snownee\.jadeaddons\.JadeAddonsBase	Jade found the addon's plugin and loads it (client)
 jade-addons-no-fail-client	jade-addons-forge	26.1.2	client		out	!Failed to load plugin from Jade Addons	the addon's plugin registered without an error (client)
 kotlin-for-forge-mod-server	kotlin-for-forge	26.1.2,26.2,26.3	server		out	Kotlin For Forge Enabled!	its language loader constructed its own Kotlin mod, whose code ran (server)
 kotlin-for-forge-mod-client	kotlin-for-forge	26.1.2,26.2,26.3	client		out	Kotlin For Forge Enabled!	its language loader constructed its own Kotlin mod, whose code ran (client)
+kotlin-lang-forge-server	kotlin-lang-forge	26.2,26.3,26.4.1	server		out	PROBE container dev\.nyon\.klf\.	a mod written to its language is constructed by it (server)	language=klf
+kotlin-lang-forge-client	kotlin-lang-forge	26.2,26.3,26.4.1	client		out	PROBE container dev\.nyon\.klf\.	a mod written to its language is constructed by it (client)	language=klf
 krypton-fnp-natives-server	krypton-fnp	26.1.2,26.2	server	kreno config reload	out	Compression will use libdeflate .*, encryption will use native	it loaded its bundled native compression and encryption libraries (server)
 krypton-fnp-command	krypton-fnp	26.1.2,26.2	server		out	Config reloaded successfully	its /kreno command reloads its config and says so
 krypton-fnp-natives-client	krypton-fnp	26.1.2,26.2	client		out	Compression will use libdeflate .*, encryption will use native	it loaded its bundled native compression and encryption libraries (client)
