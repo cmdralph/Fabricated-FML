@@ -119,6 +119,7 @@ game net/minecraft/resources/RegistryDataLoader#<clinit>()V
 # Fabric API injects here and our mixins do NeoForge's part. The anonymous loader and the pending registration
 # read what only NeoForge's version of load would give them.
 game net/minecraft/resources/RegistryDataLoader#load(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/List;Ljava/util/List;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/resources/RegistryDataLoader#load(Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceProvider;Ljava/util/List;Ljava/util/List;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 game net/minecraft/resources/RegistryDataLoader$1#create(Lnet/minecraft/resources/RegistryDataLoader$RegistryData;Ljava/util/Map;)Lnet/minecraft/resources/RegistryLoadTask;
 game net/minecraft/resources/RegistryLoadTask#registerElements(Ljava/util/stream/Stream;)V
 game net/minecraft/resources/RegistryLoadTask$PendingRegistration#loadFromResource(Lcom/mojang/serialization/Decoder;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/server/packs/resources/Resource;)Lcom/mojang/datafixers/util/Either;
