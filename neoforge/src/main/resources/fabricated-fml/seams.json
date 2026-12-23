@@ -104,6 +104,9 @@
       "net/neoforged/neoforge/event/entity/living/MobEffectEvent",
       "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Applicable",
       "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Remove"
+    ]},
+    {"id": "containers", "configs": ["fabricated-fml.containers.mixins.json"], "triggers": [
+      "setItem(ILnet/minecraft/world/item/ItemStack;Z)V"
     ]}
   ]
 }
