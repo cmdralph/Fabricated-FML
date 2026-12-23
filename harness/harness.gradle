@@ -19,3 +19,27 @@ processResources {
     inputs.properties(values)
     filesMatching('*.json') { expand(values) }
 }
+
+// A second mod for the runs over the network. It needs Fabric API and runs on servers too, which the harness above does
+// not. Only for 26.x: 1.20.1's Fabric API has another networking.
+if (pin.platform == 'neoforge') {
+    sourceSets {
+        net {
+            java.srcDirs = ["${rootDir}/harness/net/java"]
+            resources.srcDirs = ["${rootDir}/harness/net/resources"]
+            compileClasspath += main.compileClasspath
+        }
+    }
+
+    dependencies {
+        netImplementation "net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}"
+    }
+
+    // Outside build/libs, where ci/smoke.py takes the harness from.
+    def netJar = tasks.register('netJar', Jar) {
+        from sourceSets.net.output
+        archiveBaseName = 'ffml-harness-net'
+        destinationDirectory = layout.buildDirectory.dir('net-libs')
+    }
+    tasks.named('assemble') { dependsOn netJar }
+}

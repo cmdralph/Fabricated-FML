@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "ffml-harness-net",
+  "version": "1",
+  "name": "Fabricated-FML network test harness",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.cmdralph.fabricatedfml.harness.net.NetHarness"],
+    "client": ["io.github.cmdralph.fabricatedfml.harness.net.NetHarnessClient"]
+  },
+  "depends": {"fabricloader": ">=0.18.0", "fabric-api": "*"}
+}
