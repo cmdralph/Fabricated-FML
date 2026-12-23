@@ -92,6 +92,8 @@ final class Verifier {
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
 					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
 			for (MixinProblem problem : result.problems()) note(problem.broken() ? broken : unproven, describe(problem));
+			// As Mixin resolves them, a refmap included.
+			result.targets().forEach(target -> seams.mixedInto(target, triggers));
 		}
 
 		LinkChecker links = new LinkChecker(index);
@@ -117,6 +119,8 @@ final class Verifier {
 				}
 			});
 		}
+		seams.data().collect(jar, triggers);
+		libraries.forEach(library -> seams.data().collect(library, triggers));
 		unproven.removeAll(broken);
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
 	}
