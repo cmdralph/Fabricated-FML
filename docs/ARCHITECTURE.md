@@ -43,7 +43,8 @@ Added only when a NeoForge mod is there. It holds NeoForge's published classes, 
   missing;
 - **mixins of ours**, for what the generated code can't do beside Fabric API.
 
-Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. NeoForge's events are fired from its
+Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. It orders the packs of mods by their ids,
+so the metadata of each translated mod names the one before it in NeoForge's order (`ResourceOrder`). NeoForge's events are fired from its
 callbacks. Where both give a class of the game the same default method, Java refuses to call either, so a mixin of ours names one.
 The build stops at a clash that none settles (`DefaultClashes`).
 
@@ -74,6 +75,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   The player is told. What Fabric API's mixins and ours clash with is decided at build time in
   [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, or
   a variable NeoForge dropped that a mixin names. The build stops at a clash without a rule (`HookCheck`).
+- A member that NeoForge adds and a Fabric mod's mixin adds too is left to the mixin. A default method of NeoForge's interfaces
+  that such a mixin hides with a method for its own use gets a copy of its call in the class (`HiddenDefaults`).
 - Where a method stays the game's, a mixin of ours has to do what NeoForge does there. The build compares what NeoForge calls in
   such a method with what ours does, and stops at a call that is lost unless [`neoforge/lost.txt`](../neoforge/lost.txt) says why
   that is well (`LostCalls`).
