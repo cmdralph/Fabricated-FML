@@ -22,6 +22,8 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 final class Explanation {
 	/** How many jars are looked at one by one for a circle in the load order. */
 	private static final int MAX_TRIED = 64;
+	/** How often a wish is held against a mod. For those that are left the resolver has a reason, if a less exact one. */
+	private static final int MAX_COMPARISONS = 100_000;
 
 	private record Need(Candidate candidate, Mod mod, Dependency dependency) {
 	}
@@ -41,6 +43,7 @@ final class Explanation {
 	private final Map<Candidate, String> refused;
 	private final Map<Candidate, String> causes = new HashMap<>();
 	private final Deque<Candidate> open = new ArrayDeque<>();
+	private int comparisons;
 
 	/**
 	 * @param out     the others, in the order they are told of
@@ -101,6 +104,10 @@ final class Explanation {
 		return replaced;
 	}
 
+	private boolean isTooMuch() {
+		return ++comparisons > MAX_COMPARISONS;
+	}
+
 	private List<Candidate> left() {
 		return out.stream().filter(candidate -> !reasons.containsKey(candidate) && !replaced.containsKey(candidate)).toList();
 	}
@@ -137,6 +144,7 @@ final class Explanation {
 			String cause = causes.get(gone);
 			for (Mod mod : gone.file().mods()) {
 				for (Need need : missed.getOrDefault(mod.id(), List.of())) {
+					if (isTooMuch()) return;
 					if (reasons.containsKey(need.candidate()) || replaced.containsKey(need.candidate())) continue;
 					// An older copy is often left there as well, but isn't the one that is missed.
 					if (!Rules.isIn(need.dependency(), mod.version())) continue;
@@ -183,6 +191,7 @@ final class Explanation {
 			}
 			for (Mod mod : candidate.file().mods()) {
 				for (Need need : asked.getOrDefault(mod.id(), List.of())) {
+					if (isTooMuch()) return null;
 					if (need.dependency().type() != type || need.candidate() == copy) continue;
 					String problem = Rules.problem(mods, names, need.mod(), need.dependency());
 					if (problem != null) return problem;
@@ -193,10 +202,11 @@ final class Explanation {
 		return copy == null || Resolver.ids(candidate).containsAll(Resolver.ids(copy)) ? null : Resolver.shared(names, candidate.file().first(), copy);
 	}
 
-	/** Whether one of the jars that aren't there has what this asks for. */
+	/** Whether one of the jars that aren't there has what this asks for, or may have it. */
 	private boolean isInFolder(Dependency dependency) {
 		for (Candidate candidate : providers.getOrDefault(dependency.id(), List.of())) {
 			for (Mod mod : candidate.file().mods()) {
+				if (isTooMuch()) return true;
 				if (mod.id().equals(dependency.id()) && Rules.isIn(dependency, mod.version())) return true;
 			}
 		}

@@ -8,7 +8,11 @@ import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.optional;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.requires;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.server;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -16,6 +20,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 
 /** Why each jar isn't there, told of what is. */
 class ExplanationTest {
@@ -141,5 +147,36 @@ class ExplanationTest {
 	void thereIsAlwaysAReason() {
 		Candidate other = jar("other");
 		assertEquals("it doesn't work together with those that are loaded", reason(explain(List.of(jar("there")), other), other));
+	}
+
+	/** One small jar can bring all of these, and comparing each wish with each copy would take minutes. */
+	@Test
+	void manyWishesForManyCopiesEndSoon() {
+		String lengthy = "1" + ".1".repeat(115) + ".";
+		List<Candidate> others = new ArrayList<>();
+		for (int i = 0; i < 400; i++) others.add(jar("zz-" + i + ".jar", false, mod("zz", lengthy + i, requires("nothing"))));
+		for (int i = 0; i < 10; i++) others.add(jar("user" + i, wishes(2_000, Type.REQUIRED, "[" + lengthy + "399]")));
+		Resolution result = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> explain(List.of(jar("there")), others.toArray(Candidate[]::new)));
+		assertEquals(others.size(), result.disabled().size());
+		String cause = "ZZ (zz) needs nothing, which is not installed";
+		assertEquals(cause, reason(result, others.get(0)));
+		assertEquals("USER9 (user9) needs ZZ (zz), which is disabled: " + cause, reason(result, others.get(409)));
+	}
+
+	@Test
+	void manyWishesOfThoseThatAreThereEndSoon() {
+		String lengthy = "1" + ".1".repeat(115) + ".";
+		List<Candidate> loaded = new ArrayList<>();
+		for (int i = 0; i < 10; i++) loaded.add(jar("user" + i, wishes(2_000, Type.OPTIONAL, "[" + lengthy + "0,)")));
+		List<Candidate> others = new ArrayList<>();
+		for (int i = 0; i < 400; i++) others.add(jar("zz-" + i + ".jar", false, mod("zz", lengthy + i)));
+		Resolution result = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> explain(loaded, others.toArray(Candidate[]::new)));
+		assertEquals(others.size(), result.disabled().size() + result.replaced().size());
+	}
+
+	private static Dependency[] wishes(int count, Type type, String range) {
+		Dependency[] wishes = new Dependency[count];
+		Arrays.fill(wishes, type == Type.REQUIRED ? requires("zz", range) : optional("zz", range));
+		return wishes;
 	}
 }
