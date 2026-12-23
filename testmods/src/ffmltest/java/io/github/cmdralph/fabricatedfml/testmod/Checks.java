@@ -16,6 +16,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.stats.RecipeBookSettings;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageScaling;
 import net.minecraft.world.damagesource.DeathMessageType;
@@ -27,6 +28,7 @@ import net.minecraft.world.inventory.RecipeBookType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeSpecialEffects;
 import net.neoforged.neoforge.common.damagesource.IDeathMessageProvider;
@@ -112,6 +114,15 @@ public final class Checks {
 			problem = "DEFAULT words deaths with " + DeathMessageType.DEFAULT.getMessageFunction();
 		}
 		report("added", level, problem);
+	}
+
+	/** A tag's file can take entries out again with NeoForge's key {@code remove}, also ones that don't exist. */
+	public static void tags(Level level) {
+		var plain = TagKey.create(Registries.ITEM, id("plain"));
+		boolean kept = new ItemStack(Items.STICK).is(plain) && new ItemStack(FfmlTest.TOKEN.get()).is(plain);
+		boolean removed = !new ItemStack(Items.BOWL).is(plain);
+		report("tags", level, kept && removed ? null
+				: "#ffmltest:plain " + (kept ? "holds" : "lacks") + " what it lists and " + (removed ? "lacks" : "holds") + " what it removes");
 	}
 
 	/** A mod's mixin finds what NeoForge adds to the game's classes, as mixins on NeoForge do. */

@@ -263,6 +263,19 @@ class HookseamsTest {
 	}
 
 	@Test
+	void namesTheFilesThatAMethodReadsWithoutAskingThePlatform() throws Exception {
+		String method = "readPackMetadata()I";
+		Path listing = Files.writeString(folder.resolve("pack.json"),
+				Json.write(Map.of("classes", List.of(Map.of("class", "net/minecraft/server/packs/repository/Pack", "side", "common",
+						"methods", List.of(Map.of("method", method, "kind", "changed"))))), false));
+
+		Map<String, Object> built = build(listing, "pack");
+
+		assertEquals(List.of("file:pack.mcmeta#neoforge:overlays"), built.get("triggers"));
+		assertEquals(List.of("data:pack_overlays"), Json.asList(built.get("seams")).stream().map(seam -> ((Map<?, ?>) seam).get("id")).toList());
+	}
+
+	@Test
 	void writesEachTriggerOnceAndSortsEverything() throws Exception {
 		assertEquals(triggers().stream().sorted().distinct().toList(), triggers());
 		assertTrue(triggersLoading("write").contains(event("Write")));

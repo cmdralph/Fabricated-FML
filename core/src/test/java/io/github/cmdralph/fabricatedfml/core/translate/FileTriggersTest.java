@@ -21,7 +21,9 @@ import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 class FileTriggersTest {
 	private static final String CONDITIONS = "file:data#loader:conditions|loader:type";
 	private static final String MODEL = "file:assets/models#loader";
-	private static final FileTriggers FILES = new FileTriggers(List.of("game/Level", "file:data/maps", "file:data/loader/modifier", CONDITIONS, MODEL));
+	private static final String PACK = "file:pack.mcmeta#loader:overlays";
+	private static final FileTriggers FILES = new FileTriggers(
+			List.of("game/Level", "file:data/maps", "file:data/loader/modifier", CONDITIONS, MODEL, PACK));
 
 	@TempDir
 	Path folder;
@@ -50,6 +52,13 @@ class FileTriggersTest {
 		assertEquals(Set.of(CONDITIONS), hit(TestJars.create().text("data/a/recipe/x.json", "{\"loader:conditions\": []}")));
 		assertEquals(Set.of(CONDITIONS), hit(TestJars.create().text("data/a/recipe/x.json", "{\"a\": {\"loader:type\": 1}}")));
 		assertEquals(Set.of(MODEL), hit(TestJars.create().text("assets/a/models/block/x.json", "{\"loader\": \"a:b\"}")));
+	}
+
+	@Test
+	void aTextInThePacksOwnFile() throws IOException, ArchiveException {
+		assertEquals(Set.of(PACK), hit(TestJars.create().text("pack.mcmeta", "{\"pack\": {}, \"loader:overlays\": {}}")));
+		assertEquals(Set.of(), hit(TestJars.create().text("pack.mcmeta", "{\"overlays\": {}}").text("data/a/pack.mcmeta", "{\"loader:overlays\": 1}")
+				.text("pack.mcmeta.json", "{\"loader:overlays\": 1}")));
 	}
 
 	@Test

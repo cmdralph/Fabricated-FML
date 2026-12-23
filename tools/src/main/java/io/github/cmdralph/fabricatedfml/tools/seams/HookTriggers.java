@@ -117,6 +117,9 @@ final class HookTriggers {
 			}
 		}
 		for (String type : Refs.types(owner, method, game::addedAnonymous)) type(type, found);
+		for (DataFiles files : DataFiles.values()) {
+			if (files.isReadIn(owner.name, method.name)) put(found, FileTriggers.PREFIX + files.trigger(), files.row());
+		}
 		return new Found(found, always);
 	}
 

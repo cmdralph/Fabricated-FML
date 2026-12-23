@@ -38,6 +38,7 @@ abstract class MinecraftServerMixin {
 			Checks.members(level);
 			Checks.enums(level);
 			Builders.check(level);
+			Checks.tags(level);
 		}
 		ffmltest$scenario.tick(server);
 	}

@@ -1,5 +1,6 @@
 {
   "seams": [
-    {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]}
+    {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]},
+    {"id": "tags", "configs": ["fabricated-fml.tags.mixins.json"], "triggers": ["file:data/tags#remove"]}
   ]
 }

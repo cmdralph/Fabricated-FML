@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.tags",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "TagFileMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

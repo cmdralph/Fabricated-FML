@@ -37,6 +37,7 @@ abstract class ClientLevelMixin {
 			Checks.members(level);
 			Checks.enums(level);
 			Builders.check(level);
+			Checks.tags(level);
 			KeyCheck.check(level);
 			SpriteCheck.pixel(level);
 		}

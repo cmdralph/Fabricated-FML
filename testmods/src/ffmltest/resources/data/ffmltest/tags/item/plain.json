@@ -1,0 +1,4 @@
+{
+  "values": ["minecraft:stick", "minecraft:bowl", "ffmltest:token"],
+  "remove": ["minecraft:bowl", "ffmltest:missing"]
+}

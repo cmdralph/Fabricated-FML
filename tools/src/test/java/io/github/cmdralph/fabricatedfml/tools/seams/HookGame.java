@@ -209,6 +209,15 @@ final class HookGame {
 				+	public float getFriction(World world) { return 2; }
 				}
 				""");
+		sources.put("net/minecraft/server/packs/repository/Pack", """
+				package net.minecraft.server.packs.repository;
+				public class Pack {
+					public static int readPackMetadata() {
+				+		return 2;
+				-		return 1;
+					}
+				}
+				""");
 		sources.put("net/minecraft/World", """
 				package net.minecraft;
 				public class World {
