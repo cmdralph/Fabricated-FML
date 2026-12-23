@@ -410,6 +410,26 @@ class SettlingTest {
 		assertEquals(List.of("other", "user"), loaded(outcome).stream().sorted().toList());
 	}
 
+	/** The language goes with the mod that brings it, so what is written in it goes too. */
+	@Test
+	void aLeftOutModsLanguageIsThereForNoOtherMod() throws Exception {
+		add("brings", bundling(TranslationFixture.mod("brings", "[[dependencies.brings]]\nmodId = \"gone\"\n"), "k", "1", "[1,)", language("2")));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of(), loaded(outcome));
+		assertTrue(disabled(outcome).get("user").startsWith("user needs the language loader kotlin, which is not available"),
+				disabled(outcome).get("user"));
+	}
+
+	/** Its own language would be there if it loaded, so what keeps it out is something else. */
+	@Test
+	void aLeftOutModIsToldWhatItLacksWithItsOwnLanguageThere() throws Exception {
+		add("own", bundling(TranslationFixture.mod("own", "modLoader = \"kotlin\"\n[[dependencies.own]]\nmodId = \"gone\"\n"),
+				"k", "1", "[1,)", language("2")));
+		String reason = disabled(settle()).get("own");
+		assertTrue(reason.contains("gone") && !reason.contains("language loader"), reason);
+	}
+
 	/** A dedicated server doesn't have the game's classes for the client, and runs none of the code for them. */
 	@Test
 	void aLanguageMayNameWhatOnlyTheClientHas() throws Exception {

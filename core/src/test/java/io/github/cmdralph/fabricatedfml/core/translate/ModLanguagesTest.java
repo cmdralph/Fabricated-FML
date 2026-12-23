@@ -467,6 +467,8 @@ class ModLanguagesTest {
 		assertEquals(List.of("current"), classPath(all(), broken));
 		assertEquals(List.of("mod_a"), broken.keySet().stream().map(one -> one.file().first().id()).toList());
 		assertTrue(broken.values().iterator().next().startsWith("a.jar > language.jar asks for lib:language"), broken.toString());
+		// The mod is told, so there is nothing more to warn of.
+		assertEquals(List.of(), discovery.warnings(all()));
 	}
 
 	// What a mod bundles goes with it, its language too; what a language jar that is no mod bundles is always there.
