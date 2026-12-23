@@ -4,6 +4,7 @@ import io.github.cmdralph.fabricatedfml.testmod.Builders;
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
 import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
 import io.github.cmdralph.fabricatedfml.testmod.PayloadCheckClient;
+import io.github.cmdralph.fabricatedfml.testmod.SectionCheck;
 import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
 import io.github.cmdralph.fabricatedfml.testmod.StandaloneCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
@@ -47,6 +48,7 @@ abstract class ClientLevelMixin {
 		JoinCheck.clientTick();
 		PayloadCheckClient.tick(level);
 		if (++ffmltest$ticks == Checks.CLIENT_TICKS) {
+			SectionCheck.check(level); // the sections around the player have been built by now
 			Checks.done(level);
 		}
 	}

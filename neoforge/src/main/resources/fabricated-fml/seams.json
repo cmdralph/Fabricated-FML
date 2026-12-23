@@ -37,6 +37,10 @@
       "net/minecraft/world/level/block/state/BlockState.addRunningEffects",
       "net/minecraft/world/level/block/state/BlockState.addLandingEffects"
     ]},
+    {"id": "sections", "configs": ["fabricated-fml.sections.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/AddSectionGeometryEvent",
+      "net/neoforged/neoforge/client/fluid/CustomFluidRenderer"
+    ]},
     {"id": "standalone-models", "configs": ["fabricated-fml.standalone.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/ModelEvent$RegisterStandalone",
       "net/neoforged/neoforge/client/model/standalone/StandaloneModelKey",

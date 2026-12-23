@@ -330,9 +330,18 @@ variable [26.1-26.1] net/minecraft/world/entity/LivingEntity#hurtServer(Lnet/min
 # mods have no say in which faces of a fluid beside them are drawn.
 game net/minecraft/client/renderer/block/FluidRenderer#tesselate(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V
 
-# These hand what NeoForge adds to a method of its own, past Fabric API's changes to the game's.
-game [26.1-26.1] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$RebuildTask#doTask(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$CompileTask$SectionTaskResult;
-game [26.2-26.4] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$CompileTask#doTask(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$SectionTask$SectionTaskResult;
+# NeoForge builds a section through an overload that takes the renderers mods add, past Fabric API's changes to the
+# game's method. SectionHooks keeps the renderers and calls the game's, where our SectionCompilerMixin runs them.
+redirect net/minecraft/client/renderer/chunk/SectionCompiler.compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;Ljava/util/List;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results; io/github/cmdralph/fabricatedfml/neoforge/SectionHooks.compile
+
+# The renderers mods add travel these methods from the event to the call above. A mod that only listens to the event
+# names nothing that would load their hooks, and its geometry would be dropped on the way.
+always [26.1-26.1] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$RebuildTask#doTask(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$CompileTask$SectionTaskResult;
+always [26.2-26.4] net/minecraft/client/renderer/LevelRenderer#compileSections(Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V
+always [26.2-26.4] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$CompileTask#doTask(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$SectionTask$SectionTaskResult;
+
+# NeoForge's reload hands its standalone models to a method of its own, past Fabric API's change to the game's,
+# which returns a private type that no call of ours can stand in for. Our standalone mixins do NeoForge's part.
 game [26.2-26.4] net/minecraft/client/resources/model/ModelManager#reload(Lnet/minecraft/server/packs/resources/PreparableReloadListener$SharedState;Ljava/util/concurrent/Executor;Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 game [26.4-26.4] net/minecraft/world/entity/Entity#updateFluidInteraction()Z
 
