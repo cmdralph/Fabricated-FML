@@ -221,6 +221,11 @@ game [26.2-26.2] net/minecraft/client/renderer/LevelRenderer#addMainPass(Lcom/mo
 # NeoForge's version of 26.2 calls a new main pass with the model view, past the game's and Fabric API's events.
 redirect [26.2-26.2] net/minecraft/client/renderer/LevelRenderer.addMainPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lorg/joml/Matrix4fc;)V io/github/cmdralph/fabricatedfml/neoforge/HookedMainPass.addMainPass
 
+# Fabric API overwrites these to emit quads itself. Our DynamicBlockStateModelMixin gives that emitting the level
+# and state that NeoForge's models render by.
+game [26.1-26.1] net/minecraft/client/renderer/feature/BlockFeatureRenderer#renderBreakingBlockModelSubmits(Lnet/minecraft/client/renderer/SubmitNodeCollection;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V
+game net/minecraft/client/renderer/block/model/BlockStateModelWrapper#update(Lnet/minecraft/client/renderer/block/BlockModelRenderState;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/renderer/block/model/BlockDisplayContext;J)V
+
 
 # The same for the server's players, commands and watchdog.
 game net/minecraft/server/dedicated/ServerWatchdog#createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;
