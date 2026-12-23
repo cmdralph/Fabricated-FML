@@ -392,10 +392,47 @@ class HookClashesTest {
 		assertFalse(methods.contains("added"), methods.toString());
 	}
 
+	/** A plugin may skip the mixin, and then the class has neither method: that can't be told here, so it is said. */
+	@Test
+	void whatAConfigsPluginMaySkipIsSaidToBeLeftOut() throws IOException {
+		GamePatches patches = added();
+		Installed plugged = with(asking(mod("plugged", "public void added() { }")), "\"plugin\": \"mod.Plugin\"");
+
+		FabricEffects effects = FabricEffects.of(new TranslationCache(folder, true, true), "fabric-mods", List.of(plugged), game(),
+				ClassBytesSource.EMPTY, patches, true, () -> { });
+		assertEquals(Map.of(WORLD, Set.of("added()V")), effects.brought(), "the plugin may not skip it, so it has to stay out");
+		assertEquals(List.of(new HookClashes.Clash(WORLD, "added()V", "plugged", "mod/M0",
+				"the config's plugin may skip the mixin, and the platform's is left out all the same")), effects.clashes());
+	}
+
+	/** Mixin leaves a mixin out whose superclass its target doesn't have. */
+	@Test
+	void whatAMixinThatIsLeftOutWritesStaysThePlatforms() throws IOException {
+		Installed asks = asking(mod("stranger", "public void added() { }"));
+		byte[] extending = MixinFixture.classes(MixinFixture.source("@Mixin(World.class)\nabstract class M0 extends game.Other {\n"
+				+ "public void added() { }\n}\n"), "package game; public class World { }", "package game; public class Other { }").get("mod/M0");
+		Installed stranger = new Installed(asks.name(), asks.mixinConfigs(), null,
+				name -> name.equals("mod/M0.class") ? extending : asks.files().apply(name));
+		assertEquals(Map.of(), HookClashes.brought(List.of(stranger), game(), added(), true));
+	}
+
+	/** A library that adds the method {@code added} to the world. */
+	private static GamePatches added() {
+		byte[] members = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), List.of("added()V"));
+		String path = ClassRecipes.MEMBERS + WORLD + ClassRecipes.SUFFIX;
+		return new GamePatches(List.of(path), name -> name.equals(path) ? members : null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+	}
+
 	/** The mod with a config as Fabric API's. */
 	private static Installed asking(Installed mod) {
+		return with(mod, "\"overwrites\": {\"requireAnnotations\": true}");
+	}
+
+	/** The mod with this in its config too. */
+	private static Installed with(Installed mod, String setting) {
 		String config = mod.mixinConfigs().get(0);
-		String text = new String(mod.files().apply(config), StandardCharsets.UTF_8).replaceFirst("\\{", "{\"overwrites\": {\"requireAnnotations\": true}, ");
+		String text = new String(mod.files().apply(config), StandardCharsets.UTF_8).replaceFirst("\\{", "{" + setting + ", ");
 		return new Installed(mod.name(), mod.mixinConfigs(), null, name -> name.equals(config) ? text.getBytes(StandardCharsets.UTF_8) : mod.files().apply(name));
 	}
 }
