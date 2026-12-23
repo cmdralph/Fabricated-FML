@@ -60,6 +60,20 @@ class CorpusRunTest(unittest.TestCase):
         self.assertEqual({"result": "failed", "why": "the report doesn't name it"}, self.outcome())
         self.assertEqual("passed", self.outcome(on="platform")["result"])
 
+    def test_a_jar_that_only_holds_mods_and_languages_is_named_by_them(self):
+        self.fine("[LOADED] inner 1.0 (one (new)-1.0.jar > inner.jar)")
+        self.assertEqual("passed", self.outcome()["result"])
+        self.fine("[DISABLED] inner 1.0 (one (new)-1.0.jar > inner.jar): why")
+        self.assertEqual({"result": "disabled", "why": "why"}, self.outcome())
+        # What a mod brings along says nothing about the mod.
+        self.fine("[LOADED] one 1.0 (one (new)-1.0.jar)\n[DISABLED] inner 1.0 (one (new)-1.0.jar > inner.jar): why")
+        self.assertEqual("passed", self.outcome()["result"])
+        for place in ("one (new)-1.0.jar", "one (new)-1.0.jar > lang.jar"):
+            self.fine("Mod language: one 1.0 (%s)" % place)
+            self.assertEqual("passed", self.outcome()["result"])
+        self.fine("Mod language: two 1.0 (two.jar)")
+        self.assertEqual("failed", self.outcome()["result"])
+
     def test_a_jar_that_fabric_loader_runs_is_not_ours(self):
         jar = os.path.join(self.folder, "both.jar")
         with zipfile.ZipFile(jar, "w") as archive:

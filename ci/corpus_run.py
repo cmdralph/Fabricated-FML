@@ -30,6 +30,7 @@ PROBES = os.path.join(corpus.PINS, "probe")
 PROBE_MOD = "file:testmods/{mc}/build/libs/ffmlprobe-*.jar"
 OURS = "file:neoforge/{mc}/build/libs/*.jar fabric-api"
 LINE = re.compile(r"\[([A-Z]+)\] (.*?) \((.*?)\)(?:: (.*))?$")
+LANGUAGE = re.compile(r"Mod language: .*? \((.*)\)$")
 # Checks of ci/checks.tsv that hold for every game, whatever mods are in it.
 GENERAL = ("started", "stopped", "joined", "stayed", "client-exit", "drawn", "no-crash", "no-exception")
 # Those of them that need the harness, a Fabric mod, which the platform's client goes without.
@@ -57,9 +58,13 @@ def needed(item, pinned):
 
 def reported(lines, item):
     """What the report says of a jar of the mods folder, its status and the reason; None when it doesn't name it."""
-    found = [match for match in map(LINE.match, lines) if match and match.group(3) == item["file"]]
-    # A jar may hold several mods.
-    return next(((m.group(1), m.group(4) or "") for m in sorted(found, key=lambda m: m.group(1) != "DISABLED")), None)
+    found = [match for match in map(LINE.match, lines) if match]
+    # A jar may hold several mods, or be no more than a box for the jars of some.
+    own = [match for match in found if match.group(3) == item["file"]] or \
+        [match for match in found if match.group(3).startswith(item["file"] + " > ")]
+    if not own and any(match.group(1).split(" > ")[0] == item["file"] for match in map(LANGUAGE.match, lines) if match):
+        return "LOADED", ""
+    return next(((m.group(1), m.group(4) or "") for m in sorted(own, key=lambda m: m.group(1) != "DISABLED")), None)
 
 
 def for_fabric(jar):
