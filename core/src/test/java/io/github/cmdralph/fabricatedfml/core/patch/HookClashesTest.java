@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -208,6 +209,48 @@ class HookClashesTest {
 		Map<String, String> found = clashes(mod("m",
 				"@Inject(method = {\"left\", \"right\"}, at = @At(value = \"INVOKE\", " + STEP + "), allow = 3) private void at(CallbackInfo info) { }"));
 		assertEquals(Set.of("left()V", "right()V"), found.keySet(), found.toString());
+	}
+
+	/** Each look has room of its own for what a mod's mixins add, and one that runs out of it keeps every hook away. */
+	@Test
+	void whatMixinsAddDoesNotRunOutBetweenLooks() throws IOException {
+		Installed mod = mod("m", adding("a", 100), adding("b", 100), "@Overwrite public void save() { }");
+		Set<String> kept = HookClashes.kept(HookClashes.find(List.of(mod), game(), patches(), true)).get(WORLD);
+		assertEquals(Set.of("save()V"), kept);
+	}
+
+	@Test
+	void mixinsThatAddMoreThanOneLookTakesKeepEveryHookAway() throws IOException {
+		String[] bodies = {adding("a", 120), adding("b", 120), adding("c", 120), adding("d", 120), adding("e", 120),
+				inject("\"rest\"", "@At(\"HEAD\")")};
+		assertEquals(Set.copyOf(HOOKED), HookClashes.kept(HookClashes.find(List.of(mod("m", bodies)), game(), patches(), true)).get(WORLD));
+	}
+
+	/** As many methods with names of 8000 characters, which a mixin adds for its own use. */
+	private static String adding(String name, int methods) {
+		StringBuilder body = new StringBuilder();
+		for (int i = 0; i < methods; i++) body.append("@Unique private void ").append(name).append(i).append("x".repeat(8000)).append("() { }\n");
+		return body.toString();
+	}
+
+	/** A mod may name any number of configs, and each is read; where that takes too much, mixins are left unread. */
+	@Test
+	void mixinsThatAreTooMuchToReadKeepEveryHookAway() throws IOException {
+		Installed mod = mod("m", "@Overwrite public void save() { }");
+		String config = mod.mixinConfigs().get(0);
+		byte[] padded = (new String(mod.files().apply(config), StandardCharsets.UTF_8) + " ".repeat(1_000_000)).getBytes(StandardCharsets.UTF_8);
+		List<String> configs = IntStream.range(0, 70).mapToObj(i -> i + ".json").toList();
+		Installed large = new Installed("m", configs, null, name -> name.endsWith(".json") ? padded : mod.files().apply(name));
+		assertEquals(Set.copyOf(HOOKED), HookClashes.kept(HookClashes.find(List.of(large), game(), patches(), true)).get(WORLD));
+	}
+
+	/** One that is too large or too strange to be read says nothing of the classes it goes into. */
+	@Test
+	void aMixinThatIsNotReadKeepsEveryHookAway() throws IOException {
+		for (String body : new String[] {adding("a", 150), "public void " + "x".repeat(9000) + "() { }"}) {
+			Installed mod = mod("m", body);
+			assertEquals(Set.copyOf(HOOKED), HookClashes.kept(HookClashes.find(List.of(mod), game(), patches(), true)).get(WORLD));
+		}
 	}
 
 	/** However little of a mod's mixins could be looked through, it ends, and no hook is taken to be safe. */

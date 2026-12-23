@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -35,13 +36,19 @@ public final class MixinChecker {
 	public static final String TARGETS_MUST_EXIST = "0.17.4";
 
 	private static final String TOO_MUCH = "not checked: there is too much in it to check";
+	/** Bytes of configs, refmaps and mixin classes read for one jar: any number of configs may name the same ones. */
+	private static final long READING = 128L << 20;
+	/** Characters of the members and interfaces the jar's mixins give their targets, for each target; the cache keeps them. */
+	private static final long ADDING = 4L << 20;
 
 	private final ClassIndex world;
-	/** Bytes of configs, refmaps and mixin classes read for one jar: any number of configs may name the same ones. */
-	private final Budget reading = new Budget(128L << 20);
-	/** Characters of the members and interfaces the jar's mixins give their targets, for each target; the cache keeps them. */
-	private final Budget adding = new Budget(4L << 20);
+	private Budget reading = new Budget(READING);
+	private Budget adding = new Budget(ADDING);
 	private final Budget checking = new Budget();
+	/** What a look at one form of a class pays with, too; null outside of looks. */
+	private Budget looking;
+	/** Whether some of the jar's mixins were never looked at. */
+	private boolean leftOut;
 	private final CheckContext.Listed listed = new CheckContext.Listed(new HashSet<>(), new HashSet<>());
 	private final ClassBytesSource mod;
 	private final Predicate<String> packages;
@@ -174,6 +181,23 @@ public final class MixinChecker {
 		}
 	}
 
+	/**
+	 * A look at one form of a class has budgets of its own, so that what one took doesn't leave the next one short.
+	 *
+	 * @param work pays for what the look reads and adds as well, so that all looks together stay bounded
+	 */
+	void newLook(Budget work) {
+		leftOut |= reading.isSpent();
+		reading = new Budget(READING);
+		adding = new Budget(ADDING);
+		looking = work;
+	}
+
+	/** Whether something was left out of the look, or of what all looks are at. */
+	boolean isPartial() {
+		return leftOut || reading.isSpent() || adding.isSpent();
+	}
+
 	/** What a check of the loaded mixins shares, against this checker's world. */
 	CheckContext context(Findings findings, Budget budget) {
 		return context(world, findings, budget);
@@ -226,6 +250,7 @@ public final class MixinChecker {
 		if (names.size() > MAX_MIXINS) {
 			findings.add(Failure.WARNING, "", "", "the config lists " + names.size() + " mixins; only " + MAX_MIXINS + " are checked");
 			names = names.subList(0, MAX_MIXINS);
+			leftOut = true;
 		}
 		Refmap refmap = refmap(config, resources, findings);
 		Budget parsed = new Budget(MAX_PARSED);
@@ -239,6 +264,7 @@ public final class MixinChecker {
 				if (mixin != null) mixins.add(mixin);
 			});
 		}
+		leftOut |= parsed.isSpent();
 		return mixins;
 	}
 
@@ -255,6 +281,10 @@ public final class MixinChecker {
 		}
 		reading.spend(data.length);
 		parsed.spend(data.length);
+		// One that is too large or too strange to be read, which Mixin may still load, says nothing of its targets.
+		byte[] found = data;
+		ClassBytesSource bytes = requested -> found;
+		leftOut |= bytes.readNode(name, ClassReader.SKIP_CODE) == null;
 		return MixinClass.read(name, data, refmap, findings);
 	}
 
@@ -280,6 +310,7 @@ public final class MixinChecker {
 			byte[] data = mod.read(name);
 			if (data == null) return null;
 			reading.spend(data.length);
+			if (looking != null) looking.spend(data.length);
 			return MixinClass.read(name, data, Refmap.NONE, new Findings("", false, false));
 		} catch (IOException e) {
 			return null;
@@ -306,7 +337,9 @@ public final class MixinChecker {
 			TargetClass target = context.target(name);
 			if (target != null && problem != null) context.findings().add(Failure.MIXIN, mixin.name(), name, problem.text());
 			// One that isn't there is listed all the same: with it the mixin may add something.
-			context.add(name, mixin.name(), target == null ? List.of() : Additions.of(mixin, name, adding, context.budget()));
+			List<String> added = target == null ? List.of() : Additions.of(mixin, name, adding, context.budget());
+			if (looking != null) added.forEach(entry -> looking.spend(entry.length()));
+			context.add(name, mixin.name(), added);
 		}
 		return true;
 	}
@@ -342,14 +375,20 @@ public final class MixinChecker {
 		findings.add(mustExist && config.isRequired() ? Failure.MIXIN : Failure.WARNING, mixin.name(), target, "the game has no class " + target);
 	}
 
-	/** Runs a part of the check; input too strange or too large for it is a warning, never an exception. */
-	static void guard(Findings findings, String mixin, String target, Runnable part) {
+	/**
+	 * Runs a part of the check; input too strange or too large for it is a warning, never an exception.
+	 *
+	 * @return whether it ran through
+	 */
+	static boolean guard(Findings findings, String mixin, String target, Runnable part) {
 		try {
 			part.run();
+			return true;
 		} catch (Budget.Exhausted e) {
 			findings.add(Failure.WARNING, mixin, target, TOO_MUCH);
 		} catch (RuntimeException | StackOverflowError e) {
 			findings.add(Failure.WARNING, mixin, target, "not checked, it can't be read: " + e.getClass().getSimpleName());
 		}
+		return false;
 	}
 }

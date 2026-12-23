@@ -81,7 +81,12 @@ public final class MixinProbe {
 		}
 	}
 
-	/** The classes the mod's mixins go into. */
+	/** Whether some of the mixins weren't read, so that they may go into any class. */
+	public boolean isPartial() {
+		return checker.isPartial();
+	}
+
+	/** The classes the mod's mixins go into, as far as they were read. */
 	public Set<String> targets() {
 		return targets;
 	}
@@ -128,6 +133,8 @@ public final class MixinProbe {
 		Set<MixinProblem> problems = new LinkedHashSet<>();
 		Map<Key, Point> points = new LinkedHashMap<>();
 		PointNotes notes = new PointNotes(points, work);
+		checker.newLook(work);
+		boolean complete = true;
 		for (Config config : configs) {
 			List<MixinClass> into = config.loaded().mixins().stream().filter(mixin -> mixin.targets().contains(target)).toList();
 			if (into.isEmpty()) continue;
@@ -137,13 +144,13 @@ public final class MixinProbe {
 			context.note(notes);
 			List<MixinClass> used = new ArrayList<>();
 			for (MixinClass mixin : into) {
-				MixinChecker.guard(findings, mixin.name(), "", () -> {
+				complete &= MixinChecker.guard(findings, mixin.name(), "", () -> {
 					if (checker.collectAdditions(context, mixin)) used.add(mixin);
 				});
 			}
 			InjectorGroups groups = new InjectorGroups();
 			for (MixinClass mixin : used) {
-				MixinChecker.guard(findings, mixin.name(), target, () -> {
+				complete &= MixinChecker.guard(findings, mixin.name(), target, () -> {
 					notes.declared(mixin, target);
 					checker.checkTarget(context, settings, groups, mixin, target);
 				});
@@ -151,6 +158,6 @@ public final class MixinProbe {
 			groups.validate(findings);
 			problems.addAll(findings.problems());
 		}
-		return new Look(problems, points, !work.isSpent());
+		return new Look(problems, points, complete && !work.isSpent() && !checker.isPartial());
 	}
 }

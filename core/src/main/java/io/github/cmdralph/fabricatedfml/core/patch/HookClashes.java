@@ -136,7 +136,13 @@ public final class HookClashes {
 			throws IOException {
 		List<Clash> clashes = new ArrayList<>();
 		Map<String, List<String>> moved = patches.moved();
-		for (String type : probe.targets()) {
+		Set<String> targets = probe.targets();
+		if (probe.isPartial()) {
+			targets = new TreeSet<>(targets);
+			targets.addAll(patches.hooked());
+			for (String method : moved.keySet()) targets.add(method.substring(0, method.indexOf('#')));
+		}
+		for (String type : targets) {
 			boolean isHooked = patches.hooked().contains(type);
 			boolean isLeft = moved.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
 			byte[] data = isHooked || isLeft ? classes.read(type) : null;
