@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -50,6 +51,8 @@ class LibraryCheckTest {
 	private final Map<String, byte[]> mods = new HashMap<>();
 	/** Which jar in the mods folder brings a library, where it isn't one of its own. */
 	private final Map<Path, String> owners = new HashMap<>();
+	/** The files of the mods' jars by name, which the class path has before the libraries'. */
+	private final Map<String, String> modFiles = new HashMap<>();
 	/** How often a library was looked into: the seams are asked for then only. */
 	private final AtomicInteger looks = new AtomicInteger();
 	private final AtomicBoolean slow = new AtomicBoolean();
@@ -127,10 +130,15 @@ class LibraryCheckTest {
 		return new OpenJars(List.of(libraries).stream().map(Library::path).toList(), pool);
 	}
 
-	private List<String> registered(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
+	private LibraryCheck.Registration registration(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
 		try (JarPool pool = new JarPool()) {
-			return LibraryCheck.registered(List.of(libraries), checked, open(pool, libraries), taken);
+			return LibraryCheck.registered(List.of(libraries), checked, open(pool, libraries), taken,
+					name -> modFiles.containsKey(name) ? modFiles.get(name).getBytes(StandardCharsets.UTF_8) : null);
 		}
+	}
+
+	private List<String> registered(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
+		return registration(checked, taken, libraries).configs();
 	}
 
 	@Test
@@ -167,7 +175,42 @@ class LibraryCheckTest {
 		Library fine = library(jar("shared.json,own.json,taken.json", mixinAdding("second/Adds", "game/Level", "added"))
 				.text("shared.json", config("second", "Adds")).text("own.json", config("second", "Adds")).text("taken.json", "{}"));
 		List<Checked> checked = check(broken, fine);
-		assertEquals(List.of("own.json"), registered(checked, Set.of("taken.json"), broken, fine));
+		LibraryCheck.Registration registration = registration(checked, Set.of("taken.json"), broken, fine);
+		assertEquals(List.of("own.json"), registration.configs());
+		assertEquals(Map.of(fine.path(), List.of("shared.json", "taken.json")), registration.shadowed());
+	}
+
+	@Test
+	void aConfigWhoseNameAModHasIsLeftToTheModAndThePlayerToldWhereTheyDiffer() throws IOException {
+		modFiles.put("differs.json", config("mod", "Adds"));
+		modFiles.put("same.json", config("lib.good", "Adds"));
+		Library library = library(jar("differs.json,same.json", mixinAdding("lib/good/Adds", "game/Level", "added"))
+				.text("differs.json", config("lib.good", "Adds")).text("same.json", config("lib.good", "Adds")));
+		LibraryCheck.Registration registration = registration(check(library), Set.of("differs.json", "same.json"), library);
+		assertEquals(List.of(), registration.configs());
+		assertEquals(Map.of(library.path(), List.of("differs.json")), registration.shadowed());
+		assertEquals("The mixin config differs.json of the library tools.jar is left out, as a file of that name in a mod or an earlier "
+				+ "library is the one that would be read", LibraryCheck.Registration.warning("tools.jar", registration.shadowed().get(library.path())));
+	}
+
+	/** Mixin asks the class path for a name, so a file that no mod registers goes before the library's too. */
+	@Test
+	void aConfigThatAnotherFileGoesBeforeIsNotRegistered() throws IOException {
+		modFiles.put("in-a-mod.json", "{}");
+		Library first = library(jar(null).text("in-a-library.json", "{}"));
+		Library second = library(jar("in-a-mod.json,in-a-library.json,own.json", mixinAdding("lib/good/Adds", "game/Level", "added"))
+				.text("in-a-mod.json", config("lib.good", "Adds")).text("in-a-library.json", config("lib.good", "Adds"))
+				.text("own.json", config("lib.good", "Adds")));
+		LibraryCheck.Registration registration = registration(check(first, second), Set.of(), first, second);
+		assertEquals(List.of("own.json"), registration.configs());
+		assertEquals(Map.of(second.path(), List.of("in-a-mod.json", "in-a-library.json")), registration.shadowed());
+	}
+
+	/** The runtime library's names are taken and no mod has a file of them. */
+	@Test
+	void aConfigOfATakenNameWithNoFileToCompareCountsAsDiffering() throws IOException {
+		Library library = library(jar("runtime.json", mixinAdding("lib/Adds", "game/Level", "added")).text("runtime.json", config("lib", "Adds")));
+		assertEquals(Map.of(library.path(), List.of("runtime.json")), registration(check(library), Set.of("runtime.json"), library).shadowed());
 	}
 
 	/** A mod's library is checked with the mod. */

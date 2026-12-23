@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -34,6 +35,8 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 public final class LibraryCheck {
 	/** Of what is kept of a library. */
 	private static final String FORMAT = "1";
+	/** How many configs a warning names: a crafted library can list thousands. */
+	private static final int NAMED = 3;
 
 	private final Platform platform;
 	private final Seams seams;
@@ -69,6 +72,29 @@ public final class LibraryCheck {
 			return new TreeMap<>(leftOut).entrySet().stream().map(one -> "The mixin config " + Lines.clean(one.getKey(), 100) + " of " + library
 					+ " is left out, as it can't be applied: " + Verdict.shorten(one.getValue())).toList();
 		}
+	}
+
+	/**
+	 * Which mixin configs of the libraries are registered.
+	 *
+	 * @param shadowed by library, those of its configs that aren't, as another file of their name comes before its own on
+	 *                 the class path
+	 */
+	public record Registration(List<String> configs, Map<Path, List<String>> shadowed) {
+		/** What the player is to be told of a library's shadowed configs. */
+		public static String warning(String source, List<String> names) {
+			boolean one = names.size() == 1;
+			return (one ? "The mixin config " : "The mixin configs ") + named(names) + " of the library " + Lines.clean(source, 200)
+					+ (one ? " is left out, as a file of that name in a mod or an earlier library is the one that would be read"
+							: " are left out, as files of those names in mods or earlier libraries are the ones that would be read");
+		}
+	}
+
+	/** A few of the names, and how many others there are. */
+	private static String named(List<String> names) {
+		String shown = names.stream().limit(NAMED).map(name -> Lines.clean(name, 100)).collect(Collectors.joining(", "));
+		int others = names.size() - NAMED;
+		return others <= 0 ? shown : shown + " and " + others + (others == 1 ? " other" : " others");
 	}
 
 	/** @param draft what is to be kept of it; null where the cache has it, or nothing may be */
@@ -189,25 +215,56 @@ public final class LibraryCheck {
 
 	/**
 	 * The mixin configs to register for the libraries, those the mods bring included: not one that can't be applied, nor a
-	 * name that is taken. The first library with a name keeps it even where its config is left out, as the class path gives
-	 * its file to whoever asks for that name.
+	 * name that is taken. Mixin asks the class path for a name, so a config is left out too where the file found there first,
+	 * a mod's or an earlier library's, says something else. The first library with a name keeps it even where its config is
+	 * left out.
 	 *
 	 * @param libraries in the order of the class path
 	 * @param checked   what {@link #check} found
 	 * @param taken     the names of the configs that are registered already
+	 * @param mods      the file of a name that the class path has in a mod, so before all libraries; null when no mod has one
 	 */
-	public static List<String> registered(List<Library> libraries, List<Checked> checked, OpenJars jars, Set<String> taken) {
+	public static Registration registered(List<Library> libraries, List<Checked> checked, OpenJars jars, Set<String> taken,
+			Function<String, byte[]> mods) {
 		Map<Path, Checked> byPath = checked.stream().collect(Collectors.toMap(Checked::path, Function.identity()));
 		Set<String> names = new HashSet<>(taken);
 		List<String> configs = new ArrayList<>();
+		Map<Path, List<String>> shadowed = new LinkedHashMap<>();
 		for (Library library : libraries) {
 			SafeArchive jar = jars.get(library.path());
 			if (jar == null) continue;
 			Checked one = byPath.get(library.path());
 			for (MixinConfig config : MixinConfigs.ofLibrary(jar)) {
-				if (names.add(config.config()) && (one == null || one.uses(config.config()))) configs.add(config.config());
+				String name = config.config();
+				boolean free = names.add(name);
+				if (one != null && !one.uses(name)) continue; // what is told of the library says so
+				byte[] first = mods.apply(name);
+				// A taken name that no mod has a file of is one of the runtime library's.
+				if (first == null && !taken.contains(name)) first = firstOf(libraries, jars, name);
+				if (first == null || !Arrays.equals(first, read(jar, name))) {
+					shadowed.computeIfAbsent(library.path(), path -> new ArrayList<>()).add(name);
+				} else if (free) {
+					configs.add(name);
+				}
 			}
 		}
-		return configs;
+		return new Registration(configs, shadowed);
+	}
+
+	private static byte[] firstOf(List<Library> libraries, OpenJars jars, String name) {
+		for (Library library : libraries) {
+			SafeArchive jar = jars.get(library.path());
+			if (jar != null && jar.contains(name)) return read(jar, name);
+		}
+		return null;
+	}
+
+	/** Null for what can't be read. */
+	private static byte[] read(SafeArchive jar, String name) {
+		try {
+			return jar.read(name);
+		} catch (IOException e) {
+			return null;
+		}
 	}
 }

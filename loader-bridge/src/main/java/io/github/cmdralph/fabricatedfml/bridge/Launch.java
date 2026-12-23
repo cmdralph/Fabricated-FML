@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
 import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
 import io.github.cmdralph.fabricatedfml.core.Lines;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -303,14 +304,37 @@ final class Launch {
 		for (Translated mod : outcome.mods()) {
 			MixinConfigs.applied(mod.mod().file(), outcome.ids()).forEach(config -> names.add(config.config()));
 		}
-		return LibraryCheck.registered(outcome.libraries(), checked, jars, names);
+		LibraryCheck.Registration registration = LibraryCheck.registered(outcome.libraries(), checked, jars, names,
+				name -> modFile(name, outcome, jars));
+		registration.shadowed().forEach((library, some) -> warn(LibraryCheck.Registration.warning(discovery.origin(library).source(), some)));
+		return registration.configs();
+	}
+
+	/** The file of a name that a mod has, which the class path finds before any library's; null when no mod has one. */
+	private byte[] modFile(String name, Outcome outcome, OpenJars jars) {
+		for (Installed mod : fabric) {
+			byte[] data = mod.files().apply(name);
+			if (data != null) return data;
+		}
+		for (Translated mod : outcome.mods()) {
+			SafeArchive jar = jars.get(mod.mod().path());
+			if (jar == null || !jar.contains(name)) continue;
+			try {
+				return jar.read(name);
+			} catch (IOException e) {
+				return new byte[0]; // there, and like no file that can be read
+			}
+		}
+		return null;
 	}
 
 	private void tell(LibraryCheck.Checked library) {
-		for (String warning : library.warnings(discovery.origin(library.path()).source(), platform.name())) {
-			LOGGER.warn("{}", Lines.clean(warning, 2000));
-			report.warning(warning);
-		}
+		library.warnings(discovery.origin(library.path()).source(), platform.name()).forEach(this::warn);
+	}
+
+	private void warn(String warning) {
+		LOGGER.warn("{}", Lines.clean(warning, 2000));
+		report.warning(warning);
 	}
 
 	private void patchGame(Workplace place, Set<String> triggers) throws IOException, ReflectiveOperationException {
