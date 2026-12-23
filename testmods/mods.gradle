@@ -14,7 +14,7 @@ def ranged = { String id ->
 	}
 }
 def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep',
-		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe', every: 'ffmlevery']
+		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe', every: 'ffmlevery', plain: 'ffmlplain']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)

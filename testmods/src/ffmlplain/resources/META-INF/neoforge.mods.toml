@@ -1,0 +1,19 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlplain"
+version="1"
+displayName="FFML Plain"
+description="Adds nothing that a client needs."
+
+[[dependencies.ffmlplain]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmlplain]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"
