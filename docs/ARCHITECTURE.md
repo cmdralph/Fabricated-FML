@@ -9,7 +9,7 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
 | `core` | 17 | nothing about Minecraft or a platform | archive safety, metadata, resolution, access transformers, link and mixin checks, cache, report |
 | `loader-bridge` | 17 | Fabric Loader's internals, only here | the entry, the launch, handing mods to Fabric Loader |
 | `neoforge/<version>` | 25 | one Minecraft and NeoForge version | the jar players install, and the runtime library in it |
-| `tools` | 25 | build time only | coverage of NeoForge's patches, and what is generated from them |
+| `tools` | 25 | build time only | what is generated from NeoForge's patches, and how much of them that covers |
 | `testmods`, `harness`, `ci` | 25, Python | | the proof |
 
 `core` learns its platform from `fabricated-fml/platform.json` in the jar.
@@ -28,29 +28,47 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
    the fault of the mod with the mixin (`InterfaceChecks`), not of those whose classes are below. A mixin that Mixin itself only
    leaves out, for a superclass that doesn't fit or a wrong `@Implements`, adds nothing and turns nothing off.
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
-   and mixins are its job from here. The report is written.
+   and mixins are its job from here. The game's classes get NeoForge's changes (below). The report is written.
 6. Our `main` entrypoint runs NeoForge's own loading (`CommonModLoader`): construction, registries, registration, configs. The
    setup events follow once Fabric has frozen the registries.
 
 ## The runtime library
 Added only when a NeoForge mod is there. It holds NeoForge's published classes, unchanged but for what
 [`neoforge/runtime.rules`](../neoforge/runtime.rules) drops or redirects, and ours. What NeoForge patches into Minecraft arrives by
-- **class tweaker**: access and injected interfaces, generated from NeoForge's own files, and what the member mixins need opened;
-- **member mixins**: whole methods, fields, constructors and record components that NeoForge adds, generated from its patched classes.
-  A field gets the value NeoForge computes; one that needs a constructor's parameters is set at that constructor's end, a little
-  later than on NeoForge. A method that would call something missing is left out, and listed with the reason in `members.json`;
-- **shapes**: superclasses, opened sealed classes, nest members and the shells of added constructors, made by a mixin config plugin
-  (`ShapePlugin`) from the table the checks use too;
-- **by hand**: what [`neoforge/by-hand.txt`](../neoforge/by-hand.txt) lists. Fields and methods are in our mixins, constructors in
-  `written/`, since a mixin can't declare one. The build fails when a listed member is missing;
-- **seams**: hand-written mixins that call NeoForge's hooks. Each names the triggers that need it and is left out otherwise.
+- **class tweaker**: access and injected interfaces, generated from NeoForge's own files;
+- **members**: the fields, methods and constructors that NeoForge adds, always there with a NeoForge mod;
+- **hooks**: the game's methods that NeoForge changes, each only when a loaded mod needs it;
+- **shapes**: superclasses, opened sealed classes and nest members (`ClassShapes`);
+- **by hand**: what [`neoforge/by-hand.txt`](../neoforge/by-hand.txt) lists, in our mixins. The build fails when a listed member is
+  missing;
+- **mixins of ours**, for what the generated code can't do beside Fabric API.
 
 Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. NeoForge's events are fired from its
 callbacks. Where both give a class of the game the same default method, Java refuses to call either, so a mixin of ours names one.
 The build stops at a clash that none settles (`DefaultClashes`).
 
-Ours compiles against stubs of the patched classes, so a mixin can name what another one adds. Sources are in `neoforge/src/runtime`,
+Ours compiles against stubs of the patched classes, so a mixin can name what the platform adds. Sources are in `neoforge/src/runtime`,
 and in `runtime-<first>-<last>` for a range of Minecraft versions.
+
+## The game's classes
+Members, hooks and shapes go into the game's classes before any class tweaker or mixin
+([decision 0008](../work/decisions/0008-generate-the-hooks.md)), because Mixin looks up what a mixin shadows before anything can add it.
+- `tools` compares NeoForge's patched game with Minecraft and writes a recipe for each method that differs: NeoForge's instructions,
+  with references in the place of those that are the game's (`Recipe`). A recipe file holds the recipes of one class
+  (`ClassRecipes`), and no code of the game. It names the game's methods it copies from by a fingerprint, so a method that something
+  else changed keeps its code, with a warning.
+- `GamePatches` cooks a class: hooks, then members, then shapes. Mods are checked against what it makes with all hooks, and the game
+  gets what it makes with those that are needed, so what is checked is what runs.
+- Which hooks are needed says `hooks.json`. The build puts those that only work together into one seam, with the calls, overrides,
+  events, mixins and data that need it (`HookSeams`). A seam for which it finds no trigger is always there. A class that a mod has
+  a mixin into gets all its hooks. `Launch` writes the classes once for the same mods into the cache, and `GameClasses` hands them to
+  Fabric Loader in the place where it keeps the classes it patched itself. A Fabric Loader that isn't as expected ends the launch with
+  a message: the game would run without them otherwise.
+- A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
+  each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`).
+  The player is told. What Fabric API's mixins and ours clash with is decided at build time in
+  [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's, or a call that is redirected. The build stops at a
+  clash without a rule (`HookCheck`).
 
 ## Enum constants
 Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`
@@ -147,7 +165,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 This protects the launch from what a jar holds. It is no sandbox: a mod that loads can do what any mod can.
 
 ## Building
-`scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>`, then runs Gradle. The
+`scripts/build.sh <version>` fetches the pinned game and NeoForge, generates `.cache/generated/<version>` with the programs of `tools`
+(`tweaks`, `members`, `hooks`, `hookseams`, then the tables), then runs Gradle. What was left out and why is in `members/members.json` and
+`hooks/listing.json` there. The
 result is in `neoforge/<version>/build/libs/`. `scripts/boot.sh <version> <run>` proves it in the game ([`ci/runs.tsv`](../ci/runs.tsv)).
 `scripts/api-check.sh` counts what the platform APIs, and our runtime library, still miss of the game.
 `ci/corpus.py` pins and fetches the real mods we measure by, and `scripts/seams.sh` ranks NeoForge's hooks by how many of them need

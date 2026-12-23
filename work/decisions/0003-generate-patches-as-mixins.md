@@ -1,5 +1,7 @@
 # 0003: Generate what NeoForge adds, write only the hooks
 
+*Replaced by [0008](0008-generate-the-hooks.md): the hooks are generated too, and nothing generated is a mixin any more.*
+
 **Choice.** `tools` compares NeoForge's patched game with Mojang's. Whole added methods and fields become mixins at build time;
 superclass changes become a table (`shapes.json`). Only calls NeoForge inserts into existing methods are written by hand, as seams.
 
