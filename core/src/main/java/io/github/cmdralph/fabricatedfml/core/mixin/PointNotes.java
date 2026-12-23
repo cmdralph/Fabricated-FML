@@ -142,9 +142,14 @@ final class PointNotes {
 		int ordinal = Annotations.number(at, "ordinal", -1);
 		// A slice, which isn't looked for here, bounds what an ordinal counts.
 		boolean counted = changed != null && ordinal >= 0 && Annotations.annotations(injector, "slice").isEmpty();
+		// The variable it changes is used somewhere in a method it works on: not finding that says it can't be told.
+		if (changed != null && (found.isEmpty() || counted && ordinal >= found.size())) {
+			put(key, Kind.WHOLE, List.of());
+			return;
+		}
 		if (counted) {
-			found = ordinal < found.size() ? List.of(found.get(ordinal)) : List.of();
-			nodes = ordinal < nodes.size() ? List.of(nodes.get(ordinal)) : List.of();
+			found = List.of(found.get(ordinal));
+			nodes = List.of(nodes.get(ordinal));
 		}
 		put(key, changed != null && (ordinal < 0 || counted) ? Kind.PICKED : Kind.VARIABLES, found);
 		if (!wants.isEmpty()) seen(key, wants, found, there, nodes);

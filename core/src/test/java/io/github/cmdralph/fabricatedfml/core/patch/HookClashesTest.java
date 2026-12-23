@@ -39,7 +39,7 @@ class HookClashesTest {
 			public class World {
 				public void tick() { step("a"); step("b"); }
 				public void save() { step("save"); }
-				public void move() { int speed = 1; use(speed); }
+				public void move() { int speed = 1; String how = "walk"; use(speed); step(how); }
 				public void turn() { int speed = 1; use(speed); }
 				public void spawn() { Runnable r = () -> step("spawn"); r.run(); }
 				public void left() { step("left"); }
@@ -58,7 +58,7 @@ class HookClashesTest {
 			public class World {
 				public void tick() { step("first"); step("a"); step("b"); }
 				public void save() { use(0); step("save"); }
-				public void move() { int speed = 1; int extra = 2; use(speed); use(extra); }
+				public void move() { int speed = 1; String how = "walk"; int extra = 2; use(speed); use(extra); step(how); }
 				public void turn() { step("turned"); }
 				public void spawn() { step("spawned"); }
 				public void left() { step("left"); step("also"); }

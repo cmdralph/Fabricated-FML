@@ -281,7 +281,7 @@ public final class HookClashes {
 			List<String> after, Side base, Side other) {
 		if (point.kind() == MixinProbe.Kind.WHOLE) {
 			if (Objects.equals(before, after)) return null;
-			if (!key.handler().isEmpty()) return "which instructions of " + key.method() + " it picks can't be told";
+			if (!key.handler().isEmpty()) return untold(key);
 			return before == null ? "it adds " + key.method() + " itself" : "it replaces " + key.method();
 		}
 		if (was == null || now == null) return "it would go into other methods";
@@ -293,12 +293,24 @@ public final class HookClashes {
 			case LOCAL, NAMED -> findsTheSame(before, was, after, now);
 			case WHOLE -> true;
 		};
-		if (same) return null;
+		if (same) return isUnfound(was) && !Objects.equals(before, after) ? untold(key) : null;
 		return switch (point.kind()) {
 			case LOCAL -> "another variable of the type it looks for would be in " + key.method();
 			case NAMED -> "a variable it takes by its name wouldn't be there in " + key.method();
 			default -> "it would pick other instructions of " + key.method();
 		};
+	}
+
+	private static String untold(MixinProbe.Key key) {
+		return "what it takes of " + key.method() + " can't be told";
+	}
+
+	/**
+	 * Whether a parameter finds nothing somewhere in the game's own code. The mod works there, so it is what it finds that
+	 * can't be told, and nothing says that it finds it in other code.
+	 */
+	private static boolean isUnfound(MixinProbe.Point was) {
+		return was != null && was.seen().stream().anyMatch(List::isEmpty);
 	}
 
 	/**

@@ -173,6 +173,20 @@ class HookClashesLocalsTest {
 		assertEquals(NONE, clashes(modify("stored", "@At(\"LOAD\")", ", name = \"first\"")));
 	}
 
+	/** The handler works on plain Fabric, so that nothing is found says that what would be found can't be told. */
+	@Test
+	void whatIsNotFoundInTheGamesOwnCodeMayNotChange() throws IOException {
+		assertEquals(untold("texts()V"), clashes(inject("texts", "@At(\"RETURN\")", LOCAL + " long value")));
+		assertEquals(untold("after()V"), clashes(capture("after", "@At(\"RETURN\")", "String text")));
+		assertEquals(untold("stored()V"), clashes("@ModifyVariable(method = \"stored\", at = @At(\"STORE\")) "
+				+ "private String h(String value) { return value; }"));
+		assertEquals(NONE, clashes(capture("step", "@At(\"RETURN\")", "String what, int missing")), "a method without a hook stays anyway");
+	}
+
+	private static Map<String, String> untold(String method) {
+		return Map.of(method, "what it takes of " + method + " can't be told");
+	}
+
 	@Test
 	void aReferenceIsOfTheTypeItsSignatureSays() throws IOException {
 		assertEquals(NONE, clashes(inject("texts", "@At(\"RETURN\")", LOCAL + " " + REF + "LocalRef<String> text")));

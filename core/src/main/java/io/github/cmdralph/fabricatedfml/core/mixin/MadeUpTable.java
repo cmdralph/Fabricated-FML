@@ -33,12 +33,15 @@ import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Variable;
  * The variable table Mixin makes up where a method's own says nothing of a slot: an entry for each stretch of code over which
  * the slot holds one type, and one without a type where it holds nothing yet. Mixin calls them {@code var} and the slot; they
  * have no name here, so that one is not taken to be another than the variable the table had a name for. Mixin asks a
- * verifier for the types; here they are told by what is stored or caught, which is the same but for two classes whose
- * superclass it would find.
+ * verifier for the types; here they are told by the instruction that made what is stored or caught. Where that doesn't say,
+ * such as of two classes whose superclass a verifier would find, or of what two branches leave to one store, a type can be
+ * another than Mixin's. A handler that names Mixin's then finds nothing here, which counts as what can't be told.
  */
 final class MadeUpTable {
 	private static final String ANY = "Ljava/lang/Object;";
 	private static final String THROWABLE = "Ljava/lang/Throwable;";
+	/** What a verifier calls the type of {@code null}, which every class takes. */
+	private static final String NULL = "Lnull;";
 	/** A slot of a reached instruction that holds nothing. */
 	private static final String NOTHING = "";
 
@@ -133,8 +136,9 @@ final class MadeUpTable {
 
 	private static String merge(String one, String other) {
 		if (one.equals(other)) return one;
-		boolean references = one.length() > 1 && other.length() > 1;
-		return references ? ANY : NOTHING;
+		if (one.length() <= 1 || other.length() <= 1) return NOTHING;
+		if (one.equals(NULL)) return other;
+		return other.equals(NULL) ? one : ANY;
 	}
 
 	private String[] after(int at) {
@@ -157,12 +161,43 @@ final class MadeUpTable {
 		return after;
 	}
 
-	/** The type of the object an instruction stores, as the instruction before it leaves it. */
+	/** The type of the object an instruction stores, as the instruction that made it says. */
 	private String stored(int at) {
 		String thrown = caught.get(at);
-		if (thrown != null) return thrown;
-		AbstractInsnNode insn = code[at].getPrevious();
-		while (insn != null && (insn.getOpcode() < 0 || insn.getOpcode() == Opcodes.DUP)) insn = insn.getPrevious();
+		return thrown != null ? thrown : made(previous(code[at]), at);
+	}
+
+	/**
+	 * The type of the object on the stack behind an instruction.
+	 *
+	 * @param at of the store it is on its way to, before which the slots hold what they hold here
+	 */
+	private String made(AbstractInsnNode last, int at) {
+		AbstractInsnNode insn = source(last);
+		// An element of an array, where its index is one instruction, so that what made the array is the one before.
+		int elements = 0;
+		while (insn != null && insn.getOpcode() == Opcodes.AALOAD && isIndex(previous(insn))) {
+			elements++;
+			insn = source(previous(previous(insn)));
+		}
+		String type = insn == null ? ANY : pushed(insn, at);
+		for (; elements > 0; elements--) type = type.startsWith("[") ? type.substring(1) : ANY;
+		return type;
+	}
+
+	/** The instruction that made the object: a copy of it may be left on the way, or looked at whether it is null. */
+	private AbstractInsnNode source(AbstractInsnNode insn) {
+		while (insn != null) {
+			budget.spend(1);
+			if (insn.getOpcode() == Opcodes.DUP) insn = previous(insn);
+			else if (insn.getOpcode() == Opcodes.POP && isNullCheck(previous(insn))) insn = previous(previous(insn));
+			else break;
+		}
+		return insn;
+	}
+
+	/** The type of what one instruction puts on the stack. */
+	private String pushed(AbstractInsnNode insn, int at) {
 		if (insn instanceof MethodInsnNode call) {
 			return call.name.equals("<init>") ? Type.getObjectType(call.owner).getDescriptor() : reference(Type.getReturnType(call.desc));
 		}
@@ -177,7 +212,26 @@ final class MadeUpTable {
 				&& before[at][load.var].length() > 1) {
 			return before[at][load.var];
 		}
+		if (insn.getOpcode() == Opcodes.ACONST_NULL) return NULL;
 		return ANY;
+	}
+
+	private static boolean isIndex(AbstractInsnNode insn) {
+		if (insn == null) return false;
+		int opcode = insn.getOpcode();
+		return opcode == Opcodes.ILOAD || opcode >= Opcodes.ICONST_M1 && opcode <= Opcodes.ICONST_5 || opcode == Opcodes.BIPUSH
+				|| opcode == Opcodes.SIPUSH || opcode == Opcodes.LDC;
+	}
+
+	private static boolean isNullCheck(AbstractInsnNode insn) {
+		return insn instanceof MethodInsnNode call && call.owner.equals("java/util/Objects") && call.name.equals("requireNonNull");
+	}
+
+	/** The instruction before, past labels, lines and frames. */
+	private static AbstractInsnNode previous(AbstractInsnNode insn) {
+		AbstractInsnNode before = insn.getPrevious();
+		while (before != null && before.getOpcode() < 0) before = before.getPrevious();
+		return before;
 	}
 
 	private static String reference(Type type) {
