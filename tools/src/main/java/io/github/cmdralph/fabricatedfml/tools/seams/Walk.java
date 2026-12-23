@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,14 +35,23 @@ final class Walk {
 	/** The triggers of a hook, each with the fewest calls it lies away. */
 	Map<Trigger, Integer> from(Ref hook) {
 		Map<Trigger, Integer> found = new TreeMap<>();
+		reached(hook).forEach((ref, depth) -> {
+			for (Trigger trigger : facts.of(ref)) {
+				if (depth <= limit(trigger.type())) found.merge(trigger, depth, Math::min);
+			}
+		});
+		return found;
+	}
+
+	/** The hook and what the platform's code uses on the way from it, each with the fewest calls it lies away. */
+	Map<Ref, Integer> reached(Ref hook) {
+		Map<Ref, Integer> found = new LinkedHashMap<>();
 		Set<String> entered = new HashSet<>();
 		Deque<Ref> queue = new ArrayDeque<>(List.of(hook));
 		for (int depth = 0; depth <= EVENT_DEPTH && !queue.isEmpty(); depth++) {
 			Deque<Ref> next = new ArrayDeque<>();
 			for (Ref ref : queue) {
-				for (Trigger trigger : facts.of(ref)) {
-					if (depth <= limit(trigger.type())) found.putIfAbsent(trigger, depth);
-				}
+				found.putIfAbsent(ref, depth);
 				if (depth < EVENT_DEPTH) next.addAll(called(ref, entered));
 			}
 			queue = next;

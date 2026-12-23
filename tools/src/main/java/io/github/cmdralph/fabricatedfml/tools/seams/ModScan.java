@@ -18,12 +18,14 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
@@ -36,6 +38,7 @@ import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
+	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 	/** As much of one data file as is searched; the corpus's largest is under a third of it. */
 	private static final int MAX_DATA = 1 << 20;
 
@@ -156,27 +159,69 @@ final class ModScan {
 		List<String> supertypes = new ArrayList<>(node.interfaces);
 		if (node.superName != null) supertypes.add(0, node.superName);
 		facts.supertypes().putIfAbsent(node.name, supertypes);
+		facts.mixins().addAll(mixinTargets(node));
+		facts.used().addAll(supertypes);
 		for (MethodNode method : node.methods) {
 			if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0 && !method.name.startsWith("<")) {
 				facts.methods().computeIfAbsent(method.name + method.desc, key -> new HashSet<>()).add(node.name);
 			}
 			if (!method.name.startsWith("<") && method.desc.endsWith(")V")) listened(Type.getMethodType(method.desc), facts);
+			use(Type.getMethodType(method.desc), facts);
 			method.instructions.forEach(insn -> read(insn, facts));
 		}
+	}
+
+	/** The classes a mixin names as those it changes, as types or by name. */
+	private static List<String> mixinTargets(ClassNode node) {
+		List<String> targets = new ArrayList<>();
+		if (node.invisibleAnnotations == null) return targets;
+		for (AnnotationNode annotation : node.invisibleAnnotations) {
+			if (!annotation.desc.equals(MIXIN) || annotation.values == null) continue;
+			for (int i = 0; i < annotation.values.size(); i += 2) {
+				if (!(annotation.values.get(i + 1) instanceof List<?> values)) continue;
+				for (Object value : values) {
+					if (value instanceof Type type) targets.add(type.getInternalName());
+					else if (value instanceof String name) targets.add(name.replace('.', '/'));
+				}
+			}
+		}
+		return targets;
 	}
 
 	private static void read(AbstractInsnNode insn, ModFacts facts) {
 		if (insn instanceof MethodInsnNode call) {
 			method(call.owner, call.name, call.desc, facts);
+			facts.used().add(call.owner);
 		} else if (insn instanceof FieldInsnNode field) {
 			member(field.owner, field.name, facts);
-		} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof Type type && type.getSort() == Type.OBJECT) {
-			facts.listened().add(type.getInternalName());
+			facts.used().add(field.owner);
+		} else if (insn instanceof TypeInsnNode type) {
+			facts.used().add(type.desc);
+		} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof Type type) {
+			if (type.getSort() == Type.OBJECT) facts.listened().add(type.getInternalName());
+			use(type, facts);
 		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
 			for (Object argument : dynamic.bsmArgs) {
-				if (argument instanceof Handle handle) handle(handle, facts);
-				else if (argument instanceof Type type && type.getSort() == Type.METHOD) listened(type, facts);
+				if (argument instanceof Handle handle) {
+					handle(handle, facts);
+					facts.used().add(handle.getOwner());
+					use(Type.getType(handle.getDesc()), facts);
+				} else if (argument instanceof Type type && type.getSort() == Type.METHOD) {
+					listened(type, facts);
+				}
 			}
+		}
+	}
+
+	/** Adds the classes a type, or a method's descriptor, names. */
+	private static void use(Type type, ModFacts facts) {
+		if (type.getSort() == Type.METHOD) {
+			for (Type argument : type.getArgumentTypes()) use(argument, facts);
+			use(type.getReturnType(), facts);
+		} else if (type.getSort() == Type.ARRAY) {
+			use(type.getElementType(), facts);
+		} else if (type.getSort() == Type.OBJECT) {
+			facts.used().add(type.getInternalName());
 		}
 	}
 

@@ -1,0 +1,220 @@
+package io.github.cmdralph.fabricatedfml.tools.seams;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+
+/**
+ * What makes a mod need one method, in the words of the launch: each trigger with the features it stands for. Beyond what
+ * {@link Walk} finds for a ranking, this takes what a launch must not miss, at the price of loading now and then what no
+ * mod needs.
+ */
+final class HookTriggers {
+	/** How many calls away a type test, an interface a mod implements or a game class like the mod's still counts. */
+	private static final int NEAR = 2;
+	private static final String BUS = "net/neoforged/bus/";
+	private static final String TAG = "Lnet/minecraft/tags/TagKey;";
+	/** Where the platform agrees on what each side of a connection can be sent, and hands on what arrives. */
+	private static final List<String> NETWORK = List.of("net/neoforged/neoforge/network/registration/",
+			"net/neoforged/neoforge/client/network/registration/");
+	/** What the game shows the player and calls back itself. */
+	private static final List<String> SHOWN = List.of("net/minecraft/client/gui/screens/Screen",
+			"net/minecraft/client/gui/components/AbstractWidget");
+
+	/**
+	 * @param triggers each with the ids of the seams it belongs to
+	 * @param always   whether the method must load whatever the mods do, since what needs it can't be seen
+	 */
+	record Found(Map<String, Set<String>> triggers, boolean always) {
+	}
+
+	private final Game game;
+	private final Facts facts;
+	private final Walk walk;
+	private final Names names;
+	/** Each event of the platform with those below it. */
+	private final Map<String, Set<String>> below = new TreeMap<>();
+
+	HookTriggers(Game game, Facts facts, Walk walk, Names names) {
+		this.game = game;
+		this.facts = facts;
+		this.walk = walk;
+		this.names = names;
+		for (String type : game.platformClasses()) {
+			if (!facts.isEvent(type)) continue;
+			for (String above = type; above != null; above = superEvent(above)) {
+				below.computeIfAbsent(above, name -> new TreeSet<>()).add(type);
+			}
+		}
+	}
+
+	/** @return the class above an event that a mod can listen to instead; null when only the bus's own are above */
+	private String superEvent(String type) {
+		ClassIndex.ClassInfo info = game.after.get(type);
+		String above = info == null ? null : info.superName();
+		return above == null || above.startsWith(BUS) || above.startsWith("java/") ? null : above;
+	}
+
+	/**
+	 * @param points the method's uses of the platform
+	 * @param owner  its class in the patched game
+	 */
+	Found of(List<HookPoint> points, ClassNode owner, MethodNode method) {
+		Map<String, Set<String>> found = new TreeMap<>();
+		boolean always = false;
+		for (HookPoint point : points) {
+			point.hits().keySet().forEach(trigger -> add(trigger, found));
+			always |= isForAll(point.hook());
+			for (Map.Entry<Ref, Integer> reached : walk.reached(point.hook()).entrySet()) {
+				int depth = reached.getValue();
+				// However far: extension methods hand on to one another, and a mod overrides or fills the last of them.
+				data(reached.getKey(), found);
+				extension(reached.getKey(), found);
+				asked(reached.getKey(), found);
+				if (depth <= NEAR) {
+					overriding(reached.getKey(), found);
+					implemented(reached.getKey(), found);
+				}
+				if (depth < NEAR) tested(reached.getKey(), found);
+				if (depth <= 1) always |= isTag(reached.getKey());
+			}
+		}
+		for (String type : Refs.types(owner, method, game::addedAnonymous)) type(type, found);
+		return new Found(found, always);
+	}
+
+	/** Puts a trigger down as the launch reads it. */
+	void add(Trigger trigger, Map<String, Set<String>> found) {
+		switch (trigger.type()) {
+			case EVENT, REGISTRATION -> event(trigger.name(), trigger.family(), found);
+			case EXTENSION, OVERRIDE, CLASS -> put(found, trigger.name(), trigger.family());
+			// A mod's call is matched by the name alone.
+			case MEMBER, KEY, STATE -> {
+				int paren = trigger.name().indexOf('(');
+				put(found, paren < 0 ? trigger.name() : trigger.name().substring(0, paren), trigger.family());
+			}
+			case DATA -> put(found, "data:" + trigger.name(), trigger.family());
+		}
+	}
+
+	private static void put(Map<String, Set<String>> found, String trigger, String family) {
+		found.computeIfAbsent(trigger, name -> new TreeSet<>()).add(family);
+	}
+
+	/** The event, those below it, and those above it that a mod may listen to. */
+	private void event(String type, String family, Map<String, Set<String>> found) {
+		below.getOrDefault(type, Set.of(type)).forEach(one -> put(found, one, family));
+		for (String above = superEvent(type); above != null; above = superEvent(above)) put(found, above, family);
+	}
+
+	/** A test or a cast: the mod's class is of that type, or it uses what is. */
+	private void type(String type, Map<String, Set<String>> found) {
+		if (!type.startsWith(Game.PLATFORM) || type.startsWith(BUS)) return;
+		if (facts.isEvent(type)) event(type, "event:" + names.readable(Names.eventRoot(type)), found);
+		else if (facts.isPublic(type) && !facts.isHolder(type)) put(found, type, names.api(type, null));
+	}
+
+	/** A file of one of the kinds the platform reads can fill what a hook reads. */
+	private void data(Ref ref, Map<String, Set<String>> found) {
+		for (DataFiles files : DataFiles.values()) {
+			if (ref.owner().equals(files.reader()) || ref.desc().contains("L" + files.reader() + ";")) {
+				put(found, "data:" + files.trigger(), names.api(files.reader(), null));
+			}
+		}
+	}
+
+	/**
+	 * A mod's subclass of a game class with its own of an extension method, such as of an axe, behaves as that does without
+	 * declaring anything: all it does is call the constructor. A mod that only uses the class does not load for that.
+	 */
+	private void overriding(Ref ref, Map<String, Set<String>> found) {
+		for (Trigger trigger : facts.of(ref)) {
+			if (trigger.type() != Trigger.Type.EXTENSION) continue;
+			// The first of the list is the interface itself; the rest are the game classes it is put on.
+			List<String> targets = trigger.on().subList(1, trigger.on().size());
+			for (String type : game.overriders(trigger.name(), targets)) {
+				if ((game.after.get(type).access() & Opcodes.ACC_FINAL) == 0) put(found, type + ".<init>", trigger.family());
+			}
+		}
+	}
+
+	/** The types that what a hook calls tests for: a mod's class of one is treated otherwise there. */
+	private void tested(Ref ref, Map<String, Set<String>> found) {
+		if (!ref.isMethod()) return;
+		String declarer = game.declarer(ref);
+		if (declarer == null || declarer.startsWith(BUS) || facts.isEvent(declarer) || facts.isHolder(declarer)
+				|| !declarer.startsWith(Game.PLATFORM) && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) {
+			return;
+		}
+		MethodNode method = game.method(declarer, ref.name(), ref.desc());
+		if (method != null) Refs.types(game.node(declarer), method, game::addedAnonymous).forEach(type -> type(type, found));
+	}
+
+	/**
+	 * Whether a use of the platform serves every mod without any of them saying so. The platform's own features send over
+	 * its network, such as a menu's or an entity's extra data, so what agrees on and hands on what is sent is always
+	 * needed. Its own screens and buttons are how the player gets at what mods put there.
+	 */
+	private boolean isForAll(Ref hook) {
+		if (NETWORK.stream().anyMatch(hook.owner()::startsWith)) return true;
+		return hook.isConstructor() && hook.owner().startsWith(Game.PLATFORM)
+				&& SHOWN.stream().anyMatch(shown -> game.isBelow(hook.owner(), shown));
+	}
+
+	/**
+	 * An event asks what it is about for its first values as it is made, such as a block for the experience it drops. That
+	 * runs a mod's override whether anything hears the event or not.
+	 */
+	private void asked(Ref made, Map<String, Set<String>> found) {
+		if (!made.isConstructor() || !facts.isEvent(made.owner())) return;
+		MethodNode constructor = game.method(made.owner(), made.name(), made.desc());
+		if (constructor == null) return;
+		for (Ref used : Refs.of(game.node(made.owner()), constructor, game::addedAnonymous)) {
+			if (!game.leadsToPlatform(used)) continue;
+			asked(used, found);
+			for (Ref ref : walk.reached(used).keySet()) {
+				data(ref, found);
+				extension(ref, found);
+			}
+		}
+	}
+
+	/** A method of a mod's that overrides an extension method is run by the hooks that lead to it. */
+	private void extension(Ref ref, Map<String, Set<String>> found) {
+		for (Trigger trigger : facts.of(ref)) {
+			if (trigger.type() == Trigger.Type.EXTENSION) add(trigger, found);
+		}
+	}
+
+	/**
+	 * A call on an interface of the platform may reach a mod's class, which need not name the interface in its code. A
+	 * method of plain Java types alone says nothing: too many classes have one like it.
+	 */
+	private void implemented(Ref ref, Map<String, Set<String>> found) {
+		if (!ref.isMethod() || ref.opcode() != Opcodes.INVOKEINTERFACE) return;
+		String declarer = game.declarer(ref);
+		if (declarer == null || !declarer.startsWith(Game.PLATFORM) || declarer.startsWith(BUS) || facts.isEvent(declarer)
+				|| facts.isHolder(declarer) || !facts.isPublic(declarer) || !game.extensionTargets(declarer).isEmpty()) {
+			return;
+		}
+		String signature = ref.name() + ref.desc();
+		int hidden = Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL;
+		if ((ref.desc().contains("Lnet/") || ref.desc().contains("Lcom/mojang/"))
+				&& (game.after.get(declarer).methodAccess(signature) & hidden) == 0) {
+			put(found, signature, names.api(declarer, null));
+		}
+	}
+
+	/** A tag of the platform's: a mod fills it with a data file that no trigger can see. */
+	private boolean isTag(Ref ref) {
+		return ref.opcode() == Opcodes.GETSTATIC && ref.owner().startsWith(Game.PLATFORM) && ref.desc().equals(TAG);
+	}
+}

@@ -51,6 +51,17 @@ final class Reach {
 		};
 	}
 
+	/** Whether a mod hits a trigger as the launch writes it in {@code hooks.json}. */
+	boolean hits(ModFacts mod, String trigger) {
+		if (trigger.startsWith("data:")) return mod.data().contains(trigger.substring(5));
+		if (trigger.indexOf('(') >= 0) return mod.methods().containsKey(trigger);
+		int dot = trigger.indexOf('.');
+		if (dot < 0) return mod.used().contains(trigger);
+		String owner = trigger.substring(0, dot);
+		return mod.members().getOrDefault(trigger.substring(dot + 1), Set.of()).stream()
+				.anyMatch(used -> isBelow(mod, used, owner, new HashSet<>()));
+	}
+
 	/** Naming the event or one below it, or listening to one above it. */
 	private boolean hearsEvent(ModFacts mod, String event) {
 		if (below.getOrDefault(event, Set.of(event)).stream().anyMatch(mod.named()::contains)) return true;

@@ -38,6 +38,11 @@ final class HookPoints {
 		return methods;
 	}
 
+	/** The points of one method of the patched game. */
+	static List<HookPoint> of(Game game, Walk walk, String owner, MethodNode method) {
+		return points(game, walk, game.after.readNode(owner), method);
+	}
+
 	/** Whether a method is vanilla's, or one the patches add in the place of one the class inherits from vanilla. */
 	private static boolean isVanillas(Game game, ClassIndex.ClassInfo before, String owner, MethodNode method) {
 		if ((method.access & (Opcodes.ACC_SYNTHETIC | Opcodes.ACC_BRIDGE)) != 0) return false;
