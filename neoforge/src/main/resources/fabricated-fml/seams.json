@@ -123,6 +123,9 @@
       "net/minecraft/world/level/block/state/BlockBehaviour$Properties.air",
       "isEmpty(Lnet/minecraft/world/level/block/state/BlockState;)Z",
       "net/neoforged/neoforge/common/world/PieceBeardifierModifier"
+    ]},
+    {"id": "picking", "configs": ["fabricated-fml.picking.mixins.json"], "triggers": [
+      "getCloneItemStack(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;ZLnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/item/ItemStack;"
     ]}
   ]
 }
