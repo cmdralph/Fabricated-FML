@@ -2,7 +2,6 @@ package io.github.cmdralph.fabricatedfml.core.enums;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -22,12 +21,14 @@ import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
 /**
- * The constants to add, as the launch leaves them for the runtime: a jar with the list, and for each enum an empty mixin,
- * which names it to Mixin so that the runtime gets its class to change.
+ * The constants to add, as the launch leaves them for the runtime: the list, which it hands over in memory, as any jar
+ * on the class path could hold a file of any name, and for each enum an empty mixin, which names it to Mixin so that the
+ * runtime gets its class to change.
+ *
+ * @param text   the list, as {@link #read} takes it
+ * @param mixins a jar of the mixins, or null when there is nothing to add
  */
-public final class EnumPlan {
-	/** Where the list is in the jar. */
-	public static final String PATH = "fabricated-fml/enum-plan.json";
+public record EnumPlan(String text, byte[] mixins) {
 	/** The package of the mixins, which the runtime's mixin config names. */
 	public static final String PACKAGE = "io/github/cmdralph/fabricatedfml/enumtargets/";
 
@@ -38,11 +39,8 @@ public final class EnumPlan {
 	public record Target(String mixin, List<EnumEntry> entries) {
 	}
 
-	private EnumPlan() {
-	}
-
 	/** @param entries of all mods that are loaded */
-	public static byte[] jar(Collection<EnumEntry> entries) throws IOException {
+	public static EnumPlan of(Collection<EnumEntry> entries) throws IOException {
 		Map<String, List<EnumEntry>> byTarget = new TreeMap<>();
 		entries.forEach(entry -> byTarget.computeIfAbsent(entry.target(), target -> new ArrayList<>()).add(entry));
 		Map<String, Object> json = new LinkedHashMap<>();
@@ -62,13 +60,16 @@ public final class EnumPlan {
 			json.put(target, of);
 			files.put(PACKAGE + mixin + ".class", mixin(PACKAGE + mixin, target));
 		});
-		files.put(PATH, Json.write(json, false).getBytes(StandardCharsets.UTF_8));
-		ByteArrayOutputStream jar = new ByteArrayOutputStream();
-		DeterministicJarWriter.write(jar, files);
-		return jar.toByteArray();
+		byte[] mixins = null;
+		if (!files.isEmpty()) {
+			ByteArrayOutputStream jar = new ByteArrayOutputStream();
+			DeterministicJarWriter.write(jar, files);
+			mixins = jar.toByteArray();
+		}
+		return new EnumPlan(Json.write(json, false), mixins);
 	}
 
-	/** The targets by the enum's internal name, from the text at {@link #PATH}. */
+	/** The targets by the enum's internal name, from the text of a plan. */
 	public static Map<String, Target> read(String text) throws JsonException {
 		Map<String, Target> targets = new LinkedHashMap<>();
 		for (Map.Entry<String, Object> one : Json.parseObject(text, Integer.MAX_VALUE).entrySet()) {

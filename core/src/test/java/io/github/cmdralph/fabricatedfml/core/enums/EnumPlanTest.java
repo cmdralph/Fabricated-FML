@@ -4,11 +4,11 @@ import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.API;
 import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.constants;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,10 +40,12 @@ class EnumPlanTest {
 				null, 9_000_000_000L);
 		EnumEntry first = new EnumEntry("alpha", "g/Kind", "ALPHA_A", "(I)V", new EnumEntry.FromField("m/P", "F"));
 		EnumEntry other = new EnumEntry("alpha", "g/Out$Nested", "ALPHA_B", "()V", new EnumEntry.FromMethod("m/P", "get"));
-		byte[] jar = EnumPlan.jar(List.of(second, other, first));
-		assertArrayEquals(jar, EnumPlan.jar(List.of(first, other, second)));
-		Map<String, byte[]> files = entries(jar);
-		Map<String, EnumPlan.Target> targets = EnumPlan.read(new String(files.get(EnumPlan.PATH), StandardCharsets.UTF_8));
+		EnumPlan plan = EnumPlan.of(List.of(second, other, first));
+		EnumPlan again = EnumPlan.of(List.of(first, other, second));
+		assertArrayEquals(plan.mixins(), again.mixins());
+		assertEquals(plan.text(), again.text());
+		Map<String, byte[]> files = entries(plan.mixins());
+		Map<String, EnumPlan.Target> targets = EnumPlan.read(plan.text());
 		assertEquals(Set.of("g/Kind", "g/Out$Nested"), targets.keySet());
 		assertEquals(List.of(first, second), targets.get("g/Kind").entries());
 		assertEquals(List.of(other), targets.get("g/Out$Nested").entries());
@@ -55,7 +57,15 @@ class EnumPlanTest {
 			assertEquals("Lorg/spongepowered/asm/mixin/Mixin;", mixin.invisibleAnnotations.get(0).desc);
 			assertEquals(List.of("value", List.of(Type.getObjectType(target.getKey()))), mixin.invisibleAnnotations.get(0).values);
 		}
-		assertEquals(3, files.size());
+		// The mixins only: the list itself is never read from the class path, where any jar could put one.
+		assertEquals(2, files.size());
+	}
+
+	@Test
+	void hasNoJarWhereNothingIsAdded() throws Exception {
+		EnumPlan plan = EnumPlan.of(List.of());
+		assertNull(plan.mixins());
+		assertEquals(Map.of(), EnumPlan.read(plan.text()));
 	}
 
 	@Test

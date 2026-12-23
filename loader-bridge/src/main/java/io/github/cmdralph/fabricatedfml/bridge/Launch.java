@@ -24,7 +24,6 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
-import io.github.cmdralph.fabricatedfml.core.enums.EnumPlan;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
@@ -216,7 +215,9 @@ final class Launch {
 		metadata.put("mixins", configs);
 
 		List<Addition> additions = new ArrayList<>();
-		additions.add(new Addition(Json.write(metadata, true), runtimeJars(outcome)));
+		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
+		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
+		additions.add(new Addition(Json.write(metadata, true), library.jars()));
 		if (!outcome.libraries().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
 					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries().stream().map(Library::path).toList()));
@@ -232,14 +233,8 @@ final class Launch {
 			for (String text : texts) additions.add(new Addition(text, jars));
 		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods()));
+				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), library.enumPlan()));
 		loader.add(additions);
-	}
-
-	/** The runtime library and, beside it, what its plugin adds to enums for the mods that are loaded. */
-	private List<Path> runtimeJars(Outcome outcome) throws IOException {
-		List<EnumEntry> entries = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
-		return entries.isEmpty() ? List.of(runtime) : List.of(runtime, cache.storeNested(EnumPlan.jar(entries)));
 	}
 
 	private void write(Outcome outcome) throws IOException {

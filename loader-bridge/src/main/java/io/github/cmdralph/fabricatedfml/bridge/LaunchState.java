@@ -10,9 +10,10 @@ import java.util.Map;
  * @param runtime    the runtime library's own jar
  * @param mods       the original jars of the mods to load, in load order
  * @param fabricMods the installed Fabric mods, id to version, written as the platform does
+ * @param enumPlan   the constants to add to enums, as {@code EnumPlan} writes them
  */
 public record LaunchState(boolean client, Path gameDir, String minecraft, String platformVersion, Path runtime, List<Path> mods,
-		Map<String, String> fabricMods) {
+		Map<String, String> fabricMods, String enumPlan) {
 	private static volatile LaunchState current;
 
 	public LaunchState {
