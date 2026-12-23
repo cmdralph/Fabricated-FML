@@ -1,0 +1,519 @@
+{
+ "ae2": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run ae2-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, no-exception"
+  },
+  "version": "26.3.3-alpha"
+ },
+ "ageing-spawners": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "13.0.0"
+ },
+ "ai-improvements": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.5.5"
+ },
+ "applied-energistics-2-wireless-terminals": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run applied-energistics-2-wireless-terminals-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.3.3-beta"
+ },
+ "aquaculture": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run aquaculture-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "2.11.3"
+ },
+ "arphex": {
+  "client": {
+   "result": "disabled",
+   "why": "mixin arphex.glider.mixins.json, net/arphex/mixin/GlidingArmorMixin into net/minecraft/world/entity/LivingEntity: @WrapWithCondition geckoRendererAllowFlightWear needs 1 injections (require) but finds 0; net/arphex/init/ArphexModEntities.<clinit>()V: NoSuchMethodError: there is no method net/minecra"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "mixin arphex.glider.mixins.json, net/arphex/mixin/GlidingArmorMixin into net/minecraft/world/entity/LivingEntity: @WrapWithCondition geckoRendererAllowFlightWear needs 1 injections (require) but finds 0; net/arphex/init/ArphexModEntities.<clinit>()V: NoSuchMethodError: there is no method net/minecra"
+  },
+  "version": "6.0.5e"
+ },
+ "bad-wither-no-cookie": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "4.0.5"
+ },
+ "bagus-lib": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, drawn"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-28.5.0"
+ },
+ "better-modlist": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, drawn"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.0"
+ },
+ "beyonddimensions": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.7.32-26.3-neoforge"
+ },
+ "c2me-neoforge": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run c2me-neoforge-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.4.2-alpha.0.110+26.3"
+ },
+ "corpse": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run corpse-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "neoforge-1.1.22+26.3"
+ },
+ "corpse-x-curios-api-compat": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run corpse-x-curios-api-compat-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "4.2.1"
+ },
+ "curios": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash, no-exception"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, no-crash, no-exception"
+  },
+  "version": "17.0.2+26.3"
+ },
+ "easy-villagers": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.49+26.3"
+ },
+ "fallingleavesforge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-3.1.1-beta"
+ },
+ "fantasy-furniture": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.4"
+ },
+ "fastquit-forge": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, drawn"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.2+26.4.1neoforge"
+ },
+ "friends-and-foes-beekeeper-hut-forge": {
+  "client": {
+   "result": "disabled",
+   "why": "Friends&Foes - Beekeeper Hut (beekeeperhut) needs Friends&Foes (friendsandfoes), which is disabled: it adds values to enums, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "Friends&Foes - Beekeeper Hut (beekeeperhut) needs Friends&Foes (friendsandfoes), which is disabled: it adds values to enums, which isn't supported yet"
+  },
+  "version": "neoforge-3.0.5+mc26.3"
+ },
+ "friends-and-foes-flowery-mooblooms-forge": {
+  "client": {
+   "result": "disabled",
+   "why": "Friends&Foes - Flowery Mooblooms (flowerymooblooms) needs Friends&Foes (friendsandfoes), which is disabled: it adds values to enums, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "Friends&Foes - Flowery Mooblooms (flowerymooblooms) needs Friends&Foes (friendsandfoes), which is disabled: it adds values to enums, which isn't supported yet"
+  },
+  "version": "neoforge-3.0.4+mc26.3"
+ },
+ "friends-and-foes-forge": {
+  "client": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "neoforge-5.0.9+mc26.3"
+ },
+ "gravestone-mod": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.0.41+26.3"
+ },
+ "gravestone-x-curios-api-compat": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash, no-exception"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, no-crash, no-exception"
+  },
+  "version": "4.2.1"
+ },
+ "guard-villagers": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run guard-villagers-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "5.0.2"
+ },
+ "guideme": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.7-alpha"
+ },
+ "kotlin-for-forge": {
+  "client": {
+   "result": "disabled",
+   "why": "the jar can't be used: its bundled jar thedarkcolour.kfflang-neoforge-6.6.0.jar can't be used: it brings its own mod language, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "the jar can't be used: its bundled jar thedarkcolour.kfflang-neoforge-6.6.0.jar can't be used: it brings its own mod language, which isn't supported yet"
+  },
+  "version": "6.6.0"
+ },
+ "kotlin-lang-forge": {
+  "client": {
+   "result": "disabled",
+   "why": "it brings its own mod language, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "it brings its own mod language, which isn't supported yet"
+  },
+  "version": "2.21.0-k2.5.0-3.1+neoforge"
+ },
+ "ldlib": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run ldlib-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, no-exception"
+  },
+  "version": "mc26.3-26.3.2.51-neoforge"
+ },
+ "libx": {
+  "client": {
+   "result": "disabled",
+   "why": "its bundled jar libx-coremods-26.3-9.0.0.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "its bundled jar libx-coremods-26.3-9.0.0.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "version": "26.3-9.0.0"
+ },
+ "mafglib": {
+  "client": {
+   "result": "disabled",
+   "why": "MaFgLib (mafglib) needs FoxifiedClassTweaker (foxified_classtweaker), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "MaFgLib (mafglib) needs FoxifiedClassTweaker (foxified_classtweaker), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "version": "0.6.3+mc26.3"
+ },
+ "mob-sunscreen": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.3.0"
+ },
+ "occultism": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, no-crash, no-exception"
+  },
+  "version": "26.3-neoforge-1.272.1"
+ },
+ "paragliders": {
+  "client": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.3.1"
+ },
+ "photon-editor": {
+  "client": {
+   "result": "disabled",
+   "why": "Photon (photon) needs ldlib2 26.3.2.49 or later, which is not installed"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "Photon (photon) needs ldlib2 26.3.2.49 or later, which is not installed"
+  },
+  "version": "mc26.3-26.3.2.13-neoforge"
+ },
+ "playerrevive": {
+  "client": {
+   "result": "disabled",
+   "why": "PlayerRevive (playerrevive) needs CreativeCore (creativecore), which is disabled: mixin creativecore.forge.mixins.json, team/creative/creativecore/mixin/ServerConfigurationPacketListenerImplMixin into net/minecraft/server/network/ServerConfigurationPacketListenerImpl: @Redirect handleConfigurationFi"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "PlayerRevive (playerrevive) needs CreativeCore (creativecore), which is disabled: mixin creativecore.forge.mixins.json, team/creative/creativecore/mixin/ServerConfigurationPacketListenerImplMixin into net/minecraft/server/network/ServerConfigurationPacketListenerImpl: @Redirect handleConfigurationFi"
+  },
+  "version": "2.1.4"
+ },
+ "powah": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "9.0.0-alpha-neoforge"
+ },
+ "raided": {
+  "client": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "0.1.8"
+ },
+ "repurposed-structures-forge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "7.8.6+26.3-neoforge"
+ },
+ "revampedwolf": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.0-27.2.0"
+ },
+ "seasonhud": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-2.0.12"
+ },
+ "security-craft": {
+  "client": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "v1.10.2.1-beta4"
+ },
+ "silent-lib": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "13.0.0"
+ },
+ "simple-backups": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.2"
+ },
+ "sophisticated-backpacks": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.3-3.26.30.2302"
+ },
+ "sophisticated-backpacks-create-integration": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "Sophisticated Backpacks Create Integration (sophisticatedbackpackscreateintegration) needs create 6.0.7 or later, which is not installed"
+  },
+  "version": "26.3-0.1.10.199"
+ },
+ "sophisticated-core": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-1.5.53.2547"
+ },
+ "sophisticated-storage": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-1.5.147.2288"
+ },
+ "stardew-fishing": {
+  "client": {
+   "result": "disabled",
+   "why": "mixin stardew_fishing.mixins.json, com/bonker/stardewfishing/mixin/FishingHookMixin into net/minecraft/world/entity/projectile/FishingHook: @Inject retrieve needs 1 injections (require) but finds 0"
+  },
+  "server": {
+   "result": "disabled",
+   "why": "mixin stardew_fishing.mixins.json, com/bonker/stardewfishing/mixin/FishingHookMixin into net/minecraft/world/entity/projectile/FishingHook: @Inject retrieve needs 1 injections (require) but finds 0"
+  },
+  "version": "3.8"
+ },
+ "tweakerge": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn"
+  },
+  "server": {
+   "result": "failed",
+   "why": "the report doesn't name it"
+  },
+  "version": "0.6.1+mc26.3"
+ },
+ "visuality-forge": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, drawn"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.0"
+ }
+}

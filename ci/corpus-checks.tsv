@@ -1,0 +1,7 @@
+# What has to be seen of each corpus mod's own work, read by ci/corpus_run.py. The run fails when one isn't.
+#
+# id: <mod>-<what>. mod: its slug on Modrinth. versions: as in ci/runs.tsv. side: server or client.
+# commands: what the server is told once it is up, separated by " ; "; "wait <pattern>" waits for a line. The commands of
+#   all checks of a mod are given in this order.
+# file, pattern: as in ci/checks.tsv.
+id	mod	versions	side	commands	file	pattern	description
