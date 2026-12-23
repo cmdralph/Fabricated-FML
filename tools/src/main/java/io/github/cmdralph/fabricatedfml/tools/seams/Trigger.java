@@ -48,6 +48,16 @@ record Trigger(Type type, String name, List<String> on, String family) implement
 		return new Trigger(type, name, List.of(), family);
 	}
 
+	/** Whether the mod's use is a call of one constructor of a class, which {@code <init>} alone doesn't tell. */
+	boolean isConstructor() {
+		return isConstructor(name);
+	}
+
+	/** @param name a trigger as {@code hooks.json} has it */
+	static boolean isConstructor(String name) {
+		return name.contains(".<init>(");
+	}
+
 	@Override
 	public int compareTo(Trigger other) {
 		return ORDER.compare(this, other);

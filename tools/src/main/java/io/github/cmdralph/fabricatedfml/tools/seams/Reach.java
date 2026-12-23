@@ -55,6 +55,10 @@ final class Reach {
 	/** Whether a mod hits a trigger as the launch writes it in {@code hooks.json}. */
 	boolean hits(ModFacts mod, String trigger) {
 		if (trigger.startsWith(FileTriggers.PREFIX)) return mod.data().contains(trigger.substring(FileTriggers.PREFIX.length()));
+		if (Trigger.isConstructor(trigger)) {
+			int dot = trigger.indexOf('.');
+			return mod.members().getOrDefault(trigger.substring(dot + 1), Set.of()).contains(trigger.substring(0, dot));
+		}
 		if (trigger.indexOf('(') >= 0) return mod.methods().containsKey(trigger);
 		int dot = trigger.indexOf('.');
 		if (dot < 0) return mod.used().contains(trigger);

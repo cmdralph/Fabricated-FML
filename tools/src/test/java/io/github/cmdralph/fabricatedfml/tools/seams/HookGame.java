@@ -276,6 +276,21 @@ final class HookGame {
 				+	public int depth;
 				+	private boolean capturing;
 				+	private String made;
+				+	private java.util.function.Supplier<Object> given;
+					private Object kept;
+
+					public World() {}
+
+					public World(Object kept) { this.kept = kept; }
+				+
+				+	public World(java.util.function.Supplier<Object> given) { this(given, "x"); }
+				+
+				+	World(java.util.function.Supplier<Object> given, String note) { this.given = given; }
+
+					public Object kept() {
+				+		return this.given == null ? this.kept : this.given.get();
+				-		return this.kept;
+					}
 
 					public void make() {
 				+		%s

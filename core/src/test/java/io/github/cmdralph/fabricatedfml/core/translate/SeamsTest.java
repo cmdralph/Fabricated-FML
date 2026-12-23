@@ -153,7 +153,7 @@ class SeamsTest {
 	@Test
 	void everyFormOfTriggerIsCollected() throws JsonException {
 		List<String> forms = List.of("api/Super", "api/Implemented", "api/InDescriptor", "api/Made", "api/Named", "api/Handled",
-				"game/Mob.call", "game/Mob.field", "game/Mob.handled", "game/Mob.<init>", "overridden(Lapi/Argument;)V", "@game/Mixed");
+				"game/Mob.call", "game/Mob.field", "game/Mob.handled", "game/Mob.<init>", "game/Mob.<init>(I)V", "game/Mob.<init>(J)V", "overridden(Lapi/Argument;)V", "@game/Mixed");
 		StringBuilder table = new StringBuilder();
 		StringBuilder seams = new StringBuilder();
 		for (int i = 0; i < forms.size(); i++) {
@@ -174,8 +174,10 @@ class SeamsTest {
 		code.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "mod/Own", "call", "()V", false));
 		code.instructions.add(new FieldInsnNode(Opcodes.GETFIELD, "game/Zombie", "field", "I"));
 		code.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "game/Mob", "<init>", "()V", false));
+		code.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "game/Mob", "<init>", "(I)V", false));
 		code.instructions.add(new InvokeDynamicInsnNode("make", "()V", new Handle(Opcodes.H_INVOKESTATIC, "a/B", "b", "()V", false),
-				new Handle(Opcodes.H_INVOKEVIRTUAL, "game/Mob", "handled", "(Lapi/Handled;)V", false)));
+				new Handle(Opcodes.H_INVOKEVIRTUAL, "game/Mob", "handled", "(Lapi/Handled;)V", false),
+				new Handle(Opcodes.H_NEWINVOKESPECIAL, "game/Mob", "<init>", "(J)V", false)));
 		node.methods.add(code);
 		AnnotationNode marked = new AnnotationNode("Lorg/spongepowered/asm/mixin/Mixin;");
 		marked.values = List.of("targets", List.of("game.Mixed"));
@@ -190,6 +192,21 @@ class SeamsTest {
 		Set<String> nothing = new TreeSet<>();
 		parsed.collect(mixin("targets", "game.Other"), game, nothing);
 		assertEquals(Set.of(), nothing);
+	}
+
+	/** The game's own constructor of a class says nothing about one that the platform adds. */
+	@Test
+	void aConstructorIsToldByItsArguments() throws JsonException {
+		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"a\", \"triggers\": [\"game/Mob.<init>(I)V\"]}]}");
+		ClassIndex game = new ClassIndex(Map.of("game/Mob", type("game/Mob", "java/lang/Object"))::get);
+		for (String desc : List.of("()V", "(I)V")) {
+			ClassNode node = new ClassNode();
+			node.name = "mod/Main";
+			MethodNode code = new MethodNode(Opcodes.ACC_STATIC, "run", "()V", null, null);
+			code.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "game/Mob", "<init>", desc, false));
+			node.methods.add(code);
+			assertEquals(desc.equals("(I)V") ? Set.of("game/Mob.<init>(I)V") : Set.of(), collected(seams, game, node));
+		}
 	}
 
 	@Test

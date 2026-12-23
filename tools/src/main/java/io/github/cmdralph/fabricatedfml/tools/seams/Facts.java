@@ -15,6 +15,7 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 
@@ -348,18 +349,29 @@ final class Facts {
 			triggers.add(Trigger.of(Trigger.Type.STATE, declarer + "." + field.name, family));
 		}
 		for (MethodNode method : node.methods) {
-			if ((method.access & visible) == 0 || (method.access & Opcodes.ACC_SYNTHETIC) != 0 || method.name.startsWith("<")
+			if ((method.access & visible) == 0 || (method.access & Opcodes.ACC_SYNTHETIC) != 0
 					|| game.vanillaHasMethod(declarer, method.name + method.desc)) {
 				continue;
 			}
-			for (AbstractInsnNode insn : method.instructions) {
-				if (insn instanceof FieldInsnNode used && used.owner.equals(declarer) && used.name.equals(ref.name()) && used.desc.equals(ref.desc())) {
-					// With the descriptor: vanilla may have an overload of the name, whose callers need no hook.
-					triggers.add(Trigger.of(Trigger.Type.STATE, declarer + "." + method.name + method.desc, family));
-					break;
-				}
-			}
+			// With the descriptor: vanilla may have an overload of the name, whose callers need no hook.
+			if (touches(node, method, ref)) triggers.add(Trigger.of(Trigger.Type.STATE, declarer + "." + method.name + method.desc, family));
 		}
+	}
+
+	/** Whether a method that the patches add has to do with a field of its class: a constructor also through one it hands on to. */
+	private boolean touches(ClassNode node, MethodNode method, Ref field) {
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof FieldInsnNode used && used.owner.equals(node.name) && used.name.equals(field.name()) && used.desc.equals(field.desc())) {
+				return true;
+			}
+			if (!(insn instanceof MethodInsnNode call) || !method.name.equals("<init>") || !call.name.equals("<init>")
+					|| !call.owner.equals(node.name) || game.vanillaHasMethod(node.name, call.name + call.desc)) {
+				continue;
+			}
+			// No circle: the compiler refuses constructors that hand on to one another.
+			if (touches(node, game.method(node.name, call.name, call.desc), field)) return true;
+		}
+		return false;
 	}
 
 	private boolean isHolderDescriptor(String desc) {

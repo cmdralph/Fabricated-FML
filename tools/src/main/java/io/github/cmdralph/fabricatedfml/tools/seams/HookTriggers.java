@@ -164,10 +164,10 @@ final class HookTriggers {
 		switch (trigger.type()) {
 			case EVENT, REGISTRATION -> event(trigger.name(), trigger.family(), found);
 			case EXTENSION, OVERRIDE, CLASS -> put(found, trigger.name(), trigger.family());
-			// A mod's call is matched by the name alone.
+			// A mod's call is matched by the name alone, but for one of a constructor.
 			case MEMBER, KEY, STATE -> {
 				int paren = trigger.name().indexOf('(');
-				put(found, paren < 0 ? trigger.name() : trigger.name().substring(0, paren), trigger.family());
+				put(found, paren < 0 || trigger.isConstructor() ? trigger.name() : trigger.name().substring(0, paren), trigger.family());
 			}
 			case DATA -> put(found, FileTriggers.PREFIX + trigger.name(), trigger.family());
 		}

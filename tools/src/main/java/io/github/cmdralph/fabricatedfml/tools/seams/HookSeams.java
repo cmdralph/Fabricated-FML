@@ -113,11 +113,11 @@ final class HookSeams {
 	private void servePlatform(Set<Listing.Method> always, Map<Listing.Method, Set<Listing.Method>> together) {
 		PlatformsOwn own = new PlatformsOwn(game);
 		Set<String> hit = new TreeSet<>(files);
-		do hit.addAll(own.implemented(always));
+		do hit.addAll(own.triggers(always));
 		while (always.addAll(closure(told(hit), together)));
 		for (Listing.Method part : listing.methods()) {
 			if (always.contains(part)) continue;
-			Set<Listing.Method> more = told(new PlatformsOwn(game).implemented(List.of(part)));
+			Set<Listing.Method> more = told(new PlatformsOwn(game).triggers(List.of(part)));
 			more.removeAll(always);
 			if (more.isEmpty()) continue;
 			more.addAll(together.getOrDefault(part, Set.of()));

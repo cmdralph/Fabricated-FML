@@ -19,7 +19,8 @@ import org.objectweb.asm.tree.MethodNode;
 
 /**
  * What the platform asks of the hooks by itself, as a mod does: it is there whenever a mod is. The code that runs then
- * makes objects of its own classes, and a hook that asks for what those implement has to be there for them.
+ * makes objects of its own classes, and a hook that asks for what those implement has to be there for them. So has one
+ * that reads what a constructor the platform adds to the game stores.
  */
 final class PlatformsOwn {
 	private static final String BUS = "net/neoforged/bus/";
@@ -27,20 +28,23 @@ final class PlatformsOwn {
 	private final Game game;
 	private final Set<String> seen = new HashSet<>();
 	private final Deque<Runnable> open = new ArrayDeque<>();
-	private final Set<String> implemented = new TreeSet<>();
+	private final Set<String> triggers = new TreeSet<>();
 
 	PlatformsOwn(Game game) {
 		this.game = game;
 	}
 
-	/** The methods, as {@code name(args)ret}, of what the platform's code makes when these methods of the game run. */
-	Set<String> implemented(Collection<Listing.Method> running) {
+	/**
+	 * The triggers the platform's code hits when these methods of the game run: the methods, as {@code name(args)ret}, of
+	 * what it makes, and the constructors it adds to the game and calls.
+	 */
+	Set<String> triggers(Collection<Listing.Method> running) {
 		for (Listing.Method part : running) {
 			int desc = part.method().indexOf('(');
 			enter(part.owner(), part.method().substring(0, desc), part.method().substring(desc));
 		}
 		while (!open.isEmpty()) open.poll().run();
-		return implemented;
+		return triggers;
 	}
 
 	private void enter(String owner, String name, String desc) {
@@ -57,7 +61,7 @@ final class PlatformsOwn {
 			begun(field.owner);
 		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
 			if (dynamic.bsmArgs.length > 1 && dynamic.bsmArgs[0] instanceof Type type && type.getSort() == Type.METHOD) {
-				implemented.add(dynamic.name + type.getDescriptor());
+				triggers.add(dynamic.name + type.getDescriptor());
 			}
 			for (Object argument : dynamic.bsmArgs) {
 				if (!(argument instanceof Handle handle) || !handle.getDesc().startsWith("(")) continue;
@@ -74,7 +78,9 @@ final class PlatformsOwn {
 		// The game's own code isn't followed: what it does, it does without the platform too.
 		if (!isPlatforms(declarer) && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) return;
 		enter(declarer, ref.name(), ref.desc());
-		if (ref.name().equals("<init>")) made(declarer);
+		if (!ref.isConstructor()) return;
+		if (isPlatforms(declarer)) made(declarer);
+		else triggers.add(declarer + "." + ref.name() + ref.desc());
 	}
 
 	/** A class of the platform's that is used is set up first. */
@@ -83,10 +89,10 @@ final class PlatformsOwn {
 	}
 
 	private void made(String type) {
-		if (!isPlatforms(type) || !seen.add(type)) return;
+		if (!seen.add(type)) return;
 		for (MethodNode method : game.node(type).methods) {
 			if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0 || method.name.startsWith("<")) continue;
-			implemented.add(method.name + method.desc);
+			triggers.add(method.name + method.desc);
 			enter(type, method.name, method.desc);
 		}
 	}

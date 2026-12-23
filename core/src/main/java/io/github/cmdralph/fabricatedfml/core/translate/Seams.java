@@ -262,7 +262,7 @@ public final class Seams {
 			for (String type : types(method.desc)) add(type, hit);
 			for (AbstractInsnNode insn : method.instructions) {
 				if (insn instanceof MethodInsnNode call) {
-					member(call.owner, call.name, world, hit);
+					method(call.owner, call.name, call.desc, world, hit);
 				} else if (insn instanceof FieldInsnNode field) {
 					member(field.owner, field.name, world, hit);
 				} else if (insn instanceof TypeInsnNode type) {
@@ -276,7 +276,7 @@ public final class Seams {
 					}
 					for (Object argument : dynamic.bsmArgs) {
 						if (argument instanceof org.objectweb.asm.Handle handle) {
-							member(handle.getOwner(), handle.getName(), world, hit);
+							method(handle.getOwner(), handle.getName(), handle.getDesc(), world, hit);
 							for (String name : types(handle.getDesc())) add(name, hit);
 						}
 					}
@@ -300,6 +300,12 @@ public final class Seams {
 				else if (target instanceof String name) mixedInto(name, hit);
 			}
 		}
+	}
+
+	/** A constructor may also be told by its arguments: the platform adds some to classes whose own are used all over. */
+	private void method(String owner, String name, String desc, ClassIndex world, Set<String> hit) {
+		member(owner, name, world, hit);
+		if (name.equals("<init>")) add(owner + "." + name + desc, hit);
 	}
 
 	private void member(String owner, String name, ClassIndex world, Set<String> hit) {

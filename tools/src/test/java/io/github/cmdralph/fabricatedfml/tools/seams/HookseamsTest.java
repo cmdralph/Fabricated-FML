@@ -52,7 +52,7 @@ class HookseamsTest {
 				"makeOther()V", "use()V", "climate(Lnet/minecraft/world/level/biome/Biome;)V",
 				"climateTold(Lnet/minecraft/world/level/biome/Biome;)V", "climateAndMore(Lnet/minecraft/world/level/biome/Biome;)V", "dispatch()V",
 				"layers()V", "tickOwn(Ljava/lang/Object;)V", "guardOwn(Ljava/lang/Object;)V", "sleepOther(Ljava/lang/Object;)V", "conditional()V",
-				"doze(Ljava/lang/Object;)V")) {
+				"doze(Ljava/lang/Object;)V", "kept()Ljava/lang/Object;")) {
 			methods.put(method, "changed");
 		}
 		methods.put("extra()V", "added");
@@ -237,6 +237,13 @@ class HookseamsTest {
 		assertTrue(added(WORLD + ".depth").contains("deepen"), triggers().toString());
 	}
 
+	/** The game's own version of the hook finds nothing in an object made that way. */
+	@Test
+	void loadsTheHooksThatReadWhatAnAddedConstructorStoresForAModThatCallsIt() {
+		assertEquals(Set.of("kept"), added(WORLD + ".<init>(Ljava/util/function/Supplier;)V"));
+		assertEquals(Set.of(WORLD + ".<init>(Ljava/util/function/Supplier;)V"), triggersLoading("kept"));
+	}
+
 	@Test
 	void loadsAMethodOfTwoFeaturesWithEitherWithoutJoiningThem() {
 		assertEquals(Set.of("both"), added(event("B")));
@@ -359,18 +366,22 @@ class HookseamsTest {
 		Path mixes = Compiled.jar(folder.resolve("mixes.jar"), HookGame.against(Map.of(
 				"org/spongepowered/asm/mixin/Mixin", "package org.spongepowered.asm.mixin; public @interface Mixin { String[] targets(); }",
 				"mod/Mixes", "package mod; @org.spongepowered.asm.mixin.Mixin(targets = \"net.minecraft.World\") public class Mixes {}")));
+		Path makes = mod("makes", "package mod; public class makes { Object o = new net.minecraft.World(() -> 1); }");
+		Path makesPlain = mod("makesPlain", "package mod; public class makesPlain { Object o = new net.minecraft.World(\"x\"); }");
 		Path data = Compiled.jar(folder.resolve("data.jar"), Map.of("data/m/loot_modifiers/a.json", "{}".getBytes(StandardCharsets.UTF_8)));
 		Path core = Compiled.jar(folder.resolve("core.jar"), Map.of("META-INF/services/example.Coremod", new byte[0]));
 		Path config = Files.writeString(folder.resolve("unsupported.json"),
 				"{\"unsupported\": {\"META-INF/services/example.Coremod\": \"it changes classes\"}}");
 		Path report = folder.resolve("report.txt");
 
-		build(listing, "measured", "--mods", String.join(",", hears.toString(), mixes.toString(), data.toString(), core.toString()),
+		build(listing, "measured", "--mods", String.join(",", hears.toString(), makes.toString(), makesPlain.toString(), mixes.toString(), data.toString(), core.toString()),
 				"--report", report.toString(), "--config", config.toString());
 
 		List<String> lines = Files.readAllLines(report);
 		int always = loaded().size();
 		assertTrue(lines.contains("%d\t%d\thears.jar".formatted(2, always + 1)), lines.toString());
+		assertTrue(lines.contains("%d\t%d\tmakes.jar".formatted(2, always + 1)), lines.toString());
+		assertTrue(lines.contains("%d\t%d\tmakesPlain.jar".formatted(1, always)), lines.toString());
 		assertTrue(lines.contains("%d\t%d\tdata.jar".formatted(2, always + 1)), lines.toString());
 		// A mixin into a class loads every seam with a method of it: here all of them.
 		assertTrue(lines.contains("%d\t%d\tmixes.jar".formatted(seams().size(), METHODS.size())), lines.toString());
