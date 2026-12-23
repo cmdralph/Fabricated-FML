@@ -24,14 +24,16 @@ import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
- * it changes, the classes it unseals and the constructors it adds; and in {@code classes/} the empty mixins that name the
- * classes to reshape, with their config.
+ * it changes, the classes it unseals and the constructors it adds; {@code data/enums.json}, the enums it lets mods add
+ * to; and in {@code classes/} the empty mixins that name the classes to reshape, with their config.
  *
  * <p>Arguments: the output folder, the listing of added members, the game's server jar, its patched jar, the platform's
  * jars separated by commas, then the game's jars.
@@ -40,6 +42,8 @@ public final class PlatformTables {
 	static final String CONFIG = "fabricated-fml.shapes.mixins.json";
 	private static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/shapes/";
 	private static final String PLUGIN = "io.github.cmdralph.fabricatedfml.neoforge.ShapePlugin";
+	/** The platform's package for extensible enums. */
+	private static final String ENUMS = "net/neoforged/fml/common/asm/enumextension/";
 
 	/**
 	 * @param interfaces those of the classes that are interfaces
@@ -58,12 +62,18 @@ public final class PlatformTables {
 		ClassBytesSource platform = Jars.classes(Jars.read(Stream.of(args[4].split(",")).map(Path::of).toList()));
 		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(5).map(Path::of).toList());
 
-		Found found = shapes(game, Jars.classes(patched).or(platform), Files.readString(Path.of(args[1])));
+		String listing = Files.readString(Path.of(args[1]));
+		Found found = shapes(game, Jars.classes(patched).or(platform), listing);
 		write(out.resolve("data/shapes.json"), found.shapes().write().getBytes(StandardCharsets.UTF_8));
+		EnumTable enums = enums(game, Jars.classes(patched), listing);
+		write(out.resolve("data/enums.json"), enums.write().getBytes(StandardCharsets.UTF_8));
 		for (Map.Entry<String, byte[]> file : mixins(found, server.keySet()).entrySet()) write(out.resolve("classes").resolve(file.getKey()), file.getValue());
 		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, "
 				+ found.shapes().nested().size() + " with new nested classes, not possible: "
 				+ found.unfit());
+		enums.enums().forEach((name, info) -> {
+			if (!info.missing().isEmpty()) System.out.println("Enums: " + name + " lacks constructors " + info.missing());
+		});
 	}
 
 	private static void write(Path file, byte[] data) throws IOException {
@@ -95,6 +105,47 @@ public final class PlatformTables {
 			if (node != null && (node.access & Opcodes.ACC_INTERFACE) != 0) interfaces.add(target);
 		}
 		return new Found(shapes, interfaces, unfit);
+	}
+
+	/**
+	 * The game's enums that the platform makes extensible, as its patched classes say, each with the constructors that are
+	 * there at runtime: the game's own and those the listing adds.
+	 */
+	static EnumTable enums(Map<String, byte[]> game, ClassBytesSource patched, String listing) throws JsonException {
+		Map<String, List<String>> added = constructors(listing);
+		Set<String> answering = methods(listing);
+		ClassBytesSource vanilla = Jars.classes(game);
+		Map<String, EnumInfo> enums = new TreeMap<>();
+		for (String path : game.keySet()) {
+			if (!path.endsWith(".class")) continue;
+			String name = path.substring(0, path.length() - ".class".length());
+			ClassNode after = patched.readNode(name, ClassReader.SKIP_CODE);
+			if (after == null || (after.access & Opcodes.ACC_ENUM) == 0 || !after.interfaces.contains(ENUMS + "IExtensibleEnum")) continue;
+			// Without it, what mods add to the enum can't be told from the outside.
+			String answer = name + "#getExtensionInfo()L" + ENUMS + "ExtensionInfo;";
+			if (!answering.contains(answer)) throw new IllegalStateException("Nothing adds " + answer);
+			EnumInfo declared = EnumInfo.of(after, ENUMS);
+			EnumInfo there = EnumInfo.of(vanilla.readNode(name, ClassReader.SKIP_CODE), ENUMS);
+			Set<String> present = new TreeSet<>(there.constructors());
+			present.addAll(added.getOrDefault(name, List.of()));
+			Set<String> missing = new TreeSet<>(declared.constructors());
+			missing.removeAll(present);
+			present.retainAll(declared.constructors());
+			enums.put(name, new EnumInfo(there.constants(), present, missing, declared.indexed(), declared.named(), declared.network()));
+		}
+		return new EnumTable(ENUMS, enums);
+	}
+
+	/** The methods that are added, by the generated mixins and by ours. */
+	private static Set<String> methods(String text) throws JsonException {
+		Map<String, Object> listing = Json.parseObject(text, Integer.MAX_VALUE);
+		Set<String> methods = new TreeSet<>();
+		if (!(listing.get("classes") instanceof List<?> classes)) throw new JsonException("The listing has no classes");
+		for (Object one : classes) {
+			if (one instanceof Map<?, ?> target && target.get("methods") instanceof List<?> list) list.forEach(method -> methods.add(String.valueOf(method)));
+		}
+		ByHand.of(listing).forEach((target, members) -> members.forEach(member -> methods.add(target + "#" + member)));
+		return methods;
 	}
 
 	/** Whether every constructor of the class can call the new superclass's instead of the old one's. */
