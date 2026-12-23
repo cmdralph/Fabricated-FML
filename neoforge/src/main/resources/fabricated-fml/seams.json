@@ -18,6 +18,13 @@
       "net/neoforged/neoforge/event/entity/player/UseItemOnBlockEvent",
       "net/neoforged/neoforge/event/level/BlockEvent$EntityPlaceEvent",
       "net/neoforged/neoforge/event/level/BlockEvent$EntityMultiPlaceEvent"
+    ]},
+    {"id": "tooltip", "configs": ["fabricated-fml.tooltip.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/RegisterTooltipAppendersEvent",
+      "net/neoforged/neoforge/common/tooltip/TooltipAppender",
+      "net/neoforged/neoforge/event/AddAttributeTooltipsEvent",
+      "net/neoforged/neoforge/event/GatherSkippedAttributeTooltipsEvent",
+      "net/neoforged/neoforge/event/ItemAttributeModifierEvent"
     ]}
   ]
 }
