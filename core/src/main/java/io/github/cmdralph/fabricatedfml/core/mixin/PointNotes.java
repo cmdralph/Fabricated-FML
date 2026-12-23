@@ -53,9 +53,10 @@ final class PointNotes {
 		budget.spend((-2L - index) * method.instructions.size());
 	}
 
-	/** Whether a variable is neither named by its place nor among the arguments. */
+	/** Whether a variable is neither told by its place or name nor among the arguments. */
 	private static boolean isByType(AnnotationNode annotation) {
-		return !Annotations.flag(annotation, "argsOnly") && Annotations.number(annotation, "index", -1) < 0;
+		return !Annotations.flag(annotation, "argsOnly") && Annotations.number(annotation, "index", -1) < 0
+				&& Annotations.strings(annotation, "name").isEmpty();
 	}
 
 	private static AnnotationNode sugar(MethodNode handler, int parameter) {
@@ -94,12 +95,18 @@ final class PointNotes {
 	 * @param picked null where that can't be told
 	 */
 	void point(String mixin, MethodNode handler, MethodNode method, int index, AnnotationNode at, List<AbstractInsnNode> picked) {
+		if (picked != null) named(mixin, handler, method, index, picked);
 		String value = Annotations.string(at, "value", "").replaceFirst(":(FIRST|LAST|ONE|ALL)$", "");
-		// The start of a method is the start of it, whatever is there.
-		if (value.equals("HEAD") || value.equals("CTOR_HEAD")) return;
+		// The start of a method is the start of it, whatever is there, as is its end; and what is run at every way out still is.
+		if (value.equals("HEAD") || value.equals("CTOR_HEAD") || picked != null && isEnd(value, at, method, picked)) return;
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
 		if (value.equals("LOAD") || value.equals("STORE")) {
-			put(key, Kind.VARIABLES, variables(method, handler, value.equals("LOAD")), null);
+			AnnotationNode injector = InjectorType.annotation(handler);
+			List<String> names = injector == null ? List.of() : Annotations.strings(injector, "name");
+			List<Integer> found = variables(method, handler, value.equals("LOAD"), names);
+			boolean every = !names.isEmpty() && Annotations.number(at, "ordinal", -1) < 0;
+			if (every) put(key, Kind.NAMED, found.isEmpty() ? List.of(-1) : List.of(), null);
+			else put(key, Kind.VARIABLES, found, null);
 		} else if (picked == null) {
 			put(key, Kind.WHOLE, List.of(), null);
 		} else {
@@ -116,14 +123,65 @@ final class PointNotes {
 		}
 	}
 
-	/** The loads or stores an ordinal may count: of the handler's type, where it says one, as far as the variables are named. */
-	private List<Integer> variables(MethodNode method, MethodNode handler, boolean load) {
+	/** Where the variables that a handler takes by their names aren't there. */
+	private void named(String mixin, MethodNode handler, MethodNode method, int index, List<AbstractInsnNode> picked) {
+		Type[] parameters = Type.getArgumentTypes(handler.desc);
+		for (int i = 0; i < parameters.length; i++) {
+			AnnotationNode local = sugar(handler, i);
+			List<String> names = local == null ? List.of() : Annotations.strings(local, "name");
+			if (names.isEmpty()) continue;
+			String type = variable(parameters[i]);
+			List<Integer> missing = new ArrayList<>();
+			for (AbstractInsnNode insn : picked) {
+				if (!isThere(method, places(method).get(insn), names, type)) missing.add(places(method).get(insn));
+			}
+			// Each parameter at each point has a number of its own, apart from those of the points and of the handler.
+			put(new Key(mixin, handler.name + handler.desc, method.name + method.desc, (index + 1) * 1000 + i), Kind.NAMED, missing, null);
+		}
+	}
+
+	private boolean isThere(MethodNode method, int place, List<String> names, String type) {
+		if (method.localVariables == null) return false;
+		budget.spend(1L + method.localVariables.size());
+		for (LocalVariableNode variable : method.localVariables) {
+			if (names.contains(variable.name) && (type == null || type.equals(variable.desc)) && place >= place(method, variable.start)
+					&& place < place(method, variable.end)) return true;
+		}
+		return false;
+	}
+
+	/** The number of the instruction a label stands before. */
+	private int place(MethodNode method, AbstractInsnNode label) {
+		for (AbstractInsnNode insn = label; insn != null; insn = insn.getNext()) {
+			if (insn.getOpcode() >= 0) return places(method).get(insn);
+		}
+		return Integer.MAX_VALUE;
+	}
+
+	private boolean isEnd(String value, AnnotationNode at, MethodNode method, List<AbstractInsnNode> picked) {
+		boolean isTail = value.equals("TAIL");
+		if (!isTail && !value.equals("RETURN") || Annotations.constant(at, "shift", "NONE").equals("BY")) return false;
+		List<AbstractInsnNode> returns = new ArrayList<>();
+		for (AbstractInsnNode insn : places(method).keySet()) {
+			if (insn.getOpcode() >= Opcodes.IRETURN && insn.getOpcode() <= Opcodes.RETURN) returns.add(insn);
+		}
+		if (isTail) return picked.size() == 1 && returns.stream().allMatch(insn -> places(method).get(insn) <= places(method).get(picked.get(0)));
+		return Annotations.number(at, "ordinal", -1) < 0 && picked.size() == returns.size();
+	}
+
+	/**
+	 * The loads or stores an ordinal may count: of the handler's type, where it says one, as far as the variables are named.
+	 *
+	 * @param names those of the variables that count, or none for all
+	 */
+	private List<Integer> variables(MethodNode method, MethodNode handler, boolean load, List<String> names) {
 		Type type = Type.getReturnType(handler.desc);
 		int first = load ? Opcodes.ILOAD : Opcodes.ISTORE;
 		int only = type.getSort() == Type.VOID ? -1 : type.getOpcode(first);
 		List<Integer> found = new ArrayList<>();
 		places(method).forEach((insn, place) -> {
 			if (!(insn instanceof VarInsnNode variable) || insn.getOpcode() < first || insn.getOpcode() > first + Opcodes.ALOAD - Opcodes.ILOAD) return;
+			if (!names.isEmpty() && !isNamed(method, variable.var, names)) return;
 			if (only < 0 || insn.getOpcode() == only && mayBe(method, variable.var, type.getDescriptor())) found.add(place);
 		});
 		found.sort(null);
@@ -140,6 +198,10 @@ final class PointNotes {
 			named = true;
 		}
 		return !named;
+	}
+
+	private static boolean isNamed(MethodNode method, int slot, List<String> names) {
+		return method.localVariables != null && method.localVariables.stream().anyMatch(one -> one.index == slot && names.contains(one.name));
 	}
 
 	private Map<AbstractInsnNode, Integer> places(MethodNode method) {

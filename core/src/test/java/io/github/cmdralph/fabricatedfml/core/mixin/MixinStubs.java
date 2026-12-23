@@ -48,7 +48,7 @@ final class MixinStubs {
 				"String[] method(); At at(); Slice slice() default @Slice; int index() default -1; " + COUNTS));
 		sources.add(annotation(INJECTION, "ModifyArgs", "String[] method(); At at(); Slice slice() default @Slice; " + COUNTS));
 		sources.add(annotation(INJECTION, "ModifyVariable", "String[] method(); At at(); Slice slice() default @Slice; "
-				+ "int ordinal() default -1; boolean argsOnly() default false; " + COUNTS));
+				+ "int ordinal() default -1; String[] name() default {}; boolean argsOnly() default false; " + COUNTS));
 		sources.add(annotation(INJECTION, "ModifyConstant",
 				"String[] method(); Constant[] constant() default {}; Slice[] slice() default {}; " + COUNTS));
 		sources.add("package " + INJECTION + ".callback; public class CallbackInfo {}");
@@ -64,7 +64,8 @@ final class MixinStubs {
 		sources.add(extras("injector.wrapoperation", "WrapOperation"));
 		sources.add(annotation(EXTRAS + ".injector.wrapmethod", "WrapMethod", "String[] method(); " + COUNTS));
 		sources.add("package " + EXTRAS + ".injector.wrapoperation; public interface Operation<R> { R call(Object... args); }");
-		sources.add(annotation(EXTRAS + ".sugar", "Local", "boolean argsOnly() default false; int ordinal() default -1; int index() default -1;"));
+		sources.add(annotation(EXTRAS + ".sugar", "Local", "boolean argsOnly() default false; int ordinal() default -1; int index() default -1; "
+				+ "String[] name() default {};"));
 		return sources;
 	}
 

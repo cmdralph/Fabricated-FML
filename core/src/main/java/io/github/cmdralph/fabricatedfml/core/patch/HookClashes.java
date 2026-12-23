@@ -3,7 +3,9 @@ package io.github.cmdralph.fabricatedfml.core.patch;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,10 +22,14 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -204,21 +210,64 @@ public final class HookClashes {
 		}
 		if (was == null || now == null) return "it would go into other methods";
 		boolean same = switch (point.kind()) {
-			case PICKED -> games(before, was.positions()).equals(games(after, now.positions()));
+			case PICKED -> isSame(base.form().patcher().method(key.method()), before, was.positions(), other.form().patcher().method(key.method()), after,
+					now.positions());
 			case VARIABLES -> at(before, was.positions()).equals(at(after, now.positions()));
 			case LOCAL -> variables(base.form().patcher().method(key.method()), point.type())
 					.containsAll(variables(other.form().patcher().method(key.method()), point.type()));
+			case NAMED -> !was.positions().isEmpty() || now.positions().isEmpty();
 			case WHOLE -> true;
 		};
 		if (same) return null;
-		return point.kind() == MixinProbe.Kind.LOCAL ? "another variable of the type it looks for would be in " + key.method()
-				: "it would pick other instructions of " + key.method();
+		return switch (point.kind()) {
+			case LOCAL -> "another variable of the type it looks for would be in " + key.method();
+			case NAMED -> "a variable it takes by its name wouldn't be there in " + key.method();
+			default -> "it would pick other instructions of " + key.method();
+		};
 	}
 
 	private static List<String> at(List<String> origins, List<Integer> positions) {
 		List<String> picked = new ArrayList<>();
 		for (int position : positions) picked.add(position >= 0 && position < origins.size() ? origins.get(position) : null);
 		return picked;
+	}
+
+	/**
+	 * Whether the game's instructions are still picked. Where the platform rewrote the code around one, the game's is gone and
+	 * one just like it is picked in its place, of as many as there were; one that is still there but no longer picked is
+	 * something else.
+	 */
+	private static boolean isSame(MethodNode method, List<String> before, List<Integer> was, MethodNode hooked, List<String> after, List<Integer> now) {
+		Set<String> gone = games(before, was);
+		Set<String> still = games(after, now);
+		if (!gone.containsAll(still)) return false;
+		gone.removeAll(still);
+		if (gone.isEmpty()) return true;
+		if (method == null || hooked == null || gone.stream().anyMatch(after::contains)) return false;
+		List<String> games = Recipe.code(method).stream().map(HookClashes::text).toList();
+		List<String> platforms = Recipe.code(hooked).stream().map(HookClashes::text).toList();
+		List<String> lost = new ArrayList<>();
+		List<String> brought = new ArrayList<>();
+		for (int position : new TreeSet<>(was)) {
+			if (position >= 0 && position < before.size() && gone.contains(before.get(position))) lost.add(games.get(position));
+		}
+		for (int position : new TreeSet<>(now)) {
+			if (position >= 0 && position < after.size() && after.get(position) == null) brought.add(platforms.get(position));
+		}
+		return brought.equals(lost)
+				&& lost.stream().allMatch(text -> Collections.frequency(games, text) == Collections.frequency(platforms, text));
+	}
+
+	/** What an instruction does, whatever variables and labels it names. */
+	private static String text(AbstractInsnNode insn) {
+		String operands = "";
+		if (insn instanceof MethodInsnNode call) operands = call.owner + "." + call.name + call.desc;
+		else if (insn instanceof FieldInsnNode field) operands = field.owner + "." + field.name + ":" + field.desc;
+		else if (insn instanceof TypeInsnNode type) operands = type.desc;
+		else if (insn instanceof LdcInsnNode constant) operands = constant.cst.getClass().getName() + " " + constant.cst;
+		else if (insn instanceof IntInsnNode number) operands = String.valueOf(number.operand);
+		else if (insn instanceof InvokeDynamicInsnNode dynamic) operands = dynamic.name + dynamic.desc + Arrays.toString(dynamic.bsmArgs);
+		return insn.getOpcode() + " " + operands;
 	}
 
 	/** The game's instructions among those picked; what the platform brings may be picked besides them. */

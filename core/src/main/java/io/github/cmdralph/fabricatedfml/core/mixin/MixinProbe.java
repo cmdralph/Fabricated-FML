@@ -29,7 +29,9 @@ public final class MixinProbe {
 		/** All loads or stores of a kind, which an ordinal counts. */
 		VARIABLES,
 		/** A local variable that is found by its type. */
-		LOCAL
+		LOCAL,
+		/** A local variable that is found by its name: the places where there is none. */
+		NAMED
 	}
 
 	/**

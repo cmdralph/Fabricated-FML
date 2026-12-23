@@ -37,9 +37,13 @@ class HookClashesTest {
 				public void tick() { step("a"); step("b"); }
 				public void save() { step("save"); }
 				public void move() { int speed = 1; use(speed); }
+				public void turn() { int speed = 1; use(speed); }
 				public void spawn() { Runnable r = () -> step("spawn"); r.run(); }
 				public void left() { step("left"); }
 				public void right() { step("right"); }
+				public boolean same(int key) { return key == 1; }
+				public void press(int key) { if (allows(key)) { use(key); } }
+				public boolean allows(int key) { return true; }
 				public void rest() { step("rest"); }
 				public void step(String what) { }
 				public void use(int what) { }
@@ -52,9 +56,13 @@ class HookClashesTest {
 				public void tick() { step("first"); step("a"); step("b"); }
 				public void save() { use(0); step("save"); }
 				public void move() { int speed = 1; int extra = 2; use(speed); use(extra); }
+				public void turn() { step("turned"); }
 				public void spawn() { step("spawned"); }
 				public void left() { step("left"); step("also"); }
 				public void right() { step("right"); step("also"); }
+				public boolean same(int key) { if (key > 5) { step("many"); return key % 2 == 0; } return key < 0 || key == 1; }
+				public void press(int key) { if (key == 7 || allows(key) || key == 9) { use(key); } }
+				public boolean allows(int key) { return true; }
 				public void rest() { step("rest"); }
 				public void added() { use(1); }
 				public void step(String what) { }
@@ -62,7 +70,8 @@ class HookClashesTest {
 			}
 			""");
 
-	private static final List<String> HOOKED = List.of("tick()V", "save()V", "move()V", "spawn()V", "left()V", "right()V", "added()V");
+	private static final List<String> HOOKED = List.of("tick()V", "save()V", "move()V", "turn()V", "spawn()V", "left()V", "right()V", "same(I)Z",
+			"press(I)V", "added()V");
 
 	private static final String STEP = "target = \"Lgame/World;step(Ljava/lang/String;)V\"";
 
@@ -130,6 +139,16 @@ class HookClashesTest {
 	}
 
 	@Test
+	void whatThePlatformRewroteIsPickedInItsNewForm() throws IOException {
+		String returning = "@ModifyReturnValue(method = \"same\", at = @At(value = \"RETURN\"%s)) private boolean at(boolean same) { return same; }";
+		assertEquals(Map.of(), clashes(mod("returns", returning.formatted(""))));
+		assertClash(clashes(mod("first", returning.formatted(", ordinal = 0"))), "same(I)Z", "it would pick other instructions");
+		String calling = "@WrapOperation(method = \"press\", at = @At(value = \"INVOKE\", target = \"Lgame/World;allows(I)Z\")) "
+				+ "private boolean at(World world, int key, Operation<Boolean> original) { return original.call(world, key); }";
+		assertEquals(Map.of(), clashes(mod("call", calling)));
+	}
+
+	@Test
 	void aCallThatIsGone() throws IOException {
 		Map<String, String> found = clashes(mod("m", inject("\"spawn\"", "@At(value = \"INVOKE\", target = \"Ljava/lang/Runnable;run()V\")")));
 		assertClash(found, "spawn()V", "finds 0");
@@ -158,6 +177,17 @@ class HookClashesTest {
 		assertClash(clashes(mod("m", taking.formatted(" int"))), "move()V", "another variable");
 		assertEquals(Map.of(), clashes(mod("other", taking.formatted(" String"))));
 		assertEquals(Map.of(), clashes(mod("placed", taking.formatted("(index = 1) int"))));
+	}
+
+	@Test
+	void aLocalThatIsFoundByItsName() throws IOException {
+		String taking = "@Inject(method = \"%s\", at = @At(\"RETURN\")) private void at(CallbackInfo info, "
+				+ "@com.llamalad7.mixinextras.sugar.Local(name = \"speed\") int value) { }";
+		assertEquals(Map.of(), clashes(mod("m", taking.formatted("move"))));
+		assertClash(clashes(mod("gone", taking.formatted("turn"))), "turn()V", "a variable it takes by its name");
+		String changing = "@ModifyVariable(method = \"%s\", at = @At(\"STORE\"), name = \"speed\") private int at(int speed) { return speed; }";
+		assertEquals(Map.of(), clashes(mod("m", changing.formatted("move"))));
+		assertClash(clashes(mod("gone", changing.formatted("turn"))), "turn()V", "finds 0");
 	}
 
 	@Test
