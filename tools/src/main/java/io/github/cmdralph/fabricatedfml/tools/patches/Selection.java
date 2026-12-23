@@ -26,8 +26,8 @@ import io.github.cmdralph.fabricatedfml.tools.References;
 
 /**
  * Which methods of one of the game's classes need a recipe. One that both games have needs one when its code differs and
- * the patch touched it or it uses something the game lacks; other differences come from compiling again. One only the
- * patched class has needs one when the added members don't bring it.
+ * the patch touched it, it uses something the game lacks or it asks a getter that the platform fills; other differences come
+ * from compiling again. One only the patched class has needs one when the added members don't bring it.
  */
 final class Selection {
 	enum Kind {
@@ -165,8 +165,8 @@ final class Selection {
 	}
 
 	/**
-	 * Whether a method and its lambdas name something the game doesn't have. A lambda's own name doesn't count: the two
-	 * compilers name them differently, and what is in its body is looked at here as well.
+	 * Whether a method and its lambdas name something the game doesn't have, or has in another way. A lambda's own name
+	 * doesn't count: the two compilers name them differently, and what is in its body is looked at here as well.
 	 */
 	private boolean lacks(List<MethodNode> code) {
 		Set<String> lambdas = code.stream().skip(1).map(lambda -> lambda.name + lambda.desc).collect(Collectors.toSet());
@@ -186,6 +186,7 @@ final class Selection {
 		if (name == null) return false;
 		boolean method = reference.desc().startsWith("(");
 		String member = name + (method ? "" : ":") + reference.desc();
+		if (method && games.platform().getters.contains(owner + "." + member)) return true;
 		if (name.equals("<init>")) return !info.methods().containsKey(member);
 		ClassIndex.Resolution resolution = method ? games.vanilla().resolveMethod(owner, member) : games.vanilla().resolveField(owner, member);
 		if (resolution != ClassIndex.Resolution.UNKNOWN) return resolution == ClassIndex.Resolution.MISSING;

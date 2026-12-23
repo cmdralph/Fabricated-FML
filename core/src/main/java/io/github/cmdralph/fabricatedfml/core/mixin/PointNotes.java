@@ -9,6 +9,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -133,29 +134,40 @@ final class PointNotes {
 			String type = variable(parameters[i]);
 			List<Integer> missing = new ArrayList<>();
 			for (AbstractInsnNode insn : picked) {
-				if (!isThere(method, places(method).get(insn), names, type)) missing.add(places(method).get(insn));
+				if (!isThere(method, insn, names, type)) missing.add(places(method).get(insn));
 			}
 			// Each parameter at each point has a number of its own, apart from those of the points and of the handler.
 			put(new Key(mixin, handler.name + handler.desc, method.name + method.desc, (index + 1) * 1000 + i), Kind.NAMED, missing, null);
 		}
 	}
 
-	private boolean isThere(MethodNode method, int place, List<String> names, String type) {
+	private boolean isThere(MethodNode method, AbstractInsnNode insn, List<String> names, String type) {
 		if (method.localVariables == null) return false;
 		budget.spend(1L + method.localVariables.size());
 		for (LocalVariableNode variable : method.localVariables) {
-			if (names.contains(variable.name) && (type == null || type.equals(variable.desc)) && place >= place(method, variable.start)
-					&& place < place(method, variable.end)) return true;
+			if (!names.contains(variable.name) || type != null && !type.equals(variable.desc)) continue;
+			int asked = asked(method, insn, variable.index);
+			if (method.instructions.indexOf(variable.start) <= asked && asked < method.instructions.indexOf(variable.end)) return true;
 		}
 		return false;
 	}
 
-	/** The number of the instruction a label stands before. */
-	private int place(MethodNode method, AbstractInsnNode label) {
-		for (AbstractInsnNode insn = label; insn != null; insn = insn.getNext()) {
-			if (insn.getOpcode() >= 0) return places(method).get(insn);
+	/**
+	 * Where Mixin asks for the name of the variable in a slot: it goes through the method up to the instruction, and asks anew at
+	 * each frame, at each load of the slot and behind each store.
+	 */
+	private int asked(MethodNode method, AbstractInsnNode insn, int slot) {
+		int steps = 1;
+		int asked = method.instructions.indexOf(insn);
+		for (AbstractInsnNode at = insn; at != null; at = at.getPrevious(), steps++) {
+			boolean isStore = at.getOpcode() >= Opcodes.ISTORE && at.getOpcode() <= Opcodes.ASTORE;
+			if (at instanceof FrameNode || at instanceof VarInsnNode variable && variable.var == slot && !(isStore && at == insn)) {
+				asked = method.instructions.indexOf(isStore ? at.getNext() : at);
+				break;
+			}
 		}
-		return Integer.MAX_VALUE;
+		budget.spend(steps);
+		return asked;
 	}
 
 	private boolean isEnd(String value, AnnotationNode at, MethodNode method, List<AbstractInsnNode> picked) {

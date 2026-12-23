@@ -39,6 +39,7 @@ public final class Recipe {
 	private final Function<String, Original> game;
 	private final Map<String, Source> sources = new HashMap<>();
 	private final InsnList out = new InsnList();
+	private final LabelNode head = new LabelNode();
 	private int line = -1;
 
 	private Recipe(MethodNode recipe, Function<String, Original> game) {
@@ -83,6 +84,7 @@ public final class Recipe {
 		for (AbstractInsnNode insn : recipe.instructions) {
 			if (insn instanceof LabelNode label) labels.put(label, new LabelNode());
 		}
+		out.add(head);
 		for (AbstractInsnNode insn : recipe.instructions) {
 			if (insn instanceof InvokeDynamicInsnNode dynamic && isCopy(dynamic)) {
 				source((String) dynamic.bsmArgs[0]).copy((Integer) dynamic.bsmArgs[1], (Integer) dynamic.bsmArgs[2]);
@@ -222,22 +224,28 @@ public final class Recipe {
 					copied.add(i);
 					used |= uses(code.get(i), variable.index);
 				}
-				used |= first == 0 || before.containsKey(first - 1) && uses(code.get(first - 1), variable.index);
-				if (used) stretches(variable, copied, variables);
+				boolean stored = first > 0 && before.containsKey(first - 1) && uses(code.get(first - 1), variable.index);
+				used |= first == 0 || stored;
+				if (used) stretches(variable, copied, first == 0 ? head : stored ? after.get(first - 1) : null, variables);
 			}
 		}
 
 		/**
 		 * A variable over the copies of the instructions it covers, in one stretch for as long as they follow one another as
 		 * in the game. A recipe may copy pieces in another order, and one stretch over all could then end before it starts.
+		 *
+		 * @param known from where on the variable has its value, or null. What the platform puts between there and the first copy
+		 *              belongs to the first stretch: Mixin asks for a variable's name where it was last loaded, stored or in a frame.
 		 */
-		private void stretches(LocalVariableNode variable, List<Integer> copied, List<LocalVariableNode> variables) {
+		private void stretches(LocalVariableNode variable, List<Integer> copied, LabelNode known, List<LocalVariableNode> variables) {
 			copied.sort(Comparator.comparingInt(i -> out.indexOf(before.get(i))));
 			int from = 0;
 			for (int next = 1; next <= copied.size(); next++) {
 				if (next < copied.size() && copied.get(next) > copied.get(next - 1)) continue;
-				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, before.get(copied.get(from)),
-						after.get(copied.get(next - 1)), variable.index));
+				LabelNode start = before.get(copied.get(from));
+				if (from == 0 && known != null && out.indexOf(known) < out.indexOf(start)) start = known;
+				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, start, after.get(copied.get(next - 1)),
+						variable.index));
 				from = next;
 			}
 		}

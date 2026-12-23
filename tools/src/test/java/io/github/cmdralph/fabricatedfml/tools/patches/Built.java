@@ -37,6 +37,7 @@ final class Built {
 	private final Set<String> unpatched = new TreeSet<>();
 	private final Map<String, Map<String, List<String>>> members = new TreeMap<>();
 	private final List<Map<String, String>> byHand = new ArrayList<>();
+	private final Map<String, byte[]> nested = new TreeMap<>();
 	private String rules = "";
 
 	private Games games;
@@ -48,6 +49,12 @@ final class Built {
 
 	Built add(String name, String source) {
 		fixtures.add(name, source);
+		return this;
+	}
+
+	/** A jar inside the platform's. */
+	Built nested(String name, byte[] jar) {
+		nested.put("META-INF/jarjar/" + name, jar);
 		return this;
 	}
 
@@ -87,6 +94,7 @@ final class Built {
 	Built build(Path folder) throws Exception {
 		Path patches = sources(folder);
 		Map<String, byte[]> neoforge = Fixtures.platformJar(patched, "", "{}");
+		neoforge.putAll(nested);
 		Set<String> own = new TreeSet<>();
 		byHand.forEach(entry -> own.add(entry.get("key")));
 		// Each of the build's two programs reads the rules anew.
@@ -116,6 +124,7 @@ final class Built {
 	Built generate(Path folder) throws Exception {
 		Path patches = sources(folder);
 		Map<String, byte[]> neoforge = Fixtures.platformJar(patched, "", "{}");
+		neoforge.putAll(nested);
 		HookRules parsed = HookRules.parse(rules, "26.3");
 		Platform platform = platform(neoforge, patches, parsed);
 		List<Map<String, Object>> classes = new ArrayList<>();
