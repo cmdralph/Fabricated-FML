@@ -1,0 +1,4 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:never"}],
+  "neoforge:value": {"criteria": {"never": {"trigger": "minecraft:impossible"}}}
+}

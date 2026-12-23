@@ -100,7 +100,7 @@
       "net/neoforged/neoforge/client/event/sound/PlayStreamingSourceEvent",
       "getStream(Lnet/minecraft/client/sounds/SoundBufferLibrary;Lnet/minecraft/client/resources/sounds/Sound;Z)Ljava/util/concurrent/CompletableFuture;"
     ]},
-    {"id": "movement", "configs": ["fabricated-fml.movement.mixins.json"], "triggers": [
+    {"id": "input", "configs": ["fabricated-fml.input.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/MovementInputUpdateEvent",
       "net/neoforged/neoforge/common/NeoForgeMod.CREATIVE_FLIGHT",
       "net/neoforged/neoforge/fluids/FluidType"
@@ -112,6 +112,49 @@
     {"id": "creative-tabs", "configs": ["fabricated-fml.creativetabs.mixins.json"], "triggers": [
       "net/minecraft/world/item/CreativeModeTab$Builder.withSearchBar",
       "net/minecraft/world/item/CreativeModeTab$Builder.withScrollBarSpriteLocation"
+    ]},
+    {"id": "enchanting", "configs": ["fabricated-fml.enchanting.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/AnvilUpdateEvent",
+      "supportsEnchantment(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z",
+      "createResultInternal()V"
+    ]},
+    {"id": "brewing", "configs": ["fabricated-fml.brewing.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/brewing/PotionBrewEvent",
+      "net/neoforged/neoforge/event/brewing/PotionBrewEvent$Pre",
+      "net/neoforged/neoforge/event/brewing/PotionBrewEvent$Post"
+    ]},
+    {"id": "sleeping", "configs": ["fabricated-fml.sleeping.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/player/CanPlayerSleepEvent",
+      "isBed(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;)Z",
+      "setBedOccupied(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V",
+      "getBedDirection(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"
+    ]},
+    {"id": "effects", "configs": ["fabricated-fml.effects.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent",
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Applicable",
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Remove"
+    ]},
+    {"id": "containers", "configs": ["fabricated-fml.containers.mixins.json"], "triggers": [
+      "setItem(ILnet/minecraft/world/item/ItemStack;Z)V"
+    ]},
+    {"id": "movement", "configs": ["fabricated-fml.movement.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/fluids/FluidType",
+      "net/neoforged/neoforge/common/NeoForgeMod.GLIDING_FLIGHT",
+      "net/neoforged/neoforge/common/ItemAbilities.FISHING_ROD_CAST",
+      "canStartSwimming()Z",
+      "canSwimInFluidType(Lnet/neoforged/neoforge/fluids/FluidType;)Z",
+      "canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z",
+      "canBoatInFluid(Lnet/minecraft/core/Holder;)Z",
+      "net/neoforged/neoforge/fluids/ExtendedFluidProperties$Builder"
+    ]},
+    {"id": "chunk", "configs": ["fabricated-fml.chunk.mixins.json"], "triggers": [
+      "net/minecraft/world/level/block/entity/BlockEntity",
+      "net/minecraft/world/level/block/state/BlockBehaviour$Properties.air",
+      "isEmpty(Lnet/minecraft/world/level/block/state/BlockState;)Z",
+      "net/neoforged/neoforge/common/world/PieceBeardifierModifier"
+    ]},
+    {"id": "picking", "configs": ["fabricated-fml.picking.mixins.json"], "triggers": [
+      "getCloneItemStack(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;ZLnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/item/ItemStack;"
     ]}
   ]
 }

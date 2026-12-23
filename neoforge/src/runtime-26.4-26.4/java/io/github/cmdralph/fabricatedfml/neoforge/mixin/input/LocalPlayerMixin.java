@@ -1,4 +1,4 @@
-package io.github.cmdralph.fabricatedfml.neoforge.mixin.movement;
+package io.github.cmdralph.fabricatedfml.neoforge.mixin.input;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;

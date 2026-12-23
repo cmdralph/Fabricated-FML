@@ -3,7 +3,11 @@
   "minVersion": "0.8.7",
   "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.movement",
   "compatibilityLevel": "JAVA_21",
-  "client": ["LocalPlayerMixin"],
+  "mixins": [
+    "AbstractBoatMixin",
+    "FishingHookMixin",
+    "GlidingMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

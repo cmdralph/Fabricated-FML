@@ -54,6 +54,8 @@ public final class FfmlTest {
 		DrownCheck.register(modBus);
 		BowCheck.register(modBus);
 		ItemProbe.register(modBus);
+		WorldCheck.register(modBus);
+		LivingCheck.register(modBus);
 		if (FMLEnvironment.getDist().isClient()) {
 			KeyCheck.register(modBus);
 			CommandCheck.register();

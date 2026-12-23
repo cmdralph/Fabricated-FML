@@ -19,7 +19,9 @@ import smoke  # noqa: E402
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
 # What both sides check, and what only a server does.
 SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "tags")
-SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning", "blocks", "drown", "bows", "owner", "worldgen")
+SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning", "blocks", "drown", "bows", "owner",
+                                 "worldgen", "anvil", "enchant", "brewing", "remainder", "containers", "chunk", "structure",
+                                 "wrapped", "sleeping", "effects", "swimming", "gliding", "boat", "fishing", "picking")
 CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "transition", "button", "payload", "channel", "config",
                                  "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
                                  "screen", "pip", "sound", "input", "digging", "search", "model")

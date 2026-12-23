@@ -19,7 +19,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod's private mixin method that isn't `@Unique` and has the name of a default method of NeoForge's still hides it.
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
-- `PieceBeardifierModifier` is not asked (26.3, 26.4). Sprite sources get no additional metadata types.
+- Sprite sources get no additional metadata types.
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
 
 ## Blocks, items and entities
@@ -29,6 +29,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - Hoppers prefer a container entity to a block that only has a capability. While a mod with item capabilities is installed, an idle hopper
   makes one more search for entities.
 - Fluid types: no `LivingBreatheEvent` or `LivingDrownEvent` for an eye in a fluid that only a Fabric mod's tag makes one to drown in.
+- NeoForge's gliding attribute can make a player glide, but taking it away doesn't keep one with an elytra on the ground
+  (26.2 to 26.4).
 - Particles of sprinting and landing don't get NeoForge's block position. On 26.3 only the particles are skipped after a block's own
   landing effects, where NeoForge returns.
 
@@ -52,7 +54,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 
 ## Elsewhere
 - NeoForge's console (JLine) is not used on servers.
-- The text of the watchdog's message, conditions in the `neoforge:value` wrapper form.
+- The text of the watchdog's message, which shows the stacks of threads as the game prints them.
 - The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
 
 ## Damaged and crafted jars

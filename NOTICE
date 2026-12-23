@@ -20,8 +20,9 @@ NeoForge (LGPL-2.1-only), https://github.com/neoforged/NeoForge
   The universal jar of each version in ci/versions.json, as published, in META-INF/fabricated-fml/runtime.jar. Left out or
   redirected there: what neoforge/runtime.rules says. What NeoForge's source patches add to Minecraft and change in its
   methods is compiled into recipes there, which refer to Minecraft's own code and don't hold it. The mixins in
-  neoforge/src/runtime*/java/io/github/cmdralph/fabricatedfml/neoforge/mixin and the constructors in written/
-  beside it do what those patches do and are adapted from them where they aren't rewritten.
+  neoforge/src/runtime*/java/io/github/cmdralph/fabricatedfml/neoforge/mixin, what they call in the
+  folders above and the constructors in written/ beside it do what those patches do and are adapted from them where they
+  aren't rewritten.
 FancyModLoader (LGPL-2.1-only), https://github.com/neoforged/FancyModLoader
   The loader jar of each version, in the same place and way. neoforge/src/runtime/java/net/neoforged/fml/loading/FMLLoader
   and BuiltInLanguageLoader replace the classes of the same name and are adapted from them.
