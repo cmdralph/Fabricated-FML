@@ -230,6 +230,8 @@ game net/minecraft/client/renderer/block/model/BlockStateModelWrapper#update(Lne
 # its screens for a change of dimension are not shown.
 game net/minecraft/client/multiplayer/ClientPacketListener#handleRespawn(Lnet/minecraft/network/protocol/game/ClientboundRespawnPacket;)V
 
+# Fabric API takes the level it unloads by name here. Our MinecraftServerUnloadMixin posts NeoForge's event.
+game [26.1-26.1] net/minecraft/server/MinecraftServer#stopServer()V
 
 # The same for the server's players, commands and watchdog.
 game net/minecraft/server/dedicated/ServerWatchdog#createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;
