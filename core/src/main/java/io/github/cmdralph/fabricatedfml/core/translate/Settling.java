@@ -53,7 +53,7 @@ public final class Settling {
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
 	/** What was found wrong with the others, but for what the rules about their descriptions say. */
 	private final Map<Candidate, String> faults = new LinkedHashMap<>();
-	/** Those of them that took too much, which may have been due to others. */
+	/** Those that ever took too much, which may have been due to others. */
 	private final Set<Candidate> exhausted = new HashSet<>();
 	/** Found at fault before all had to begin again: what is there without them is found first. */
 	private final Set<Candidate> suspects = new HashSet<>();
@@ -283,7 +283,6 @@ public final class Settling {
 			if (!lost.isEmpty()) throw new Changed(lost);
 			for (Translated one : result) {
 				if (one.ranOut()) exhausted.add(one.mod().candidate());
-				else exhausted.remove(one.mod().candidate());
 				if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), reason(one));
 			}
 		}
