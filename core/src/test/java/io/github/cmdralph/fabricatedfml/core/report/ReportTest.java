@@ -53,6 +53,23 @@ class ReportTest {
 	}
 
 	@Test
+	void aModThatTurnsOutNotToLoadIsListedAsDisabledOnce() {
+		Report report = new Report().mod(Status.UNPROVEN, "gears", "1.0", "gears.jar", List.of("it uses reflection"))
+				.mod(Status.PASSED, "pipes", "2", "pipes.jar", List.of()).mod(Status.DISABLED, "off", "1", "off.jar", List.of("turned off"));
+		report.failed("gears", "it failed").failed("gears", "and again").failed("off", "not this").failed("unknown", "nor this");
+		assertEquals("""
+				1 mod loaded, 2 disabled
+
+				Translated: 0, from the cache: 0
+
+				Mods:
+				[DISABLED] gears 1.0 (gears.jar): it failed
+				[DISABLED] off 1 (off.jar): turned off
+				[LOADED] pipes 2 (pipes.jar)
+				""", report.render());
+	}
+
+	@Test
 	void modTextCannotForgeOrFloodLines() {
 		String forged = "x\n[LOADED] evil 1 (evil.jar)\r\u2028\u2029\u0085\u202E\uD800";
 		String text = new Report().header(forged, forged).warning(forged)

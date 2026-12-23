@@ -34,5 +34,8 @@ redirect net/minecraft/core/MappedRegistry.freeze()Lnet/minecraft/core/Registry;
 redirect net/neoforged/neoforgespi/language/IModLanguageLoader.loadMod(Lnet/neoforged/neoforgespi/language/IModInfo;Lnet/neoforged/neoforgespi/language/ModFileScanData;Ljava/lang/ModuleLayer;)Lnet/neoforged/fml/ModContainer; io/github/cmdralph/fabricatedfml/neoforge/LanguageLoaders.loadMod
 redirect net/neoforged/neoforgespi/language/IModLanguageLoader.validate(Lnet/neoforged/neoforgespi/locating/IModFile;Ljava/util/Collection;Lnet/neoforged/neoforgespi/IIssueReporting;)V io/github/cmdralph/fabricatedfml/neoforge/LanguageLoaders.validate
 
+# What it gives up on ends the launch; the report and the world guard are told which mods that was.
+redirect net/neoforged/fml/loading/progress/StartupNotificationManager.modLoaderMessage(Ljava/lang/String;)V io/github/cmdralph/fabricatedfml/neoforge/LoadingFailures.modLoaderMessage
+
 # Minecraft's reader takes no text components.
 redirect net/minecraft/locale/Language.loadFromJson(Ljava/io/InputStream;Ljava/util/function/BiConsumer;Ljava/util/function/BiConsumer;)V io/github/cmdralph/fabricatedfml/neoforge/Languages.loadFromJson

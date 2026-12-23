@@ -19,6 +19,7 @@ dependencies {
     compileOnly "org.ow2.asm:asm-tree:${asm_version}"
 
     testImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+    testImplementation "org.slf4j:slf4j-api:${slf4j_version}"
     testImplementation "org.ow2.asm:asm:${asm_version}"
     testImplementation "org.ow2.asm:asm-tree:${asm_version}"
     testImplementation platform("org.junit:junit-bom:${junit_version}")

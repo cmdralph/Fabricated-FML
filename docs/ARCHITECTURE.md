@@ -72,8 +72,11 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
 - Its packages get the version in its manifest, which Knot leaves out.
 - FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists. It catches
   nothing a jar's loader throws, so its calls of `loadMod` and `validate` go through ours, and a loader that can't be made, or
-  isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the world guard counts as
-  missing.
+  isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the report and the world
+  guard count as missing.
+- A `ModLoadingException` from a jar's loader is kept: it is how a mod's own failure ends the launch on NeoForge, in
+  `javafml` too. Whichever way NeoForge gives up on a mod while loading, the report and the world guard are told before the
+  launch ends (`LoadingFailures`).
 
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added

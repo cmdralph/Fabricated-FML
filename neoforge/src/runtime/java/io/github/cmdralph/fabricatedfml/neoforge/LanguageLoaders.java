@@ -8,8 +8,8 @@ import java.util.stream.Stream;
 
 import com.mojang.logging.LogUtils;
 import io.github.cmdralph.fabricatedfml.bridge.LanguageInstances;
+import io.github.cmdralph.fabricatedfml.bridge.LateFailures;
 import io.github.cmdralph.fabricatedfml.bridge.LaunchState;
-import io.github.cmdralph.fabricatedfml.bridge.WorldGuard;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModLoader;
@@ -28,6 +28,7 @@ import org.slf4j.Logger;
  * FML's two language loaders and those Fabricated-FML chose among the jars' own, instead of all that the class path lists:
  * two jars may bring the same language, and FML would not see one that a mod's jar lists. One of a jar's own that fails
  * costs only the mods written in it. FML's calls of {@code loadMod} and {@code validate} are redirected here for that.
+ * A {@link ModLoadingException} is how a mod's own failure ends the launch on NeoForge, and does so here.
  */
 public final class LanguageLoaders {
 	private static final Logger LOGGER = LogUtils.getLogger();
@@ -74,8 +75,14 @@ public final class LanguageLoaders {
 
 	public static ModContainer loadMod(IModLanguageLoader loader, IModInfo info, ModFileScanData scanData, ModuleLayer layer) {
 		if (isOwn(loader)) return loader.loadMod(info, scanData, layer);
-		return LanguageInstances.call(() -> Objects.requireNonNull(loader.loadMod(info, scanData, layer), "it gave no mod"), ModLoadingException.class,
-				problem -> without(info, loader.name(), problem));
+		try {
+			return LanguageInstances.call(() -> Objects.requireNonNull(loader.loadMod(info, scanData, layer), "it gave no mod"), ModLoadingException.class,
+					problem -> without(info, loader.name(), problem));
+		} catch (ModLoadingException e) {
+			// Its issues need not name the mod.
+			LoadingFailures.add(info, e);
+			throw e;
+		}
 	}
 
 	public static void validate(IModLanguageLoader loader, IModFile file, Collection<ModContainer> containers, IIssueReporting reporter) {
@@ -83,13 +90,18 @@ public final class LanguageLoaders {
 			loader.validate(file, containers, reporter);
 			return;
 		}
-		LanguageInstances.call(() -> {
-			loader.validate(file, containers, reporter);
-			return null;
-		}, ModLoadingException.class, problem -> {
-			LOGGER.error("The language loader {} failed to check {}", loader.name(), file.getFileName(), problem);
-			return null;
-		});
+		try {
+			LanguageInstances.call(() -> {
+				loader.validate(file, containers, reporter);
+				return null;
+			}, ModLoadingException.class, problem -> {
+				LOGGER.error("The language loader {} failed to check {}", loader.name(), file.getFileName(), problem);
+				return null;
+			});
+		} catch (ModLoadingException e) {
+			containers.forEach(container -> LoadingFailures.add(container.getModInfo(), e));
+			throw e;
+		}
 	}
 
 	/** FML's own fail the way they do on NeoForge. */
@@ -102,7 +114,7 @@ public final class LanguageLoaders {
 		String reason = "its language loader " + language + " failed: " + problem;
 		LOGGER.error("The mod {} isn't there: {}", info.getModId(), reason, problem);
 		ModLoader.addLoadingIssue(ModLoadingIssue.warning("fml.modloadingissue.technical_error", info.getModId() + " isn't there: " + reason));
-		WorldGuard.failed(info.getModId(), reason);
+		LateFailures.add(info.getModId(), reason);
 		return new ModContainer(info) {
 			@Override
 			public IEventBus getEventBus() {

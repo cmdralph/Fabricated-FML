@@ -31,7 +31,7 @@ public final class Report {
 		}
 	}
 
-	private record Line(String id, String file, String text, boolean loaded) {
+	private record Line(String id, String version, String file, String text, boolean loaded) {
 	}
 
 	private final List<String> header = new ArrayList<>();
@@ -56,7 +56,17 @@ public final class Report {
 		StringBuilder text = new StringBuilder("[").append(status.tag).append("] ").append(Lines.clean(id, MAX_NAME)).append(' ')
 				.append(Lines.clean(version, MAX_NAME)).append(" (").append(Lines.clean(file, MAX_NAME)).append(')');
 		if (!reasons.isEmpty()) text.append(": ").append(Lines.clean(String.join("; ", reasons), MAX_REASON));
-		mods.add(new Line(id, file, text.toString(), status != Status.DISABLED));
+		mods.add(new Line(id, version, file, text.toString(), status != Status.DISABLED));
+		return this;
+	}
+
+	/** A mod listed as loaded turned out not to be. A mod that isn't listed so stays as it is. */
+	public Report failed(String id, String reason) {
+		for (Line line : List.copyOf(mods)) {
+			if (!line.loaded() || !line.id().equals(id)) continue;
+			mods.remove(line);
+			mod(Status.DISABLED, id, line.version(), line.file(), List.of(reason));
+		}
 		return this;
 	}
 

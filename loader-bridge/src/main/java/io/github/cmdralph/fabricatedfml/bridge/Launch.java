@@ -266,6 +266,7 @@ final class Launch {
 		outcome.resolution().warnings().forEach(report::warning);
 		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);
 		report.write(loader.gameDir());
+		LateFailures.watch(report, loader.gameDir());
 	}
 
 	/** A jar's name is its author's to choose, and what it bundles may be named with characters that reorder a line. */
