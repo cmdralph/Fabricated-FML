@@ -572,6 +572,34 @@ class HooksTest {
 		assertEquals("client", entry.get("side"));
 	}
 
+	/** Mixin asks for a variable's name at each frame, and a mixin that takes one by it fails where the name comes later. */
+	@Test
+	void aVariableHasItsNameFromWhereItIsStored() throws Exception {
+		Built built = built().add("net/minecraft/Reload", """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Reload {
+					public static int reload(int start) {
+				+		for (int i = 0; i < 2; i++) start = Hook.larger(start, i);
+						int result = start * 3;
+				+		for (int i = 0; i < 2; i++) start = Hook.larger(start, i);
+						return use(result) + start;
+					}
+					static int use(int value) { return value; }
+				}
+				""").generate(folder);
+
+		assertEquals(400, built.call("net/minecraft/Reload", "reload", 5));
+		MethodNode reload = built.cooked("net/minecraft/Reload").methods.stream().filter(one -> one.name.equals("reload")).findFirst().orElseThrow();
+		LocalVariableNode result = reload.localVariables.stream().filter(one -> one.name.equals("result")).findFirst().orElseThrow();
+		List<AbstractInsnNode> before = Recipe.code(reload).stream()
+				.filter(insn -> reload.instructions.indexOf(insn) < reload.instructions.indexOf(result.start)).toList();
+		assertEquals(Opcodes.ISTORE, before.get(before.size() - 1).getOpcode());
+		assertEquals(result.index, ((VarInsnNode) before.get(before.size() - 1)).var);
+		LocalVariableNode start = reload.localVariables.stream().filter(one -> one.name.equals("start")).findFirst().orElseThrow();
+		assertTrue(reload.instructions.indexOf(start.start) < reload.instructions.indexOf(Recipe.code(reload).get(0)));
+	}
+
 	@Test
 	void variablesStayClearOfTheParametersOfAWiderMethod() throws Exception {
 		Built built = built().add("net/minecraft/Sums", """
