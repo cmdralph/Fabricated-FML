@@ -62,10 +62,10 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 		}
 		WatchedSource classes = new WatchedSource(game);
 		WatchedSource rest = new WatchedSource(others);
-		Map<String, Set<String>> brought = HookClashes.brought(mods, classes, patches, client);
+		Map<String, Set<String>> brought = HookClashes.brought(mods, classes, rest, patches, client);
 		Map<String, Map<String, String>> hidden = HiddenDefaults.find(mods, classes, rest, patches, client);
 		GamePatches ours = patches.without(brought).covering(hidden);
-		List<HookClashes.Clash> clashes = HookClashes.find(mods, classes, ours, client);
+		List<HookClashes.Clash> clashes = HookClashes.find(mods, classes, rest, ours, client);
 		ClassBytesSource patched = ours.over(classes, HookClashes.kept(clashes));
 		Map<String, List<String>> additions = InstalledMods.additions(mods, new ClassIndex(patched.or(rest)), client);
 		classes.check();

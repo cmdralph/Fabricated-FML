@@ -82,25 +82,35 @@ public final class HookClashes {
 		this.game = game;
 	}
 
+	/** As {@link #find(List, ClassBytesSource, ClassBytesSource, GamePatches, boolean)}, where all of it is in one source. */
+	public static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
+		return find(mods, game, ClassBytesSource.EMPTY, patches, client);
+	}
+
 	/**
 	 * @param mods the mods with their mixins
 	 * @param game the game's classes before any change of ours
+	 * @param rest the libraries and the mods, which may have what a mixin takes from outside the game, such as an interface:
+	 *             Mixin leaves out a mixin where that isn't there
 	 * @return each method once for each mod that keeps it the game's, and once each that stays for relying on one of those
 	 *         ({@link HookNeeds}), in a fixed order
 	 */
-	public static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
-		return find(mods, game, patches, client, MixinProbe.WORK);
+	static List<Clash> find(List<Installed> mods, ClassBytesSource game, ClassBytesSource rest, GamePatches patches, boolean client)
+			throws IOException {
+		return find(mods, game, rest, patches, client, MixinProbe.WORK);
 	}
 
 	/** @param work as {@link MixinProbe} takes it, for each mod */
-	static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client, long work) throws IOException {
+	static List<Clash> find(List<Installed> mods, ClassBytesSource game, ClassBytesSource rest, GamePatches patches, boolean client, long work)
+			throws IOException {
 		ClassBytesSource classes = game.memoised();
-		ClassBytesSource others = patches.over(classes, (type, method) -> false).memoised();
+		ClassBytesSource all = classes.or(rest).memoised();
+		ClassBytesSource others = patches.over(classes, (type, method) -> false).or(rest).memoised();
 		try {
 			// Each mod is looked at for itself, and there may be many.
 			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
 				try {
-					MixinProbe probe = new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work, mod.oldMixin());
+					MixinProbe probe = new MixinProbe(all, mod.mixinConfigs(), mod.files(), client, work, mod.oldMixin());
 					return of(mod, others, patches, probe, classes).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
@@ -115,12 +125,16 @@ public final class HookClashes {
 	/**
 	 * What the platform adds to classes and a mod's mixin writes into them too, by class. Mixin refuses to load such a class for
 	 * a config that asks for {@code @Overwrite}, and puts the mod's in the place of the platform's for any other.
+	 *
+	 * @param rest as {@link #find(List, ClassBytesSource, ClassBytesSource, GamePatches, boolean)} takes it
 	 */
-	static Map<String, Set<String>> brought(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
+	static Map<String, Set<String>> brought(List<Installed> mods, ClassBytesSource game, ClassBytesSource rest, GamePatches patches, boolean client)
+			throws IOException {
+		ClassBytesSource all = game.or(rest).memoised();
 		Map<String, Set<String>> brought = new TreeMap<>();
 		for (Installed mod : mods) {
 			if (mod.mixinConfigs().isEmpty()) continue;
-			MixinProbe probe = new MixinProbe(game, mod.mixinConfigs(), mod.files(), client, MixinProbe.WORK);
+			MixinProbe probe = new MixinProbe(all, mod.mixinConfigs(), mod.files(), client, MixinProbe.WORK);
 			for (String type : probe.targets()) {
 				if (!patches.membered().contains(type)) continue;
 				Set<String> both = new TreeSet<>(probe.writes(type));
