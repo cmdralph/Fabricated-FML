@@ -34,10 +34,25 @@ class LanguageInstancesTest {
 		}
 	}
 
+	public static class FullConstructor extends Kotlin {
+		public FullConstructor() {
+			throw new OutOfMemoryError();
+		}
+	}
+
 	public static class BrokenClass extends Kotlin {
 		private static final int FAILED = fail();
 
 		private static int fail() {
+			throw new IllegalStateException("no");
+		}
+	}
+
+	/** One that no other test loads: a class fails to initialize only once. */
+	public static class BrokenOnce extends Kotlin {
+		private static final int FAILED = fails();
+
+		private static int fails() {
 			throw new IllegalStateException("no");
 		}
 	}
@@ -84,6 +99,16 @@ class LanguageInstancesTest {
 		assertEquals("stand-in", make("scala", Kotlin.class.getName()).name());
 		assertEquals(broken.size() + 1, problems.size());
 		assertEquals("it says it is kotlin 2, but was read as scala 2", problems.get(broken.size()).getMessage());
+	}
+
+	/** The player and the world guard are told what the problem says. */
+	@Test
+	void whatAConstructorOrItsClassThrowsIsPassedOnItself() {
+		make("kotlin", BrokenConstructor.class.getName());
+		make("kotlin", LanguageInstancesTest.class.getName() + "$BrokenOnce");
+		assertEquals(List.of("java.lang.IllegalStateException: no", "java.lang.IllegalStateException: no"),
+				problems.stream().map(Throwable::toString).toList());
+		assertThrows(OutOfMemoryError.class, () -> make("kotlin", FullConstructor.class.getName()));
 	}
 
 	private static <T extends Throwable> void sneak(Throwable thrown) throws T {

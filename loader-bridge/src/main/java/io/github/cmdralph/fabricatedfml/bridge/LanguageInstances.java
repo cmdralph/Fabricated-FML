@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.bridge;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -26,10 +27,12 @@ public final class LanguageInstances {
 			String read = language.name() + " " + language.version();
 			if (!said.equals(read)) throw new IllegalStateException("it says it is " + said + ", but was read as " + read);
 			return made;
-		} catch (OutOfMemoryError e) {
-			throw e;
 		} catch (Throwable e) {
-			return standIn.apply(e);
+			// By reflection, what a constructor or the class's initializer throws comes wrapped.
+			Throwable thrown = (e instanceof InvocationTargetException || e instanceof ExceptionInInitializerError) && e.getCause() != null
+					? e.getCause() : e;
+			if (thrown instanceof OutOfMemoryError full) throw full;
+			return standIn.apply(thrown);
 		}
 	}
 
