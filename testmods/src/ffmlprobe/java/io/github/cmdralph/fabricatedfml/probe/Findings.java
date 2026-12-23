@@ -128,11 +128,17 @@ final class Findings {
 
 	/** A text without what differs between two runs or two sides, and not too long. */
 	String clean(String text) {
+		String cleaned = plain(text);
+		return cleaned.length() <= MAX_MESSAGE ? cleaned : cleaned.substring(0, MAX_MESSAGE) + "...";
+	}
+
+	/** A text without what differs between two runs or two sides, at its full length. */
+	String plain(String text) {
 		String cleaned = text.replace(gameDir, "<game>");
 		for (int i = 0; i < NOISE.length; i++) {
 			cleaned = PATTERNS.get(i).matcher(cleaned).replaceAll(NOISE[i][1]);
 		}
-		return cleaned.length() <= MAX_MESSAGE ? cleaned : cleaned.substring(0, MAX_MESSAGE) + "...";
+		return cleaned;
 	}
 
 	private static List<Pattern> patterns() {

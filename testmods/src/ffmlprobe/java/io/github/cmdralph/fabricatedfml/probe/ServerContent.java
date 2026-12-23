@@ -212,7 +212,8 @@ final class ServerContent {
 			if (value instanceof ModConfigSpec.ConfigValue<?> set) {
 				String[] text = new String[1];
 				String error = findings.attempt(() -> text[0] = String.valueOf(set.get()));
-				into.put(name, error != null ? error : findings.clean(text[0]));
+				// In full: a list may come in another order at each launch, and what is cut off can't be put in order.
+				into.put(name, error != null ? error : findings.plain(text[0]));
 			} else if (value instanceof UnmodifiableConfig nested) {
 				values(into, name + ".", nested);
 			}
