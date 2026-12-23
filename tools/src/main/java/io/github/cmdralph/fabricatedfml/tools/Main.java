@@ -18,8 +18,8 @@ public final class Main {
 			--patches <dir> --out <dir> [--by-hand <txt>]
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
 			[--config <platform.json>] --out <hooks.json> [--mods <jar,...> --report <txt>]
-			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--mods <jar,...>] \
-			[--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]""";
+			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--listing <listing.json>] \
+			[--mods <jar,...>] [--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]""";
 
 	private Main() {
 	}
@@ -34,7 +34,7 @@ public final class Main {
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "mods", "report")));
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
-					Set.of("vanilla", "patched", "platform", "ours", "mods", "dependencies", "config", "out", "markdown")));
+					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);
 		}
 	}

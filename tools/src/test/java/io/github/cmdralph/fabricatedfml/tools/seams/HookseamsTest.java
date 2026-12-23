@@ -301,6 +301,24 @@ class HookseamsTest {
 	}
 
 	@Test
+	void saysInTheRankingThatAGeneratedHookCoversAPoint() throws Exception {
+		Path out = folder.resolve("ranked.json");
+		Files.writeString(folder.resolve("platform.json"), "{}");
+		Main.main(new String[] {"seams", "--vanilla", vanilla.toString(), "--patched", patched.toString(), "--platform", platform.toString(),
+				"--listing", listing("part", List.of("write()V")).toString(), "--config", folder.resolve("platform.json").toString(),
+				"--out", out.toString()});
+
+		Map<String, Object> points = new LinkedHashMap<>();
+		for (Object seam : Json.asList(Json.parseObject(Files.readString(out)).get("seams"))) {
+			for (Object point : Json.asList(((Map<?, ?>) seam).get("points"))) {
+				points.put((String) ((Map<?, ?>) point).get("at"), ((Map<?, ?>) point).get("status"));
+			}
+		}
+		assertEquals("generated", points.get(WORLD + "#write()V"), points.toString());
+		assertEquals("open", points.get(WORLD + "#push()V"), points.toString());
+	}
+
+	@Test
 	void refusesAListingThatDoesntFitTheGame() throws IOException {
 		Path gone = Files.writeString(folder.resolve("gone.json"),
 				"{\"classes\": [{\"class\": \"net/minecraft/World\", \"methods\": [{\"method\": \"gone()V\", \"kind\": \"changed\"}]}]}");
