@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import io.github.cmdralph.fabricatedfml.bridge.LaunchState;
+import io.github.cmdralph.fabricatedfml.neoforge.mixin.extensions.ExtendedFluidPropertiesAccess;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -18,6 +19,12 @@ import org.jspecify.annotations.Nullable;
  * tags, so its properties go by those. It has no path type, since the game's own code follows that question.
  */
 public final class SilentFluid {
+	/** Every fluid. */
+	public interface Asked {
+		/** Whether it is silent, and the game takes it for neither water nor lava and leaves what is in it to Fabric API. */
+		boolean ffml$isNeither();
+	}
+
 	private static final Set<String> MODS = Set.copyOf(LaunchState.get().packs());
 
 	private final Holder<Fluid> holder;
@@ -29,7 +36,7 @@ public final class SilentFluid {
 		this.holder = holder;
 		water = properties(fluid, own, some -> some.canExtinguish(true).supportsBoating(true).canHydrate(true));
 		lava = properties(fluid, own, some -> some.canDrown(false).itemMovementMultiplier(0.95).sound(SoundActions.BUCKET_EMPTY, SoundEvents.BUCKET_EMPTY_LAVA));
-		neither = properties(fluid, own, some -> some.canDrown(false).canPushEntity(false));
+		neither = properties(fluid, own, some -> some.canDrown(false));
 	}
 
 	private static ExtendedFluidProperties properties(Fluid fluid, ExtendedFluidProperties own, UnaryOperator<Fluid.Properties> like) {
@@ -54,7 +61,7 @@ public final class SilentFluid {
 				|| own.getItemMovementMultiplier() != nothing.getItemMovementMultiplier() || own.getLightEmission() != nothing.getLightEmission()
 				|| own.getBlockPathType() != nothing.getBlockPathType() || own.getAdjacentBlockPathType() != nothing.getAdjacentBlockPathType()
 				|| own.getRarity() != nothing.getRarity() || own.getDripInfo() != nothing.getDripInfo()
-				|| own.getSound(SoundActions.BUCKET_EMPTY) != nothing.getSound(SoundActions.BUCKET_EMPTY);
+				|| !((ExtendedFluidPropertiesAccess) (Object) own).ffml$sounds().isEmpty();
 	}
 
 	/** Asked anew each time, as tags come with a world's data and change with it. */
@@ -67,7 +74,6 @@ public final class SilentFluid {
 		}
 	}
 
-	/** Whether the game takes it for neither water nor lava, and leaves what is in it to Fabric API. */
 	public boolean isNeither() {
 		return properties() == neither;
 	}
