@@ -58,7 +58,11 @@ record Original(MethodNode method, int[] starts) {
 	 * one run of instructions put into it that needs no more variables.
 	 */
 	static Original find(MethodNode method, String fingerprint) {
-		String now = fingerprint(method);
+		return find(method, fingerprint(method), fingerprint);
+	}
+
+	/** @param now the method's own fingerprint, for those who have it */
+	static Original find(MethodNode method, String now, String fingerprint) {
 		if (now.equals(fingerprint)) return of(method);
 		int known = fingerprint.length() / PER_INSTRUCTION - 1;
 		int more = now.length() / PER_INSTRUCTION - 1 - known;
