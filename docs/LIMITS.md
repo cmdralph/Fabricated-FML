@@ -19,7 +19,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod's private mixin method that isn't `@Unique` and has the name of a default method of NeoForge's still hides it.
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
-- `PieceBeardifierModifier` is not asked (26.3, 26.4). Sprite sources get no additional metadata types.
+- `PieceBeardifierModifier` is not asked (26.3, 26.4).
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
 
 ## Blocks, items and entities
@@ -35,8 +35,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 ## On the screen
 - A HUD layer of a mod between hearts and armour, or between a vehicle's health and the air, is drawn after both.
 - `RegisterGuiLayersEvent` is posted on the first frame of the HUD.
-- `ModifyBakingResult` is missing on 26.1.2, and entity animations from data files on all versions.
-- Overlays and hidden faces of NeoForge's fluids. The overlay inside a block doesn't know the level on 26.2.
+- The overlay inside a block doesn't know the level on 26.2 and 26.3.
 - Screens for changing dimensions, stencil tests on pipeline snippets, FML's early loading screen.
 - Injections of other mods within `ItemStack#addAttributeTooltips` are skipped while a mod adds tooltip appenders between the game's
   lines.
