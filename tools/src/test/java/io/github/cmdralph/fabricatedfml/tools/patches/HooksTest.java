@@ -210,6 +210,10 @@ class HooksTest {
 				package net.minecraft;
 				-public class Odd extends Root {
 				+public class Odd extends net.neoforged.Other {
+				-	public Odd(int size) {
+				-		super(size);
+				-	}
+				-
 					public Odd() {
 				-		super(1);
 				+		super();

@@ -94,19 +94,21 @@ final class Selection {
 
 	private void changed(MethodNode method, MethodNode original) throws AnalyzerException {
 		if (CanonicalCode.of(game, original).equals(CanonicalCode.of(platform, method))) return;
+		// One that has to be the platform's is, whatever tells it from the game's.
+		boolean required = games.required(game.name).contains(method.name + method.desc);
 		List<MethodNode> code = withLambdas(platform, method);
-		if (!lines.touches(lineNumbers(code)) && !lacks(code)) return;
+		if (!required && !lines.touches(lineNumbers(code)) && !lacks(code)) return;
 		if ((original.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
 			leftOut.add(new LeftOut(key(method), LeftOut.Reason.ABSTRACT_IN_GAME, null));
 		} else if ((original.access & Opcodes.ACC_STATIC) != (method.access & Opcodes.ACC_STATIC)) {
 			leftOut.add(new LeftOut(key(method), LeftOut.Reason.STATIC_DIFFERS, null));
-		} else if (!onlyValues(method, original)) {
+		} else if (required || !onlyValues(method, original)) {
 			pick(method, original, Kind.CHANGED);
 		}
 	}
 
 	private void added(MethodNode method) throws AnalyzerException {
-		if (method.name.equals("<clinit>") && onlyValues(method, null)) return;
+		if (method.name.equals("<clinit>") && !games.required(game.name).contains("<clinit>()V") && onlyValues(method, null)) return;
 		Kind kind = Kind.ADDED;
 		if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0 && !method.name.startsWith("<")) {
 			Set<String> above = new LinkedHashSet<>(games.platform().tweaked.supertypes(game.name));

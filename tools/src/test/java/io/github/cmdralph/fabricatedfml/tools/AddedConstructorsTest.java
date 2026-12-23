@@ -72,25 +72,34 @@ class AddedConstructorsTest {
 
 	@Test
 	void takesTheConstructorsThePatchWritesWhole() {
-		assertEquals(List.of("(ILjava/lang/String;)V", "(J)V", "(Ljava/lang/String;)V"), constructors("Built"));
+		assertEquals(List.of("(C)V", "(ILjava/lang/String;)V", "(J)V", "(Ljava/lang/String;)V", "(Lnet/neoforged/t/Holder;)V", "(S)V", "(Z)V"),
+				constructors("Built"));
 		assertEquals(List.of("(I)V"), constructors("Base"));
 		assertEquals(List.of("()V", "(ILjava/lang/Object;)V"), constructors("Loose"));
 		assertEquals(List.of("(II)V"), constructors("Swapped"));
-		// Base's one, Built's three, Kind's one, Loose's two, Named's one and Swapped's one.
-		assertEquals(9, ((Map<?, ?>) result.listing().get("totals")).get("constructors"));
+		// Base's one, Built's seven, Kind's one, Loose's two, Named's one and Swapped's one.
+		assertEquals(13, ((Map<?, ?>) result.listing().get("totals")).get("constructors"), () -> ((List<?>) result.listing().get("classes")).stream()
+				.map(entry -> String.valueOf(((Map<?, ?>) entry).get("constructors"))).toList().toString());
 	}
 
 	@Test
 	void leavesOutTheOtherConstructorsWithTheReason() {
-		assertEquals("needs-inner-class", LEFT_OUT.get("Built#<init>(Z)V"));
-		assertEquals("unresolved", LEFT_OUT.get("Built#<init>(C)V"), "what it hands over to is left out");
-		assertEquals("unresolved", LEFT_OUT.get("Built#<init>(S)V"), "and then what hands over to it");
-		assertEquals("would-not-verify", LEFT_OUT.get("Built#<init>(Lnet/neoforged/t/Holder;)V"));
 		assertEquals("serializable-lambda", LEFT_OUT.get("Built#<init>(Ljava/io/Serializable;)V"));
 		assertEquals("vanilla-code", LEFT_OUT.get("Built#<init>(II)V"));
 		assertEquals("not-wholly-added", LEFT_OUT.get("Partial#<init>(Ljava/lang/Object;I)V"));
 		assertEquals("vanilla-initialiser", LEFT_OUT.get("Listed#<init>(I)V"));
 		assertEquals("unresolved", LEFT_OUT.get("Chain#<init>(I)V"), "it stores a field that is left out");
+	}
+
+	@Test
+	void bringsTheClassesAConstructorUsesAndWhatHandsOverToIt() {
+		Object inner = game.make(BUILT, true);
+		((Runnable) Applied.get(inner, "later")).run();
+		assertEquals(1, Applied.get(inner, "id"));
+		assertEquals(1, Applied.get(game.make(BUILT, 'a'), "id"));
+		assertEquals(1, Applied.get(game.make(BUILT, (short) 2), "id"));
+		// It passes itself where the new superclass of its superclass is asked for, which the added one makes true.
+		assertEquals(2, Applied.get(game.make(BUILT, game.make("net/neoforged/t/Holder")), "id"));
 	}
 
 	@Test

@@ -18,7 +18,6 @@ record LeftOut(String key, Reason reason, String detail) {
 		SERIALIZABLE_LAMBDA("it makes a serializable lambda, which needs a method the class lacks"),
 		WOULD_NOT_VERIFY("it would not verify without the platform's other changes"),
 		NEEDS_INITIALISER("its first value can't be computed in the game's constructors as the platform computes it"),
-		NEEDS_INNER_CLASS("a constructor that needs an anonymous class or a switch table can't be carried"),
 		VANILLA_INITIALISER("it holds the first values vanilla gives its fields"),
 		UNRESOLVED("it needs something that isn't there after the change"),
 		INACCESSIBLE("it needs something it can't reach, which a class tweaker can't open"),
@@ -36,6 +35,7 @@ record LeftOut(String key, Reason reason, String detail) {
 		json.put("key", key);
 		json.put("reason", reason.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
 		json.put("detail", detail == null ? reason.text : reason.text + ": " + detail);
+		if (reason == Reason.UNRESOLVED) json.put("needs", detail);
 		return json;
 	}
 }

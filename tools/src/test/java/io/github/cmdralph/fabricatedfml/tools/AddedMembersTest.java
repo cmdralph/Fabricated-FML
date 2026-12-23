@@ -76,7 +76,8 @@ class AddedMembersTest {
 	void takesWhatThePatchWritesWhole() {
 		assertTrue(methods(THING).containsAll(List.of("added", "ticker", "helper", "sealed", "anonymous", "pick", "toString")),
 				methods(THING).toString());
-		assertEquals(List.of("SHARED", "computed", "names", "plain", "seven"), fields(THING));
+		// The field of another type than the game's stands beside it; neither form sets it.
+		assertEquals(List.of("SHARED", "computed", "names", "plain", "retyped", "seven"), fields(THING));
 		assertEquals("net/minecraft/t/Base", game.node(THING).superName);
 		Object thing = game.make(THING);
 		assertEquals("thing", thing.toString());
@@ -97,12 +98,14 @@ class AddedMembersTest {
 		assertEquals("overrides-vanilla", leftOut.get("net/minecraft/t/Resting#once(I)I"));
 		assertEquals("assertion", leftOut.get(THING + "#check(I)V"));
 		assertEquals("serializable-lambda", leftOut.get(THING + "#serializable()Ljava/lang/Object;"));
-		assertEquals("would-not-verify", leftOut.get(THING + "#hold()V"));
-		assertEquals("retyped-field", leftOut.get(THING + "#retyped:Ljava/lang/String;"));
+		assertEquals("would-not-verify", leftOut.get("net/minecraft/t/Stuck#hold()V"), "its new superclass takes other arguments");
 		assertEquals("needs-initialiser", leftOut.get(THING + "#either:Ljava/lang/String;"));
 		assertEquals("interface-field", leftOut.get("net/minecraft/t/Action#LIMIT:I"));
 		assertEquals("abstract-in-concrete-class", leftOut.get("net/minecraft/t/Shape#area()I"));
-		assertFalse(methods(THING).stream().anyMatch(name -> List.of("renamed", "partial", "done", "check", "serializable", "hold").contains(name)));
+		assertFalse(methods(THING).stream().anyMatch(name -> List.of("renamed", "partial", "done", "check", "serializable").contains(name)));
+		// What passes itself where the new superclass of its superclass is asked for verifies with that superclass.
+		Object thing = game.make(THING);
+		Applied.call(thing, "hold");
 	}
 
 	@Test

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,7 @@ class MemberRecipesTest {
 		Map<String, byte[]> vanilla = game.vanilla();
 		Map<String, byte[]> patched = game.patched();
 		platform = new Platform(vanilla, vanilla.keySet(), patched, Fixtures.platformJar(patched, "", "{}"), game.patches(temp));
-		members = ClassMembers.of(platform, NAME);
+		members = ClassMembers.of(platform, NAME, Set.of());
 	}
 
 	@Test

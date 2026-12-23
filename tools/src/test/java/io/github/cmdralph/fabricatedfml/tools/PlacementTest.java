@@ -32,8 +32,9 @@ class PlacementTest {
 		fixtures = game();
 		Map<String, byte[]> vanilla = fixtures.vanilla();
 		Map<String, byte[]> patched = fixtures.patched();
-		result = AddedMembers.take(
-				new Platform(vanilla, vanilla.keySet(), patched, Fixtures.platformJar(patched, "", "{}"), fixtures.patches(temp)), Set.of());
+		// Every method stays the game's, so that no hook can give a field its value and the reason for leaving it out is listed.
+		result = AddedMembers.take(new Platform(vanilla, vanilla.keySet(), patched, Fixtures.platformJar(patched, "", "{}"),
+				fixtures.patches(temp), method -> true), Set.of());
 	}
 
 	@Test
@@ -97,7 +98,7 @@ class PlacementTest {
 				.filter(entry -> entry.get("key").equals("net/minecraft/t/" + member)).findFirst()
 				.orElseThrow(() -> new AssertionError(member + " is not left out"));
 		assertEquals("needs-initialiser", left.get("reason"));
-		assertTrue(left.get("detail").toString().endsWith(detail), left.get("detail").toString());
+		assertTrue(left.get("detail").toString().contains(detail + "; a rule keeps "), left.get("detail").toString());
 	}
 
 	private static Fixtures game() {

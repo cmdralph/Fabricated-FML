@@ -20,6 +20,7 @@ import org.objectweb.asm.tree.ClassNode;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassPatcher;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
+import io.github.cmdralph.fabricatedfml.tools.AddedMembers;
 import io.github.cmdralph.fabricatedfml.tools.Fixtures;
 import io.github.cmdralph.fabricatedfml.tools.Platform;
 
@@ -42,6 +43,8 @@ final class Built {
 	private Map<String, byte[]> vanilla;
 	private Map<String, byte[]> patched;
 	Hooks.Result result;
+	/** The members as the build takes them; null where the test names them itself. */
+	AddedMembers.Result taken;
 
 	Built add(String name, String source) {
 		fixtures.add(name, source);
@@ -80,17 +83,41 @@ final class Built {
 		return this;
 	}
 
-	Built generate(Path folder) throws Exception {
+	/** Takes the members and then writes the hooks from their listing, as the build does. */
+	Built build(Path folder) throws Exception {
+		Path patches = sources(folder);
+		Map<String, byte[]> neoforge = Fixtures.platformJar(patched, "", "{}");
+		Set<String> own = new TreeSet<>();
+		byHand.forEach(entry -> own.add(entry.get("key")));
+		// Each of the build's two programs reads the rules anew.
+		HookRules first = HookRules.parse(rules, "26.3");
+		taken = Members.take(Games.of(platform(neoforge, patches, first), neoforge, null, first), own, patches);
+		HookRules second = HookRules.parse(rules, "26.3");
+		games = Games.of(platform(neoforge, patches, second), neoforge, MemberList.parse(Json.write(taken.listing(), false)), second);
+		result = Hooks.generate(games, patches);
+		return this;
+	}
+
+	private Path sources(Path folder) throws Exception {
 		vanilla = fixtures.vanilla();
 		patched = fixtures.patched();
-		Map<String, byte[]> game = gameOf(vanilla);
-		Map<String, byte[]> after = gameOf(patched);
-		Set<String> server = new TreeSet<>(game.keySet());
-		clientOnly.forEach(name -> server.remove(name + ".class"));
 		Path patches = fixtures.patches(folder.resolve("patches"));
 		for (String name : unpatched) patches.resolve(name + ".java.patch").toFile().delete();
+		return patches;
+	}
+
+	private Platform platform(Map<String, byte[]> neoforge, Path patches, HookRules kept) throws Exception {
+		Map<String, byte[]> game = gameOf(vanilla);
+		Set<String> server = new TreeSet<>(game.keySet());
+		clientOnly.forEach(name -> server.remove(name + ".class"));
+		return new Platform(game, server, gameOf(patched), neoforge, patches, kept::game);
+	}
+
+	Built generate(Path folder) throws Exception {
+		Path patches = sources(folder);
 		Map<String, byte[]> neoforge = Fixtures.platformJar(patched, "", "{}");
-		Platform platform = new Platform(game, server, after, neoforge, patches);
+		HookRules parsed = HookRules.parse(rules, "26.3");
+		Platform platform = platform(neoforge, patches, parsed);
 		List<Map<String, Object>> classes = new ArrayList<>();
 		members.forEach((type, kinds) -> {
 			Map<String, Object> entry = new TreeMap<>(kinds);
@@ -98,7 +125,7 @@ final class Built {
 			classes.add(entry);
 		});
 		String listing = Json.write(Map.of("classes", classes, "added-classes", List.of(), "left-out", byHand, "tweaks", List.of()), false);
-		games = Games.of(platform, neoforge, MemberList.parse(listing), HookRules.parse(rules, "26.3"));
+		games = Games.of(platform, neoforge, MemberList.parse(listing), parsed);
 		result = Hooks.generate(games, patches);
 		return this;
 	}
@@ -141,8 +168,12 @@ final class Built {
 	/** The game's class as it is at run time: hooks, then members, then the new superclass. */
 	ClassNode cooked(String type) {
 		ClassNode node = Games.node(vanilla.get(type + ".class"), 0);
+		ClassPatcher patcher = new ClassPatcher(node);
 		byte[] recipes = result.recipes().get(type);
-		if (recipes != null) assertEquals(Map.of(), new ClassPatcher(node).apply(ClassRecipes.read(recipes), method -> true));
+		if (recipes != null) assertEquals(Map.of(), patcher.apply(ClassRecipes.read(recipes), method -> true));
+		if (taken != null && taken.recipes().containsKey(type)) {
+			assertEquals(Map.of(), patcher.apply(ClassRecipes.read(taken.recipes().get(type)), method -> true));
+		}
 		ClassNode after = patched.containsKey(type + ".class") ? Games.node(patched.get(type + ".class"), 0) : null;
 		Map<String, List<String>> added = members.getOrDefault(type, Map.of());
 		if (!added.isEmpty()) {
@@ -168,6 +199,8 @@ final class Built {
 				byte[] bytes;
 				if (result.helpers().containsKey(type)) {
 					bytes = result.helpers().get(type);
+				} else if (taken != null && taken.classes().containsKey(type)) {
+					bytes = taken.classes().get(type);
 				} else if (vanilla.containsKey(type + ".class") && !type.startsWith("net/neoforged/") && !libraries.contains(type)) {
 					ClassWriter writer = new ClassWriter(0);
 					cooked(type).accept(writer);

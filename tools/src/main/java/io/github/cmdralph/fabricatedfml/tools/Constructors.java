@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -30,12 +31,15 @@ final class Constructors {
 	void add(MethodNode constructor) {
 		String key = members.key(constructor.name + constructor.desc);
 		List<MethodNode> code = References.withLambdas(members.patched, constructor);
+		Set<String> used = new TreeSet<>();
+		Map<String, Set<String>> tables = new TreeMap<>();
+		members.collect(code, used, tables);
 		MethodNode carried = retargeted(constructor);
-		LeftOut refusal = isCompilersCanonical(members.patched, constructor) ? null : refusal(key, constructor, code);
+		LeftOut refusal = isCompilersCanonical(members.patched, constructor) ? null : refusal(key, constructor, code, used);
 		if (refusal == null) {
 			List<MethodNode> checked = new ArrayList<>(code);
 			checked.set(0, carried);
-			String error = members.verify(checked, Set.of());
+			String error = members.verify(checked, used);
 			if (error != null) refusal = new LeftOut(key, LeftOut.Reason.WOULD_NOT_VERIFY, error);
 		}
 		if (refusal != null) {
@@ -43,15 +47,13 @@ final class Constructors {
 			return;
 		}
 		members.constructors.put(carried, code.subList(1, code.size()));
+		members.carry(code.subList(0, 1), used, tables);
 	}
 
 	/** Why a constructor that isn't the compiler's own can't be taken, or null. */
-	private LeftOut refusal(String key, MethodNode constructor, List<MethodNode> code) {
+	private LeftOut refusal(String key, MethodNode constructor, List<MethodNode> code, Set<String> used) {
 		String source = members.patch.constructor(simpleName(members.patched.name), declared(members.patched, constructor.desc));
 		if (source == null) return new LeftOut(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
-		Set<String> used = new TreeSet<>();
-		members.collect(code, used, new TreeMap<>());
-		if (!used.isEmpty()) return new LeftOut(key, LeftOut.Reason.NEEDS_INNER_CLASS, String.join(", ", used));
 		LeftOut refusal = members.refusal(key, constructor, code, used);
 		if (refusal != null) return refusal;
 		String vanillas = vanillaInitialised(constructor, source);
@@ -80,12 +82,15 @@ final class Constructors {
 				.matcher(source).find();
 	}
 
-	/** The constructor with its {@code super(...)} call naming vanilla's superclass, where the platform changes that. */
+	/**
+	 * The constructor with its {@code super(...)} call naming vanilla's superclass, where the platform changes that and the
+	 * call is one that superclass has.
+	 */
 	private MethodNode retargeted(MethodNode constructor) {
 		MethodNode copy = new MethodNode(constructor.access, constructor.name, constructor.desc, constructor.signature,
 				constructor.exceptions.toArray(String[]::new));
 		constructor.accept(copy);
-		if (!members.patched.superName.equals(members.vanilla.superName)) {
+		if (!members.patched.superName.equals(members.vanilla.superName) && !members.replacesSuperclass()) {
 			MethodInsnNode call = References.constructorCall(copy);
 			if (call != null && call.owner.equals(members.patched.superName)) call.owner = members.vanilla.superName;
 		}

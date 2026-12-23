@@ -18,7 +18,6 @@ import org.objectweb.asm.ClassReader;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
-import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
 /**
@@ -35,22 +34,13 @@ public final class AddedMembers {
 	 * @param classes the class files by internal name: what goes beside those classes, and the added classes
 	 * @param listing what was taken, what was left out and what the class tweaker needs for what was taken
 	 */
-	record Result(Map<String, byte[]> recipes, Map<String, byte[]> classes, Map<String, Object> listing) {
+	public record Result(Map<String, byte[]> recipes, Map<String, byte[]> classes, Map<String, Object> listing) {
 	}
 
 	private AddedMembers() {
 	}
 
-	static void run(Options options) throws IOException, MetadataException {
-		Platform platform = new Platform(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("server"))).keySet(),
-				Jars.read(List.of(options.path("patched"))), Jars.read(List.of(options.path("neoforge"))), options.path("patches"));
-		Set<String> byHand = options.has("by-hand") ? byHand(Files.readString(options.path("by-hand"))) : Set.of();
-		Result result = take(platform, byHand);
-		write(options.path("out"), result);
-		System.out.println("Members: " + result.listing().get("totals"));
-	}
-
-	static Set<String> byHand(String text) {
+	public static Set<String> byHand(String text) {
 		Set<String> keys = new TreeSet<>();
 		text.lines().map(line -> line.replaceAll("//.*", "").strip()).filter(line -> !line.isEmpty()).forEach(line -> {
 			if (line.indexOf('#') < 1 || !line.contains(":") && !line.contains("(")) throw new IllegalArgumentException("Not a class#member: " + line);
@@ -60,6 +50,14 @@ public final class AddedMembers {
 	}
 
 	static Result take(Platform platform, Set<String> byHand) throws IOException {
+		return take(platform, byHand, Map.of());
+	}
+
+	/**
+	 * @param hooked the methods and constructors the hooks bring, by class, as {@code name(args)ret}: what names them finds
+	 *               them
+	 */
+	public static Result take(Platform platform, Set<String> byHand, Map<String, Set<String>> hooked) throws IOException {
 		List<ClassMembers> found = new ArrayList<>();
 		for (String path : platform.vanilla.keySet()) {
 			if (!path.endsWith(".class") || !platform.patched.containsKey(path)) continue;
@@ -68,11 +66,11 @@ public final class AddedMembers {
 			if (NestedClasses.isNumbered(name) && NestedClasses.isSwitchMap(NestedClasses.node(platform.vanilla.get(path), ClassReader.SKIP_CODE))) {
 				continue;
 			}
-			ClassMembers members = ClassMembers.of(platform, name);
+			ClassMembers members = ClassMembers.of(platform, name, byHand);
 			if (members != null) found.add(members);
 		}
 		AddedClasses added = AddedClasses.of(platform);
-		ClassTweaks open = Links.prune(platform, found, added, byHand);
+		ClassTweaks open = Links.prune(platform, found, added, byHand, hooked);
 		// The platform's access transformers are in the class tweaker already; these lines go on top.
 		List<String> tweaks = open.write("official").lines().skip(1).toList();
 
@@ -85,12 +83,14 @@ public final class AddedMembers {
 		int constructors = 0;
 		for (ClassMembers members : found) {
 			leftOut.addAll(members.leftOut);
-			if (!members.adds()) continue;
+			if (!members.adds() && !members.replacesSuperclass()) continue;
 			String name = members.vanilla.name;
-			MemberRecipes.Written written = MemberRecipes.write(members);
-			MemberRecipes.prove(platform, members, written);
-			recipes.put(name, written.recipes());
-			classes.putAll(written.helpers());
+			if (members.adds()) {
+				MemberRecipes.Written written = MemberRecipes.write(members);
+				MemberRecipes.prove(platform, members, written);
+				recipes.put(name, written.recipes());
+				classes.putAll(written.helpers());
+			}
 			Map<String, Object> target = new LinkedHashMap<>();
 			target.put("target", name);
 			target.put("side", platform.onServer(name) ? "common" : "client");
@@ -98,6 +98,8 @@ public final class AddedMembers {
 			target.put("fields", members.fields.stream().map(field -> name + "#" + field.name + ":" + field.desc).sorted().toList());
 			target.put("constructors",
 					members.constructors.keySet().stream().map(method -> name + "#" + method.name + method.desc).sorted().toList());
+			if (!members.filled.isEmpty()) target.put("filled", filled(members));
+			if (members.replacesSuperclass()) target.put("superclass", platform.superName(members.vanilla));
 			targets.add(target);
 			methods += members.methods.size();
 			fields += members.fields.size();
@@ -130,12 +132,24 @@ public final class AddedMembers {
 		return new Result(recipes, classes, listing);
 	}
 
+	/** The fields without a value, each with the methods whose hooks give it one. */
+	private static Map<String, Object> filled(ClassMembers members) {
+		Map<String, Object> filled = new TreeMap<>();
+		members.fields.forEach(field -> {
+			List<String> methods = members.filled.get(field.name);
+			if (methods != null) {
+				filled.put(members.key(field.name + ":" + field.desc), methods);
+			}
+		});
+		return filled;
+	}
+
 	private static Map<String, Object> ordered(Map<String, String> entry) {
 		return new LinkedHashMap<>(new TreeMap<>(entry));
 	}
 
 	/** Writes {@code recipes/}, {@code classes/} and the listing; what an earlier run wrote there is removed first. */
-	static void write(Path out, Result result) throws IOException {
+	public static void write(Path out, Result result) throws IOException {
 		write(out.resolve("recipes"), ClassRecipes.SUFFIX, result.recipes());
 		write(out.resolve("classes"), ".class", result.classes());
 		Files.createDirectories(out);

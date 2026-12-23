@@ -7,6 +7,7 @@ import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.tools.patches.Hooks;
+import io.github.cmdralph.fabricatedfml.tools.patches.Members;
 import io.github.cmdralph.fabricatedfml.tools.seams.HookseamsCommand;
 import io.github.cmdralph.fabricatedfml.tools.seams.SeamsCommand;
 
@@ -16,7 +17,7 @@ public final class Main {
 			coverage --vanilla <jar,...> --patched <jar> --out <json> [--markdown <md>] [--patches <dir>]
 			tweaks   --vanilla <jar,...> --neoforge <universal jar> --out <class tweaker> [--notes <txt>]
 			members  --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
-			--patches <dir> --out <dir> [--by-hand <txt>]
+			--patches <dir> --minecraft <version> [--rules <file>] --out <dir> [--by-hand <txt>]
 			hooks    --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
 			--patches <dir> --members <members.json> --minecraft <version> [--rules <file>] --out <dir>
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
@@ -33,7 +34,8 @@ public final class Main {
 		switch (args[0]) {
 			case "coverage" -> Coverage.run(Options.parse(rest, Set.of("vanilla", "patched", "out", "markdown", "patches")));
 			case "tweaks" -> PlatformTweaks.run(Options.parse(rest, Set.of("vanilla", "neoforge", "out", "notes")));
-			case "members" -> AddedMembers.run(Options.parse(rest, Set.of("vanilla", "server", "patched", "neoforge", "patches", "out", "by-hand")));
+			case "members" -> Members.run(Options.parse(rest,
+					Set.of("vanilla", "server", "patched", "neoforge", "patches", "minecraft", "rules", "out", "by-hand")));
 			case "hooks" -> Hooks.run(Options.parse(rest,
 					Set.of("vanilla", "server", "patched", "neoforge", "patches", "members", "minecraft", "rules", "out")));
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,

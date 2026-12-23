@@ -73,20 +73,23 @@ final class RecordComponents {
 			if (error != null) refusal = new LeftOut(accessorKey, LeftOut.Reason.WOULD_NOT_VERIFY, error);
 		}
 		First first = first(name, field);
-		if (refusal == null && !first.known) refusal = new LeftOut(accessorKey, LeftOut.Reason.NEEDS_INITIALISER, first.why);
 		List<ClassMembers.Insertion> insertions = new ArrayList<>();
-		if (refusal == null && !first.value.isEmpty()) {
-			String why = place(field, first.value, insertions);
-			if (why != null) refusal = new LeftOut(accessorKey, LeftOut.Reason.NEEDS_INITIALISER, why);
+		// Why the value can't be put into vanilla's constructors by itself; then their hooks may give it.
+		String unvalued = first.known ? null : first.why;
+		if (refusal == null && unvalued == null && !first.value.isEmpty()) unvalued = place(field, first.value, insertions);
+		if (refusal == null && unvalued != null) {
+			String obstacle = members.fill(field);
+			if (obstacle != null) refusal = new LeftOut(accessorKey, LeftOut.Reason.NEEDS_INITIALISER, unvalued + "; " + obstacle);
 		}
 		if (refusal != null) {
 			members.leftOut.add(refusal);
 			members.leftOut.add(new LeftOut(fieldKey, refusal.reason(), refusal.detail()));
 			return;
 		}
-		members.fields.add(field);
 		members.take(accessor, code, used, tables);
 		members.accessors.put(name, accessor);
+		if (unvalued != null) return;
+		members.fields.add(field);
 		members.initialise(name, insertions, insertions.isEmpty() ? List.of() : List.of(List.of(members.setter(field, "()V", first.value))));
 	}
 

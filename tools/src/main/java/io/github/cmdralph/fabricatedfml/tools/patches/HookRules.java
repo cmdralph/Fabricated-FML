@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * A range in square brackets compares the first two numbers of the version. A rule that applies to the version and finds
  * nothing is stale, and fails the build.
  */
-final class HookRules {
+public final class HookRules {
 	private static final Pattern RANGE = Pattern.compile("\\[(\\d+\\.\\d+)(?:\\.\\d+)?-(\\d+\\.\\d+)(?:\\.\\d+)?]");
 
 	/** The rules of this version, each with its line. */
@@ -28,7 +28,7 @@ final class HookRules {
 	private final Map<String, String> redirects = new LinkedHashMap<>();
 	private final Set<String> used = ConcurrentHashMap.newKeySet();
 
-	static HookRules parse(String text, String minecraft) {
+	public static HookRules parse(String text, String minecraft) {
 		HookRules rules = new HookRules();
 		int version = version(minecraft);
 		for (String line : text.split("\\R")) {
@@ -61,7 +61,7 @@ final class HookRules {
 	}
 
 	/** Whether a method that would get a recipe stays the game's; {@code key} is {@code class#name(args)ret}. */
-	boolean game(String key) {
+	public boolean game(String key) {
 		if (!game.containsKey(key)) return false;
 		used.add(key);
 		return true;

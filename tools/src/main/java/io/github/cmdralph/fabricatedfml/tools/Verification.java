@@ -11,7 +11,6 @@ import java.util.stream.Collectors;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
@@ -62,12 +61,8 @@ public final class Verification {
 				.map(error -> brief(error.getMessage().replaceAll(" @\\d+", ""))).collect(Collectors.toCollection(LinkedHashSet::new));
 	}
 
-	/** Checks methods as they would stand in a class: its name, access and supertypes, and nothing else of it. */
-	String check(ClassNode as, List<String> interfaces, List<MethodNode> methods) {
-		ClassNode node = new ClassNode();
-		node.visit(as.version, as.access, as.name, null, as.superName, interfaces.toArray(String[]::new));
-		node.fields.addAll(as.fields);
-		node.methods.addAll(methods);
+	/** Checks a class made of only what matters for the code in it. */
+	String check(ClassNode node) {
 		ClassWriter writer = new ClassWriter(0);
 		node.accept(writer);
 		return check(writer.toByteArray());

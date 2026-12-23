@@ -177,7 +177,7 @@ final class Validation {
 		}
 		Target target = targets.get(name);
 		if (target != null) {
-			node.fields.addAll(target.captured());
+			addFields(node, target.captured());
 			Set<String> present = new TreeSet<>();
 			node.methods.forEach(method -> present.add(method.name + method.desc));
 			target.drafts().forEach((key, draft) -> {
@@ -350,8 +350,8 @@ final class Validation {
 				games.platform().interfaces(game).toArray(String[]::new));
 		// The verifier wants a field stored before super(...) declared.
 		node.fields.addAll(game.fields);
-		node.fields.addAll(addedFields(target.name()));
-		node.fields.addAll(target.captured());
+		addFields(node, addedFields(target.name()));
+		addFields(node, target.captured());
 		for (MethodNode method : code) {
 			MethodNode copy = new MethodNode(method.access, method.name, method.desc, null, null);
 			method.accept(copy);
@@ -368,12 +368,19 @@ final class Validation {
 				.filter(field -> members.contains(field.name + ":" + field.desc)).toList();
 	}
 
+	/** Adds what the class doesn't have yet: a variable the compiler keeps is both added member and part of a hook. */
+	private static void addFields(ClassNode node, List<FieldNode> fields) {
+		fields.stream().filter(field -> node.fields.stream().noneMatch(one -> one.name.equals(field.name) && one.desc.equals(field.desc)))
+				.forEach(node.fields::add);
+	}
+
 	/** Why the class with all that stays doesn't verify, or null; also null when the game's own class doesn't. */
 	private String whole(Target target) {
 		if (target.methods().isEmpty()) return null;
 		ClassNode cooked = target.game();
 		new ClassPatcher(cooked).apply(ClassRecipes.read(target.file()), method -> true);
-		cooked.fields.addAll(addedFields(target.name()));
+		addFields(cooked, addedFields(target.name()));
+		cooked.interfaces = games.platform().interfaces(cooked);
 		cooked.version = target.patched().version;
 		games.shapes().apply(cooked);
 		String error = verify(target.name(), bytes(cooked));

@@ -32,6 +32,7 @@ record LeftOut(String key, Reason reason, String detail) {
 		json.put("key", key);
 		json.put("reason", reason.id());
 		json.put("detail", detail == null ? reason.text : reason.text + ": " + detail);
+		if (reason == Reason.UNRESOLVED) json.put("needs", detail);
 		return json;
 	}
 }

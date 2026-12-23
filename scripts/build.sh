@@ -29,7 +29,7 @@ for version in "${versions[@]}"; do
 		mkdir -p "$out/resources/fabricated-fml"
 		main=io.github.cmdralph.fabricatedfml.tools.Main
 		java $main tweaks --vanilla "$client,$server" --neoforge "$neoforge" --out "$out/resources/fabricated-fml/runtime.classtweaker"
-		java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --by-hand "$root/neoforge/by-hand.txt" --out "$out/members"
+		java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --by-hand "$root/neoforge/by-hand.txt" --minecraft "$version" --rules "$root/neoforge/hooks.rules" --out "$out/members"
 		java $main hooks --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --members "$out/members/members.json" --minecraft "$version" --rules "$root/neoforge/hooks.rules" --out "$out/hooks"
 		# NeoForge's own jar and the libraries of its installation, which its code calls.
 		platform="$(cd "$root/ci" && python3 -B -c 'import sys, seams; print(",".join(seams.jars(sys.argv[1])[2]))' "$version")"
