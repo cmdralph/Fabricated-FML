@@ -51,6 +51,10 @@ public final class Checks {
 	private Checks() {
 	}
 
+	private static boolean passesForNeoForges(@Nullable ClassLoader loader) {
+		return loader instanceof TransformingClassLoader;
+	}
+
 	/** Logs what a check found on a level's side, once: it passes without a problem. */
 	public static void report(String check, Level level, @Nullable String problem) {
 		report(check, level.isClientSide() ? "CLIENT" : "SERVER", problem);
@@ -146,7 +150,8 @@ public final class Checks {
 	public static void members(Level level) {
 		ItemEntity item = new ItemEntity(level, 0, 0, 0, new ItemStack(FfmlTest.TOKEN.get()));
 		report("members", level, ((AddedProbe) item).ffmltest$probe());
-		report("loader", level, Checks.class.getClassLoader() instanceof TransformingClassLoader ? null
+		report("loader", level, passesForNeoForges(Checks.class.getClassLoader()) ? passesForNeoForges(ClassLoader.getSystemClassLoader())
+				|| passesForNeoForges(String.class.getClassLoader()) ? "a class loader of Java's passes for NeoForge's" : null
 				: "the mod's class loader, " + Checks.class.getClassLoader() + ", doesn't pass for NeoForge's");
 	}
 

@@ -27,6 +27,7 @@ public final class ParticleTable {
 	private static ParticleProvider<SimpleParticleType> registered;
 	private static @Nullable ParticleProvider<?> swapped;
 	private static boolean dropped;
+	private static @Nullable String missed;
 
 	private ParticleTable() {
 	}
@@ -43,7 +44,9 @@ public final class ParticleTable {
 		swapped = table.get(Identifier.withDefaultNamespace("flame"));
 		table.put(SOUL, swapped);
 		Int2ObjectMap<?> numbered = numbered(resources);
-		if (numbered != null) dropped = numbered.remove(BuiltInRegistries.PARTICLE_TYPE.getId(BuiltInRegistries.PARTICLE_TYPE.getValue(DROPPED))) != null;
+		if (numbered == null) return;
+		dropped = numbered.remove(BuiltInRegistries.PARTICLE_TYPE.getId(BuiltInRegistries.PARTICLE_TYPE.getValue(DROPPED))) != null;
+		if (!dropped) missed = "a mixin finds no provider by the number of " + DROPPED;
 	}
 
 	static @Nullable String problem() {
@@ -53,7 +56,8 @@ public final class ParticleTable {
 		if (resources.getProviders().get(ParticleCheck.SPARK.getId()) != registered) return "getProviders() doesn't have what the mod registered";
 		if (swapped == null) return "a mixin at the end of the constructor found no table, or nothing in it";
 		if (resources.getProviders().get(SOUL) != swapped) return "what a mixin changed at the end of the constructor is lost";
-		if (dropped == resources.getProviders().containsKey(DROPPED)) return "what a mixin removed by its number is " + (dropped ? "back" : "gone without it");
+		if (missed != null) return missed;
+		if (dropped && resources.getProviders().containsKey(DROPPED)) return "what a mixin removed by its number is back";
 		return named ? null : "a mixin at the name of the particle's type did not run";
 	}
 

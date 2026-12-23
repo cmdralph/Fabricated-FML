@@ -10,6 +10,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -17,6 +18,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.SoundActions;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.registries.RegisterEvent;
@@ -26,7 +28,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Fluids as a Fabric mod has them: of no NeoForge mod's name, and without a word to NeoForge. The game's tags make brine
- * water and tar lava, foam and syrup are neither, only Fabric API is told that foam carries boats, and syrup has a current.
+ * water and tar lava, foam and syrup are neither, only Fabric API is told that foam carries boats, syrup has a current,
+ * and brass has a sound, so that it isn't silent, and an answer from an interface.
  * On NeoForge itself all of them would be what it takes a silent fluid for, so that nothing of this holds there. Mud is this mod's own.
  */
 @EventBusSubscriber(modid = OnFabric.ID)
@@ -49,6 +52,7 @@ public final class Sea {
 		register(event, "tar", BaseFlowingFluid::new, properties -> properties);
 		register(event, "foam", BaseFlowingFluid::new, properties -> carryingBoats(properties.pathfindable()));
 		register(event, "syrup", Syrup::new, properties -> properties);
+		register(event, "brass", Brass::new, properties -> properties.sound(SoundActions.FLUID_VAPORIZE, SoundEvents.BELL_BLOCK));
 		register(event, "mud", Mud::new, Fluid.Properties::pathfindable);
 	}
 

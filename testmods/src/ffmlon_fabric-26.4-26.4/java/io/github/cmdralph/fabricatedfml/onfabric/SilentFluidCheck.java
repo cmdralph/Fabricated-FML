@@ -4,18 +4,23 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.neoforged.neoforge.common.SoundActions;
 import org.jspecify.annotations.Nullable;
 
 /** NeoForge's hooks do for a Fabric mod's fluid what the game does by its tags. */
@@ -30,7 +35,17 @@ final class SilentFluidCheck {
 		// Air is what the game takes a fluid without its tags for.
 		if (problem == null) problem = as(level, pos.south(8), "foam", Blocks.AIR);
 		if (problem == null) problem = current(level, pos.south(16));
-		return problem == null ? paths(level, pos.north(16)) : problem;
+		if (problem == null) problem = paths(level, pos.north(16));
+		return problem == null ? brass(level) : problem;
+	}
+
+	/** One property is a word to NeoForge, and a mod's interface goes before what we answer. */
+	private static @Nullable String brass(ServerLevel level) {
+		Fluid brass = Sea.block("brass").defaultBlockState().getFluidState().getType();
+		SoundEvent sound = brass.getExtendedProperties().getSound(SoundActions.FLUID_VAPORIZE);
+		if (sound != SoundEvents.BELL_BLOCK) return "brass vaporizes with the sound " + sound;
+		AbstractBoat boat = (AbstractBoat) BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("oak_boat")).create(level, EntitySpawnReason.COMMAND);
+		return brass.supportsBoating(boat) ? null : "what an interface of the mod says of boats on brass is lost";
 	}
 
 	/** The game has every fluid push what is in it by its flow scale, whatever its tags. */
