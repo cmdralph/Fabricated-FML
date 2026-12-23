@@ -46,7 +46,8 @@
       "net/neoforged/neoforge/client/event/ModelEvent$RegisterStandalone",
       "net/neoforged/neoforge/client/model/standalone/StandaloneModelKey",
       "net/minecraft/client/resources/model/ModelManager.getStandaloneModel",
-      "net/minecraft/client/resources/model/ModelManager.getModelBakery"
+      "net/minecraft/client/resources/model/ModelManager.getModelBakery",
+      "net/neoforged/neoforge/client/event/ModelEvent$BakingCompleted.getModelBakery"
     ]},
     {"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/RenderGuiEvent$Pre",

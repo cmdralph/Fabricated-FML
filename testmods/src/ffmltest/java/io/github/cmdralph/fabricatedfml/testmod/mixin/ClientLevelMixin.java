@@ -7,6 +7,7 @@ import io.github.cmdralph.fabricatedfml.testmod.CommandCheck;
 import io.github.cmdralph.fabricatedfml.testmod.HudCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
+import io.github.cmdralph.fabricatedfml.testmod.ModelCheck;
 import io.github.cmdralph.fabricatedfml.testmod.PayloadCheckClient;
 import io.github.cmdralph.fabricatedfml.testmod.RenderCheck;
 import io.github.cmdralph.fabricatedfml.testmod.SectionCheck;
@@ -59,6 +60,7 @@ abstract class ClientLevelMixin {
 			SectionCheck.check(level); // the sections around the player have been built by now
 			HudCheck.check(level);
 			RenderCheck.check(level);
+			ModelCheck.check(level);
 			Checks.done(level);
 		}
 	}
