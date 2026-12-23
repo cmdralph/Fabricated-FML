@@ -83,6 +83,9 @@
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
       "shouldTriggerClientSideContainerClosingOnOpen()Z"
+    ]},
+    {"id": "outline", "configs": ["fabricated-fml.outline.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/ExtractBlockOutlineRenderStateEvent"
     ]}
   ]
 }
