@@ -1,0 +1,298 @@
+# Which of the platform's changes to the game's methods are not applied as they are. Every other changed method
+# gets the platform's version.
+#
+#   game [<first>-<last>] <class>#<name(args)ret>                      the method stays the game's
+#   redirect [<first>-<last>] <owner>.<name(args)ret> <class>.<name>   a call in the added code goes to a static method
+
+# Fabric Loader starts the game and our runtime library loads the mods: NeoForge's client entry point would
+# start a second mod loader, open the early window and move the bootstrap behind Fabric's entry points.
+game net/minecraft/client/main/Main#main([Ljava/lang/String;)V
+
+# NeoForge's data generator loader would start mod loading a second time.
+game net/minecraft/data/Main#main([Ljava/lang/String;)V
+
+# The only change asks FML whether this is production, which starts FML while a class of the game is first used.
+# The answer is the game's value.
+game net/minecraft/SharedConstants#<clinit>()V
+game [26.4-26.4] net/minecraft/util/DevUtil#<clinit>()V
+game net/minecraft/network/chat/contents/TranslatableContents#<init>(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/Object;)V
+
+# NeoForge compiles away the call that wraps the standard streams, which a Fabric API mixin injects before.
+game net/minecraft/server/Bootstrap#bootStrap()V
+
+# The game would name neoforge as its brand, to Fabric mods and to servers.
+game net/minecraft/client/ClientBrandRetriever#getClientModName()Ljava/lang/String;
+game net/minecraft/server/MinecraftServer#getServerModName()Ljava/lang/String;
+
+# NeoForge's version lines take the place of the game's, which Fabric mods write into.
+game [26.1-26.3] net/minecraft/client/gui/screens/TitleScreen#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V
+game [26.4-26.4] net/minecraft/client/gui/screens/TitleScreen#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+
+# Fabric API pages the creative tabs by moving them; NeoForge's screen pages them again, on top of that.
+# These methods read the pages that NeoForge's init builds, so they stay the game's together.
+game net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#init()V
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#mouseClicked(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#mouseReleased(Lnet/minecraft/client/input/MouseButtonEvent;)Z
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#getTabX(Lnet/minecraft/world/item/CreativeModeTab;)I
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#getTabY(Lnet/minecraft/world/item/CreativeModeTab;)I
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractTabButton(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IILnet/minecraft/world/item/CreativeModeTab;)V
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V
+game [26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V
+game [26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#tryRebuildTabContents(Lnet/minecraft/client/multiplayer/SessionSearchTrees;Lnet/minecraft/world/flag/FeatureFlagSet;ZLnet/minecraft/core/HolderLookup$Provider;)Z
+
+# NeoForge passes its own registration objects for picture-in-picture renderers to GuiRenderer, and keeps them
+# in a new field. Fabric API reads the game's field when GuiRenderer is constructed, which would be empty. The
+# constructor of GameRenderer, which builds the objects, goes with GuiRenderer's.
+game [26.1-26.1] net/minecraft/client/renderer/GameRenderer#<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/renderer/ItemInHandRenderer;Lnet/minecraft/client/renderer/RenderBuffers;Lnet/minecraft/client/resources/model/ModelManager;)V
+game [26.2-26.2] net/minecraft/client/renderer/GameRenderer#<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/renderer/ItemInHandRenderer;Lnet/minecraft/client/resources/model/ModelManager;)V
+game [26.3-26.4] net/minecraft/client/renderer/GameRenderer#<init>(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer;Lnet/minecraft/client/resources/model/ModelManager;Lnet/minecraft/client/renderer/item/ItemModelResolver;)V
+game [26.1-26.1] net/minecraft/client/gui/render/GuiRenderer#<init>(Lnet/minecraft/client/renderer/state/gui/GuiRenderState;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;Ljava/util/List;)V
+game [26.2-26.4] net/minecraft/client/gui/render/GuiRenderer#<init>(Lnet/minecraft/client/renderer/state/gui/GuiRenderState;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;Ljava/util/List;)V
+game [26.1-26.1] net/minecraft/client/gui/render/GuiRenderer#render(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;)V
+game [26.2-26.4] net/minecraft/client/gui/render/GuiRenderer#render()V
+game net/minecraft/client/gui/render/GuiRenderer#preparePictureInPicture()V
+game net/minecraft/client/gui/render/GuiRenderer#close()V
+
+# KeyMapping.MAP has NeoForge's own type there.
+game net/minecraft/client/KeyMapping#<clinit>()V
+game net/minecraft/client/KeyMapping#set(Lcom/mojang/blaze3d/platform/InputConstants$Key;Z)V
+game net/minecraft/client/KeyMapping#forAllKeyMappings(Lcom/mojang/blaze3d/platform/InputConstants$Key;Ljava/util/function/Consumer;)V
+game net/minecraft/client/KeyMapping#registerMapping(Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
+game net/minecraft/client/KeyMapping#resetMapping()V
+
+# ParticleResources.providers is keyed by name there, not by number.
+game [26.1-26.3] net/minecraft/client/particle/ParticleResources#<init>()V
+game [26.1-26.3] net/minecraft/client/particle/ParticleResources#register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleProvider;)V
+game [26.1-26.3] net/minecraft/client/particle/ParticleResources#register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleResources$SpriteParticleRegistration;)V
+game [26.1-26.3] net/minecraft/client/particle/ParticleEngine#makeParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;
+
+# WeightedList.Builder.result has another type there.
+game net/minecraft/util/random/WeightedList$Builder#<init>()V
+game net/minecraft/util/random/WeightedList$Builder#add(Ljava/lang/Object;I)Lnet/minecraft/util/random/WeightedList$Builder;
+game [26.3-26.4] net/minecraft/util/random/WeightedList$Builder#addAll(Lnet/minecraft/util/random/WeightedList;)Lnet/minecraft/util/random/WeightedList$Builder;
+game net/minecraft/util/random/WeightedList$Builder#build()Lnet/minecraft/util/random/WeightedList;
+
+# AttributeSupplier.Builder.builder has another type there.
+game net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#<init>()V
+game net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#create(Lnet/minecraft/core/Holder;)Lnet/minecraft/world/entity/ai/attributes/AttributeInstance;
+game net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#build()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;
+
+# The goals' mob field is a Mob there, not a Monster.
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#<init>(Lnet/minecraft/world/entity/monster/Monster;DIF)V
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#canUse()Z
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#isHoldingBow()Z
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#canContinueToUse()Z
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#start()V
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#stop()V
+game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#tick()V
+game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#<init>(Lnet/minecraft/world/entity/monster/Monster;DF)V
+game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#isHoldingCrossbow()Z
+game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#canContinueToUse()Z
+game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#isValidTarget()Z
+game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#stop()V
+game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#tick()V
+
+# NeoForge renames the record's two components: its version of this constructor and these accessors leaves the
+# game's fields empty. Our mixin fills NeoForge's fields beside them.
+game [26.1-26.3] net/minecraft/world/level/saveddata/SavedDataType#<init>(Lnet/minecraft/resources/Identifier;Ljava/util/function/Supplier;Lcom/mojang/serialization/Codec;Lnet/minecraft/util/datafix/DataFixTypes;)V
+game [26.1-26.3] net/minecraft/world/level/saveddata/SavedDataType#constructor()Ljava/util/function/Supplier;
+game [26.1-26.3] net/minecraft/world/level/saveddata/SavedDataType#codec()Lcom/mojang/serialization/Codec;
+
+# NeoForge puts its own map in this place, which its registry callback fills again: every block state would
+# get a second number. The game's map is filled once.
+game net/minecraft/world/level/block/Block#<clinit>()V
+
+# NeoForge leaves out the loop that numbers the block states, because its callback does that.
+game net/minecraft/world/level/block/Blocks#<clinit>()V
+
+# The same for fluid states, which only 26.4 takes from NeoForge. Vanilla's fluids keep the default extended
+# properties with these rules.
+game [26.4-26.4] net/minecraft/world/level/material/Fluid#<clinit>()V
+game [26.4-26.4] net/minecraft/world/level/material/Fluids#<clinit>()V
+
+# NeoForge replaces the lists of data pack registries by views of its own lists. Our mixins add the NeoForge
+# mods' registries to the game's lists, as Fabric API does; with both, they would be there twice.
+game net/minecraft/resources/RegistryDataLoader#<clinit>()V
+
+# Fabric API injects here and our mixins do NeoForge's part. The anonymous loader and the pending registration
+# read what only NeoForge's version of load would give them.
+game net/minecraft/resources/RegistryDataLoader#load(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/List;Ljava/util/List;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/resources/RegistryDataLoader$1#create(Lnet/minecraft/resources/RegistryDataLoader$RegistryData;Ljava/util/Map;)Lnet/minecraft/resources/RegistryLoadTask;
+game net/minecraft/resources/RegistryLoadTask#registerElements(Ljava/util/stream/Stream;)V
+game net/minecraft/resources/RegistryLoadTask$PendingRegistration#loadFromResource(Lcom/mojang/serialization/Decoder;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/server/packs/resources/Resource;)Lcom/mojang/datafixers/util/Either;
+game net/minecraft/resources/ResourceManagerRegistryLoadTask#<init>(Lnet/minecraft/resources/RegistryDataLoader$RegistryData;Lcom/mojang/serialization/Lifecycle;Ljava/util/Map;Lnet/minecraft/server/packs/resources/ResourceManager;)V
+game [26.1-26.3] net/minecraft/resources/ResourceManagerRegistryLoadTask#load(Lnet/minecraft/resources/RegistryOps$RegistryInfoLookup;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game [26.4-26.4] net/minecraft/resources/ResourceManagerRegistryLoadTask#load(Lnet/minecraft/core/HolderGetter$Provider;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+
+# Fabric API injects here, to apply resource conditions, to change loot tables and recipes, or to remove tag
+# entries. NeoForge's conditions and tag removals are not applied in these places.
+game [26.3-26.4] net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Ljava/util/Map;
+game net/minecraft/tags/TagLoader#load(Lnet/minecraft/server/packs/resources/ResourceManager;)Ljava/util/Map;
+game [26.3-26.4] net/minecraft/server/ReloadableServerRegistries#reload(Lnet/minecraft/core/LayeredRegistryAccess;Ljava/util/List;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/server/WorldLoader#load(Lnet/minecraft/server/WorldLoader$InitConfig;Lnet/minecraft/server/WorldLoader$WorldDataSupplier;Lnet/minecraft/server/WorldLoader$ResultFactory;Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+
+# Fabric API's data generation injects here.
+game [26.3-26.4] net/minecraft/data/registries/RegistriesDatapackGenerator#forWorldLayer(Lnet/minecraft/data/PackOutput;Ljava/util/concurrent/CompletableFuture;)Lnet/minecraft/data/registries/RegistriesDatapackGenerator;
+game [26.1-26.2] net/minecraft/data/registries/RegistryPatchGenerator#createLookup(Ljava/util/concurrent/CompletableFuture;Lnet/minecraft/core/RegistrySetBuilder;)Ljava/util/concurrent/CompletableFuture;
+game [26.3-26.4] net/minecraft/data/registries/RegistryPatchGenerator#createWorldLookup(Ljava/util/concurrent/CompletableFuture;Lnet/minecraft/core/RegistrySetBuilder;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/client/data/models/ModelProvider#run(Lnet/minecraft/data/CachedOutput;)Ljava/util/concurrent/CompletableFuture;
+game [26.3-26.4] net/minecraft/data/loot/BlockLootSubProvider#run()V
+game [26.3-26.4] net/minecraft/data/loot/EntityLootSubProvider#run()V
+game [26.1-26.1] net/minecraft/data/tags/TagAppender$2#addOptional(Ljava/lang/Object;)Lnet/minecraft/data/tags/TagAppender;
+game [26.1-26.2] net/minecraft/data/tags/TagsProvider#run(Lnet/minecraft/data/CachedOutput;)Ljava/util/concurrent/CompletableFuture;
+
+# Connections stay the game's and Fabric's: a Fabric client or server has no NeoForge handshake. NeoForge's
+# versions would refuse every payload that was not agreed on with NeoForge, Fabric mods' too, start configuration
+# tasks that disconnect such a connection, and read fields that the game's anonymous codec does not have.
+# Fabric API also injects into the payload codecs and the configuration phase.
+game net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket#<clinit>()V
+game net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket#<clinit>()V
+game net/minecraft/network/protocol/common/custom/CustomPacketPayload$1#findCodec(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/network/codec/StreamCodec;
+game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#startConfiguration()V
+game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished(Lnet/minecraft/network/protocol/configuration/ServerboundFinishConfigurationPacket;)V
+game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V
+game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handlePong(Lnet/minecraft/network/protocol/common/ServerboundPongPacket;)V
+game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#addOptionalTasks()V
+game net/minecraft/client/multiplayer/ClientConfigurationPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V
+game net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V
+game net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl#send(Lnet/minecraft/network/protocol/Packet;)V
+game net/minecraft/server/network/ServerCommonPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V
+game net/minecraft/server/network/ServerCommonPacketListenerImpl#send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;)V
+
+# It reads a codec that NeoForge's <clinit> of ServerboundCustomPayloadPacket makes, which is not applied.
+game net/minecraft/network/protocol/configuration/ConfigurationProtocols#<clinit>()V
+
+# NeoForge's filter for connections without NeoForge would strip what mods add from packets, Fabric mods'
+# additions included.
+game net/minecraft/network/Connection#setupOutboundProtocol(Lnet/minecraft/network/ProtocolInfo;)V
+
+# Fabric API injects here.
+game [26.3-26.4] net/minecraft/client/multiplayer/ClientPacketListener#handleUpdateTags(Lnet/minecraft/network/protocol/common/ClientboundUpdateTagsPacket;)V
+
+# Fabric API's mixins do not fit NeoForge's versions of the methods below (input, screens and sound). What
+# NeoForge does there is lost until there is a place for both.
+game [26.1-26.1] net/minecraft/client/gui/Gui#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V
+game [26.2-26.4] net/minecraft/client/gui/Gui#extractRenderState(Lnet/minecraft/client/DeltaTracker;ZZ)V
+game [26.1-26.1] net/minecraft/client/gui/Gui#extractAirBubbles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/entity/player/Player;III)V
+game [26.1-26.1] net/minecraft/client/gui/Gui#extractPlayerHealth(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.2-26.3] net/minecraft/client/gui/Hud#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V
+game [26.4-26.4] net/minecraft/client/gui/Hud#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.2-26.4] net/minecraft/client/gui/Hud#extractAirBubbles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/entity/player/Player;III)V
+game [26.2-26.4] net/minecraft/client/gui/Hud#extractPlayerHealth(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.3-26.3] net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionEntry#<init>(Lnet/minecraft/client/gui/screens/debug/DebugOptionsScreen;Lnet/minecraft/resources/Identifier;)V
+game [26.4-26.4] net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionEntry#<init>(Lnet/minecraft/client/gui/screens/debug/DebugOptionsScreen;Lnet/minecraft/resources/ResourceKey;)V
+game net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionList#updateSearch(Ljava/lang/String;)V
+game [26.1-26.2] net/minecraft/client/gui/screens/inventory/HangingSignEditScreen#<init>(Lnet/minecraft/world/level/block/entity/SignBlockEntity;ZZ)V
+game [26.3-26.4] net/minecraft/client/gui/screens/inventory/HangingSignEditScreen#<init>(Lnet/minecraft/world/level/block/entity/SignBlockEntity;Lnet/minecraft/world/level/block/entity/SignTextSlot;Z)V
+game [26.2-26.2] net/minecraft/client/gui/screens/inventory/SignEditScreen#<init>(Lnet/minecraft/world/level/block/entity/SignBlockEntity;ZZ)V
+game [26.3-26.4] net/minecraft/client/gui/screens/inventory/SignEditScreen#<init>(Lnet/minecraft/world/level/block/entity/SignBlockEntity;Lnet/minecraft/world/level/block/entity/SignTextSlot;Z)V
+game net/minecraft/client/multiplayer/MultiPlayerGameMode#sameDestroyTarget(Lnet/minecraft/core/BlockPos;)Z
+game [26.4-26.4] net/minecraft/client/player/LocalPlayer#aiStep()V
+game [26.4-26.4] net/minecraft/client/player/LocalPlayer#isSprintingPossible(Z)Z
+game net/minecraft/client/sounds/SoundEngine#play(Lnet/minecraft/client/resources/sounds/SoundInstance;)Lnet/minecraft/client/sounds/SoundEngine$PlayResult;
+game net/minecraft/locale/Language#loadDefault()Lnet/minecraft/locale/Language;
+game net/minecraft/locale/Language#parseTranslations(Ljava/util/function/BiConsumer;Ljava/lang/String;)V
+
+# The same for drawing the world.
+game [26.1-26.1] net/minecraft/client/renderer/GameRenderer#extractGui(Lnet/minecraft/client/DeltaTracker;ZZ)V
+game [26.1-26.1] net/minecraft/client/renderer/LevelRenderer#extractBlockOutline(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V
+game [26.1-26.1] net/minecraft/client/renderer/ScreenEffectRenderer#renderScreenEffect(ZZFLnet/minecraft/client/renderer/SubmitNodeCollector;Z)V
+game [26.1-26.1] net/minecraft/client/renderer/Sheets#createHangingSignSprite(Lnet/minecraft/world/level/block/state/properties/WoodType;)Lnet/minecraft/client/resources/model/sprite/SpriteId;
+game [26.1-26.1] net/minecraft/client/renderer/Sheets#createSignSprite(Lnet/minecraft/world/level/block/state/properties/WoodType;)Lnet/minecraft/client/resources/model/sprite/SpriteId;
+game [26.1-26.1] net/minecraft/client/renderer/feature/BlockFeatureRenderer#renderMovingBlockSubmits(Lnet/minecraft/client/renderer/SubmitNodeCollection;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;Lnet/minecraft/client/renderer/block/BlockStateModelSet;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V
+game [26.2-26.4] net/minecraft/client/renderer/LevelRenderer#submitBlockDestroyAnimation(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V
+game [26.2-26.4] net/minecraft/client/renderer/SubmitNodeCollection#submitMovingBlock(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/block/MovingBlockRenderState;I)V
+game [26.2-26.4] net/minecraft/client/renderer/extract/LevelExtractor#extractBlockOutline(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/state/level/LevelRenderState;)V
+game [26.4-26.4] net/minecraft/client/renderer/extract/LevelExtractor#extractPlayerState(Lnet/minecraft/client/Camera;Lnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/renderer/state/level/PlayerRenderState;)V
+game [26.3-26.3] net/minecraft/client/renderer/extract/LevelExtractor#getViewBlockingState(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/client/renderer/culling/Frustum;)Lnet/minecraft/world/level/block/state/BlockState;
+game net/minecraft/client/renderer/chunk/SectionCompiler#compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;
+game net/minecraft/client/resources/model/ModelManager#discoverModelDependencies(Ljava/util/Map;Lnet/minecraft/client/resources/model/BlockStateModelLoader$LoadedModels;Lnet/minecraft/client/resources/model/ClientItemInfoLoader$LoadedClientInfos;)Lnet/minecraft/client/resources/model/ModelManager$ResolvedModels;
+game net/minecraft/client/resources/model/ModelManager#loadBlockModels(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/client/resources/model/SimpleModelWrapper#bake(Lnet/minecraft/client/resources/model/ModelBaker;Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/block/dispatch/ModelState;)Lnet/minecraft/client/renderer/block/dispatch/BlockStateModelPart;
+
+# The same for the server's players, commands and watchdog.
+game net/minecraft/server/dedicated/ServerWatchdog#createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;
+game net/minecraft/server/commands/EnchantCommand#enchant(Lnet/minecraft/commands/CommandSourceStack;Ljava/util/Collection;Lnet/minecraft/core/Holder;I)I
+game [26.1-26.3] net/minecraft/server/level/ServerPlayer#openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;
+game [26.1-26.2] net/minecraft/server/level/ServerPlayer#startSleepInBed(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;
+game [26.3-26.4] net/minecraft/server/level/ServerPlayer#startSleepInBed(Lnet/minecraft/world/level/block/AbstractBedBlock;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/attribute/BedRule;Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;
+game net/minecraft/server/level/ServerPlayerGameMode#destroyBlock(Lnet/minecraft/core/BlockPos;)Z
+game net/minecraft/server/network/ServerGamePacketListenerImpl#handlePickItemFromBlock(Lnet/minecraft/network/protocol/game/ServerboundPickItemFromBlockPacket;)V
+
+# The same for entities.
+game [26.1-26.3] net/minecraft/world/entity/Entity#updateSwimming()V
+game [26.4-26.4] net/minecraft/world/entity/EntityFluidInteraction#update(Lnet/minecraft/world/entity/Entity;Z)Z
+game net/minecraft/world/entity/LivingEntity#baseTick()V
+game [26.2-26.4] net/minecraft/world/entity/LivingEntity#canGlide()Z
+game net/minecraft/world/entity/LivingEntity#forceAddEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)V
+game net/minecraft/world/entity/LivingEntity#removeAllEffects()Z
+game [26.1-26.2] net/minecraft/world/entity/LivingEntity#getBedOrientation()Lnet/minecraft/core/Direction;
+game [26.1-26.2] net/minecraft/world/entity/LivingEntity#stopSleeping()V
+game [26.1-26.2] net/minecraft/world/entity/LivingEntity#startSleeping(Lnet/minecraft/core/BlockPos;)V
+game [26.3-26.4] net/minecraft/world/entity/projectile/FishingHook#shouldStopFishing(Lnet/minecraft/world/entity/player/Player;)Z
+game net/minecraft/world/entity/vehicle/boat/AbstractBoat#checkInWater()Z
+game net/minecraft/world/entity/vehicle/boat/AbstractBoat#isUnderwater()Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat$Status;
+
+# The same for items, containers and chunks.
+game net/minecraft/world/SimpleContainer#setItem(ILnet/minecraft/world/item/ItemStack;)V
+game net/minecraft/world/inventory/AnvilMenu#createResult()V
+game net/minecraft/world/item/ItemStack#addDetailsToTooltip(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/item/component/TooltipDisplay;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/TooltipFlag;Ljava/util/function/Consumer;)V
+game net/minecraft/world/item/ItemStack#hurtAndBreak(ILnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/level/ServerPlayer;Ljava/util/function/Consumer;)V
+game net/minecraft/world/item/ItemStack#hurtAndBreak(ILnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/EquipmentSlot;)V
+game net/minecraft/world/item/ItemStack#useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;
+game net/minecraft/world/item/crafting/CraftingRecipe#defaultCraftingReminder(Lnet/minecraft/world/item/crafting/CraftingInput;)Lnet/minecraft/core/NonNullList;
+game [26.1-26.2] net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity#consumeFuel(Lnet/minecraft/core/NonNullList;Lnet/minecraft/world/item/ItemStack;)V
+game [26.3-26.4] net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity#consumeFuel(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/NonNullList;Lnet/minecraft/world/item/ItemStack;)V
+game net/minecraft/world/level/block/entity/BaseContainerBlockEntity#setItem(ILnet/minecraft/world/item/ItemStack;)V
+game [26.1-26.2] net/minecraft/world/level/block/entity/BrewingStandBlockEntity#doBrew(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/NonNullList;)V
+game [26.3-26.4] net/minecraft/world/level/block/entity/BrewingStandBlockEntity#doBrew(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BrewingStandBlockEntity;)V
+game [26.1-26.2] net/minecraft/world/level/block/entity/FuelValues#vanillaBurnTimes(Lnet/minecraft/core/HolderLookup$Provider;Lnet/minecraft/world/flag/FeatureFlagSet;I)Lnet/minecraft/world/level/block/entity/FuelValues;
+game net/minecraft/world/level/block/entity/HopperBlockEntity#ejectItems(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/HopperBlockEntity;)Z
+game net/minecraft/world/level/block/entity/HopperBlockEntity#suckInItems(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/level/block/entity/Hopper;)Z
+game net/minecraft/world/level/chunk/LevelChunkSection#setBlockState(IIILnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;
+game net/minecraft/world/level/chunk/LevelChunkSection$1BlockCounter#accept(Lnet/minecraft/world/level/block/state/BlockState;I)V
+game net/minecraft/world/level/storage/loot/functions/EnchantRandomlyFunction#run(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/level/storage/loot/LootContext;)Lnet/minecraft/world/item/ItemStack;
+
+# The dedicated server's mods are loaded by our own mixin into its main method.
+redirect net/neoforged/neoforge/server/loading/ServerModLoader.load(Z)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.loadServer
+
+# ClientLifecycle finishes mod loading, at the place where Fabric's mods have registered their things.
+redirect net/neoforged/neoforge/client/loading/ClientModLoader.finish()V io/github/cmdralph/fabricatedfml/neoforge/HookedClientCalls.finish
+
+# Fabric API already offers every mod's files as packs: only the packs that mods add by event are added.
+redirect net/neoforged/neoforge/resource/ResourcePackLoader.populatePackRepository(Lnet/minecraft/server/packs/repository/PackRepository;Lnet/minecraft/server/packs/PackType;Z)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.addModPackFinders
+
+# The same on the client.
+redirect net/neoforged/neoforge/client/loading/ClientModLoader.setupModResourcePacks(Lnet/minecraft/server/packs/repository/PackRepository;)V io/github/cmdralph/fabricatedfml/neoforge/HookedClientCalls.addModPackFinders
+
+# NeoForge's mod packs are not there, so their names must not be put into a world's list of data packs.
+redirect net/neoforged/neoforge/common/CommonHooks.getModDataPacks()Ljava/util/List; io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.modDataPacks
+
+# The same, where the list starts over.
+redirect net/neoforged/neoforge/common/CommonHooks.getModDataPacksWithVanilla()Ljava/util/List; io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.modDataPacksWithVanilla
+
+# The game's tables post their events while Fabric's entry points run, before NeoForge mods exist.
+redirect net/neoforged/fml/ModLoader.postEvent(Lnet/neoforged/bus/api/Event;)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.postEvent
+
+# FML says production here, so NeoForge's version would never run the game's tests.
+redirect net/neoforged/neoforge/gametest/GameTestHooks.isGametestEnabled()Z io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.gameTestsTick
+
+# The game's constructor of a powered rail cannot say which of the two rails it is.
+redirect net/minecraft/world/level/block/PoweredRailBlock.isActivatorRail()Z io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.isActivatorRail
+
+# NeoForge knows only the game's own registries as synced; Fabric mods sync theirs through Fabric API.
+redirect [26.1-26.3] net/neoforged/neoforge/registries/RegistryManager.isNonSyncedBuiltInRegistry(Lnet/minecraft/core/Registry;)Z io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.isNonSyncedBuiltInRegistry
+
+# The same on 26.4.
+redirect [26.4-26.4] net/neoforged/neoforge/registries/RegistryManager.assertIsSyncedBuiltInRegistry(Lnet/minecraft/resources/ResourceKey;)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.assertIsSyncedBuiltInRegistry
+
+# Fabric API's registry sync restores the numbers itself.
+redirect net/neoforged/neoforge/registries/RegistryManager.revertToFrozen()V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.revertToFrozen
+
+# Without a NeoForge handshake, NeoForge would disconnect as soon as a mod requires a payload.
+redirect net/neoforged/neoforge/client/network/registration/ClientNetworkRegistry.initializeOtherConnection(Lnet/minecraft/network/protocol/configuration/ClientConfigurationPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/HookedClientCalls.initializeOtherConnection
+
+# The same where the configuration phase ends.
+redirect net/neoforged/neoforge/network/registration/NetworkRegistry.onConfigurationFinished(Lnet/neoforged/neoforge/common/extensions/ICommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.onConfigurationFinished
