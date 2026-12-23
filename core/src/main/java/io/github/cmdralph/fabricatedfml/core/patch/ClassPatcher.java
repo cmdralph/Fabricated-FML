@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -140,6 +141,7 @@ public final class ClassPatcher {
 		MethodNode there = present.get(key);
 		if (there != null) {
 			take(result, there);
+			if (result.instructions.size() > 0) there.access &= ~Opcodes.ACC_ABSTRACT;
 		} else {
 			present.put(key, result);
 			target.methods.add(result);

@@ -102,6 +102,10 @@ final class ClassMembers {
 		ClassNode patched = NestedClasses.node(platform.patched.get(name + ".class"), ClassReader.EXPAND_FRAMES);
 		Set<String> present = new HashSet<>();
 		vanilla.methods.forEach(method -> present.add(method.name + method.desc));
+		// Where the game only declares a method, the platform's body is added like a method.
+		vanilla.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) != 0).map(method -> method.name + method.desc)
+				.filter(key -> patched.methods.stream().anyMatch(own -> key.equals(own.name + own.desc) && (own.access & Opcodes.ACC_ABSTRACT) == 0))
+				.forEach(present::remove);
 		vanilla.fields.forEach(field -> present.add(field.name + ":" + field.desc));
 		List<String> components = RecordComponents.added(vanilla, patched);
 		// A component's accessor goes with its field; the bridge to it is a bridge like any other.

@@ -376,6 +376,41 @@ class HooksTest {
 		assertTrue(built.result.recipes().isEmpty());
 	}
 
+	/** The body comes with the added members, as a mod's class may count on it whichever hooks are loaded. */
+	@Test
+	void aMethodTheGameOnlyDeclaresGetsThePlatformsBody() throws Exception {
+		Built built = built().add("net/minecraft/Loader", """
+				package net.minecraft;
+				public interface Loader {
+					static Loader make(String end) {
+				-		return name -> name + end;
+				+		return (name, start) -> start + name + end;
+					}
+				-	String load(String name);
+				+	default String load(String name) {
+				+		return this.load(name, "<");
+				+	}
+				+	String load(String name, String start);
+					static String use() { return make(">").load("a"); }
+				}
+				""").add("net/minecraft/Shape", """
+				package net.minecraft;
+				public abstract class Shape {
+				-	public abstract int sides();
+				+	public int sides() {
+				+		return 7;
+				+	}
+					public static int use() { return new Shape() { public int sides() { return 3; } }.sides(); }
+				}
+				""").build(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals("<a>", built.call("net/minecraft/Loader", "use"));
+		assertEquals(3, built.call("net/minecraft/Shape", "use"));
+		MethodNode sides = built.cooked("net/minecraft/Shape").methods.stream().filter(method -> method.name.equals("sides")).findFirst().orElseThrow();
+		assertEquals(Opcodes.ACC_PUBLIC, sides.access);
+	}
+
 	@Test
 	void rulesKeepMethodsAndSendCallsElsewhere() throws Exception {
 		String source = """
