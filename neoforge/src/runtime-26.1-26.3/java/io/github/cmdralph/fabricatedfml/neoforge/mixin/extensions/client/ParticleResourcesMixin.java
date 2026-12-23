@@ -46,8 +46,12 @@ abstract class ParticleResourcesMixin {
 	private void ffml$shown(CallbackInfo info) {
 		var game = (ParticleResourcesAccess) this;
 		var byNumber = new ProvidersByNumber(providers);
-		for (var entry : game.ffml$providers().int2ObjectEntrySet()) {
+		var changed = game.ffml$providers();
+		for (var entry : changed.int2ObjectEntrySet()) {
 			if (entry.getValue() != ffml$copied.get(entry.getIntKey())) byNumber.put(entry.getIntKey(), entry.getValue());
+		}
+		for (var entry : ffml$copied.int2ObjectEntrySet()) {
+			if (!changed.containsKey(entry.getIntKey())) byNumber.remove(entry.getIntKey(), entry.getValue());
 		}
 		ffml$copied = null;
 		game.ffml$setProviders(byNumber);
