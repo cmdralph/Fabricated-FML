@@ -19,6 +19,10 @@ import io.github.cmdralph.fabricatedfml.tools.VersionRange;
  * variable [&lt;first&gt;-&lt;last&gt;] &lt;class&gt;#&lt;name(args)ret&gt; &lt;variable&gt;         the platform's method gets back a variable of the game's that is a
  *                                                                  copy of a parameter, for mixins that take it by its name
  * redirect [&lt;first&gt;-&lt;last&gt;] &lt;owner&gt;.&lt;name(args)ret&gt; &lt;class&gt;.&lt;name&gt;    calls the platform adds go to a static method
+ * both [&lt;first&gt;-&lt;last&gt;] &lt;class&gt;#&lt;name(args)ret&gt; &lt;owner&gt;.&lt;name(args)ret&gt; &lt;class&gt;.&lt;name&gt;
+ *                                                                  the call the platform's method makes in the place of the game's,
+ *                                                                  which has fewer arguments, is made after it, and a static method
+ *                                                                  makes one result of the two
  * </pre>
  *
  * A range in square brackets compares the first two numbers of the version. A rule that applies to the version and finds
@@ -31,7 +35,15 @@ public final class HookRules {
 	private final Set<String> always = new TreeSet<>();
 	/** The variables by method. */
 	private final Map<String, String> variables = new LinkedHashMap<>();
+	private final Map<String, Both> both = new LinkedHashMap<>();
 	private final Set<String> used = ConcurrentHashMap.newKeySet();
+
+	/**
+	 * @param call   the platform's, as {@code owner.name(args)ret}
+	 * @param joiner the {@code class.name} of the static method that takes the game's result and the platform's
+	 */
+	record Both(String call, String joiner) {
+	}
 
 	public static HookRules parse(String text, String minecraft) {
 		HookRules rules = new HookRules();
@@ -50,6 +62,9 @@ public final class HookRules {
 			} else if (words.get(0).equals("redirect") && words.size() == 3 && words.get(1).indexOf('.') > 0 && words.get(1).indexOf('(') > 0
 					&& words.get(2).indexOf('.') > 0) {
 				rules.redirects.put(words.get(1), words.get(2));
+			} else if (words.get(0).equals("both") && words.size() == 4 && isMethod && words.get(2).indexOf('.') > 0
+					&& words.get(2).indexOf('(') > 0 && words.get(3).indexOf('.') > 0) {
+				if (rules.both.put(words.get(1), new Both(words.get(2), words.get(3))) != null) throw new IllegalArgumentException("A second call for a method: " + line);
 			} else {
 				throw new IllegalArgumentException("Not a rule of the hooks: " + line);
 			}
@@ -75,6 +90,12 @@ public final class HookRules {
 		return variables.get(key);
 	}
 
+	/** The call a method makes beside the game's, or null; to be asked only by what has it do that. */
+	Both both(String key) {
+		if (both.containsKey(key)) used.add("both " + key);
+		return both.get(key);
+	}
+
 	/** The {@code class.name} of the static method that takes such a call, or null. */
 	public String redirect(String owner, String name, String desc) {
 		String call = owner + "." + name + desc;
@@ -91,6 +112,9 @@ public final class HookRules {
 		});
 		variables.forEach((key, name) -> {
 			if (!used.contains("variable " + key)) unused.add("variable " + key + " " + name);
+		});
+		both.forEach((key, one) -> {
+			if (!used.contains("both " + key)) unused.add("both " + key + " " + one.call() + " " + one.joiner());
 		});
 		redirects.forEach((call, target) -> {
 			if (!used.contains(call)) unused.add("redirect " + call + " " + target);

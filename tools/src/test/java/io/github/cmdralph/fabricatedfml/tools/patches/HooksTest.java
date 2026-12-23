@@ -572,6 +572,47 @@ class HooksTest {
 		}
 	}
 
+	/** A mixin of Fabric API's needs the game's call, and those of the platform's mods need the platform's. */
+	@Test
+	void aRuleMakesBothCallsWhereThePlatformReplacesOne() throws Exception {
+		String source = """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Sender {
+					final int id;
+					public Sender(int id) { this.id = id; }
+					public static String send(long access) {
+				-		return "to " + new Sender(4).buffer(access);
+				+		return "to " + new Sender(4).buffer(access, Hook.twice(3));
+					}
+					String buffer(long access) { return "game " + id + access; }
+				+	String buffer(long access, int type) { return "platform " + id + access + type; }
+				}
+				""";
+		String joined = """
+				package net.neoforged;
+				public class Joined {
+					public static String join(String game, String platform) { return game + ", " + platform; }
+				}
+				""";
+		String method = "net/minecraft/Sender#send(J)Ljava/lang/String;";
+		String call = "net/minecraft/Sender.buffer(JI)Ljava/lang/String;";
+		String rule = "both " + method + " " + call + " net/neoforged/Joined.join";
+		Built built = built().add("net/minecraft/Sender", source).library("net/neoforged/Joined", joined)
+				.member("net/minecraft/Sender", "buffer(JI)Ljava/lang/String;").rules(rule).generate(folder);
+
+		assertEquals("to game 45, platform 456", built.call("net/minecraft/Sender", "send", 5L));
+
+		for (String[] wrong : new String[][] {{rule.replace("send(J)", "gone(J)"), "gone(J)"}, {rule.replace("buffer(JI)", "buffer(J)"), "buffer(J)"},
+				{rule.replace("buffer(JI)", "other(JI)"), "other(JI)"}}) {
+			IllegalStateException failed = assertThrows(IllegalStateException.class, () -> built().add("net/minecraft/Sender", source)
+					.library("net/neoforged/Joined", joined).member("net/minecraft/Sender", "buffer(JI)Ljava/lang/String;").rules(wrong[0])
+					.generate(folder.resolve(Integer.toHexString(wrong[0].hashCode()))));
+			String message = failed.getMessage() + " " + failed.getCause();
+			assertTrue(message.contains(wrong[1]), message);
+		}
+	}
+
 	private static List<?> required(Built built) {
 		return ((List<?>) built.result.listing().get("classes")).stream().flatMap(one -> ((List<?>) ((Map<?, ?>) one).get("methods")).stream())
 				.filter(one -> ((Map<?, ?>) one).containsKey("required")).toList();
