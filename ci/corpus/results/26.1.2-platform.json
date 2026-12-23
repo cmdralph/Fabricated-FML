@@ -88,10 +88,17 @@
  },
  "c2me-neoforge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "c2me-neoforge-random"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "c2me-neoforge-command",
+    "c2me-neoforge-storage"
+   ],
+   "result": "passed"
   },
   "version": "0.4.0-alpha.0.103+26.1.2"
  },
@@ -268,10 +275,18 @@
  },
  "jade-addons-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "jade-addons-plugin-client",
+    "jade-addons-no-fail-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "jade-addons-plugin-server",
+    "jade-addons-no-fail-server"
+   ],
+   "result": "passed"
   },
   "version": "26.0.2+neoforge"
  },
@@ -299,19 +314,32 @@
  },
  "kotlin-for-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-for-forge-mod-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-for-forge-mod-server"
+   ],
+   "result": "passed"
   },
   "version": "6.6.0"
  },
  "krypton-fnp": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "krypton-fnp-natives-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "krypton-fnp-natives-server",
+    "krypton-fnp-command"
+   ],
+   "result": "passed"
   },
   "version": "26.3.2-26.1.2"
  },
@@ -327,11 +355,11 @@
   "version": "26.1.2-8.0.9+neoforge"
  },
  "l2library": {
-  "client": {
-   "result": "unchecked"
-  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "l2library-attribute"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2.1+2"
  },
@@ -418,7 +446,10 @@
    "why": "client-exit"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "modernfix-load-time"
+   ],
+   "result": "passed"
   },
   "version": "5.27.27+mc26.1.2"
  },
@@ -613,7 +644,10 @@
  },
  "visuality-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "visuality-config"
+   ],
+   "result": "passed"
   },
   "server": {
    "result": "unchecked"
