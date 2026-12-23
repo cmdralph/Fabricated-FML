@@ -184,6 +184,13 @@ game [26.2-26.3] net/minecraft/client/gui/Hud#extractRenderState(Lnet/minecraft/
 game [26.4-26.4] net/minecraft/client/gui/Hud#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
 game [26.2-26.4] net/minecraft/client/gui/Hud#extractAirBubbles(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/world/entity/player/Player;III)V
 game [26.2-26.4] net/minecraft/client/gui/Hud#extractPlayerHealth(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+# NeoForge's versions read and add to its heights of the status bars. Our HUD mixin does that around the game's,
+# for all the bars at once, since some of them are the game's for Fabric API's sake.
+game [26.1-26.1] net/minecraft/client/gui/Gui#extractOverlayMessage(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V
+game [26.2-26.3] net/minecraft/client/gui/Hud#extractOverlayMessage(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V
+game [26.4-26.4] net/minecraft/client/gui/Hud#extractOverlayMessage(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.1-26.1] net/minecraft/client/gui/Gui#extractVehicleHealth(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
+game [26.2-26.4] net/minecraft/client/gui/Hud#extractVehicleHealth(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
 game [26.3-26.3] net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionEntry#<init>(Lnet/minecraft/client/gui/screens/debug/DebugOptionsScreen;Lnet/minecraft/resources/Identifier;)V
 game [26.4-26.4] net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionEntry#<init>(Lnet/minecraft/client/gui/screens/debug/DebugOptionsScreen;Lnet/minecraft/resources/ResourceKey;)V
 game net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionList#updateSearch(Ljava/lang/String;)V

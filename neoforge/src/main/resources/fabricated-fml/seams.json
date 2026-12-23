@@ -30,6 +30,37 @@
       "net/neoforged/neoforge/capabilities/Capabilities$Item.BLOCK",
       "net/neoforged/neoforge/capabilities/Capabilities$Item.ENTITY_AUTOMATION"
     ]},
+    {"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/RenderGuiEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderGuiEvent$Post",
+      "net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Post",
+      "net/neoforged/neoforge/client/event/RenderHudEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderHudEvent$Post",
+      "net/neoforged/neoforge/client/event/RenderHudLayerEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderHudLayerEvent$Post",
+      "net/neoforged/neoforge/client/event/RegisterGuiLayersEvent",
+      "net/neoforged/neoforge/client/event/RegisterHudLayersEvent",
+      "net/minecraft/client/gui/Gui.leftHeight",
+      "net/minecraft/client/gui/Gui.rightHeight",
+      "net/minecraft/client/gui/Hud.leftHeight",
+      "net/minecraft/client/gui/Hud.rightHeight"
+    ], "methods": {"net/minecraft/client/gui/Hud": [
+      "<init>(Lnet/minecraft/client/Minecraft;)V",
+      "registerVanillaLayers()V",
+      "extractContextualInfoBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractContextualInfoBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "extractContextualInfoBarBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractContextualInfoBarBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "extractHotbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractHotbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "maybeExtractSelectedItemName(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "maybeExtractSelectedItemName(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "maybeExtractSpectatorTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "maybeExtractSpectatorTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
+    ]}},
     {"id": "menu", "configs": ["fabricated-fml.menu.mixins.json"], "triggers": [
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
