@@ -36,8 +36,10 @@ final class HookSeams {
 	 * @param silent the methods in which nothing tells what a mod would do about them, with what they use
 	 * @param totals counts for the build's log
 	 * @param needs  as {@link Needs#groups}
+	 * @param own    by a method of our own, the listed ones that have to be there with it, but for those that always are
 	 */
-	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals, Map<String, List<List<String>>> needs) {
+	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals, Map<String, List<List<String>>> needs,
+			Map<Listing.Method, Set<Listing.Method>> own) {
 	}
 
 	private final Game game;
@@ -46,6 +48,8 @@ final class HookSeams {
 	private final Needs needs;
 	private final HookTriggers hooks;
 	private final Listing listing;
+	/** Methods that hand-written mixins put into the game: they need as the listed ones do, but are none of the build's. */
+	private final Set<Listing.Method> own;
 	/** The triggers the platform's own files hit. */
 	private final Set<String> files;
 
@@ -57,24 +61,29 @@ final class HookSeams {
 	/** The hooks that must be there, since what needs them can't be seen. */
 	private final Set<Listing.Method> flagged = new TreeSet<>();
 
-	private HookSeams(Game game, Listing listing, Set<String> files) {
+	private HookSeams(Game game, Listing listing, Set<String> files, Set<Listing.Method> own) {
 		this.game = game;
 		this.listing = listing;
 		this.files = files;
+		this.own = own;
 		Names names = new Names(game.platformClasses());
 		this.facts = new Facts(game, names);
 		this.walk = new Walk(game, facts);
-		this.needs = new Needs(game, facts, listing);
+		this.needs = new Needs(game, facts, listing.with(own));
 		this.hooks = new HookTriggers(game, facts, walk, names);
 	}
 
-	/** @param files the triggers the platform's own files hit */
-	static Result of(Game game, Listing listing, Set<String> files) throws IOException {
-		return new HookSeams(game, listing, files).sort();
+	/**
+	 * @param files the triggers the platform's own files hit
+	 * @param own   methods of our own mixins, which are among the platform's classes of the game
+	 */
+	static Result of(Game game, Listing listing, Set<String> files, Set<Listing.Method> own) throws IOException {
+		return new HookSeams(game, listing, files, own).sort();
 	}
 
 	private Result sort() throws IOException {
 		for (Listing.Method part : listing.methods()) read(part);
+		for (Listing.Method part : own) needs.add(part, game.node(part.owner()), method(game.node(part.owner()), part));
 		readers();
 		Set<Listing.Method> owned = owned();
 		listing.methods().stream().filter(part -> part.kind() == Listing.Kind.ADDED && !owned.contains(part)).forEach(added::add);
@@ -103,7 +112,14 @@ final class HookSeams {
 		List<Seam> seams = seams(together, always, triggers, members);
 		if (!always.isEmpty()) seams.add(new Seam(ALWAYS, Set.of(), byClass(always)));
 		seams.sort((a, b) -> a.id().compareTo(b.id()));
-		return new Result(seams, silent, totals(seams, always, always.size() - others, lone, owned), groups);
+		Map<Listing.Method, Set<Listing.Method>> owns = new TreeMap<>();
+		for (Listing.Method part : own) {
+			Set<Listing.Method> with = closure(Set.of(part), together);
+			with.removeAll(own);
+			with.removeAll(always);
+			owns.put(part, with);
+		}
+		return new Result(seams, silent, totals(seams, always, always.size() - others, lone, owned), groups, owns);
 	}
 
 	/**
@@ -111,11 +127,11 @@ final class HookSeams {
 	 * the platform's files ask for, and to what any other goes together with what the code that one runs does.
 	 */
 	private void servePlatform(Set<Listing.Method> always, Map<Listing.Method, Set<Listing.Method>> together) {
-		PlatformsOwn own = new PlatformsOwn(game);
+		PlatformsOwn platform = new PlatformsOwn(game);
 		Set<String> hit = new TreeSet<>(files);
-		do hit.addAll(own.triggers(always));
+		do hit.addAll(platform.triggers(always));
 		while (always.addAll(closure(told(hit), together)));
-		for (Listing.Method part : listing.methods()) {
+		for (Listing.Method part : listing.with(own).methods()) {
 			if (always.contains(part)) continue;
 			Set<Listing.Method> more = told(new PlatformsOwn(game).triggers(List.of(part)));
 			more.removeAll(always);
@@ -175,8 +191,7 @@ final class HookSeams {
 
 	private void read(Listing.Method part) throws IOException {
 		ClassNode owner = game.after.readNode(part.owner());
-		MethodNode method = owner == null ? null : owner.methods.stream()
-				.filter(one -> (one.name + one.desc).equals(part.method())).findFirst().orElse(null);
+		MethodNode method = owner == null ? null : method(owner, part);
 		if (method == null) throw new IOException("The listing names " + part.at() + ", which the patched game doesn't have");
 		needs.add(part, owner, method);
 		// What the game never calls by itself has no trigger: it is always there, or goes with what calls it.
@@ -189,6 +204,10 @@ final class HookSeams {
 		} else {
 			telling.put(part, found.triggers());
 		}
+	}
+
+	private static MethodNode method(ClassNode owner, Listing.Method part) {
+		return owner.methods.stream().filter(one -> (one.name + one.desc).equals(part.method())).findFirst().orElse(null);
 	}
 
 	/** Adds what a mod reads the state with that a method, or a helper of its own, writes. */

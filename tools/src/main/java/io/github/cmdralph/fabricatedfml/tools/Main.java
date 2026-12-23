@@ -9,6 +9,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.tools.patches.Hooks;
 import io.github.cmdralph.fabricatedfml.tools.patches.Members;
 import io.github.cmdralph.fabricatedfml.tools.seams.HookseamsCommand;
+import io.github.cmdralph.fabricatedfml.tools.seams.OwnSeamsCommand;
 import io.github.cmdralph.fabricatedfml.tools.seams.SeamsCommand;
 
 /** The build's programs: {@code coverage}, {@code tweaks}, {@code members}, {@code hooks}, {@code hookseams} and {@code seams}. */
@@ -22,6 +23,8 @@ public final class Main {
 			--patches <dir> --members <members.json> --minecraft <version> [--rules <file>] --out <dir>
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
 			[--config <platform.json>] --out <hooks.json> [--needs <needs.json>] [--mods <jar,...> --report <txt>]
+			ownseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> --hooks <hooks.json> \
+			--ours <folder,...> --seams <seams.json> --out <json>
 			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--listing <listing.json>] \
 			[--mods <jar,...>] [--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]""";
 
@@ -40,6 +43,8 @@ public final class Main {
 					Set.of("vanilla", "server", "patched", "neoforge", "patches", "members", "minecraft", "rules", "out")));
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "needs", "mods", "report")));
+			case "ownseams" -> OwnSeamsCommand.run(Options.parse(rest,
+					Set.of("vanilla", "patched", "platform", "listing", "hooks", "ours", "seams", "out")));
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);

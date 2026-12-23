@@ -37,10 +37,8 @@ public final class HookseamsCommand {
 	public static void run(Options options) throws IOException {
 		if (options.has("mods") != options.has("report")) throw new IllegalArgumentException("--mods and --report go together");
 		Listing listing = listing(options.path("listing"));
-		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
-		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
-		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform).files(), platform);
-		HookSeams.Result result = HookSeams.of(game, listing, files(options.paths("platform")));
+		Game game = game(options, Map.of());
+		HookSeams.Result result = HookSeams.of(game, listing, files(options.paths("platform")), Set.of());
 		String file = HooksFile.write(result.seams());
 		write(options.path("out"), file);
 		System.out.println("Hook seams: " + result.totals() + ", " + file.getBytes(StandardCharsets.UTF_8).length + " bytes");
@@ -48,8 +46,16 @@ public final class HookseamsCommand {
 		if (options.has("mods")) measure(game, result, options);
 	}
 
+	/** @param more classes to have among the platform's, by path */
+	static Game game(Options options, Map<String, byte[]> more) throws IOException {
+		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
+		platform.putAll(more);
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		return new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform).files(), platform);
+	}
+
 	/** The triggers the files in the platform's jars hit. Its data maps repeat the values the game has without them. */
-	private static Set<String> files(List<Path> jars) throws IOException {
+	static Set<String> files(List<Path> jars) throws IOException {
 		Set<String> hit = new TreeSet<>();
 		for (Path jar : jars) {
 			if (!Files.isRegularFile(jar)) continue;

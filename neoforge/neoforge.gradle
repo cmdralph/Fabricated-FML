@@ -107,6 +107,26 @@ processResources {
     // Declared as a file too: a missing one would be left out of the jar without a word.
     inputs.file("${generated}/hooks/hooks.json")
     from("${generated}/hooks/hooks.json") { into 'fabricated-fml' }
+    // The jar gets it with the hooks each seam needs, from ownSeams.
+    exclude 'fabricated-fml/seams.json'
+}
+
+// Which generated hooks our own mixins rely on.
+def ownSeams = tasks.register('ownSeams', JavaExec) {
+    def out = layout.buildDirectory.file('own-seams/seams.json')
+    def seams = file("${rootDir}/neoforge/src/main/resources/fabricated-fml/seams.json")
+    def hooks = file("${generated}/hooks")
+    def jars = file("${generated}/jars")
+    def folders = sourceSets.runtime.output
+    inputs.files(seams, hooks, jars, folders)
+    outputs.file(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.Main'
+    argumentProviders.add({
+        ['ownseams', '--listing', "${hooks}/listing.json", '--hooks', "${hooks}/hooks.json", '--ours', folders.files*.path.join(','),
+         '--seams', seams.path, '--out', out.get().asFile.path] + jars.readLines()
+    } as CommandLineArgumentProvider)
 }
 
 // NeoForge's published classes with ours, as neoforge/runtime.rules says, and what is generated for the game's classes.
@@ -171,5 +191,6 @@ jar {
     archiveBaseName = "fabricated-fml-${game}"
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }
+    from(ownSeams) { into 'fabricated-fml' }
     from("${rootDir}/LICENSE", "${rootDir}/NOTICE")
 }

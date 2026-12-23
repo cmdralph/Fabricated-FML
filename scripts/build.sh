@@ -33,6 +33,8 @@ for version in "${versions[@]}"; do
 		java $main hooks --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --members "$out/members/members.json" --minecraft "$version" --rules "$root/neoforge/hooks.rules" --out "$out/hooks"
 		# NeoForge's own jar and the libraries of its installation, which its code calls.
 		platform="$(cd "$root/ci" && python3 -B -c 'import sys, seams; print(",".join(seams.jars(sys.argv[1])[2]))' "$version")"
+		# The build asks the same of our own mixins.
+		printf '%s\n' --vanilla "$client,$server" --patched "$patched" --platform "$platform" > "$out/jars"
 		java $main hookseams --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json" --needs "$out/resources/fabricated-fml/needs.json"
 		java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$neoforge" "$out/members/classes,$out/hooks/classes" "$client" "$server"
 		java io.github.cmdralph.fabricatedfml.tools.runtime.MovedCalls "$out/resources/fabricated-fml/moved.json" "$out/members/recipes" "$out/hooks/recipes" "$neoforge" "$client" "$server"

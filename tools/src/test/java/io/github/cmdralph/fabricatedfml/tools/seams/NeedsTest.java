@@ -267,7 +267,7 @@ class NeedsTest {
 	private static Map<String, List<List<String>>> needs(List<Listing.Method> methods) throws IOException {
 		Game game = new Game(Compiled.compile(Map.of(WORLD, side('-')), Map.of()), Compiled.compile(Map.of(WORLD, side('+')), Map.of()),
 				Map.of());
-		return HookSeams.of(game, new Listing(methods), Set.of()).needs();
+		return HookSeams.of(game, new Listing(methods), Set.of(), Set.of()).needs();
 	}
 
 	@BeforeAll

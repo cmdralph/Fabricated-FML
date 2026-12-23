@@ -3,6 +3,8 @@ package io.github.cmdralph.fabricatedfml.tools.seams;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
@@ -42,6 +44,10 @@ record Listing(List<Method> methods) {
 
 	Listing {
 		methods = methods.stream().sorted().toList();
+	}
+
+	Listing with(Set<Method> more) {
+		return more.isEmpty() ? this : new Listing(Stream.concat(methods.stream(), more.stream()).toList());
 	}
 
 	static Listing parse(String text) throws JsonException {
