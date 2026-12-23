@@ -9,12 +9,12 @@ import java.util.Map;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 
-/** Jars that are opened once, however many {@link OpenJars} they are in. */
+/** Jars that are opened once, however many {@link OpenJars} they are in. Thread-safe. */
 public final class JarPool implements Closeable {
 	private final Map<Path, SafeArchive> archives = new HashMap<>();
 
 	/** Null when the jar can't be opened any more, as another program changed it. */
-	SafeArchive open(Path jar) {
+	synchronized SafeArchive open(Path jar) {
 		if (!archives.containsKey(jar)) {
 			try {
 				archives.put(jar, SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
@@ -26,7 +26,7 @@ public final class JarPool implements Closeable {
 	}
 
 	@Override
-	public void close() throws IOException {
+	public synchronized void close() throws IOException {
 		IOException failure = null;
 		for (SafeArchive archive : archives.values()) {
 			try {

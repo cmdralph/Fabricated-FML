@@ -25,7 +25,9 @@ class PlatformFilesTest {
 				"metadata": "META-INF/test.mods.toml", "loaders": {"javafml": "3"}, "mixinLevels": {"0.17.1": "0.19.0", "0.17.5": "0.20.0"},
 				"defaultMixin": "0.17.1", "modMarkers": ["Lapi/Mod;"], "hookMarkers": ["Lapi/Hook;"], "tweakable": ["game/"],
 				"clientPackages": ["game/client/"], "suppliedLibraries": ["lib:supplied"],
-				"unsupported": {"META-INF/services/api.Processor": "it changes classes itself"}}""");
+				"unsupported": {"META-INF/services/api.Processor": "it changes classes itself"}, "languageService": "api.Language",
+				"languageBase": "api/Base", "versionLookup": "api/Jar.version(Ljava/lang/Class;)Ljava/util/Optional;",
+				"redirects": {"java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "ours/Layers.findModule"}}""");
 		assertEquals(TestPlatform.PLATFORM, read);
 		assertTrue(read.isClientOnly("game/client/Screen"));
 		assertFalse(read.isClientOnly("game/Level"));

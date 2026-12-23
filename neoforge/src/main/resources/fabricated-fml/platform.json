@@ -18,12 +18,18 @@
   "unsupported": {
     "META-INF/services/net.neoforged.neoforgespi.transformation.ClassProcessor": "it changes classes with NeoForge's class processors, which isn't supported",
     "META-INF/services/net.neoforged.neoforgespi.transformation.ClassProcessorProvider": "it changes classes with NeoForge's class processors, which isn't supported",
-    "META-INF/services/net.neoforged.neoforgespi.language.IModLanguageLoader": "it brings its own mod language, which isn't supported yet",
     "META-INF/services/net.neoforged.neoforgespi.locating.IModFileCandidateLocator": "it finds mods for NeoForge's launcher, which isn't there",
     "META-INF/services/net.neoforged.neoforgespi.locating.IModFileReader": "it reads mods for NeoForge's launcher, which isn't there",
     "META-INF/services/net.neoforged.neoforgespi.locating.IDependencyLocator": "it finds mods for NeoForge's launcher, which isn't there",
     "META-INF/services/net.neoforged.neoforgespi.earlywindow.ImmediateWindowProvider": "it replaces NeoForge's early window, which isn't there",
     "META-INF/services/net.neoforged.neoforgespi.earlywindow.GraphicsBootstrapper": "it runs in NeoForge's launcher, which isn't there",
     "META-INF/services/net.neoforged.neoforgespi.EarlyBootstrapper": "it runs in NeoForge's launcher, which isn't there"
+  },
+  "languageService": "net.neoforged.neoforgespi.language.IModLanguageLoader",
+  "languageBase": "net/neoforged/fml/loading/BuiltInLanguageLoader",
+  "versionLookup": "net/neoforged/fml/loading/JarVersionLookupHandler.getVersion(Ljava/lang/Class;)Ljava/util/Optional;",
+  "redirects": {
+    "java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "io/github/cmdralph/fabricatedfml/neoforge/Layers.findModule",
+    "java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class;": "io/github/cmdralph/fabricatedfml/neoforge/Layers.forName"
   }
 }

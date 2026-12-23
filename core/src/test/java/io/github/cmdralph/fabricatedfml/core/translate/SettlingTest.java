@@ -6,64 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
-import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
-import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
-import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
-class SettlingTest {
+class SettlingTest extends SettlingCase {
 	private static final String CONFIG = "[[mixins]]\nconfig = \"shared.json\"";
 	private static final String EMPTY = "{\"package\": \"some.mixin\", \"mixins\": []}";
-
-	private final TranslationFixture fixture = new TranslationFixture();
-	@TempDir
-	Path folder;
-	private TranslationCache cache;
-	private Discovery discovery;
-	/** How often all mods were checked, and how often only the ones that were tried beside the others. */
-	private int rounds;
-	private int tries;
-
-	@BeforeEach
-	void start() throws IOException {
-		cache = new TranslationCache(folder.resolve("game"), true, true);
-		discovery = new Discovery(TestPlatform.PLATFORM, cache);
-	}
-
-	private void add(String name, TestJars jar) throws IOException {
-		discovery.add(Files.write(folder.resolve(name + ".jar"), jar.toBytes()));
-		assertEquals(List.of(), discovery.refused());
-	}
-
-	private Settling.Outcome settle(String... off) throws Exception {
-		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
-		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
-		try (JarPool pool = new JarPool()) {
-			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of(), EnumTable.EMPTY)
-					.settle(List.of(off), (mods, checked, libraries, ids) -> {
-				if (checked.size() == mods.size()) rounds++;
-				else tries++;
-				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
-				World world = new World(fixture.game::get, ClassBytesSource.EMPTY, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
-				return translator.translate(mods, checked, libraries, open, world, ids);
-			});
-		}
-	}
 
 	@Test
 	void whoNeedsAModOfAJarThatCantBeUsedIsToldWhy() throws Exception {
@@ -73,19 +27,6 @@ class SettlingTest {
 		discovery.add(Files.write(folder.resolve("user.jar"), TranslationFixture.mod("user", "[[dependencies.user]]\nmodId = \"lib\"\n").toBytes()));
 		String reason = disabled(settle()).get("user");
 		assertTrue(reason.startsWith("user needs lib, which is disabled: ") && reason.endsWith(discovery.refused().get(0).reason()), reason);
-	}
-
-	private static List<String> loaded(Settling.Outcome outcome) {
-		return outcome.resolution().loaded().stream().map(one -> one.file().first().id()).toList();
-	}
-
-	private static Map<String, String> disabled(Settling.Outcome outcome) {
-		return outcome.resolution().disabled().stream().collect(Collectors.toMap(one -> one.candidate().file().first().id(), one -> one.reason()));
-	}
-
-	/** A mod of one class that extends another mod's, without saying that it needs that mod. */
-	private static TestJars extending(String id, String superName) {
-		return TranslationFixture.mod(id, "", TranslationFixture.type(id + "/Main", superName, "Lapi/Mod;", writer -> { }));
 	}
 
 	@Test

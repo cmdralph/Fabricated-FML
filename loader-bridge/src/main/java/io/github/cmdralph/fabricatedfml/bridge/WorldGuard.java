@@ -64,6 +64,14 @@ public final class WorldGuard {
 		current = guard;
 	}
 
+	/**
+	 * A mod that was to load turned out unable to, as the game started: a world it was in would lose what is its own.
+	 */
+	public static synchronized void failed(String id, String reason) {
+		WorldGuard guard = current;
+		if (guard != null) current = new WorldGuard(guard.mods.without(id, reason), guard.fabric, guard.config);
+	}
+
 	public static WorldGuard get() {
 		return current;
 	}

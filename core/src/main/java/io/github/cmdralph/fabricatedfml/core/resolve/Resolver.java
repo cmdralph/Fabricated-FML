@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -90,11 +91,17 @@ public final class Resolver {
 	 */
 	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> refused,
 			Map<Candidate, String> unusable, Map<Candidate, String> faults, Environment environment, Releases releases) {
+		return explained(loaded, others, refused, unusable, faults, there -> environment, releases);
+	}
+
+	/** @param beside what is there besides them, where that depends on which mods there are */
+	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> refused,
+			Map<Candidate, String> unusable, Map<Candidate, String> faults, Function<Collection<Candidate>, Environment> beside, Releases releases) {
 		List<Candidate> out = others.stream().sorted(BY_ID).toList();
 		Map<Candidate, String> known = new LinkedHashMap<>();
 		refused.keySet().stream().sorted(BY_ID).forEach(candidate -> known.put(candidate, refused.get(candidate)));
 		Names names = Names.of(Stream.of(loaded, out, known.keySet()).flatMap(Collection::stream).sorted(BY_ID).toList());
-		Explanation explanation = new Explanation(loaded, out, known, environment, names, releases);
+		Explanation explanation = new Explanation(loaded, out, known, beside, names, releases);
 		explanation.explain(unusable, faults);
 		List<Rejection> disabled = new ArrayList<>();
 		explanation.reasons().forEach((candidate, reason) -> disabled.add(new Rejection(candidate, reason)));
@@ -223,7 +230,10 @@ public final class Resolver {
 		String mod = names.label(file.first().id());
 		String loader = Names.shorten(file.loader());
 		String version = environment.loaders().get(file.loader());
-		if (version == null) return mod + " needs the language loader " + loader + ", which is not available";
+		if (version == null) {
+			String why = environment.missing().get(file.loader());
+			return mod + " needs the language loader " + loader + ", which is not available" + (why == null ? "" : ": " + why);
+		}
 		if (file.loaderVersion() == null) return null;
 		try {
 			if (Versions.matches(file.loaderVersion(), version)) return null;

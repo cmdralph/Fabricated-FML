@@ -65,6 +65,8 @@ final class Launch {
 	private Discovery discovery;
 	private Seams seams;
 	private Path runtime;
+	/** What tells this build of Fabricated-FML from another. */
+	private String build;
 	private Environment environment;
 	private KeyParts keyParts;
 	private List<Installed> fabric;
@@ -91,11 +93,9 @@ final class Launch {
 		config.warnings().forEach(report::warning);
 		cache = new TranslationCache(loader.gameDir(), true, true);
 		Path self = loader.jar(MOD_ID);
-		String build = cache.sha256(self);
+		build = cache.sha256(self);
 		runtime = runtime(build);
 		Map<String, String> installed = loader.installed();
-		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
-				platform.loaders());
 		seams = Seams.parse(text("seams.json"));
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
 				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
@@ -105,9 +105,11 @@ final class Launch {
 
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
-		environment = environment.askedBy(discovery.mods().stream().map(ModJar::file).toList());
+		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
+				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
+			discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
 			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs(), enums);
 			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 		}
@@ -219,9 +221,11 @@ final class Launch {
 		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
 		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
 		additions.add(new Addition(Json.write(metadata, true), library.jars()));
-		if (!outcome.libraries().isEmpty()) {
+		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
+				loader::definePackages);
+		if (!languages.classPath().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
-					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries().stream().map(Library::path).toList()));
+					"name", "Libraries of " + platform.name() + " mods"), true), languages.classPath()));
 		}
 		for (Translated mod : outcome.mods()) {
 			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
@@ -234,7 +238,7 @@ final class Launch {
 			for (String text : texts) additions.add(new Addition(text, jars));
 		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), library.enumPlan()));
+				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), languages.languages(), library.enumPlan()));
 		loader.add(additions);
 	}
 
@@ -243,6 +247,9 @@ final class Launch {
 		report.header("Minecraft", platform.minecraft() + (loader.isClient() ? " client" : " server")).header("Fabricated-FML", installed.get(MOD_ID))
 				.header(platform.name(), platform.version()).header("Fabric Loader", installed.get("fabricloader"));
 		if (installed.containsKey("fabric-api")) report.header("Fabric API", installed.get("fabric-api"));
+		for (Discovery.Language language : discovery.languages(outcome.resolution().loaded())) {
+			report.header("Mod language", language.name() + " " + language.version() + " (" + language.source() + ")");
+		}
 		report.translations(translated.size(), reused.size());
 		for (Translated mod : outcome.mods()) {
 			List<String> unproven = mod.verdict().unproven();
@@ -262,7 +269,9 @@ final class Launch {
 			notLoading(refused.file(), refused.reason());
 		}
 		outcome.resolution().warnings().forEach(report::warning);
+		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);
 		report.write(loader.gameDir());
+		LateFailures.watch(report, loader.gameDir());
 	}
 
 	/** A jar's name is its author's to choose, and what it bundles may be named with characters that reorder a line. */

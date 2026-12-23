@@ -18,12 +18,9 @@ import java.util.TreeSet;
  * </pre>
  */
 final class Rules {
-	record Redirect(String owner, String name) {
-	}
-
 	private final Set<String> drops = new HashSet<>();
 	private final Set<String> keeps = new HashSet<>();
-	private final Map<String, Redirect> redirects = new HashMap<>();
+	private final Map<String, String> redirects = new HashMap<>();
 	private final Set<String> unused = new TreeSet<>();
 
 	static Rules parse(List<String> lines) {
@@ -35,10 +32,7 @@ final class Rules {
 			switch (words[0]) {
 				case "drop" -> rules.drops.add(words[1]);
 				case "keep" -> rules.keeps.add(words[1]);
-				case "redirect" -> {
-					int dot = words[2].lastIndexOf('.');
-					rules.redirects.put(words[1], new Redirect(words[2].substring(0, dot), words[2].substring(dot + 1)));
-				}
+				case "redirect" -> rules.redirects.put(words[1], words[2]);
 				default -> throw new IllegalArgumentException("Not a rule: " + raw);
 			}
 			rules.unused.add(words[1]);
@@ -61,9 +55,10 @@ final class Rules {
 		return true;
 	}
 
-	Redirect redirect(String owner, String name, String desc) {
+	/** The {@code owner.name} a call goes to, or null. */
+	String redirect(String owner, String name, String desc) {
 		String key = owner + "." + name + desc;
-		Redirect redirect = redirects.get(key);
+		String redirect = redirects.get(key);
 		if (redirect != null) unused.remove(key);
 		return redirect;
 	}

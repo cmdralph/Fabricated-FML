@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
+import io.github.cmdralph.fabricatedfml.core.report.Report;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
@@ -72,6 +73,35 @@ class WorldGuardTest {
 	void whyAModIsDisabledIsPassedOn() {
 		WorldGuard guard = new WorldGuard(InstalledNow.of(List.of(jar("gears")), List.of(new Rejection(jar("pipes"), "it is broken")), List.of()), Set::of, settings);
 		assertEquals(List.of("it is broken"), guard.check(world).missing().stream().map(Missing::reason).toList());
+	}
+
+	/** A mod whose language loader fails while it loads is there to Fabric Loader, but writes nothing into the world. */
+	@Test
+	void aModThatTurnsOutNotToLoadIsMissed() {
+		WorldGuard.set(with("gears", "pipes"));
+		WorldGuard.failed("pipes", "its language loader failed");
+		WorldGuard.Findings found = WorldGuard.get().check(world);
+		assertEquals(List.of("pipes"), ids(found.missing()));
+		assertEquals(List.of("its language loader failed"), found.missing().stream().map(Missing::reason).toList());
+	}
+
+	@Test
+	void aModThatFailsAsTheGameStartsIsSaidInTheReportToo(@TempDir Path game) throws IOException {
+		Report report = new Report().mod(Report.Status.PASSED, "pipes", "1", "pipes.jar", List.of());
+		report.write(game);
+		LateFailures.watch(report, game);
+		WorldGuard.set(with("gears", "pipes"));
+		LateFailures.add("pipes", "its constructor failed");
+		assertTrue(Files.readString(game.resolve(Report.PATH)).contains("[DISABLED] pipes 1 (pipes.jar): its constructor failed"));
+		assertEquals(List.of("pipes"), ids(WorldGuard.get().check(world).missing()));
+	}
+
+	@Test
+	void aReportThatCantBeWrittenAgainStopsNothing(@TempDir Path game) throws IOException {
+		LateFailures.watch(new Report(), Files.writeString(game.resolve("plain"), ""));
+		WorldGuard.set(with("gears", "pipes"));
+		LateFailures.add("gears", "its constructor failed");
+		assertEquals(List.of("gears"), ids(WorldGuard.get().check(world).missing()));
 	}
 
 	@Test

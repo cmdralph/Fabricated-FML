@@ -6,6 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.tree.ClassNode;
 
 /** Supplies raw class file bytes by internal name. Implementations never define or load classes. */
@@ -32,14 +33,22 @@ public interface ClassBytesSource {
 	 * @param parsingOptions {@link ClassReader} options, e.g. {@link ClassReader#SKIP_CODE}
 	 */
 	default ClassNode readNode(String internalName, int parsingOptions) {
+		ClassNode node = new ClassNode();
+		return visit(internalName, node, parsingOptions) ? node : null;
+	}
+
+	/**
+	 * Shows the class to a visitor, under the limits of {@link #readNode}: for one that keeps less of it than a tree does.
+	 * False where this source doesn't have it or it can't be read; what the visitor got by then doesn't count.
+	 */
+	default boolean visit(String internalName, ClassVisitor visitor, int parsingOptions) {
 		try {
 			byte[] data = read(internalName);
-			if (data == null || data.length > MAX_PARSED || !ClassLimits.allow(data)) return null;
-			ClassNode node = new ClassNode();
-			new ClassReader(data).accept(node, parsingOptions);
-			return node;
+			if (data == null || data.length > MAX_PARSED || !ClassLimits.allow(data)) return false;
+			new ClassReader(data).accept(visitor, parsingOptions);
+			return true;
 		} catch (IOException | RuntimeException | StackOverflowError e) {
-			return null;
+			return false;
 		}
 	}
 

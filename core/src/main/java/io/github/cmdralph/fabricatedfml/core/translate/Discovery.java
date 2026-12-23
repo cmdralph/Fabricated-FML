@@ -4,23 +4,31 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
@@ -31,7 +39,6 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
-import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
@@ -39,18 +46,8 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 public final class Discovery {
 	private static final String FABRIC_METADATA = "fabric.mod.json";
 	private static final String MANIFEST = "META-INF/MANIFEST.MF";
-	private static final int MAX_DEPTH = 8;
-	// For all that one jar in the mods folder bundles, at any depth.
-	private static final int MAX_BUNDLED = 1024;
-	private static final long MAX_BUNDLED_BYTES = 1L << 30;
-	/** Files in them, whose names stay in memory while the mods are checked: the fullest real jar has 60,412 with its own. */
-	private static final int MAX_ENTRIES = 1 << 18;
-	/** For what their lists of files take, names and all: real jars' take 7 MB at most, their own included. */
-	private static final int MAX_LISTS = 16 << 20;
-	/** Mods in one jar and all it bundles, each of which gets its lines in the report: 47 at most in a real one. */
-	private static final int MAX_MODS = 1024;
-	/** For the descriptions of all these, parsed and kept for as long as the launch takes: real jars' take 154 KB at most. */
-	private static final int MAX_DESCRIPTIONS = 4 << 20;
+	/** About what is kept of one language jar. */
+	private static final long FOUND = 1024;
 	/** For the first section of a manifest: real ones' take 6 KB at most. */
 	private static final int MAX_MANIFEST = 64 << 10;
 
@@ -62,8 +59,23 @@ public final class Discovery {
 		}
 	}
 
-	/** @param parent the jar that bundles it */
+	/** @param parent the jar that bundles it; null for one that no mod does */
 	public record Library(Path path, Candidate parent) {
+	}
+
+	/**
+	 * A mod language that a jar brings.
+	 *
+	 * @param provider       the class that is the language
+	 * @param jar            the jar it is in, which goes on the class path
+	 * @param source         what the player sees of where it is
+	 * @param packageVersion the version the jar's manifest gives its packages, or null
+	 * @param packages       the packages in the jar
+	 */
+	public record Language(String name, String version, String provider, Path jar, String source, String packageVersion, List<String> packages) {
+		public Language {
+			packages = List.copyOf(packages);
+		}
 	}
 
 	private final Platform platform;
@@ -71,22 +83,25 @@ public final class Discovery {
 	private final List<ModJar> mods = new ArrayList<>();
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
-	private final List<NestedJars.Found<Library>> bundled = new ArrayList<>();
+	private final BundledLibraries bundled = new BundledLibraries();
+	private final List<ModLanguages.Offer> languages = new ArrayList<>();
+	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
+	private final List<Path> carriers = new ArrayList<>();
+	/** The language jars that can't be used, as a jar in the mods folder brings them, with the reason. */
+	private final Map<Part, String> unlinkable = new HashMap<>();
+	/** By language jar, what goes before it on the class path. */
+	private final Map<Path, Path> overlays = new HashMap<>();
+	private final Fence fence;
 	private final Map<Candidate, List<EnumEntry>> enums = new HashMap<>();
-	/** Of the jar that is being looked into: the name of the one in the mods folder. */
-	private String outermost;
-	private int entries;
-	private long lists;
-	private int declared;
-	private int bundledJars;
-	private long bundledBytes;
-	private int descriptions;
-	/** Of a jar that is no mod itself: what in it isn't supported. */
-	private String libraryProblem;
 
 	public Discovery(Platform platform, TranslationCache cache) {
+		this(platform, cache, Fence.Limits.DEFAULT);
+	}
+
+	Discovery(Platform platform, TranslationCache cache, Fence.Limits limits) {
 		this.platform = platform;
 		this.cache = cache;
+		this.fence = new Fence(limits);
 	}
 
 	/**
@@ -96,10 +111,15 @@ public final class Discovery {
 	public static boolean isCandidate(Path jar, Platform platform) {
 		try (ZipFile zip = new ZipFile(jar.toFile())) {
 			if (hasFile(zip, FABRIC_METADATA)) return false;
-			return hasFile(zip, platform.metadataPath()) || platform.unsupported().keySet().stream().anyMatch(name -> hasFile(zip, name)) || hasKind(zip);
+			return hasFile(zip, platform.metadataPath()) || hasFile(zip, serviceFile(platform))
+					|| platform.unsupported().keySet().stream().anyMatch(name -> hasFile(zip, name)) || hasKind(zip);
 		} catch (IOException | IllegalArgumentException e) {
 			return false; // no jar, so nothing says whose it is
 		}
+	}
+
+	static String serviceFile(Platform platform) {
+		return "META-INF/services/" + platform.languageService();
 	}
 
 	/** A library or a part of the platform's launcher says what it is in its manifest. */
@@ -135,98 +155,8 @@ public final class Discovery {
 		}
 	}
 
-	/** Whether the mod's jar is still the one that was found. */
-	boolean isAsFound(ModJar mod) {
-		return cache.isStill(mod.path(), mod.sha256());
-	}
-
-	/** Adds a jar from the mods folder that {@link #isCandidate}. */
-	public void add(Path jar) {
-		try {
-			// Before the jar is looked into: one replaced from here on no longer has this hash when it is translated.
-			add(jar, cache.sha256(jar));
-		} catch (IOException e) {
-			refused.add(new Refused(jar.getFileName().toString(), "the jar can't be used: " + e.getMessage(), List.of()));
-		}
-	}
-
-	/** @param sha the hash the jar had before */
-	void add(Path jar, String sha) {
-		String name = jar.getFileName().toString();
-		int modsBefore = mods.size();
-		int bundledBefore = bundled.size();
-		outermost = name;
-		entries = 0;
-		lists = 0;
-		declared = 0;
-		bundledJars = 0;
-		bundledBytes = 0;
-		descriptions = 0;
-		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			// What it bundles is kept under its hash, also for later launches.
-			if (!cache.sha256(jar).equals(sha)) throw new ArchiveException("it changed while the game was starting; start the game again");
-			if (!archive.contains(platform.metadataPath())) {
-				libraryProblem = unsupportedFile(archive);
-				nested(archive, sha, name, null, 1);
-				throw new ArchiveException(libraryProblem != null ? libraryProblem : "it is a library and no mod, which isn't supported yet");
-			}
-			Candidate candidate = candidate(archive, name, false);
-			if (candidate == null) return;
-			mods.add(new ModJar(candidate, jar, sha));
-			nested(archive, sha, name, candidate, 1);
-		} catch (IOException e) {
-			// Without all of its parts none of them is used.
-			List<ModJar> found = mods.subList(modsBefore, mods.size());
-			List<Candidate> known = found.stream().map(ModJar::candidate).toList();
-			found.clear();
-			bundled.subList(bundledBefore, bundled.size()).clear();
-			refused.add(new Refused(name, "the jar can't be used: " + e.getMessage(), known));
-		}
-	}
-
-	/** The jar's metadata, or null when it can't be used, which is then in {@link #refused} or {@link #unsupported()}. */
-	private Candidate candidate(SafeArchive archive, String source, boolean nested) throws IOException {
-		try {
-			ModFile file = ModsTomlParser.parse(description(metadata(archive, platform)), jarVersion(archive));
-			declared += file.mods().size();
-			if (declared > MAX_MODS) throw new ArchiveException("it holds more than " + MAX_MODS + " mods");
-			Candidate candidate = new Candidate(file, source, nested, outermost);
-			String reason = unsupportedFile(archive);
-			if (reason == null) reason = enums(archive, file, candidate);
-			if (reason == null) return candidate;
-			unsupported.put(candidate, reason);
-		} catch (MetadataException e) {
-			refused.add(new Refused(source, e.getMessage(), List.of()));
-		}
-		return null;
-	}
-
-	/**
-	 * Keeps the constants that the jar's mods add to enums. Whether the enums can take them is seen when the mod is checked.
-	 *
-	 * @return why the platform would not take a file that lists them, or null
-	 */
-	private String enums(SafeArchive archive, ModFile file, Candidate candidate) throws ArchiveException {
-		List<String> problems = new ArrayList<>();
-		List<EnumEntry> entries = new ArrayList<>();
-		for (ModFile.Mod mod : file.mods()) {
-			if (mod.enumExtensions() == null) continue;
-			String text = enumFile(archive, mod);
-			if (text == null) {
-				problems.add(EnumFile.missing(mod.enumExtensions(), mod.id()));
-				continue;
-			}
-			EnumFile.Read read = EnumFile.parse(description(text), mod.id(), mod.enumExtensions());
-			problems.addAll(read.problems());
-			entries.addAll(read.entries());
-		}
-		if (!problems.isEmpty()) return Verdict.shorten(problems);
-		if (!entries.isEmpty()) enums.put(candidate, entries);
-		return null;
-	}
-
 	/** The text of the file a mod names for its constants, or null when the jar has none there. */
-	private static String enumFile(SafeArchive archive, ModFile.Mod mod) throws ArchiveException {
+	static String enumFile(SafeArchive archive, ModFile.Mod mod) throws ArchiveException {
 		String path = EnumFile.normalize(mod.enumExtensions());
 		byte[] data = path == null ? null : archive.read(path, EnumFile.MAX_LENGTH);
 		return data == null ? null : new String(data, StandardCharsets.UTF_8);
@@ -262,31 +192,23 @@ public final class Discovery {
 		return List.copyOf(enums.getOrDefault(candidate, List.of()));
 	}
 
-	/** What the jar relies on that Fabricated-FML doesn't do, so that it would not work as its author means it to. */
-	private String unsupportedFile(SafeArchive archive) {
-		return platform.unsupported().entrySet().stream().filter(entry -> archive.contains(entry.getKey())).map(Map.Entry::getValue).findFirst().orElse(null);
-	}
-
-	private static String metadata(SafeArchive archive, Platform platform) throws ArchiveException {
+	static String metadata(SafeArchive archive, Platform platform) throws ArchiveException {
 		return new String(archive.read(platform.metadataPath(), ModsTomlParser.MAX_LENGTH), StandardCharsets.UTF_8);
 	}
 
-	/** Counts what is about to be parsed: a jar may list one it bundles again and again. */
-	private String description(String text) throws ArchiveException {
-		descriptions += text.length();
-		if (descriptions > MAX_DESCRIPTIONS) throw new ArchiveException("the descriptions of the jars it bundles are too long");
-		return text;
+	static String jarVersion(SafeArchive archive) throws IOException {
+		Attributes attributes = manifest(archive);
+		return attributes == null ? null : attributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION);
 	}
 
-	private static String jarVersion(SafeArchive archive) throws IOException {
+	static Attributes manifest(SafeArchive archive) throws IOException {
 		if (!archive.contains(MANIFEST)) return null;
 		try {
-			Attributes attributes = attributes(archive.readStart(MANIFEST, MAX_MANIFEST + 1));
-			return attributes == null ? null : attributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION);
+			return attributes(archive.readStart(MANIFEST, MAX_MANIFEST + 1));
 		} catch (ArchiveException e) {
 			throw e;
 		} catch (IOException e) {
-			return null; // a manifest nobody can read names no version
+			return null; // a manifest nobody can read says nothing
 		}
 	}
 
@@ -306,49 +228,57 @@ public final class Discovery {
 		return manifest.length;
 	}
 
-	private void nested(SafeArchive archive, String sha, String source, Candidate parent, int depth) throws IOException {
-		if (!archive.contains(NestedJars.METADATA_PATH)) return;
-		List<NestedJar> jars;
+	/** Whether the mod's jar is still the one that was found. */
+	boolean isAsFound(ModJar mod) {
+		return cache.isStill(mod.path(), mod.sha256());
+	}
+
+	/** Adds a jar from the mods folder that {@link #isCandidate}. */
+	public void add(Path jar) {
 		try {
-			jars = NestedJars.parse(description(new String(archive.read(NestedJars.METADATA_PATH, NestedJars.MAX_LENGTH), StandardCharsets.UTF_8)));
-		} catch (MetadataException e) {
-			throw new ArchiveException(e.getMessage(), e);
+			// Before the jar is looked into: one replaced from here on no longer has this hash when it is translated.
+			add(jar, cache.sha256(jar));
+		} catch (IOException e) {
+			refuse(jar.getFileName().toString(), e.getMessage(), null);
 		}
-		for (NestedJar jar : jars) {
-			if (platform.suppliedLibraries().contains(jar.group() + ":" + jar.artifact())) continue;
-			if (depth > MAX_DEPTH) throw new ArchiveException("it bundles jars more than " + MAX_DEPTH + " deep");
-			if (!archive.contains(jar.path())) throw new ArchiveException("it lists the bundled jar " + jar.path() + ", which isn't there");
-			Path stored = cache.nested(sha, jar.path()).orElse(null);
-			if (stored == null) stored = cache.storeNested(archive.read(jar.path()), sha, jar.path());
-			// A list may name one jar again and again, and each of those may do the same.
-			bundledBytes += Files.size(stored);
-			if (++bundledJars > MAX_BUNDLED) throw new ArchiveException("it bundles more than " + MAX_BUNDLED + " jars");
-			if (bundledBytes > MAX_BUNDLED_BYTES) throw new ArchiveException("the jars it bundles are too large");
-			String name = source + " > " + jar.path().substring(jar.path().lastIndexOf('/') + 1);
-			try (SafeArchive inner = SafeArchive.open(stored, ArchiveLimits.DEFAULTS)) {
-				entries += inner.entryNames().size();
-				lists += inner.listBytes();
-				if (entries > MAX_ENTRIES || lists > MAX_LISTS) throw new ArchiveException("the jars it bundles hold too many files");
-				Candidate self = parent;
-				// Even with a Fabric side: Fabric Loader doesn't look into a jar that is no Fabric mod.
-				if (inner.contains(platform.metadataPath())) {
-					self = candidate(inner, name, true);
-					if (self == null) continue;
-					mods.add(new ModJar(self, stored, TranslationCache.nestedSha(stored)));
-				} else {
-					bundled.add(new NestedJars.Found<>(jar, name, outermost, new Library(stored, parent)));
-					String reason = unsupportedFile(inner);
-					if (reason != null) reason = "its bundled jar " + name.substring(name.lastIndexOf(" > ") + 3) + " can't be used: " + reason;
-					if (reason != null && parent == null) {
-						if (libraryProblem == null) libraryProblem = reason;
-					} else if (reason != null) {
-						unsupported.putIfAbsent(parent, reason);
-						mods.removeIf(mod -> mod.candidate().equals(parent));
-					}
-				}
-				nested(inner, TranslationCache.nestedSha(stored), name, self, depth + 1);
-			}
+	}
+
+	/**
+	 * Whatever in the jar takes too much time or memory costs only this jar.
+	 *
+	 * @param sha the hash the jar had before
+	 */
+	void add(Path jar, String sha) throws IOException {
+		String name = jar.getFileName().toString();
+		AtomicReference<JarScan> last = new AtomicReference<>();
+		Fence.Outcome<JarScan> outcome = fence.run(List.of(name), () -> null, (nothing, part) -> {
+			JarScan scan = new JarScan(platform, cache, name);
+			last.set(scan);
+			scan.look(jar, sha);
+			return scan;
+		}, JarScan::size).get(0);
+		JarScan scan = outcome.value();
+		if (scan == null) {
+			refuse(name, outcome.problem(), last.get());
+			return;
 		}
+		refused.addAll(scan.refused);
+		unsupported.putAll(scan.unsupported);
+		if (scan.problem != null) {
+			refuse(name, scan.problem, scan);
+			return;
+		}
+		mods.addAll(scan.mods);
+		enums.putAll(scan.enums);
+		bundled.add(scan.bundled);
+		languages.addAll(scan.languages);
+		carriers.addAll(scan.carriers);
+	}
+
+	/** Without all of its parts none of them is used. */
+	private void refuse(String name, String problem, JarScan scan) {
+		List<Candidate> known = scan == null ? List.of() : scan.mods.stream().map(ModJar::candidate).toList();
+		refused.add(new Refused(name, "the jar can't be used: " + problem, known));
 	}
 
 	public List<ModJar> mods() {
@@ -364,16 +294,157 @@ public final class Discovery {
 		return Collections.unmodifiableMap(unsupported);
 	}
 
+	/** A language jar as a jar in the mods folder brings it: {@code owner}, whose time it takes to check it. */
+	private record Part(String owner, Path jar) {
+		static Part of(ModLanguages.Offer offer) {
+			return new Part(offer.owner(), offer.language().jar());
+		}
+	}
+
+	/** What became of one language jar; {@code problem} is null when its languages can be used. */
+	private record Looked(LanguageOverlay overlay, String problem) {
+		long size() {
+			return FOUND + (overlay == null ? 0 : overlay.size());
+		}
+	}
+
 	/**
-	 * The libraries these jars bundle, one copy of each, for the class path.
+	 * Leaves out the mod languages of each jar in which a class that is one can't be loaded or linked, and makes the overlays
+	 * of the others. Each jar in the mods folder has one time limit for all the language jars it brings, and one that takes
+	 * too much costs only its languages.
 	 *
-	 * @param broken gets each jar whose copy of a library no other copy can stand in for, with the reason
+	 * @param world what a jar's classes are checked against, with these jars on the class path
+	 * @param build what tells one build of Fabricated-FML from another
+	 */
+	public void checkLanguages(Function<List<Path>, World> world, boolean client, String build) throws IOException {
+		List<Part> parts = languages.stream().map(Part::of).distinct().sorted(Comparator.comparing(Part::jar).thenComparing(Part::owner)).toList();
+		List<Fence.Outcome<Looked>> outcomes = fence.run(parts.stream().map(Part::owner).toList(), () -> null,
+				(nothing, part) -> look(parts.get(part).jar(), world, client, build), Looked::size);
+		for (int i = 0; i < parts.size(); i++) {
+			Looked looked = outcomes.get(i).value();
+			String problem = looked == null ? outcomes.get(i).problem() : looked.problem();
+			if (problem != null) {
+				unlinkable.put(parts.get(i), problem);
+				continue;
+			}
+			Path overlay = looked.overlay().keep(cache);
+			if (overlay != null) overlays.put(parts.get(i).jar(), overlay);
+		}
+		bundled.removeIf(copy -> unlinkable.containsKey(new Part(copy.owner(), copy.handle().path())));
+	}
+
+	private Looked look(Path jar, Function<List<Path>, World> world, boolean client, String build) {
+		try {
+			LanguageCheck check = new LanguageCheck(platform, client, world.apply(classPath(jar)));
+			for (ModLanguages.Offer offer : languages) {
+				String problem = offer.language().jar().equals(jar) ? check.problem(offer.language().provider()) : null;
+				if (problem != null) return new Looked(null, problem);
+			}
+			return new Looked(LanguageOverlay.of(jar, platform, cache, build), null);
+		} catch (IOException e) {
+			return new Looked(null, e.getMessage());
+		}
+	}
+
+	/**
+	 * A language's jar and all that may be on the class path with it, the jar first. What only other mods bundle doesn't count:
+	 * which of them load isn't known yet.
+	 */
+	private List<Path> classPath(Path jar) {
+		Set<Candidate> parents = languages.stream().filter(offer -> offer.language().jar().equals(jar)).map(ModLanguages.Offer::parent)
+				.filter(Objects::nonNull).collect(Collectors.toSet());
+		Predicate<Candidate> beside = parent -> parent == null || parents.contains(parent);
+		return Stream.of(Stream.of(jar),
+				languages.stream().filter(offer -> beside.test(offer.parent())).map(offer -> offer.language().jar()),
+				carriers.stream(),
+				bundled.all().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path()),
+				mods.stream().map(ModJar::path)).flatMap(Function.identity()).distinct().toList();
+	}
+
+	/** What goes before a language's jar on the class path, as {@link #checkLanguages} made it; null when nothing does. */
+	public Path overlay(Path jar) {
+		return overlays.get(jar);
+	}
+
+	/** The mods that bundle a copy of a library of which some copy brings a mod language: which are there depends on them. */
+	Set<Candidate> offering() {
+		return bundled.bringing(librariesWithLanguages());
+	}
+
+	private Set<String> librariesWithLanguages() {
+		return languages.stream().map(ModLanguages.Offer::bundled).filter(Objects::nonNull).map(copy -> copy.jar().library()).collect(Collectors.toSet());
+	}
+
+	/** The mod languages that are there beside these mods, one of each name: what mods that don't load bring doesn't count. */
+	public List<Language> languages(Collection<Candidate> loaded) {
+		return choice(loaded).languages();
+	}
+
+	/** The versions of the platform's language loaders by name beside these mods: its own and those the jars bring. */
+	Map<String, String> loaders(Collection<Candidate> there) {
+		Map<String, String> loaders = new HashMap<>(platform.loaders());
+		languages(there).forEach(language -> loaders.put(language.name(), language.version()));
+		return loaders;
+	}
+
+	/** Why a language that a jar brings isn't there beside these mods, by its name. */
+	Map<String, String> missing(Collection<Candidate> there) {
+		Set<Candidate> mods = Set.copyOf(there);
+		Set<Path> copies = copies(there);
+		Map<String, String> missing = new TreeMap<>(choice(there).missing());
+		languages.stream().sorted(Comparator.comparing(offer -> offer.language().source())).forEach(offer -> {
+			String problem = unlinkable.get(Part.of(offer));
+			String why = problem != null ? "it can't be used: " + problem
+					: offer.parent() != null && !mods.contains(offer.parent()) ? "only with a mod that isn't loaded"
+					: offer.bundled() != null && !copies.contains(offer.language().jar()) ? "another copy of its library is used" : null;
+			if (why != null) missing.putIfAbsent(offer.language().name(), offer.language().source() + " brings it, but " + why);
+		});
+		return missing;
+	}
+
+	/** What there is to say about languages and libraries that several jars bring, beside these mods. */
+	public List<String> warnings(Collection<Candidate> loaded) {
+		Stream<String> unused = offered(loaded).filter(offer -> unlinkable.containsKey(Part.of(offer)))
+				.map(offer -> "The mod language " + offer.language().name() + " " + offer.language().version() + " from " + offer.language().source()
+						+ " can't be used: " + unlinkable.get(Part.of(offer)))
+				.sorted();
+		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
+		Stream<String> unmet = bundled.choose(Set.copyOf(loaded)).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
+		return Stream.of(unused, choice(loaded).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
+	}
+
+	/** The languages that are offered beside these mods. */
+	private Stream<ModLanguages.Offer> offered(Collection<Candidate> loaded) {
+		Set<Candidate> mods = Set.copyOf(loaded);
+		return languages.stream().filter(offer -> offer.parent() == null || mods.contains(offer.parent()));
+	}
+
+	private ModLanguages.Choice choice(Collection<Candidate> loaded) {
+		Set<Path> copies = copies(loaded);
+		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(Part.of(offer)))
+				.filter(offer -> offer.bundled() == null || copies.contains(offer.language().jar())).toList(), platform.loaders().keySet());
+	}
+
+	/** The jars that are used beside these mods, of the bundled libraries of which some copy brings a language. */
+	private Set<Path> copies(Collection<Candidate> loaded) {
+		return bundled.choose(Set.copyOf(loaded), librariesWithLanguages()).chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
+	}
+
+	/**
+	 * The jars for the class path besides the mods': those of the languages, and what is bundled beside them and by the mods,
+	 * one copy of each library. A copy whose language isn't used is still the library that mods bring; it comes after the
+	 * languages that are, whose classes are the ones that run.
+	 *
+	 * @param broken gets each mod whose copy of a library no other copy can stand in for, with the reason
 	 */
 	public List<Library> libraries(List<Candidate> loaded, Map<Candidate, String> broken) {
-		Set<Candidate> alive = new HashSet<>(loaded);
-		NestedJars.Selection<Library> selection = NestedJars.select(bundled.stream().filter(found -> alive.contains(found.handle().parent())).toList());
-		selection.unmet().forEach(unmet -> broken.putIfAbsent(unmet.request().handle().parent(), unmet.reason()));
+		NestedJars.Selection<Library> selection = bundled.choose(Set.copyOf(loaded));
+		selection.unmet().forEach(one -> {
+			Candidate parent = one.request().handle().parent();
+			if (parent != null) broken.putIfAbsent(parent, one.reason());
+		});
 		Set<Path> seen = new HashSet<>();
-		return selection.chosen().stream().map(NestedJars.Found::handle).filter(library -> seen.add(library.path())).toList();
+		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.stream()).map(path -> new Library(path, null));
+		return Stream.concat(own, selection.chosen().stream().map(NestedJars.Found::handle)).filter(library -> seen.add(library.path())).toList();
 	}
 }

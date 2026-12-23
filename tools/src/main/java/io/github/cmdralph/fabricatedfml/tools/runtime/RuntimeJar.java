@@ -17,15 +17,12 @@ import java.util.stream.Stream;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
 import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+import io.github.cmdralph.fabricatedfml.core.bytecode.Redirects;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.mixin.Additions;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 
 /**
@@ -147,7 +144,7 @@ public final class RuntimeJar {
 					new String(data, StandardCharsets.UTF_8).lines().map(line -> line.replaceAll("#.*", "").trim()).filter(line -> !line.isEmpty())
 							.forEach(line -> services.computeIfAbsent(name, key -> new TreeSet<>()).add(line));
 				} else if (!result.containsKey(name)) {
-					result.put(name, name.endsWith(".class") ? redirect(data, rules) : data);
+					result.put(name, name.endsWith(".class") ? Redirects.apply(data, rules::redirect) : data);
 				} else if (!ours.containsKey(name)) {
 					throw new IllegalStateException("Two of the platform's jars have " + name);
 				}
@@ -156,30 +153,5 @@ public final class RuntimeJar {
 		services.forEach((name, lines) -> result.put(name, (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8)));
 		rules.requireAllUsed();
 		return result;
-	}
-
-	private static byte[] redirect(byte[] data, Rules rules) {
-		ClassReader reader = new ClassReader(data);
-		boolean[] changed = {false};
-		ClassWriter writer = new ClassWriter(reader, 0);
-		reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
-			@Override
-			public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-				return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
-					@Override
-					public void visitMethodInsn(int opcode, String owner, String called, String desc, boolean isInterface) {
-						Rules.Redirect redirect = opcode == Opcodes.INVOKESPECIAL ? null : rules.redirect(owner, called, desc);
-						if (redirect == null) {
-							super.visitMethodInsn(opcode, owner, called, desc, isInterface);
-							return;
-						}
-						changed[0] = true;
-						String to = opcode == Opcodes.INVOKESTATIC ? desc : "(L" + owner + ";" + desc.substring(1);
-						super.visitMethodInsn(Opcodes.INVOKESTATIC, redirect.owner(), redirect.name(), to, false);
-					}
-				};
-			}
-		}, 0);
-		return changed[0] ? writer.toByteArray() : data;
 	}
 }

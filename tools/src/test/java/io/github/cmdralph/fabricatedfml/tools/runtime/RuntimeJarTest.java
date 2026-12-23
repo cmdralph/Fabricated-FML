@@ -2,10 +2,14 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +24,8 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
 class RuntimeJarTest {
 	private static byte[] bytes(String text) {
@@ -119,5 +125,33 @@ class RuntimeJarTest {
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("x()V")), ours));
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I")), ours));
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of("g/A", List.of("OPEN:I", "x()V")), Map.of()));
+	}
+
+	/** FML doesn't catch what a language loader throws, so its calls go through ours. */
+	@Test
+	void callsIntoLanguageLoadersAreGuarded() throws IOException {
+		Rules rules = Rules.parse(Files.readAllLines(Path.of("..", "neoforge", "runtime.rules")));
+		String loader = "net/neoforged/neoforgespi/language/IModLanguageLoader";
+		String ours = "io/github/cmdralph/fabricatedfml/neoforge/LanguageLoaders.";
+		assertEquals(ours + "loadMod", rules.redirect(loader, "loadMod", "(Lnet/neoforged/neoforgespi/language/IModInfo;"
+				+ "Lnet/neoforged/neoforgespi/language/ModFileScanData;Ljava/lang/ModuleLayer;)Lnet/neoforged/fml/ModContainer;"));
+		assertEquals(ours + "validate", rules.redirect(loader, "validate", "(Lnet/neoforged/neoforgespi/locating/IModFile;Ljava/util/Collection;"
+				+ "Lnet/neoforged/neoforgespi/IIssueReporting;)V"));
+	}
+
+	/** A mod language's jar is redirected while the game starts, to the same methods as the platform's own classes are. */
+	@Test
+	void theRedirectsOfLanguageJarsAreTheRuntimeLibrarys() throws IOException, JsonException {
+		Path neoforge = Path.of("..", "neoforge");
+		Map<String, Object> platform = Json.parseObject(Files.readString(neoforge.resolve("src/main/resources/fabricated-fml/platform.json")));
+		Rules rules = Rules.parse(Files.readAllLines(neoforge.resolve("runtime.rules")));
+		Map<?, ?> redirects = (Map<?, ?>) platform.get("redirects");
+		assertFalse(redirects.isEmpty());
+		redirects.forEach((call, target) -> {
+			String owner = call.toString().substring(0, call.toString().indexOf('.'));
+			String rest = call.toString().substring(owner.length() + 1);
+			int descriptor = rest.indexOf('(');
+			assertEquals(target, rules.redirect(owner, rest.substring(0, descriptor), rest.substring(descriptor)), call.toString());
+		});
 	}
 }

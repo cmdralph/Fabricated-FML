@@ -264,7 +264,7 @@ public final class Translator {
 
 	private boolean isAsFound(ModJar mod, List<Library> libraries, OpenJars jars) {
 		if (jars.get(mod.path()) == null) return false;
-		if (libraries.stream().anyMatch(library -> library.parent().equals(mod.candidate()) && jars.get(library.path()) == null)) return false;
+		if (libraries.stream().anyMatch(library -> mod.candidate().equals(library.parent()) && jars.get(library.path()) == null)) return false;
 		return cache.isStill(mod.path(), mod.sha256());
 	}
 
@@ -310,6 +310,7 @@ public final class Translator {
 			Set<Candidate> copied = new HashSet<>();
 			String contested = contested(own, jars, files, world, hashes, from -> copied.add(owners.get(from)));
 			copied.remove(mod.candidate());
+			copied.remove(null); // a language, or a library that no mod brings
 			return new Surroundings(access, contested, copied);
 		}, one -> size(one.access()) + (long) TEXT * one.copied().size(), refused);
 		if (!refused.isEmpty()) return without(mods, refused);
@@ -320,7 +321,7 @@ public final class Translator {
 		for (int i = 0; i < mods.size(); i++) {
 			ModJar mod = mods.get(i);
 			List<MixinConfig> configs = applied.get(mod);
-			List<String> own = libraries.stream().filter(library -> library.parent().equals(mod.candidate())).map(Library::path)
+			List<String> own = libraries.stream().filter(library -> mod.candidate().equals(library.parent())).map(Library::path)
 					.map(TranslationCache::nestedSha).toList();
 			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(), own.toString(),
 					surroundings.get(i).contested()));

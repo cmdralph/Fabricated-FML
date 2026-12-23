@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.resolve;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
@@ -30,7 +32,9 @@ final class Explanation {
 
 	private final List<Candidate> loaded;
 	private final List<Candidate> out;
+	/** What is there besides the mods that load, and besides any others. */
 	private final Environment environment;
+	private final Function<Collection<Candidate>, Environment> with;
 	private final Names names;
 	private final Releases releases;
 	private final Map<String, Candidate> owners = new HashMap<>();
@@ -49,11 +53,13 @@ final class Explanation {
 	 * @param out     the others, in the order they are told of
 	 * @param refused the mods of jars that can't be used at all, with the reason; they aren't among the others
 	 */
-	Explanation(List<Candidate> loaded, List<Candidate> out, Map<Candidate, String> refused, Environment environment, Names names, Releases releases) {
+	Explanation(List<Candidate> loaded, List<Candidate> out, Map<Candidate, String> refused, Function<Collection<Candidate>, Environment> with,
+			Names names, Releases releases) {
 		this.loaded = loaded;
 		this.out = out;
 		this.refused = refused;
-		this.environment = environment;
+		this.with = with;
+		this.environment = with.apply(loaded);
 		this.names = names;
 		this.releases = releases;
 		for (Candidate candidate : loaded) {
@@ -80,7 +86,7 @@ final class Explanation {
 	void explain(Map<Candidate, String> unusable, Map<Candidate, String> faults) {
 		for (Candidate candidate : out) {
 			String reason = unusable.get(candidate);
-			if (reason == null) reason = Resolver.unusable(candidate, environment, names);
+			if (reason == null) reason = Resolver.unusable(candidate, with.apply(and(List.of(candidate))), names);
 			Candidate copy = copy(candidate);
 			if (reason != null) give(candidate, reason);
 			else if (copy != null && !Resolver.isNewer(candidate, copy, releases)) replace(candidate, copy);
@@ -106,6 +112,12 @@ final class Explanation {
 
 	private boolean isTooMuch() {
 		return ++comparisons > MAX_COMPARISONS;
+	}
+
+	private List<Candidate> and(List<Candidate> others) {
+		List<Candidate> all = new ArrayList<>(loaded);
+		all.addAll(others);
+		return all;
 	}
 
 	private List<Candidate> left() {
@@ -223,9 +235,8 @@ final class Explanation {
 	/** For those that only lack one another, or what one that is there says about that. */
 	private void together(List<Candidate> left) {
 		if (left.isEmpty()) return;
-		List<Candidate> all = new ArrayList<>(loaded);
-		all.addAll(left);
-		Resolution beside = Resolver.resolve(all, reasons, environment, releases);
+		List<Candidate> all = and(left);
+		Resolution beside = Resolver.resolve(all, reasons, with.apply(all), releases);
 		Map<Candidate, String> rejected = new HashMap<>();
 		beside.disabled().forEach(one -> rejected.put(one.candidate(), one.reason()));
 		String hurt = loaded.stream().filter(rejected::containsKey).map(rejected::get).findFirst().orElse("it doesn't work together with those that are loaded");

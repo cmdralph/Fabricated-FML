@@ -58,7 +58,7 @@ jobs:
       - run: scripts/heavy.sh scripts/testmods.sh ":$VERSION:build"
         env:
           VERSION: ${{ matrix.version }}
-      - run: scripts/boot.sh "$VERSION" testmod guard broken on-fabric
+      - run: scripts/boot.sh "$VERSION" testmod guard broken on-fabric language
         env:
           VERSION: ${{ matrix.version }}
       - if: failure()

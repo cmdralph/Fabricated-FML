@@ -40,6 +40,14 @@ public record InstalledNow(Map<String, WorldRecord.Mod> mods, Map<String, String
 		return new InstalledNow(mods, disabled, fabricIds, unread, partial);
 	}
 
+	/** The same, but for this mod, which was to load and doesn't. */
+	public InstalledNow without(String id, String reason) {
+		Map<String, WorldRecord.Mod> loading = new LinkedHashMap<>(mods);
+		Map<String, String> why = new LinkedHashMap<>(disabled);
+		if (loading.remove(id) != null) why.put(id, reason);
+		return new InstalledNow(loading, why, fabric, unread, partial);
+	}
+
 	/** Without Fabric mods, which {@link #with} adds. */
 	public static InstalledNow of(List<Candidate> loaded, List<Rejection> disabled, List<Discovery.Refused> refused) {
 		Map<String, WorldRecord.Mod> mods = new LinkedHashMap<>();

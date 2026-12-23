@@ -8,7 +8,7 @@
 id	versions	side	runs	file	pattern	description
 started	*	server	* !guard	out	Done \([0-9.,]+s\)! For help	the server finished starting
 stopped	*	server	*	status	^exit 0$	the server stopped cleanly when told to
-fabric	*	*	* !reference !reference-client !testmod-reference !testmod-reference-client !published-reference	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
+fabric	*	*	* !reference !reference-client !testmod-reference !testmod-reference-client !published-reference !language-reference	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
 joined	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS joined a world	the client joined a singleplayer world
 stayed	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
 client-exit	*	client	*	status	^exit 0$	the client quit cleanly
@@ -47,6 +47,10 @@ broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no di
 on-fabric-dependency	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dependency	a mod that requires Fabric API loads and finds it in NeoForge's mod list
 on-fabric-entity	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS entity	an item dropped into the world became the entity its class makes
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
+language-used	*	server	language	report	Mod language: ffmllang 1 \(ffmllang-	the report names the mod language a jar brings
+language-constructed	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS constructed	the mod written in that language is what its loader made
+language-item	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS item	the item it registered on the bus its language gave it is in the game
+language-no-fail	*	server	language language-reference	out	!\[ffmlin_lang\] FAIL	no check of that mod saw a wrong result
 published-loaded	26.3	server	published	report	\[(LOADED|UNPROVEN)\] simplebackups\b	the published mod is loaded
 published-done	26.3	server	published published-reference	out	Backup completed in	the mod says its backup is complete
 published-backup	26.3	server	published published-reference	zips	holds (.*/)?level\.dat$	its archive is intact and has the world in it
