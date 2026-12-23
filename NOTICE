@@ -18,8 +18,8 @@ Fabricated (GPL-3.0), https://github.com/cmdralph/Fabricated
 
 NeoForge (LGPL-2.1-only), https://github.com/neoforged/NeoForge
   The universal jar of each version in ci/versions.json, as published, in META-INF/fabricated-fml/runtime.jar. Left out or
-  redirected there: what neoforge/runtime.rules says. Members that NeoForge's source patches add to Minecraft are compiled
-  into mixins and constructor files there; whatever repeats Minecraft's own code is left out. The mixins in
+  redirected there: what neoforge/runtime.rules says. What NeoForge's source patches add to Minecraft and change in its
+  methods is compiled into recipes there, which refer to Minecraft's own code and don't hold it. The mixins in
   neoforge/src/runtime*/java/io/github/cmdralph/fabricatedfml/neoforge/mixin/extensions and the constructors in written/
   beside it do what those patches do and are adapted from them where they aren't rewritten.
 FancyModLoader (LGPL-2.1-only), https://github.com/neoforged/FancyModLoader
@@ -34,5 +34,25 @@ TypeTools (Apache-2.0), https://github.com/jhalterman/typetools
 Night Config (LGPL-3.0), https://github.com/TheElectronWizard/night-config, and Maven Artifact (Apache-2.0),
 https://maven.apache.org
   As published, in META-INF/jars.
+
+Mixin (MIT), https://github.com/FabricMC/Mixin, version 0.17.5
+  core/src/main/java/io/github/cmdralph/fabricatedfml/core/mixin/MixinLocals is ported from
+  org/spongepowered/asm/util/Locals.
+
+  Copyright (c) SpongePowered <https://www.spongepowered.org>
+  Copyright (c) contributors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+  persons to whom the Software is furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+  Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+  COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+  OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The LGPL-2.1 allows using this code under the GPL-3.0 (section 3).
