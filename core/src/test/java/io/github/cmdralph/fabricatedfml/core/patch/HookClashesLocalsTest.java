@@ -203,7 +203,8 @@ class HookClashesLocalsTest {
 	/** Those lose a variable for good where a frame drops it, so what a handler takes there can't be told. */
 	@Test
 	void byOldRulesAHandlerThatTakesVariablesNeedsTheWholeMethod() throws IOException {
-		List<String> taking = List.of(inject("touch", "@At(\"TAIL\")", LOCAL + "(name = \"stack\") int stack"), "@Inject(method = \"touch\", at = @At(\"TAIL\"), " + CAPTURE + ") private void h(int key, CallbackInfo info, int stack) { }",
+		List<String> taking = List.of(inject("touch", "@At(\"TAIL\")", LOCAL + "(name = \"stack\") int stack"),
+				"@Inject(method = \"touch\", at = @At(\"TAIL\"), " + CAPTURE + ") private void h(int key, CallbackInfo info, int stack) { }",
 				modify("touch", "@At(\"TAIL\")", ", name = \"stack\""), modify("touch", "@At(\"STORE\")", ", name = \"stack\""),
 				modify("touch", "@At(\"LOAD\")", ", name = \"stack\""));
 		for (String handler : taking) {
