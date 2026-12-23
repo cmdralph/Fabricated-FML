@@ -231,13 +231,26 @@ class TranslatorTest {
 		assertEquals(one.overlay(), again.overlay());
 	}
 
-	/** Java loads the copy for its version where a jar has several, and that one doesn't ask here. */
+	/** Java loads the one for its version where a jar says that it has several, and that is the one that counts. */
 	@Test
-	void aClassWithACopyForANewerJavaKeepsItsQuestion() throws IOException {
+	void ofAClassWithACopyForANewerJavaTheOneThatLoadsIsCopied() throws IOException {
 		byte[] asks = asks("both/Main", Opcodes.INSTANCEOF);
-		Path jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("both", "")).bytes("both/Main.class", asks)
-				.bytes("META-INF/versions/21/both/Main.class", type("both/Main", null, writer -> { })).write(folder.resolve("both.jar"));
-		assertNull(translate(jar).get(0).overlay());
+		byte[] other = type("both/Main", null, writer -> uses(writer, "own", "game/Level", "open"));
+		assertNull(translate(versioned("quiet", true, asks, other)).get(0).overlay());
+		assertEquals(List.of("ours/Loaders.is(Ljava/lang/Object;)Z"), callsOfCopy(translate(versioned("asking", true, asks, asks)).get(0)));
+		assertEquals(List.of("ours/Loaders.is(Ljava/lang/Object;)Z"), callsOfCopy(translate(versioned("plain", false, asks, other)).get(0)));
+	}
+
+	private static List<String> callsOfCopy(Translator.Translated one) throws IOException {
+		try (ZipFile overlay = new ZipFile(one.overlay().toFile())) {
+			return calls(overlay.getInputStream(overlay.getEntry("both/Main.class")).readAllBytes());
+		}
+	}
+
+	private Path versioned(String id, boolean isSaid, byte[] first, byte[] newer) throws IOException {
+		return TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + (isSaid ? "Multi-Release: true\n" : "") + "\n")
+				.text(TestPlatform.METADATA, TestPlatform.toml(id, "")).bytes("both/Main.class", first).bytes("META-INF/versions/9/both/Main.class", first)
+				.bytes("META-INF/versions/11/both/Main.class", newer).bytes("META-INF/versions/99/both/Main.class", first).write(folder.resolve(id + ".jar"));
 	}
 
 	/** Such a class can't be loaded by its name anyway, and beside the file it would make that a folder. */

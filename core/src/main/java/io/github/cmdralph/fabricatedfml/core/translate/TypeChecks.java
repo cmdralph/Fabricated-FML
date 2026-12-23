@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.IntStream;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -20,13 +19,9 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.Redirects;
 /**
  * Where a mod asks whether an object is of a type of the platform's for which Fabric has another class, as the class
  * loader's. The classes that ask are copied with the question answered. A mod that also casts to the type keeps its
- * question: what it is told of would fail there. So does a class of which the jar has another copy for newer Javas, which
- * would never be loaded, and one in the folder of our own file.
+ * question: what it is told of would fail there. So does a class in the folder of our own file.
  */
 final class TypeChecks {
-	/** The first Java for which a jar may have classes of its own. */
-	private static final int FIRST_VERSIONED = 9;
-
 	private final Map<String, String> answers;
 	private final List<String> asking = new ArrayList<>();
 	private final Set<String> cast = new HashSet<>();
@@ -49,14 +44,9 @@ final class TypeChecks {
 		if (asks) asking.add(node.name + ".class");
 	}
 
-	private static boolean isCopied(SafeArchive jar, String entry) {
-		return !entry.startsWith(Translator.FOLDER) && IntStream.rangeClosed(FIRST_VERSIONED, Runtime.version().feature())
-				.noneMatch(java -> jar.contains("META-INF/versions/" + java + "/" + entry));
-	}
-
 	/** The classes that go before the mod's own, by their entries. */
 	Map<String, byte[]> answered(SafeArchive jar) throws IOException {
-		return LanguageOverlay.rewritten(jar, asking.stream().filter(entry -> isCopied(jar, entry)).toList(), new Redirects.Targets() {
+		return LanguageOverlay.rewritten(jar, asking.stream().filter(entry -> !entry.startsWith(Translator.FOLDER)).toList(), new Redirects.Targets() {
 			@Override
 			public String of(String owner, String name, String descriptor) {
 				return null;
