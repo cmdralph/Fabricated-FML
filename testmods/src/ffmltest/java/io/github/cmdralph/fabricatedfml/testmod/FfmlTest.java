@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -35,6 +36,8 @@ public final class FfmlTest {
 
 	public static final DeferredBlock<ProbeBlock> PROBE = BLOCKS.registerBlock("probe", ProbeBlock::new);
 	public static final DeferredItem<BlockItem> PROBE_ITEM = ITEMS.registerSimpleBlockItem(PROBE);
+	/** A block with a state each for two ways to name a model of a kind of its own. */
+	static final DeferredBlock<RedstoneLampBlock> MARKED = BLOCKS.registerBlock("marked", RedstoneLampBlock::new);
 	public static final DeferredItem<Item> TOKEN = ITEMS.registerSimpleItem("token");
 	/** A registry without its default entry, which the game must not mind in a mod's. */
 	private static final ResourceKey<Registry<String>> WORDS = ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(ID, "words"));
@@ -57,6 +60,7 @@ public final class FfmlTest {
 			TagUpdateCheck.register();
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
+			ModelCheck.register(modBus);
 			SectionCheck.register();
 			TransitionCheck.register(modBus);
 			HudEvents.register(modBus);

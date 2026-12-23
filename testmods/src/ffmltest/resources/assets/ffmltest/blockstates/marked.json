@@ -1,0 +1,9 @@
+{
+	"variants": {
+		"lit=false": {"type": "ffmltest:marked", "model": "minecraft:block/stone"},
+		"lit=true": [
+			{"type": "ffmltest:marked", "model": "minecraft:block/stone", "weight": 3},
+			{"model": "minecraft:block/dirt"}
+		]
+	}
+}
