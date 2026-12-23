@@ -52,6 +52,7 @@ public final class RenderCheck {
 		ScreenEffectEvents.register();
 		OilOverlay.register(modBus);
 		BreakingCheck.register(modBus);
+		SpriteSourceCheck.register(modBus);
 		modBus.addListener(ConfigureMainRenderTargetEvent.class, event -> {
 			mainTargetAsked = true;
 			event.enableStencil();
@@ -64,6 +65,7 @@ public final class RenderCheck {
 		report("stencil", level, RenderCheck::stencil);
 		report("faces", level, () -> FluidCheck.find(level));
 		report("cracks", level, BreakingCheck::find);
+		report("sprites", level, SpriteSourceCheck::find);
 	}
 
 	/** The main render target is made as a mod asks, with a stencil buffer where the version has such a format. */

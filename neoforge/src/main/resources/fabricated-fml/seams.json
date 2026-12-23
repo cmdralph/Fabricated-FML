@@ -104,6 +104,9 @@
       "shouldHideAdjacentFluidFace(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/material/FluidState;)Z",
       "shouldDisplayFluidOverlay(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockAndLightGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/FluidState;)Z"
     ]},
+    {"id": "sprite-metadata", "configs": ["fabricated-fml.sprites.mixins.json"], "triggers": [
+      "run(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/client/renderer/texture/atlas/SpriteSource$Output;Ljava/util/Set;)V"
+    ]},
     {"id": "main-target", "configs": [], "triggers": [
       "net/neoforged/neoforge/client/event/ConfigureMainRenderTargetEvent"
     ], "methods": {
