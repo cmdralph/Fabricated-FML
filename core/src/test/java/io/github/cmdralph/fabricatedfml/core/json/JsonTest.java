@@ -64,4 +64,18 @@ class JsonTest {
 		}
 		assertTrue(Json.write(Map.of("k", "\uD83D\uDE00"), false).contains("\uD83D\uDE00"));
 	}
+
+	/** What is counted before it is written must be enough. */
+	@Test
+	void theLengthOfATextIsAtLeastWhatItTakes() {
+		StringBuilder text = new StringBuilder();
+		for (char c = 0; c < 0x300; c++) text.append(c);
+		text.append("\u2028\u2029\u20ac\ud800\ud83d\ude00\udc00\uffff");
+		for (int i = 0; i < text.length(); i++) {
+			String one = text.substring(i, i + 1);
+			int written = Json.write(Map.of("", one), false).getBytes(StandardCharsets.UTF_8).length - Json.write(Map.of("", ""), false).length();
+			assertTrue(Json.length(one) >= written, "character " + (int) one.charAt(0) + " takes " + written);
+		}
+		assertEquals(3, Json.length("abc"));
+	}
 }

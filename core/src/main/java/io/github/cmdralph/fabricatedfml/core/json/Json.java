@@ -142,7 +142,8 @@ public final class Json {
 				case '\f' -> sb.append("\\f");
 				default -> {
 					if (c < 0x20 || c == 0x2028 || c == 0x2029 || isHalf(s, i)) {
-						sb.append(String.format("\\u%04x", (int) c));
+						sb.append("\\u");
+						for (int shift = 12; shift >= 0; shift -= 4) sb.append(Character.forDigit(c >> shift & 15, 16));
 					} else {
 						sb.append(c);
 					}
@@ -150,6 +151,17 @@ public final class Json {
 			}
 		}
 		sb.append('"');
+	}
+
+	/** At least as many bytes as the text takes once it is written. */
+	public static long length(String text) {
+		long length = 0;
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			boolean mayBeEscaped = c < 0x20 || c == '"' || c == '\\' || c == 0x2028 || c == 0x2029 || Character.isSurrogate(c);
+			length += mayBeEscaped ? 6 : c < 0x80 ? 1 : 3;
+		}
+		return length;
 	}
 
 	/** Half of a surrogate pair without the other, which no encoding can write. */

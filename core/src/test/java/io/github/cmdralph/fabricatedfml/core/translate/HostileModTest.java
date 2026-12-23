@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -505,6 +506,37 @@ class HostileModTest {
 			Map<String, Translator.Translated> results = launch(hostile, other);
 			assertEquals(List.of(Fence.TOO_LARGE), results.get("hostile").verdict().broken(), "launch " + launch);
 		}
+	}
+
+	/** Each of these characters takes six in the entry's record, which is written, hashed and read again. */
+	@Test
+	void namesThatAreLongerInTheCacheCountAsLongAsTheyAreThere() throws IOException {
+		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> {
+			for (int i = 0; i < 100; i++) uses(writer, "m" + i, "gone/" + "\u0001".repeat(8000) + i, "x()V");
+		})));
+		Path other = fine();
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 4 << 20);
+		for (int launch = 0; launch < 2; launch++) {
+			Map<String, Translator.Translated> results = launch(hostile, other);
+			assertEquals(List.of(Fence.TOO_LARGE), results.get("hostile").verdict().broken(), "launch " + launch);
+		}
+	}
+
+	/** Or it would be there at a later launch, and not at the first. */
+	@Test
+	void whatTheCacheHasOfAJarThatRunsOutIsNotUsedEither() throws IOException {
+		Path hostile = jar("hostile", mod("hostile", "", type("hostile/Main", null, writer -> {
+			for (int i = 0; i < 9000; i++) uses(writer, "m" + i, "gone/N" + i, "x()V");
+		})).text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("part", "1", "part.jar")).bytes("part.jar", mod("part", "").toBytes()));
+		Path other = fine();
+		assertEquals(List.of(), launch(hostile, other).get("hostile").verdict().broken());
+		try (Stream<Path> entries = Files.list(folder.resolve("game/.fabricated-fml/cache/v1/entries"))) {
+			for (Path entry : entries.filter(one -> one.getFileName().toString().startsWith("hostile-")).toList()) Files.delete(entry.resolve("entry.json"));
+		}
+		fixture.limits = new Fence.Limits(Duration.ofSeconds(15), Duration.ofSeconds(60), 1 << 20);
+		Map<String, Translator.Translated> results = launch(hostile, other);
+		for (String id : List.of("hostile", "part")) assertEquals(List.of(Fence.TOO_LARGE), results.get(id).verdict().broken(), id);
+		assertEquals(List.of(), results.get("fine").verdict().broken());
 	}
 
 	/** What is known of it from the launch before is of no use beside another mod that adds to the game, and isn't kept. */

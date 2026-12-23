@@ -159,6 +159,15 @@ public final class TranslationCache {
 		}
 	}
 
+	/**
+	 * An entry that only has to be put in its place: all that takes long for a large one is done.
+	 *
+	 * @param files  file name → content
+	 * @param record {@code metadata} with the hashes of the files and its own, as it is written
+	 */
+	public record Draft(Map<String, byte[]> files, Map<String, Object> metadata, byte[] record) {
+	}
+
 	/** Directory-safe entry name: {@code <modid>-<first 40 hex of key>}. */
 	public static String entryName(String modId, String keyHash) {
 		String name = (modId + "-" + keyHash.substring(0, Math.min(40, keyHash.length()))).toLowerCase(java.util.Locale.ROOT);
@@ -223,42 +232,48 @@ public final class TranslationCache {
 	}
 
 	/**
-	 * Atomically stores an entry.
-	 *
 	 * @param files    file name → content (names must be simple, e.g. {@code overlay.jar})
 	 * @param metadata extra JSON-serialisable metadata recorded in {@code entry.json}
 	 */
+	public static Draft draft(Map<String, byte[]> files, Map<String, Object> metadata) {
+		Map<String, Object> hashes = new TreeMap<>();
+		files.forEach((name, content) -> {
+			if (!SAFE_NAME.matcher(name).matches() || name.equals(ENTRY_FILE)) throw new IllegalArgumentException("Unsafe cache file name " + name);
+			hashes.put(name, Hashing.sha256(content));
+		});
+		Map<String, Object> meta = new LinkedHashMap<>(metadata);
+		meta.put("files", hashes);
+		meta.put(RECORD_HASH, recordHash(meta));
+		return new Draft(files, meta, Json.write(meta, true).getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** Stores an entry made of these ({@link #draft}). */
 	public Entry store(String name, Map<String, byte[]> files, Map<String, Object> metadata) {
+		return store(name, draft(files, metadata));
+	}
+
+	/** Atomically stores an entry. */
+	public Entry store(String name, Draft draft) {
 		try {
-			return write(name, files, metadata);
+			return write(name, draft);
 		} catch (IOException e) {
 			throw new CacheException(root, e);
 		}
 	}
 
-	private Entry write(String name, Map<String, byte[]> files, Map<String, Object> metadata) throws IOException {
+	private Entry write(String name, Draft draft) throws IOException {
 		Path tmp = Files.createTempDirectory(root.resolve("tmp"), "entry");
 		try {
-			Map<String, Object> hashes = new TreeMap<>();
-			for (Map.Entry<String, byte[]> f : files.entrySet()) {
-				if (!SAFE_NAME.matcher(f.getKey()).matches() || f.getKey().equals(ENTRY_FILE)) {
-					throw new IllegalArgumentException("Unsafe cache file name " + f.getKey());
-				}
-				Files.write(tmp.resolve(f.getKey()), f.getValue());
-				hashes.put(f.getKey(), Hashing.sha256(f.getValue()));
-			}
-			Map<String, Object> meta = new LinkedHashMap<>(metadata);
-			meta.put("files", hashes);
-			meta.put(RECORD_HASH, recordHash(meta));
-			Files.writeString(tmp.resolve(ENTRY_FILE), Json.write(meta, true), StandardCharsets.UTF_8);
+			for (Map.Entry<String, byte[]> f : draft.files().entrySet()) Files.write(tmp.resolve(f.getKey()), f.getValue());
+			Files.write(tmp.resolve(ENTRY_FILE), draft.record());
 			Path target = root.resolve("entries").resolve(name);
 			for (int attempt = 1; ; attempt++) {
 				if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
 					try {
 						AtomicFiles.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
 						lastUsed.put(name, launch);
-						for (Map.Entry<String, Object> h : hashes.entrySet()) remember(target.resolve(h.getKey()), (String) h.getValue());
-						return new Entry(target, meta);
+						for (Map.Entry<?, ?> h : hashes(draft.metadata()).entrySet()) remember(target.resolve((String) h.getKey()), (String) h.getValue());
+						return new Entry(target, draft.metadata());
 					} catch (IOException e) {
 						// Another launch sharing the game directory moved its copy in first: look at it below.
 						if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || attempt == STORE_ATTEMPTS) throw e;
@@ -269,13 +284,13 @@ public final class TranslationCache {
 				// or left by a launch that didn't reuse it. The same files stay as they are; others are replaced. A record
 				// of them other than this translation's is written over (an edited entry.json, which reading it rejected:
 				// kept, the mod would be translated again each launch), the files staying.
-				Optional<Entry> same = sameEntry(target, hashes);
-				if (same.isPresent()) {
+				if (holdsSameFiles(target, hashes(draft.metadata()))) {
 					lastUsed.put(name, launch);
-					if (record(same.get().metadata()).equals(record(meta))) return same.get();
-					AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), Json.write(meta, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"));
-					notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
-					return new Entry(target, meta);
+					if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
+						AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
+						notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+					}
+					return new Entry(target, draft.metadata());
 				}
 				if (attempt == STORE_ATTEMPTS) throw new IOException("Could not replace the cache entry " + name + ": another launch keeps storing it");
 				setAside(target);
@@ -285,27 +300,29 @@ public final class TranslationCache {
 		}
 	}
 
-	/** The entry at {@code dir} when it holds exactly the files {@code hashes} lists, each intact. */
-	private Optional<Entry> sameEntry(Path dir, Map<String, Object> hashes) {
+	private static Map<?, ?> hashes(Map<String, Object> metadata) {
+		return (Map<?, ?>) metadata.get("files");
+	}
+
+	/** Whether the entry at {@code dir} holds exactly the files {@code hashes} lists, each intact. */
+	private boolean holdsSameFiles(Path dir, Map<?, ?> hashes) {
 		try {
 			Map<String, Object> meta = Json.parseObject(Files.readString(dir.resolve(ENTRY_FILE), StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
-			if (!hashes.equals(meta.get("files"))) return Optional.empty();
-			for (Map.Entry<String, Object> h : hashes.entrySet()) {
-				Path file = dir.resolve(h.getKey());
-				if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !sha256(file).equals(h.getValue())) return Optional.empty();
+			if (!hashes.equals(meta.get("files"))) return false;
+			for (Map.Entry<?, ?> h : hashes.entrySet()) {
+				Path file = dir.resolve((String) h.getKey());
+				if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !sha256(file).equals(h.getValue())) return false;
 			}
-			return Optional.of(new Entry(dir, meta));
+			return true;
 		} catch (IOException | JsonException | RuntimeException e) {
-			return Optional.empty();
+			return false;
 		}
 	}
 
-	/** An entry's record as JSON reads it back, without how long its translation took, which every translation changes. */
+	/** An entry's record as JSON reads it back. */
 	private static Map<String, Object> record(Map<String, Object> meta) {
-		Map<String, Object> copy = new LinkedHashMap<>(meta);
-		copy.remove("millis");
 		try {
-			return Json.parseObject(Json.write(copy, false), MAX_RECORD_LENGTH);
+			return Json.parseObject(Json.write(meta, false), MAX_RECORD_LENGTH);
 		} catch (JsonException e) {
 			throw new IllegalArgumentException("A cache entry's record could not be read back: " + e.getMessage(), e);
 		}

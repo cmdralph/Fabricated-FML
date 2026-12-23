@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +41,7 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
@@ -345,13 +347,16 @@ public final class Translator {
 		Map<Job, Prepared> byJob = new IdentityHashMap<>();
 		prepared.forEach(one -> byJob.put(one.job(), one));
 		List<Checked> done = fenced(open, Job::mod, () -> verifier(world, tweaks, added),
-				(verifier, job) -> check(byJob.get(job), verifier, world, hashes), Checked::size, refused);
+				(verifier, job) -> check(byJob.get(job), verifier, world, hashes), Checked::size, refused).stream().filter(Objects::nonNull).toList();
+		// Its size is counted already. For a large one it takes long, as reading it does at the next launch.
+		List<TranslationCache.Draft> drafts = fenced(done, one -> one.prepared().job().mod(), () -> null, (none, one) -> draft(one, state), draft -> 0, refused);
 		List<Translated> replaced = read.check();
 		if (!replaced.isEmpty()) return replaced;
-		for (Checked one : done) {
-			if (one == null) continue;
-			Job job = one.prepared().job();
-			TranslationCache.Entry entry = store(one, inRound(job.key(), round), state);
+		// Only when all are checked: what one jar's checks read of another may turn out to be wrong until then.
+		for (int i = 0; i < done.size(); i++) {
+			if (drafts.get(i) == null) continue;
+			Job job = done.get(i).prepared().job();
+			TranslationCache.Entry entry = cache.store(inRound(job.key(), round), drafts.get(i));
 			results.put(job.mod(), result(job, entry, false));
 			effects.put(job.mod(), effects(job, entry, world, hashes));
 		}
@@ -408,11 +413,11 @@ public final class Translator {
 		return values;
 	}
 
-	/** About how many bytes texts, and maps and lists of them, take. */
+	/** About how many bytes texts, and maps and lists of them, take: at least as many as in an entry's record. */
 	private static long size(Object value) {
 		if (value instanceof Map<?, ?> map) return map.entrySet().stream().mapToLong(one -> size(one.getKey()) + size(one.getValue())).sum();
 		if (value instanceof Collection<?> all) return TEXT + all.stream().mapToLong(Translator::size).sum();
-		return TEXT + (value instanceof String text ? text.length() : 0);
+		return TEXT + (value instanceof String text ? Json.length(text) : 0);
 	}
 
 	private static long size(Prepared one) {
@@ -551,8 +556,7 @@ public final class Translator {
 		return new Checked(one, broken, found, reads, members.get() + size(reads) + size(broken) + size(found.unproven()));
 	}
 
-	/** Only when all are checked: what one jar's checks read of another may turn out to be wrong until then. */
-	private TranslationCache.Entry store(Checked one, String name, String state) throws IOException {
+	private TranslationCache.Draft draft(Checked one, String state) throws IOException {
 		Prepared prepared = one.prepared();
 		Job job = prepared.job();
 		Map<String, Object> metadata = new LinkedHashMap<>();
@@ -572,7 +576,7 @@ public final class Translator {
 			DeterministicJarWriter.write(jar, Map.of(tweakerPath(job.mod()), text));
 			files.put(OVERLAY, jar.toByteArray());
 		}
-		return cache.store(name, files, metadata);
+		return TranslationCache.draft(files, metadata);
 	}
 
 	private static String tweakerPath(ModJar mod) {

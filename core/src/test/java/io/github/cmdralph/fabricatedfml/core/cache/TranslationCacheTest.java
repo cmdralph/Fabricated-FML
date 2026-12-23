@@ -268,9 +268,9 @@ class TranslationCacheTest {
 		assertEquals("second", again.metadata().get("by"), "this translation's record");
 		assertEquals("second", new TranslationCache(game, true, true).lookup(name).orElseThrow().metadata().get("by"));
 		assertTrue(second.notes().stream().anyMatch(n -> n.contains(name) && n.endsWith(": rewritten")), second.notes().toString());
-		// The same record but for the translation's time is kept as it is, without a note.
+		// The same record is kept as it is, without a note.
 		TranslationCache third = new TranslationCache(game, true, true);
-		third.store(name, Map.of("overlay.jar", new byte[] {1, 2}), Map.of("by", "second", "millis", 5));
+		third.store(name, Map.of("overlay.jar", new byte[] {1, 2}), Map.of("by", "second"));
 		assertTrue(third.notes().isEmpty(), third.notes().toString());
 	}
 
