@@ -6,6 +6,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.mojang.serialization.Codec;
+import io.github.cmdralph.fabricatedfml.neoforge.network.OtherClients;
 import net.fabricmc.fabric.api.event.registry.DynamicRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.RegistryDataLoader.RegistryData;
@@ -24,7 +25,11 @@ public final class DataPacks {
 	public static <T> void add(RegistryData<T> data, Codec<T> network) {
 		ADDED.put(data.key(), data);
 		if (network == null) DynamicRegistries.register(data.key(), data.elementCodec());
-		else DynamicRegistries.registerSynced(data.key(), data.elementCodec(), network);
+		else {
+			DynamicRegistries.registerSynced(data.key(), data.elementCodec(), network);
+			// Its tags would be of a registry that a client without NeoForge doesn't have.
+			OtherClients.ownRegistry(data.key());
+		}
 	}
 
 	/** Keeps what the mod said about a registry that was added in another way. */

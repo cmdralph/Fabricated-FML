@@ -4,14 +4,13 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import io.github.cmdralph.fabricatedfml.neoforge.mixin.network.ServerConfigurationAccess;
-import io.netty.util.AttributeKey;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.networking.v1.FabricServerConfigurationPacketListenerImpl;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
-import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.network.ConfigurationTask;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.neoforged.neoforge.network.ConfigurationInitialization;
@@ -23,31 +22,25 @@ import net.neoforged.neoforge.network.payload.ModdedNetworkQueryPayload;
  */
 public final class Negotiation {
 	private static final ConfigurationTask.Type TYPE = new ConfigurationTask.Type("fabricated-fml:neoforge_channels");
-	/** On connections whose client has channels of Fabric API. */
-	private static final AttributeKey<Boolean> FABRIC_CLIENT = AttributeKey.valueOf("fabricated-fml:fabric_client");
+	/**
+	 * Before Fabric API's own tasks, its registry sync among them: what a client is sent depends on whether it answers
+	 * as a NeoForge client does.
+	 */
+	private static final Identifier FIRST = Identifier.fromNamespaceAndPath("fabricated-fml", "neoforge_channels");
 
 	private Negotiation() {
 	}
 
 	public static void register() {
-		ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.register((listener, server) -> {
-			// Fabric API has the client's channels by now, and NeoForge puts its filter in on the answer to the task.
-			if (!ServerConfigurationNetworking.getSendable(listener).isEmpty()) {
-				listener.getConnection().channel().attr(FABRIC_CLIENT).set(true);
-			}
-			tasks(listener).addTask(new Query());
-		});
+		ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.addPhaseOrdering(FIRST, Event.DEFAULT_PHASE);
+		ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.register(FIRST,
+				(listener, server) -> tasks(listener).addTask(new Query()));
 		ServerConfigurationConnectionEvents.CONFIGURE.register((listener, server) ->
 				ConfigurationInitialization.configureEarlyTasks(listener, tasks(listener)::addTask));
 	}
 
 	private static FabricServerConfigurationPacketListenerImpl tasks(ServerConfigurationPacketListenerImpl listener) {
 		return (FabricServerConfigurationPacketListenerImpl) listener;
-	}
-
-	/** Whether the server has found that the other side of this connection uses Fabric API's networking. */
-	public static boolean isFabricClient(Connection connection) {
-		return connection.channel().hasAttr(FABRIC_CLIENT);
 	}
 
 	/**

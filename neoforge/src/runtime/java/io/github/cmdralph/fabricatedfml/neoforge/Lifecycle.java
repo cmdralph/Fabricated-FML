@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.neoforge;
 
 import io.github.cmdralph.fabricatedfml.neoforge.network.Negotiation;
+import io.github.cmdralph.fabricatedfml.neoforge.network.RegistryOrder;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -33,6 +34,7 @@ public final class Lifecycle implements ModInitializer {
 	/** The last moment before Fabric freezes the registries. */
 	public static void beforeFreeze() {
 		Registration.close();
+		RegistryOrder.neoForgeLast();
 	}
 
 	/** The second half on a dedicated server. */
