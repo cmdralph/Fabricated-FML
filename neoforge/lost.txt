@@ -1,0 +1,128 @@
+# What NeoForge calls in methods that stay the game's and nothing of ours does, each with the reason why that is well.
+# The build fails for any other, so a rule in hooks.rules can't lose an event without a word. What a mod or a player can
+# notice of these is in docs/LIMITS.md.
+#
+#   [<first>-<last>] <package>/          every method of the classes in it
+#   [<first>-<last>] <class>#<method>    every call of that method
+#   [<first>-<last>] <owner>.<member>    that call, wherever it is
+
+# Fabric Loader starts the game, and our runtime library the mods.
+net/minecraft/client/main/Main#main
+
+# The answer is the game's own value.
+[26.1-26.3] net/minecraft/SharedConstants#<clinit>
+[26.4-26.4] net/minecraft/util/DevUtil#<clinit>
+net/minecraft/network/chat/contents/TranslatableContents#<init>
+
+# The game's name and version lines stay as Fabric mods expect them.
+net/minecraft/client/ClientBrandRetriever#getClientModName
+net/minecraft/server/MinecraftServer#getServerModName
+net/minecraft/client/gui/screens/TitleScreen#extractRenderState
+
+# Data generation is a developer's tool and runs on NeoForge itself.
+net/minecraft/data/
+net/minecraft/client/data/
+
+# NeoForge's console needs a library that only its own install has.
+net/minecraft/server/dedicated/DedicatedServer$1#run
+
+# The game and Fabric API number the states and keep the lists; our mixins and the runtime library add the mods' parts.
+net/minecraft/world/level/block/Block#<clinit>
+net/minecraft/world/level/block/Blocks#<clinit>
+[26.4-26.4] net/minecraft/world/level/material/Fluid#<clinit>
+net/minecraft/world/flag/FeatureFlagRegistry$Builder#create
+[26.1-26.3] net/minecraft/server/Bootstrap#bootStrap
+[26.1-26.3] net/minecraft/client/particle/ParticleEngine#makeParticle
+net/minecraft/resources/RegistryDataLoader#load
+net/minecraft/resources/ResourceManagerRegistryLoadTask#<init>
+net/minecraft/server/WorldLoader#load
+
+# Our networking runs beside Fabric's and does NeoForge's part in its own mixins.
+net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket#<clinit>
+net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket#<clinit>
+net/minecraft/network/PacketBundleUnpacker#encode
+net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished
+net/minecraft/server/network/ServerConfigurationPacketListenerImpl#startConfiguration
+
+# Fabric API puts the block's position into these particles.
+net/minecraft/core/particles/BlockParticleOption.<init>
+
+# Fabric API pages the creative tabs, and a tab's search finds names, not tags.
+net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#init
+[26.1-26.3] net/neoforged/neoforge/client/gui/CreativeTabsScreenPage.getVisibleTabs
+[26.1-26.3] net/neoforged/neoforge/client/gui/CreativeTabsScreenPage.getColumn
+[26.1-26.3] net/neoforged/neoforge/client/gui/CreativeTabsScreenPage.isTop
+[26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractBackground
+[26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractRenderState
+[26.3-26.4] net/minecraft/client/multiplayer/ClientPacketListener#handleUpdateTags
+
+# Fabric API filters the list of debug entries by itself.
+net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionList#updateSearch
+
+# The hooks that use these tables of numbers have a copy with the platform's constants in it.
+[26.1-26.2] com/mojang/blaze3d/opengl/GlConst$1#<clinit>
+[26.2-26.2] com/mojang/blaze3d/vulkan/VulkanConst$1#<clinit>
+[26.3-26.3] com/mojang/renderpearl/backend/opengl/GlConst$1#<clinit>
+[26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanConst$1#<clinit>
+
+# 26.1.2 has no texture format with a stencil.
+[26.1-26.1] com/mojang/blaze3d/opengl/DirectStateAccess.bindFrameBufferTextures
+[26.1-26.1] net/neoforged/neoforge/client/ClientHooks.getStencilFormat
+[26.1-26.1] com/mojang/blaze3d/resource/RenderTargetDescriptor#prepare
+[26.1-26.1] com/mojang/blaze3d/systems/CommandEncoder#clearStencilTexture
+
+# Our HudMixin draws the layers of mods between the game's parts, which stay in the game's own methods.
+[26.1-26.1] net/minecraft/client/gui/Gui#extractAirBubbles
+[26.1-26.1] net/minecraft/client/gui/Gui#extractPlayerHealth
+[26.1-26.1] net/minecraft/client/gui/Gui#extractRenderState
+[26.2-26.4] net/minecraft/client/gui/Hud#extractAirBubbles
+[26.2-26.4] net/minecraft/client/gui/Hud#extractPlayerHealth
+[26.2-26.4] net/minecraft/client/gui/Hud#extractRenderState
+
+# Fabric API draws the models. Our mixins give NeoForge's the level, the place and the state there; only whether a model is
+# translucent is asked without them.
+net/minecraft/client/renderer/block/dispatch/BlockStateModel.hasMaterialFlag
+net/minecraft/client/renderer/block/dispatch/multipart/MultiPartModel#createGeometryKey
+net/minecraft/client/renderer/block/model/BlockStateModelWrapper#update
+[26.1-26.1] net/minecraft/client/renderer/feature/BlockFeatureRenderer#renderBreakingBlockModelSubmits
+[26.2-26.4] net/minecraft/client/renderer/LevelRenderer#submitBlockDestroyAnimation
+net/minecraft/client/renderer/block/FluidRenderer#tesselate
+
+# Our mixins do the same with another call.
+net/minecraft/client/multiplayer/ClientPacketListener.startWaitingForNewLevel
+net/neoforged/neoforge/common/extensions/IItemStackExtension.isPrimaryItemFor
+[26.1-26.2] net/minecraft/client/renderer/ScreenEffectRenderer#getViewBlockingState
+[26.1-26.1] net/minecraft/client/renderer/ScreenEffectRenderer#renderScreenEffect
+[26.3-26.4] net/minecraft/client/renderer/extract/LevelExtractor#getViewBlockingState
+[26.4-26.4] net/minecraft/client/renderer/extract/LevelExtractor#extractPlayerState
+net/minecraft/client/renderer/texture/SpriteLoader#loadAndStitch
+net/minecraft/client/renderer/texture/atlas/SpriteSourceList#list
+net/minecraft/client/resources/model/ModelManager#discoverModelDependencies
+net/minecraft/client/resources/model/ModelManager#loadBlockModels
+[26.1-26.1] net/minecraft/client/resources/model/ModelManager#loadModels
+net/minecraft/client/resources/model/ModelManager#reload
+[26.3-26.4] net/minecraft/client/sounds/SoundEngine#play
+net/minecraft/locale/Language#loadDefault
+net/minecraft/locale/Language#parseTranslations
+[26.1-26.2] net/minecraft/server/ReloadableServerRegistries#scheduleRegistryLoad
+[26.3-26.4] net/minecraft/server/ReloadableServerRegistries#reload
+[26.3-26.4] net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#prepare
+[26.1-26.3] net/minecraft/server/level/ServerPlayer#openMenu
+net/minecraft/server/level/ServerPlayerGameMode#destroyBlock
+net/minecraft/tags/TagLoader#load
+[26.4-26.4] net/minecraft/world/entity/Entity#updateFluidInteraction
+[26.4-26.4] net/minecraft/world/entity/EntityFluidInteraction#update
+[26.2-26.4] net/minecraft/world/entity/LivingEntity#canGlide
+net/minecraft/world/entity/vehicle/boat/AbstractBoat#checkInWater
+net/minecraft/world/entity/vehicle/boat/AbstractBoat#isUnderwater
+net/minecraft/world/inventory/AnvilMenu#createResult
+net/minecraft/world/item/ItemStack#addDetailsToTooltip
+net/minecraft/world/item/ItemStack#hurtAndBreak
+net/minecraft/world/item/ItemStack#useOn
+[26.3-26.4] net/minecraft/world/item/ItemStack.getCraftingRemainder
+[26.1-26.2] net/minecraft/world/level/block/entity/FuelValues#vanillaBurnTimes
+net/minecraft/world/level/block/entity/HopperBlockEntity#ejectItems
+net/minecraft/world/level/block/entity/HopperBlockEntity#suckInItems
+
+# The game's constructor calls a method of ours that has NeoForge's in it.
+net/minecraft/server/packs/repository/Pack#<init>

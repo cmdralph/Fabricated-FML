@@ -10,6 +10,9 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - FML picks among copies of a language by the version in their file name; we ask the language's own `version()`. A language is linked
   against a library copy that may not be the one a mod brings later.
 - Mixins that a config's plugin adds in code are not checked before the game runs (Structure Gel API).
+- A library that names a `MixinConnector` in its manifest instead of its mixin configs gets no mixins.
+- A jar for NeoForge that still holds a `fabric.mod.json` is a Fabric mod to Fabric Loader, which then asks for what that file
+  says (tweakerge).
 
 ## NeoForge's code inside the game's methods
 - A generated hook is left out where a mixin of an installed Fabric mod would no longer apply. The report names the method.
@@ -20,6 +23,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
+- A mod's mixin can't change the methods that our own mixins bring instead of NeoForge's.
 
 ## Blocks, items and entities
 - A block is removed before its tool takes damage.
@@ -38,9 +42,11 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - `RegisterGuiLayersEvent` is posted on the first frame of the HUD.
 - Stencil tests on pipeline snippets, and FML's early loading screen.
 - The overlay inside a block doesn't know the level on 26.2 and 26.3.
+- Moving blocks, a block's outline and the cracks on it ask a model whether it is translucent without its level and place.
 - Injections of other mods within `ItemStack#addAttributeTooltips` are skipped while a mod adds tooltip appenders between the game's
   lines.
 - Creative tabs of mods are ordered and paged by Fabric API, by their ids: `withTabsBefore` and `withTabsAfter` don't order them.
+- The search in a mod's creative tab knows new tags of the server only once the tab is built again (26.3, 26.4).
 
 ## Networking
 - An optional NeoForge payload doesn't reach the Fabric port of the same mod.

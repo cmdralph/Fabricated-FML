@@ -59,16 +59,24 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   else changed keeps its code, with a warning.
 - `GamePatches` cooks a class: hooks, then members, then shapes. Mods are checked against what it makes with all hooks, and the game
   gets what it makes with those that are needed, so what is checked is what runs.
-- Which hooks are needed says `hooks.json`. The build puts those that only work together into one seam, with the calls, overrides,
-  events, mixins and data that need it (`HookSeams`). A seam for which it finds no trigger is always there. A class that a mod has
-  a mixin into gets all its hooks. `Launch` writes the classes once for the same mods into the cache, and `GameClasses` hands them to
-  Fabric Loader in the place where it keeps the classes it patched itself. A Fabric Loader that isn't as expected ends the launch with
-  a message: the game would run without them otherwise.
+- Which hooks are needed says `hooks.json`. The build puts those that only work together into one seam (`HookSeams`) and works
+  out what in a mod tells that it needs them: a class it names, a member it uses, a method it overrides, constants it adds to
+  an enum, a mixin, or a data file (`Seams`, `FileTriggers`). The same goes for our own mixins (`OwnSeamsCommand`), which are seams with a
+  mixin config in `seams.json`. A seam for which the build finds nothing that tells is always there, and so is what
+  [`neoforge/hooks.rules`](../neoforge/hooks.rules) names. A class that a mod has a mixin into gets all its hooks.
+- A hook can rely on another without being its neighbour: one reads what the other writes. `needs.json` says so, and at a launch a
+  hook that relies on one that isn't there stays the game's too (`HookNeeds`).
+- `Launch` writes the classes once for the same mods into the cache, and `GameClasses` hands them to Fabric Loader in the place where it
+  keeps the classes it patched itself. A Fabric Loader that isn't as expected ends the launch with a message: the game would run
+  without them otherwise. With `allHooks` in the settings every hook loads, which tells a hook that is wrong from one that is missing.
 - A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
   each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`).
   The player is told. What Fabric API's mixins and ours clash with is decided at build time in
   [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, or
   a variable NeoForge dropped that a mixin names. The build stops at a clash without a rule (`HookCheck`).
+- Where a method stays the game's, a mixin of ours has to do what NeoForge does there. The build compares what NeoForge calls in
+  such a method with what ours does, and stops at a call that is lost unless [`neoforge/lost.txt`](../neoforge/lost.txt) says why
+  that is well (`LostCalls`).
 
 ## Networking
 Payloads and their codecs are Fabric's. NeoForge's handshake runs beside Fabric's, as a configuration task that goes before

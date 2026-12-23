@@ -176,6 +176,23 @@ def hookCheck = tasks.register('hookCheck', JavaExec) {
     argumentProviders.add({ [out.get().asFile.path] + files(runtimeJar).files*.path + [shapes.path] + minecraft.files*.path } as CommandLineArgumentProvider)
 }
 
+// Fails where NeoForge calls something in a method of the game's that ours calls nowhere, unless neoforge/lost.txt says why.
+def lostCalls = tasks.register('lostCalls', JavaExec) {
+    def out = layout.buildDirectory.file('lost-calls')
+    def reasons = file("${rootDir}/neoforge/lost.txt")
+    def rules = file("${rootDir}/neoforge/hooks.rules")
+    def jars = file("${generated}/jars")
+    inputs.files(reasons, rules, jars, runtimeJar)
+    outputs.file(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.LostCalls'
+    argumentProviders.add({
+        def options = jars.readLines().collate(2).collectEntries()
+        [out.get().asFile.path, reasons.path, rules.path, game] + files(runtimeJar).files*.path + options['--patched'] + options['--vanilla'].split(',').toList()
+    } as CommandLineArgumentProvider)
+}
+
 def guardedClasses = tasks.register('guardedClasses') {
     def classes = files(sourceSets.main.java.classesDirectory)
     inputs.files(classes)
@@ -187,7 +204,7 @@ def guardedClasses = tasks.register('guardedClasses') {
 }
 
 jar {
-    dependsOn defaultClashes, hookCheck, guardedClasses
+    dependsOn defaultClashes, hookCheck, lostCalls, guardedClasses
     archiveBaseName = "fabricated-fml-${game}"
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }
