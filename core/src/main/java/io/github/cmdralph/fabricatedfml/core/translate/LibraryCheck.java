@@ -40,8 +40,8 @@ public final class LibraryCheck {
 	/** How many configs a warning names: a crafted library can list thousands. */
 	private static final int NAMED = 3;
 	/**
-	 * How often the libraries are looked at until what only configs that are left out add counts for nothing. Only a
-	 * crafted chain of configs takes more, and each look at it costs the others time too.
+	 * How often the libraries are looked at until what only configs that are left out, and libraries that are refused, add
+	 * counts for nothing. Only a crafted chain of configs takes more, and each look at it costs the others time too.
 	 */
 	private static final int MAX_LOOKS = 3;
 
@@ -168,7 +168,8 @@ public final class LibraryCheck {
 			base.check();
 			store(offered, round);
 			store(looked, round);
-			if (!drop(offered, looked, dropped) || looks == MAX_LOOKS) return checked(paths, owners, looked);
+			Set<String> excessive = excessive(owners, looked);
+			if (!drop(owners, excessive, offered, looked, dropped) || looks == MAX_LOOKS) return checked(paths, owners, excessive, looked);
 		}
 	}
 
@@ -192,31 +193,43 @@ public final class LibraryCheck {
 		return additions;
 	}
 
-	/** Drops the configs that turned out to be left out; whether one of them added something, so that all has to be looked at again. */
-	private static boolean drop(List<Fence.Outcome<Found<Offers>>> offered, List<Fence.Outcome<Found<Checked>>> looked, List<Set<String>> dropped) {
+	/** The jars in the mods folder whose libraries go past the limit on interfaces. */
+	private static Set<String> excessive(List<String> owners, List<Fence.Outcome<Found<Checked>>> looked) {
+		List<Map.Entry<String, Map<String, List<String>>>> additions = new ArrayList<>();
+		for (int i = 0; i < looked.size(); i++) {
+			Found<Checked> one = looked.get(i).value();
+			if (one != null) additions.add(Map.entry(owners.get(i), one.value().additions()));
+		}
+		return Translator.givingTooManyInterfaces(additions);
+	}
+
+	/**
+	 * Drops the configs that turned out to be left out, those of a refused library among them.
+	 *
+	 * @return whether one of them added something, so that all has to be looked at again
+	 */
+	private static boolean drop(List<String> owners, Set<String> excessive, List<Fence.Outcome<Found<Offers>>> offered,
+			List<Fence.Outcome<Found<Checked>>> looked, List<Set<String>> dropped) {
 		boolean more = false;
 		for (int i = 0; i < looked.size(); i++) {
-			if (offered.get(i).value() == null || looked.get(i).value() == null) continue;
-			for (String config : looked.get(i).value().value().leftOut().keySet()) {
-				Map<String, List<String>> added = offered.get(i).value().value().byConfig().getOrDefault(config, Map.of());
-				if (dropped.get(i).add(config) && !added.isEmpty()) more = true;
+			if (offered.get(i).value() == null) continue;
+			Map<String, Map<String, List<String>>> byConfig = offered.get(i).value().value().byConfig();
+			Found<Checked> one = looked.get(i).value();
+			boolean refused = one == null || one.value().problem() != null || excessive.contains(owners.get(i));
+			for (String config : refused ? byConfig.keySet() : one.value().leftOut().keySet()) {
+				if (dropped.get(i).add(config) && !byConfig.getOrDefault(config, Map.of()).isEmpty()) more = true;
 			}
 		}
 		return more;
 	}
 
 	/** What was found, without what goes past the limit on interfaces. */
-	private List<Checked> checked(List<Path> paths, List<String> owners, List<Fence.Outcome<Found<Checked>>> outcomes) {
-		List<Map.Entry<String, Map<String, List<String>>>> additions = new ArrayList<>();
-		for (int i = 0; i < paths.size(); i++) {
-			Found<Checked> one = outcomes.get(i).value();
-			if (one != null) additions.add(Map.entry(owners.get(i), one.value().additions()));
-		}
-		Set<String> excessive = Translator.givingTooManyInterfaces(additions);
+	private static List<Checked> checked(List<Path> paths, List<String> owners, Set<String> excessive,
+			List<Fence.Outcome<Found<Checked>>> looked) {
 		List<Checked> checked = new ArrayList<>();
 		for (int i = 0; i < paths.size(); i++) {
-			Found<Checked> one = outcomes.get(i).value();
-			String problem = one == null ? outcomes.get(i).problem() : excessive.contains(owners.get(i)) ? Translator.TOO_MANY_INTERFACES : null;
+			Found<Checked> one = looked.get(i).value();
+			String problem = one == null ? looked.get(i).problem() : excessive.contains(owners.get(i)) ? Translator.TOO_MANY_INTERFACES : null;
 			checked.add(problem != null ? Checked.failed(paths.get(i), problem) : one.value());
 		}
 		return checked;
@@ -327,12 +340,14 @@ public final class LibraryCheck {
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
 		Verifier.Looked looked = verifier.look(library, Translator.noting(world, hashes, reads, length), members::addAndGet);
-		if (length.get() > Translator.MAX_READS) return found(Checked.failed(path, Translator.TOO_MANY_READS), null, name, 0);
-		Checked checked = new Checked(path, looked.triggers(), looked.leftOut(), looked.additions(), null);
+		// Kept too, or a jar that is refused for it would be looked into at every launch.
+		Checked checked = length.get() > Translator.MAX_READS ? Checked.failed(path, Translator.TOO_MANY_READS)
+				: new Checked(path, looked.triggers(), looked.leftOut(), looked.additions(), null);
 		Map<String, Object> metadata = new LinkedHashMap<>();
-		metadata.put("triggers", looked.triggers().stream().sorted().toList());
-		metadata.put("leftOut", new TreeMap<>(looked.leftOut()));
-		metadata.put("additions", new TreeMap<>(looked.additions()));
+		if (checked.problem() != null) metadata.put("problem", checked.problem());
+		metadata.put("triggers", checked.triggers().stream().sorted().toList());
+		metadata.put("leftOut", new TreeMap<>(checked.leftOut()));
+		metadata.put("additions", new TreeMap<>(checked.additions()));
 		metadata.put("reads", new TreeMap<>(reads));
 		return found(checked, TranslationCache.draft(Map.of(), metadata), name, members.get() + Translator.size(reads));
 	}
@@ -344,6 +359,8 @@ public final class LibraryCheck {
 	}
 
 	private static Checked cached(Path path, TranslationCache.Entry entry) {
+		Object problem = entry.metadata().get("problem");
+		if (problem != null) return Checked.failed(path, String.valueOf(problem));
 		return new Checked(path, Set.copyOf(Translator.strings(entry.metadata().get("triggers"))), Translator.lists(entry.metadata().get("leftOut")),
 				Translator.lists(entry.metadata().get("additions")), null);
 	}

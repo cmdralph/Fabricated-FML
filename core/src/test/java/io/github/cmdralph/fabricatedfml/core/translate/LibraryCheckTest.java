@@ -383,17 +383,56 @@ class LibraryCheckTest {
 		assertNull(check(hostile, beside, good).get(0).problem());
 	}
 
+	/** A library that gives the level this many interfaces, and a method. */
+	private static TestJars giving(String in, int count) {
+		String[] interfaces = IntStream.range(0, count).mapToObj(i -> in + "/I" + i).toArray(String[]::new);
+		TestJars jar = jar("a.json", withInterfaces(mixin(in + "/mixin/Gives", List.of("game/Level"), writer -> { }), interfaces),
+				mixinAdding(in + "/mixin/Adds", "game/Level", "added")).text("a.json", config(in.replace('/', '.') + ".mixin", "Gives", "Adds"));
+		for (String name : interfaces) jar.bytes(name + ".class", anInterface(name));
+		return jar;
+	}
+
 	@Test
 	void aLibraryWhoseMixinsGiveTooManyInterfacesHasNoneApplied() throws IOException {
-		String[] interfaces = IntStream.range(0, 300).mapToObj(i -> "lib/I" + i).toArray(String[]::new);
-		TestJars jar = jar("a.json", withInterfaces(mixin("lib/mixin/Gives", List.of("game/Level"), writer -> { }), interfaces))
-				.text("a.json", config("lib.mixin", "Gives"));
-		for (String name : interfaces) jar.bytes(name + ".class", anInterface(name));
-		Library library = library(jar);
+		Library library = library(giving("lib", 300));
 		List<Checked> checked = check(library);
 		assertEquals("its mixins give classes more interfaces than can be kept track of", checked.get(0).problem());
 		assertEquals(Map.of(), checked.get(0).additions());
 		assertEquals(List.of(), registered(checked, Set.of(), library));
+		// The refusal holds without looking into the jar again.
+		assertEquals(checked, check(library));
+		assertEquals(1, looks.get());
+	}
+
+	@Test
+	void theLimitOnInterfacesIsForWhatTheLibrariesOfOneJarGiveTogether() throws IOException {
+		Library one = library(giving("one", 200));
+		Library two = library(giving("two", 200));
+		owners.put(one.path(), "many.jar");
+		owners.put(two.path(), "many.jar");
+		assertNull(check(one).get(0).problem());
+		assertEquals(2, check(one, two).stream().filter(checked -> checked.problem() != null).count());
+		assertNull(check(one).get(0).problem());
+		assertEquals(2, check(one, two).stream().filter(checked -> checked.problem() != null).count());
+		assertEquals(2, looks.get());
+	}
+
+	@Test
+	void whatARefusedLibraryWouldAddDoesNotCount() throws IOException {
+		List<Checked> checked = check(library(injectingIntoAdded()), library(giving("lib", 300)));
+		assertEquals(Set.of("b.json"), checked.get(0).leftOut().keySet());
+	}
+
+	@Test
+	void aRefusalForTooManyNamesIsKeptToo() throws IOException {
+		String[] mixins = IntStream.range(0, 6).mapToObj(i -> "M" + i).toArray(String[]::new);
+		byte[][] classes = IntStream.range(0, mixins.length).mapToObj(i -> mixin("lib/mixin/M" + i,
+				IntStream.range(0, 100).mapToObj(j -> "gone/C" + i + "_" + j + "x".repeat(8_000)).toList(), writer -> { })).toArray(byte[][]::new);
+		Library library = library(jar("a.json", classes).text("a.json", config("lib.mixin", mixins)));
+		List<Checked> checked = check(library);
+		assertEquals("it names more classes of other mods than can be kept track of", checked.get(0).problem());
+		assertEquals(checked, check(library));
+		assertEquals(1, looks.get());
 	}
 
 	@Test

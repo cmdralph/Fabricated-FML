@@ -176,7 +176,8 @@ When a broken mod is found, the rest is translated again without it (`Settling`)
 A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, what a
 mod's covers for all mods alike, what the platform, the Fabric mods and these libraries open and add, and other jars' copies
 of the library's own classes where theirs is the one used; the classes of others that were looked at are listed with their
-hashes, as for a mod. What its own configs add is kept in an entry of its own, which the others' don't change.
+hashes, as for a mod. What its own configs add is kept in an entry of its own, which the others' don't change. A library
+that is refused for its interfaces or names has its entry too; the limit on interfaces is applied again to what the entries say.
 
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
