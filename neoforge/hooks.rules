@@ -376,3 +376,6 @@ redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket
 
 # NeoForge's configuration tasks are a task of Fabric API's, which has to hear when the last of them has run.
 redirect net/minecraft/server/network/ServerConfigurationPacketListenerImpl.runConfiguration()V io/github/cmdralph/fabricatedfml/neoforge/network/Negotiation.negotiated
+
+# NeoForge reads the server's console through JLine, which only its own install has. The game's reader stays.
+game net/minecraft/server/dedicated/DedicatedServer$1#run()V

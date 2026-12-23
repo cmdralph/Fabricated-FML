@@ -70,9 +70,9 @@ public final class Platform {
 		this.kept = kept;
 		this.vanilla = vanilla;
 		this.serverPaths = serverPaths;
-		LaunchChanges launched = LaunchChanges.of(patched, neoforge);
-		this.patched = NestedClasses.align(vanilla, launched.classes());
-		getters = launched.getters();
+		PatchedClasses prepared = PatchedClasses.of(vanilla, patched, neoforge);
+		this.patched = NestedClasses.align(vanilla, prepared.files());
+		getters = prepared.getters();
 		this.patches = patches;
 		for (String path : this.patched.keySet()) {
 			if (!path.endsWith(".class") || vanilla.containsKey(path)) continue;

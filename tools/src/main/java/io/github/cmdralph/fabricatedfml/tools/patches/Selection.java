@@ -100,7 +100,7 @@ final class Selection {
 		List<MethodNode> code = withLambdas(platform, method);
 		if (!required && !lines.touches(lineNumbers(code)) && !lacks(code)) return;
 		if ((original.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-			leftOut.add(new LeftOut(key(method), LeftOut.Reason.ABSTRACT_IN_GAME, null));
+			if (!brought(method)) leftOut.add(new LeftOut(key(method), LeftOut.Reason.ABSTRACT_IN_GAME, null));
 		} else if ((original.access & Opcodes.ACC_STATIC) != (method.access & Opcodes.ACC_STATIC)) {
 			leftOut.add(new LeftOut(key(method), LeftOut.Reason.STATIC_DIFFERS, null));
 		} else if (required || !onlyValues(method, original)) {

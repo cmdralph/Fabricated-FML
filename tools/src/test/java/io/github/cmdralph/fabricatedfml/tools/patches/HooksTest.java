@@ -456,6 +456,41 @@ class HooksTest {
 		assertTrue(built.result.recipes().isEmpty());
 	}
 
+	/** The body comes with the added members, as a mod's class may count on it whichever hooks are loaded. */
+	@Test
+	void aMethodTheGameOnlyDeclaresGetsThePlatformsBody() throws Exception {
+		Built built = built().add("net/minecraft/Loader", """
+				package net.minecraft;
+				public interface Loader {
+					static Loader make(String end) {
+				-		return name -> name + end;
+				+		return (name, start) -> start + name + end;
+					}
+				-	String load(String name);
+				+	default String load(String name) {
+				+		return this.load(name, "<");
+				+	}
+				+	String load(String name, String start);
+					static String use() { return make(">").load("a"); }
+				}
+				""").add("net/minecraft/Shape", """
+				package net.minecraft;
+				public abstract class Shape {
+				-	public abstract int sides();
+				+	public int sides() {
+				+		return 7;
+				+	}
+					public static int use() { return new Shape() { public int sides() { return 3; } }.sides(); }
+				}
+				""").build(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals("<a>", built.call("net/minecraft/Loader", "use"));
+		assertEquals(3, built.call("net/minecraft/Shape", "use"));
+		MethodNode sides = built.cooked("net/minecraft/Shape").methods.stream().filter(method -> method.name.equals("sides")).findFirst().orElseThrow();
+		assertEquals(Opcodes.ACC_PUBLIC, sides.access);
+	}
+
 	@Test
 	void rulesKeepMethodsAndSendCallsElsewhere() throws Exception {
 		String source = """
@@ -650,6 +685,44 @@ class HooksTest {
 		Map<?, ?> entry = (Map<?, ?>) ((List<?>) built.result.listing().get("classes")).get(0);
 		assertEquals("net/minecraft/Reader", entry.get("class"));
 		assertEquals("client", entry.get("side"));
+	}
+
+	/** Mixin runs the first values of a mixin's fields after the last such call, so there has to be none but the superclass's. */
+	@Test
+	void furtherObjectsOfAClassAreMadeOutsideItsConstructor() throws Exception {
+		Built built = built().add("net/minecraft/Pack", """
+				package net.minecraft;
+				import java.util.*;
+				public class Pack {
+					private final String name;
+					private final Object lock = new Object();
+				+	private final List<Pack> children = new ArrayList<>();
+				+	private Pack(String name, long size, List<String> children) {
+				+		for (String child : children) {
+				+			Pack made = new Pack(size > 0 ? child + size : new Object() == null ? "" : child, size - 1, List.of());
+				+			this.children.add(made);
+				+		}
+				+		this.name = name;
+				+	}
+					public Pack(String name) {
+				-		this.name = name;
+				+		this(name, 5, List.of("a", "b"));
+					}
+					public String toString() {
+				-		return name;
+				+		return name + children;
+					}
+					public static String make() { return new Pack("one").toString(); }
+				}
+				""").build(folder);
+
+		assertEquals("one[a5[], b5[]]", built.call("net/minecraft/Pack", "make"));
+		for (MethodNode method : built.cooked("net/minecraft/Pack").methods) {
+			if (!method.name.equals("<init>")) continue;
+			assertEquals(method.desc.equals("(Ljava/lang/String;)V") ? 1 : 2, Recipe.code(method).stream()
+					.filter(insn -> insn instanceof MethodInsnNode call && call.name.equals("<init>")
+							&& Set.of("net/minecraft/Pack", "java/lang/Object").contains(call.owner)).count(), method.desc);
+		}
 	}
 
 	/** Mixin asks for a variable's name at each frame, and a mixin that takes one by it fails where the name comes later. */

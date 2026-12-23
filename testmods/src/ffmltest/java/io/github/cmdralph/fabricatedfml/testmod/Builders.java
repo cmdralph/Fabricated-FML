@@ -106,13 +106,27 @@ public final class Builders {
 		if (!spot.onlyOpCanSetNbt()) {
 			return "anyone may set the data of an entity that is for operators only";
 		}
-		if (spot.trackDeltas() == tracks()) {
-			return "whether the speed of the entity is sent is " + spot.trackDeltas();
+		if (sendsSpeed(spot) == tracks()) {
+			return "whether the speed of the entity is sent is " + sendsSpeed(spot);
 		}
 		int range = tracks() ? 11 : 3;
 		int interval = tracks() ? 7 : 5;
 		return spot.clientTrackingRange() == range && spot.updateInterval() == interval ? null
 				: "the entity is seen " + spot.clientTrackingRange() + " chunks away and updated every " + spot.updateInterval() + " ticks";
+	}
+
+	/** From Minecraft 26.3 on, NeoForge lets the builder decide what the newer of these two methods says. */
+	private static boolean sendsSpeed(EntityType<?> type) {
+		for (var method : EntityType.class.getMethods()) {
+			if (method.getName().equals("hasUpdateInterval")) {
+				try {
+					return (boolean) method.invoke(type);
+				} catch (IllegalAccessException | InvocationTargetException e) {
+					throw new IllegalStateException("hasUpdateInterval can't be called", e);
+				}
+			}
+		}
+		return type.trackDeltas();
 	}
 
 	private static @Nullable String attributes() {

@@ -12,7 +12,7 @@ import java.util.TreeMap;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
-import io.github.cmdralph.fabricatedfml.tools.LaunchChanges;
+import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 
 /**
@@ -32,8 +32,8 @@ public final class HookseamsCommand {
 		if (options.has("mods") != options.has("report")) throw new IllegalArgumentException("--mods and --report go together");
 		Listing listing = listing(options.path("listing"));
 		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
-		Map<String, byte[]> patched = LaunchChanges.of(Jars.read(List.of(options.path("patched"))), platform).classes();
-		Game game = new Game(Jars.read(options.paths("vanilla")), patched, platform);
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform).files(), platform);
 		HookSeams.Result result = HookSeams.of(game, listing);
 		String file = HooksFile.write(result.seams());
 		write(options.path("out"), file);
