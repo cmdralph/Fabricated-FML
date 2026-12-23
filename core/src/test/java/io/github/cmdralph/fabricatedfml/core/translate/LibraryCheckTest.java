@@ -374,6 +374,49 @@ class LibraryCheckTest {
 		assertEquals(checked, check(injects, adds));
 	}
 
+	/** The libraries as a launch has them, told which of their configs another file of the name goes before. */
+	private Library[] shadowing(Library... libraries) throws IOException {
+		try (JarPool pool = new JarPool()) {
+			return LibraryCheck.shadowing(List.of(libraries), open(pool, libraries), Set.of(),
+					name -> modFiles.containsKey(name) ? modFiles.get(name).getBytes(StandardCharsets.UTF_8) : null).toArray(Library[]::new);
+		}
+	}
+
+	@Test
+	void aLibraryIsToldWhichOfItsConfigsAreShadowedAlsoWhereAModBringsIt() throws IOException {
+		Library first = library(jar("shared.json,own.json").text("shared.json", config("lib", "A")).text("own.json", config("lib", "B")));
+		Library second = new Library(library(jar("shared.json").text("shared.json", config("other", "A"))).path(),
+				new Candidate(null, "mod.jar", false, "mod.jar"));
+		assertEquals(List.of(Set.of(), Set.of("shared.json")), Stream.of(shadowing(first, second)).map(Library::shadowed).toList());
+		modFiles.put("own.json", "another");
+		assertEquals(List.of(Set.of("own.json"), Set.of("shared.json")), Stream.of(shadowing(first, second)).map(Library::shadowed).toList());
+	}
+
+	/** A config that is never registered runs no mixin, so no mod may be passed for what it would add. */
+	@Test
+	void whatAShadowedConfigWouldAddDoesNotCount() throws IOException {
+		Library library = library(jar("x.json", mixinAdding("lib/Adds", "game/Level", "added")).text("x.json", config("lib", "Adds")));
+		assertEquals(Map.of("game/Level", List.of("added()V")), check(shadowing(library)).get(0).additions());
+		modFiles.put("x.json", "another");
+		Checked shadowed = check(shadowing(library)).get(0);
+		assertEquals(Map.of(), shadowed.additions());
+		assertEquals(Map.of(library.path(), List.of("x.json")), registration(List.of(shadowed), Set.of(), library).shadowed());
+		modFiles.clear();
+		assertEquals(Map.of("game/Level", List.of("added()V")), check(shadowing(library)).get(0).additions(), "shadowed no longer");
+	}
+
+	/** It isn't registered, so that it can't be applied says nothing either. */
+	@Test
+	void aShadowedConfigIsNotChecked() throws IOException {
+		Library library = library(mixins());
+		modFiles.put("bad.json", "another");
+		Checked one = check(shadowing(library)).get(0);
+		assertEquals(Map.of(), one.leftOut());
+		LibraryCheck.Registration registration = registration(List.of(one), Set.of(), library);
+		assertEquals(List.of("good.json"), registration.configs());
+		assertEquals(Map.of(library.path(), List.of("bad.json")), registration.shadowed());
+	}
+
 	@Test
 	void aLibraryThatTakesTooLongCostsOnlyTheJarThatBringsIt() throws IOException {
 		Library hostile = library(jar("slow.json").text("slow.json", config("slow", "Gone")));

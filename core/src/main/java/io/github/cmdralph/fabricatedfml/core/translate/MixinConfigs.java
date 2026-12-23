@@ -44,6 +44,11 @@ public final class MixinConfigs {
 		}
 	}
 
+	/** Those of a library's configs that are registered, if nothing else speaks against it: not the shadowed ones. */
+	static List<MixinConfig> ofLibrary(SafeArchive library, Set<String> shadowed) {
+		return ofLibrary(library).stream().filter(config -> !shadowed.contains(config.config())).toList();
+	}
+
 	/**
 	 * The mods whose configs can't be used, with the reason.
 	 *

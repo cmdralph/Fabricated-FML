@@ -60,11 +60,15 @@ final class Verifier {
 		this.client = client;
 	}
 
+	/** A jar that a mod bundles, with those of its mixin configs that are registered. */
+	record Bundled(SafeArchive jar, List<MixinConfig> configs) {
+	}
+
 	/** What the mixins of the mod and of the libraries it brings add to other classes. */
-	Map<String, List<String>> additions(SafeArchive jar, List<SafeArchive> libraries, List<MixinConfig> configs) {
+	Map<String, List<String>> additions(SafeArchive jar, List<Bundled> libraries, List<MixinConfig> configs) {
 		Map<String, List<String>> additions = new HashMap<>();
 		additions(jar, configs, additions);
-		for (SafeArchive library : libraries) additions(library, MixinConfigs.ofLibrary(library), additions);
+		for (Bundled library : libraries) additions(library.jar(), library.configs(), additions);
 		return additions;
 	}
 
@@ -83,7 +87,7 @@ final class Verifier {
 	 * @param members   is told about how many bytes the members of each class take: any other mod may name it, and then has
 	 *                  them in memory
 	 */
-	Verdict verify(SafeArchive jar, ModFile file, List<SafeArchive> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members) {
+	Verdict verify(SafeArchive jar, ModFile file, List<Bundled> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members) {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
@@ -91,7 +95,7 @@ final class Verifier {
 		FileTriggers files = seams.files();
 		Consumer<String> outside = name -> {
 			String entry = name + ".class";
-			if (!jar.contains(entry) && libraries.stream().noneMatch(library -> library.contains(entry))) reads.accept(name);
+			if (!jar.contains(entry) && libraries.stream().noneMatch(library -> library.jar().contains(entry))) reads.accept(name);
 		};
 
 		ClassIndex index = world.view(Map.of(), outside);
@@ -100,8 +104,8 @@ final class Verifier {
 		// The hooks that read what the platform added to an enum serve the constants a mod adds to it.
 		constants.forEach(constant -> seams.extended(constant.target(), triggers));
 		mixins(jar, configs, index, triggers, (config, result) -> note(result, "", broken, unproven));
-		for (SafeArchive library : libraries) {
-			mixins(library, MixinConfigs.ofLibrary(library), index, triggers,
+		for (Bundled library : libraries) {
+			mixins(library.jar(), library.configs(), index, triggers,
 					(config, result) -> note(result, "a library it bundles: ", broken, unproven));
 		}
 
@@ -119,8 +123,8 @@ final class Verifier {
 				}
 			}
 		});
-		for (SafeArchive library : libraries) {
-			eachClass(library, members, unproven, node -> {
+		for (Bundled library : libraries) {
+			eachClass(library.jar(), members, unproven, node -> {
 				seams.collect(node, index, triggers);
 				// Libraries often name others that are optional; only what the game lacks says something about this mod.
 				for (LinkProblem problem : links.check(node)) {
@@ -129,7 +133,7 @@ final class Verifier {
 			});
 		}
 		files.collect(jar, triggers);
-		libraries.forEach(library -> files.collect(library, triggers));
+		libraries.forEach(library -> files.collect(library.jar(), triggers));
 		unproven.removeAll(broken);
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
 	}
@@ -147,10 +151,11 @@ final class Verifier {
 	 * What a library that no mod brings needs of the platform, and what its mixins do. Its other code isn't linked: nothing
 	 * can turn it off, and what it names is often optional.
 	 *
+	 * @param configs those of its mixin configs that are registered, if they can be applied
 	 * @param reads   as for {@link #verify}
 	 * @param members as for {@link #verify}
 	 */
-	Looked look(SafeArchive library, Consumer<String> reads, LongConsumer members) {
+	Looked look(SafeArchive library, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members) {
 		FileTriggers files = seams.files();
 		ClassIndex index = world.view(Map.of(), name -> {
 			if (!library.contains(name + ".class")) reads.accept(name);
@@ -158,7 +163,7 @@ final class Verifier {
 		Set<String> triggers = new TreeSet<>();
 		Map<String, List<String>> leftOut = new LinkedHashMap<>();
 		Map<String, List<String>> additions = new HashMap<>();
-		mixins(library, MixinConfigs.ofLibrary(library), index, triggers, (config, result) -> {
+		mixins(library, configs, index, triggers, (config, result) -> {
 			Set<String> broken = new LinkedHashSet<>();
 			note(result, "", broken, new LinkedHashSet<>());
 			if (!broken.isEmpty()) leftOut.put(config, List.copyOf(broken));

@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
@@ -51,6 +53,10 @@ class TranslatorTest {
 	private final Map<String, byte[]> game = new HashMap<>();
 	private final Map<String, byte[]> fabric = new HashMap<>();
 	private boolean client;
+	/** A jar that the class path has between the mods' and the libraries', as what redirects a language's calls; or null. */
+	private Path overlay;
+	/** The mixin configs of the libraries that another file of the name goes before. */
+	private Set<String> shadowed = Set.of();
 
 	private static Seams seams() {
 		try {
@@ -116,14 +122,21 @@ class TranslatorTest {
 	}
 
 	private List<Translator.Translated> translate(TranslationCache cache, Translator translator, List<Path> jars) throws IOException {
+		return translate(cache, translator, jars, mod -> true);
+	}
+
+	private List<Translator.Translated> translate(TranslationCache cache, Translator translator, List<Path> jars, Predicate<ModJar> checked)
+			throws IOException {
 		Discovery discovery = new Discovery(TestPlatform.PLATFORM, cache);
 		for (Path jar : jars) discovery.add(jar);
 		assertEquals(List.of(), discovery.refused());
-		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>());
+		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>())
+				.stream().map(library -> new Discovery.Library(library.path(), library.parent(), shadowed)).toList();
 		try (JarPool pool = new JarPool()) {
-			OpenJars open = new OpenJars(Stream.concat(jars.stream(), libraries.stream().map(Discovery.Library::path)).toList(), pool);
+			OpenJars open = new OpenJars(Stream.of(jars.stream(), Stream.ofNullable(overlay), libraries.stream().map(Discovery.Library::path))
+					.flatMap(Function.identity()).toList(), pool);
 			ClassBytesSource mods = ((ClassBytesSource) fabric::get).or(open);
-			return translator.translate(discovery.mods(), discovery.mods(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of(), name -> false, name -> false), Set.of());
+			return translator.translate(discovery.mods(), discovery.mods().stream().filter(checked).toList(), libraries, open, new World(game::get, ClassBytesSource.EMPTY, mods, new ClassTweaks(), Map.of(), name -> false, name -> false), Set.of());
 		}
 	}
 
@@ -268,7 +281,27 @@ class TranslatorTest {
 		assertTrue(verdict.unproven().get(0).startsWith("a library it bundles: ") && verdict.unproven().get(0).contains("gone"), verdict.unproven().get(0));
 	}
 
-	/** A library has no metadata: its manifest names its mixins. */
+	/** A language's overlay is neither a mod nor a library, so only the class itself tells which copy of it was looked at. */
+	@Test
+	void aChangedCopyOfItsLibrarysClassInAnOverlayIsLookedAtAgain() throws IOException {
+		byte[] present = type("lib/K", null, writer -> uses(writer, "present", "game/Level", "open"));
+		byte[] library = TestJars.create().bytes("lib/K.class", present).toBytes();
+		Path jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("outer", "")).text("META-INF/jarjar/metadata.json", bundle("x.jar"))
+				.bytes("x.jar", library).bytes("user/Main.class", type("user/Main", "Lapi/Mod;", writer -> uses(writer, "ask", "lib/K", "present()V")))
+				.write(folder.resolve("outer.jar"));
+		overlay = TestJars.create().bytes("lib/K.class", present).write(folder.resolve("overlay.jar"));
+		assertEquals(List.of(), problems(translate(jar).get(0)));
+		assertTrue(translate(jar).get(0).fromCache());
+		TestJars.create().bytes("lib/K.class", type("lib/K", null, writer -> { })).write(overlay);
+		Translator.Translated changed = translate(jar).get(0);
+		assertFalse(changed.fromCache());
+		assertEquals(1, problems(changed).size(), problems(changed).toString());
+	}
+
+	private static List<String> problems(Translator.Translated one) {
+		return Stream.concat(one.verdict().broken().stream(), one.verdict().unproven().stream()).toList();
+	}
+
 	@Test
 	void aBundledLibrarysMixinsCountForItsMod() throws IOException {
 		assertEquals(List.of(), translate(bringing(adds("LevelMixin", "game/Level", "added"))).get(0).verdict().broken());
@@ -284,6 +317,40 @@ class TranslatorTest {
 		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "added")));
 		assertEquals(1, translate(user, bringing(adds("LevelMixin", "game/Level", "other"))).get(0).verdict().unproven().size());
 		assertEquals(List.of(), translate(user, bringing(adds("LevelMixin", "game/Level", "added"))).get(0).verdict().unproven());
+	}
+
+	/** A config that is never registered runs no mixin: no mod is passed for what it adds, nor refused for what it lacks. */
+	@Test
+	void aBundledLibrarysShadowedConfigCountsForNothing() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "added")));
+		Path adds = bringing(adds("LevelMixin", "game/Level", "added"));
+		assertEquals(List.of(), problems(translate(user, adds).get(0)));
+		shadowed = Set.of("adder.json");
+		Translator.Translated looking = translate(user, adds).get(0);
+		assertFalse(looking.fromCache());
+		assertEquals(1, problems(looking).size(), problems(looking).toString());
+		shadowed = Set.of();
+		byte[] shadowing = TranslationFixture.mixin("adder/Shadowing", List.of("game/Level"),
+				writer -> writer.visitField(Opcodes.ACC_PRIVATE, "gone", "I", null, null).visitAnnotation("Lorg/spongepowered/asm/mixin/Shadow;", true).visitEnd());
+		Path lacks = bringing(shadowing);
+		assertEquals(1, translate(lacks).get(0).verdict().broken().size());
+		shadowed = Set.of("adder.json");
+		Translator.Translated loads = translate(lacks).get(0);
+		assertFalse(loads.fromCache());
+		assertEquals(List.of(), loads.verdict().broken());
+	}
+
+	/** Another mod's arrival may shadow a config of a mod that isn't checked again: what it added is then found anew. */
+	@Test
+	void whatAModNotCheckedAgainAddedIsForgottenOnceItsLibrarysConfigIsShadowed() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "added")));
+		Path adds = bringing(adds("LevelMixin", "game/Level", "added"));
+		TranslationCache cache = new TranslationCache(folder.resolve("game"), true, true);
+		Translator translator = new Translator(TestPlatform.PLATFORM, SEAMS, cache, TestPlatform.parts(client));
+		assertEquals(List.of(), problems(translate(cache, translator, List.of(user, adds)).get(0)));
+		shadowed = Set.of("adder.json");
+		Translator.Translated looking = translate(cache, translator, List.of(user, adds), mod -> mod.file().first().id().equals("user")).get(0);
+		assertEquals(1, problems(looking).size(), problems(looking).toString());
 	}
 
 	private Path bringing(byte[] mixin) throws IOException {

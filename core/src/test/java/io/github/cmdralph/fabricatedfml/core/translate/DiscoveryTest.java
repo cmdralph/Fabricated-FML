@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -133,6 +134,28 @@ class DiscoveryTest {
 		assertEquals(discovery.mods().get(0).candidate(), libraries.get(0).parent());
 		assertEquals(List.of(), discovery.libraries(List.of(), broken));
 		assertEquals(Map.of(), broken);
+	}
+
+	/** What the player is told of a config that is left out names the jar, also where a mod bundles the library. */
+	@Test
+	void aShadowedConfigOfALibraryThatAModBundlesNamesTheJar() throws IOException {
+		discovery.add(withConfig("one", "first"));
+		discovery.add(withConfig("two", "second"));
+		List<Candidate> loaded = discovery.mods().stream().map(ModJar::candidate).toList();
+		List<Discovery.Library> libraries = discovery.libraries(loaded, new HashMap<>());
+		try (JarPool pool = new JarPool()) {
+			OpenJars open = new OpenJars(libraries.stream().map(Discovery.Library::path).toList(), pool);
+			Map<Path, List<String>> shadowed = LibraryCheck.registered(libraries, List.of(), open, Set.of(), name -> null).shadowed();
+			assertEquals(List.of("two.jar > inner.jar"),
+					shadowed.keySet().stream().map(library -> discovery.origin(library, loaded).source()).toList());
+		}
+	}
+
+	/** A mod that bundles a library with a mixin config of this package. */
+	private Path withConfig(String id, String mixinPackage) throws IOException {
+		byte[] library = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMixinConfigs: shared.mixins.json\r\n\r\n")
+				.text("shared.mixins.json", "{\"package\": \"" + mixinPackage + "\"}").toBytes();
+		return jar(id + ".jar", mod(id, "").text(BUNDLE, bundled(id + "-code", "inner.jar")).bytes("inner.jar", library));
 	}
 
 	/** A mod may keep what changes classes in a library of its own. */
