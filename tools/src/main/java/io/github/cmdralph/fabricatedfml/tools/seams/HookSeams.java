@@ -86,6 +86,7 @@ final class HookSeams {
 		Set<Listing.Method> always = closure(added, needs.calls());
 		Set<Listing.Method> kept = new TreeSet<>(flagged);
 		kept.addAll(lone);
+		listing.methods().stream().filter(Listing.Method::required).forEach(kept::add);
 		always.addAll(closure(kept, all));
 
 		List<Seam> seams = seams(all, always, triggers, members);
