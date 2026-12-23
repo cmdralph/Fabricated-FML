@@ -49,6 +49,7 @@ public final class FfmlTest {
 		WorldGenCheck.register(modBus);
 		ServerEventsCheck.register(modBus);
 		DrownCheck.register(modBus);
+		ItemProbe.register(modBus);
 		if (FMLEnvironment.getDist().isClient()) {
 			KeyCheck.register(modBus);
 			CommandCheck.register();
@@ -56,6 +57,7 @@ public final class FfmlTest {
 			StandaloneCheck.register(modBus);
 			SectionCheck.register();
 			HudEvents.register(modBus);
+			ScreenCheck.register(modBus);
 		}
 		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));
 		modBus.addListener(RegisterEvent.class, event -> event.register(WORDS, Identifier.fromNamespaceAndPath(ID, "word"), () -> "word"));

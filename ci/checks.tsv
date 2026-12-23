@@ -38,6 +38,12 @@ ffml-underfoot-server	*	*	testmod testmod-client every-hook every-hook-client br
 ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
 ffml-section-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
 ffml-hud-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS hud CLIENT\b	mods hear of every layer of the HUD once a frame, and their own, wrapped and cancelled ones do as they should (client)
+ffml-screen-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS screen CLIENT\b	mods hear of each screen that is drawn and of those layered under it, and one whose drawing they cancel stays undrawn (client)
+ffml-pip-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS pip CLIENT\b	a picture-in-picture renderer of a mod draws twice in one frame, is kept while used and closed after (client)
+ffml-sound-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS sound CLIENT\b	a mod takes a sound away, puts another in its place and gives one its own stream, and hears of their channels (client)
+ffml-input-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS input CLIENT\b	a mod hears of the player's input before the player moves by it (client)
+ffml-digging-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS digging CLIENT\b	an item of a mod goes on breaking a block when the held stack changes (client)
+ffml-search-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS search CLIENT\b	the search bar of a mod's creative tab finds its items (client)
 ffml-tint-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
 ffml-registry-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
 ffml-mixin-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
@@ -69,7 +75,7 @@ ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken test
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
 ffml-again-server	*	*	testmod	out#2	#18 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-joined	*	client	testmod-client	out#2	#22 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-client	*	client	testmod-client	out#2	#26 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-client	*	client	testmod-client	out#2	#32 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly
