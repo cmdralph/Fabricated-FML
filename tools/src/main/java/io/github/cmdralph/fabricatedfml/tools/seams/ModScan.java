@@ -33,10 +33,13 @@ import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
+import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
@@ -76,7 +79,7 @@ final class ModScan {
 			unsupported.forEach((file, reason) -> {
 				if (archive.contains(file)) facts.unsupported().add(reason);
 			});
-			metadata(archive, jar, source);
+			metadata(archive, jar, source, facts);
 			for (String entry : archive.classEntryNames()) {
 				try {
 					read(archive.read(entry), facts);
@@ -122,12 +125,17 @@ final class ModScan {
 		hit.forEach(trigger -> facts.data().add(trigger.substring(FileTriggers.PREFIX.length())));
 	}
 
-	/** Reads the jar's mods.toml as core does, to name the jars whose description it won't take. */
-	private void metadata(SafeArchive archive, Path jar, String source) throws ArchiveException {
+	/**
+	 * Reads the jar's mods.toml as core does, to name the jars whose description it won't take, and the constants its mods
+	 * add to enums.
+	 */
+	private void metadata(SafeArchive archive, Path jar, String source, ModFacts facts) throws ArchiveException {
 		byte[] toml = archive.read(ModsTomlParser.NEOFORGE_PATH, ModsTomlParser.MAX_LENGTH);
 		if (toml == null) return;
 		try {
-			ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
+			ModFile file = ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
+			Discovery.enumEntries(archive, file, problem -> skippedFiles.add(source + ": " + problem))
+					.forEach(constant -> facts.marks().add(Seams.ENUM + constant.target()));
 		} catch (MetadataException e) {
 			// The rest of the jar is still read.
 			skip(source, jar, e.getMessage());
@@ -150,7 +158,10 @@ final class ModScan {
 		List<String> supertypes = new ArrayList<>(node.interfaces);
 		if (node.superName != null) supertypes.add(0, node.superName);
 		facts.supertypes().putIfAbsent(node.name, supertypes);
-		facts.mixins().addAll(mixinTargets(node));
+		for (String target : mixinTargets(node)) {
+			facts.mixins().add(target);
+			if (target.startsWith(Game.PLATFORM)) facts.marks().addAll(Seams.marks(target, node));
+		}
 		facts.used().addAll(supertypes);
 		for (MethodNode method : node.methods) {
 			if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0 && !method.name.startsWith("<")) {

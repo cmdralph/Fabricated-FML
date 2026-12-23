@@ -15,6 +15,8 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
+
 /**
  * Sorts the methods the build has recipes for into seams. A feature is loaded with its methods and what they need to
  * work, among it every hook that fills what one of them reads; a method of several features loads with any of them, and
@@ -23,6 +25,9 @@ import org.objectweb.asm.tree.MethodNode;
  */
 final class HookSeams {
 	static final String ALWAYS = "always";
+	/** What the id starts with of a feature that only a mod's mixin into the platform asks for. */
+	private static final String MIXIN = "mixin:";
+	private static final String EXTENSIBLE = "net/neoforged/fml/common/asm/enumextension/IExtensibleEnum";
 
 	/** @param methods the methods by their class */
 	record Seam(String id, Set<String> triggers, Map<String, Set<String>> methods) {
@@ -55,6 +60,7 @@ final class HookSeams {
 	private final Facts facts;
 	private final Walk walk;
 	private final Needs needs;
+	private final Names names;
 	private final HookTriggers hooks;
 	private final Listing listing;
 	/** Methods that hand-written mixins put into the game: they need as the listed ones do, but are none of the build's. */
@@ -65,6 +71,11 @@ final class HookSeams {
 	/** The triggers of each method that has any, each with the features it stands for. */
 	private final Map<Listing.Method, Map<String, Set<String>>> telling = new TreeMap<>();
 	private final Map<Listing.Method, Set<String>> silent = new TreeMap<>();
+	/**
+	 * More ways to load a method, each with the features it stands for. Unlike {@link #telling}, they say nothing about
+	 * whether it has to be there whatever the mods do.
+	 */
+	private final Map<Listing.Method, Map<String, Set<String>>> more = new TreeMap<>();
 	/** The methods that must be there whatever the mods do: those a mod or the platform may call. */
 	private final Set<Listing.Method> added = new TreeSet<>();
 	/** The hooks that must be there, since what needs them can't be seen. */
@@ -75,7 +86,7 @@ final class HookSeams {
 		this.listing = listing;
 		this.files = files;
 		this.own = own;
-		Names names = new Names(game.platformClasses());
+		this.names = new Names(game.platformClasses());
 		this.facts = new Facts(game, names);
 		this.walk = new Walk(game, facts);
 		this.needs = new Needs(game, facts, listing.with(own));
@@ -100,6 +111,7 @@ final class HookSeams {
 			told.put(part, hooks.of(HookPoints.of(game, walk, part.owner(), method), owner, method));
 		}
 		readers();
+		feeds();
 		Set<Listing.Method> owned = owned();
 		listing.methods().stream().filter(part -> part.kind() == Listing.Kind.ADDED && !owned.contains(part)).forEach(added::add);
 		Map<Listing.Method, Set<Listing.Method>> all = needs.all();
@@ -114,6 +126,10 @@ final class HookSeams {
 		})));
 
 		Set<Listing.Method> lone = attach(all, members);
+		more.forEach((part, found) -> found.forEach((trigger, families) -> families.forEach(family -> {
+			triggers.computeIfAbsent(family, id -> new TreeSet<>()).add(trigger);
+			members.computeIfAbsent(family, id -> new TreeSet<>()).add(part);
+		})));
 		Set<Listing.Method> always = closure(added, needs.calls());
 		Set<Listing.Method> kept = new TreeSet<>(flagged);
 		kept.addAll(lone);
@@ -186,9 +202,11 @@ final class HookSeams {
 	/** The methods that any of these triggers tells of. */
 	private Set<Listing.Method> told(Set<String> hit) {
 		Set<Listing.Method> told = new TreeSet<>();
-		telling.forEach((part, triggers) -> {
-			if (triggers.keySet().stream().anyMatch(hit::contains)) told.add(part);
-		});
+		for (Map<Listing.Method, Map<String, Set<String>>> ways : List.of(telling, more)) {
+			ways.forEach((part, triggers) -> {
+				if (triggers.keySet().stream().anyMatch(hit::contains)) told.add(part);
+			});
+		}
 		return told;
 	}
 
@@ -222,9 +240,12 @@ final class HookSeams {
 		alike.forEach((key, group) -> {
 			Set<Listing.Method> methods = closure(group, together);
 			methods.removeAll(always);
-			// Named after the narrowest feature they are all of, or else of one of them.
+			// Named after the narrowest feature they are all of, or else of one of them; after what a mixin marks only if
+			// there is nothing else.
 			String family = features.get(group.iterator().next()).stream()
-					.min(java.util.Comparator.<String, Integer>comparing(sizes::get).thenComparing(one -> one)).orElseThrow();
+					.min(java.util.Comparator.<String, Boolean>comparing(one -> one.startsWith(MIXIN)).thenComparing(sizes::get)
+							.thenComparing(one -> one))
+					.orElseThrow();
 			int nth = named.merge(family, 1, Integer::sum);
 			seams.add(new Seam(nth == 1 ? family : family + "#" + nth, their.get(key), byClass(methods)));
 		});
@@ -241,11 +262,34 @@ final class HookSeams {
 		List<HookPoint> points = HookPoints.of(game, walk, part.owner(), method);
 		HookTriggers.Found found = hooks.of(points, owner, method);
 		if (found.always()) flagged.add(part);
+		found.mixable().forEach(mark -> more(part, mark, MIXIN + names.readable(mark.substring(Seams.MIXED.length()))));
 		if (found.triggers().isEmpty()) {
 			silent.put(part, points.stream().map(point -> point.hook().toString()).collect(java.util.stream.Collectors.toCollection(TreeSet::new)));
 		} else {
 			telling.put(part, found.triggers());
 		}
+	}
+
+	private void more(Listing.Method part, String trigger, String family) {
+		more.computeIfAbsent(part, key -> new TreeMap<>()).computeIfAbsent(trigger, key -> new TreeSet<>()).add(family);
+	}
+
+	/**
+	 * Adds, to the hooks that read state, what fills it from outside them: a call of the platform's, its files, and the
+	 * constants a mod adds to an enum of the game's, where the state is what the platform added to that.
+	 */
+	private void feeds() {
+		Set<Listing.Method> listed = Set.copyOf(listing.methods());
+		Map<String, Map<Listing.Method, Set<String>>> read = needs.readByHook();
+		Feeds.of(game, facts, names, read).forEach((part, found) -> {
+			if (listed.contains(part)) found.forEach((trigger, families) -> families.forEach(family -> more(part, trigger, family)));
+		});
+		read.forEach((field, readers) -> {
+			String owner = field.substring(0, field.indexOf('.'));
+			if (!game.isGame(owner) || !game.isBelow(owner, EXTENSIBLE)) return;
+			readers.keySet().stream().filter(listed::contains)
+					.forEach(part -> more(part, Seams.ENUM + owner, Seams.ENUM + names.readable(owner)));
+		});
 	}
 
 	private static MethodNode method(ClassNode owner, Listing.Method part) {

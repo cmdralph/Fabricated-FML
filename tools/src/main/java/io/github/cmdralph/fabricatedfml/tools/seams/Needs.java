@@ -294,6 +294,17 @@ final class Needs {
 		return acting;
 	}
 
+	/** By field, as {@code class.name:desc}, the hooks that read it, each with the methods it does so through. */
+	Map<String, Map<Listing.Method, Set<String>>> readByHook() {
+		Map<Listing.Method, Set<Listing.Method>> runBy = runBy();
+		Map<String, Map<Listing.Method, Set<String>>> read = new TreeMap<>();
+		states.forEach((field, state) -> {
+			if (isCounter(field, state) || state.reads.isEmpty()) return;
+			read.put(field.owner() + "." + field.name() + ":" + field.desc(), byHook(state.reads, runBy, (access, hook) -> true));
+		});
+		return read;
+	}
+
 	/** By listed method, the hooks that run it: a hook itself, and those that call an added method, also through others. */
 	private Map<Listing.Method, Set<Listing.Method>> runBy() {
 		Map<Listing.Method, Set<Listing.Method>> runBy = new HashMap<>();

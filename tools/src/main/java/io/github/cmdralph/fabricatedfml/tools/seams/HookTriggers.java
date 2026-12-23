@@ -5,16 +5,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 /**
  * What makes a mod need one method, in the words of the launch: each trigger with the features it stands for. Beyond what
@@ -40,12 +44,16 @@ final class HookTriggers {
 			"net/minecraft/world/level/biome/Biome.getModifiedSpecialEffects", DataFiles.BIOME_MODIFIERS,
 			"net/minecraft/world/level/biome/Biome.getModifiedEnvironmentAttributes", DataFiles.BIOME_MODIFIERS,
 			"net/minecraft/world/level/levelgen/structure/Structure.getModifiedStructureSettings", DataFiles.STRUCTURE_MODIFIERS);
+	/** The platform's attributes, which a data file alone can give to what has none. */
+	private static final Set<String> ATTRIBUTES = Stream.of("SWIM_SPEED", "NAMETAG_DISTANCE", "CREATIVE_FLIGHT", "GLIDING_FLIGHT")
+			.map(name -> "net/neoforged/neoforge/common/NeoForgeMod." + name).collect(Collectors.toUnmodifiableSet());
 
 	/**
 	 * @param triggers each with the ids of the seams it belongs to
 	 * @param always   whether the method must load whatever the mods do, since what needs it can't be seen
+	 * @param mixable  what a mixin into the platform marks that changes something the method calls
 	 */
-	record Found(Map<String, Set<String>> triggers, boolean always) {
+	record Found(Map<String, Set<String>> triggers, boolean always, Set<String> mixable) {
 	}
 
 	private final Game game;
@@ -104,11 +112,13 @@ final class HookTriggers {
 	 */
 	Found of(List<HookPoint> points, ClassNode owner, MethodNode method) {
 		Map<String, Set<String>> found = new TreeMap<>();
+		Set<String> mixable = new TreeSet<>();
 		boolean always = false;
 		for (HookPoint point : points) {
 			point.hits().keySet().forEach(trigger -> add(trigger, found));
 			always |= point.hits().keySet().stream().anyMatch(this::isHeard);
 			always |= isForAll(point.hook());
+			attribute(point.hook(), found);
 			for (Map.Entry<Ref, Integer> reached : walk.reached(point.hook()).entrySet()) {
 				int depth = reached.getValue();
 				// However far: extension methods hand on to one another, and a mod overrides or fills the last of them.
@@ -118,6 +128,7 @@ final class HookTriggers {
 				if (depth <= NEAR) {
 					overriding(reached.getKey(), found);
 					implemented(reached.getKey(), found);
+					mixable(reached.getKey(), mixable);
 				}
 				if (depth < NEAR) tested(reached.getKey(), found);
 				if (depth <= 1) always |= isTag(reached.getKey());
@@ -128,7 +139,51 @@ final class HookTriggers {
 		for (DataFiles files : DataFiles.values()) {
 			if (files.isReadIn(owner.name, method.name)) put(found, FileTriggers.PREFIX + files.trigger(), files.row());
 		}
-		return new Found(found, always);
+		return new Found(found, always || isSupplied(points, found.keySet()), mixable);
+	}
+
+	/**
+	 * Whether a method serves every pack with nothing but what the platform and the game supply themselves: only their
+	 * static final fields tell of it, such as a damage type or an attribute of the platform's own, or it goes by a static
+	 * final field that the patches add to the game, such as a limit of their own. Whether a mod names such a field or not
+	 * changes nothing.
+	 */
+	private boolean isSupplied(List<HookPoint> points, Set<String> found) {
+		boolean members = points.stream().allMatch(point -> point.hits().keySet().stream()
+				.allMatch(trigger -> trigger.type() == Trigger.Type.MEMBER || trigger.type() == Trigger.Type.STATE));
+		// Files only add a way to load it.
+		List<String> code = found.stream().filter(trigger -> !trigger.startsWith(FileTriggers.PREFIX)).toList();
+		return !code.isEmpty() && members && (code.stream().allMatch(this::isConstant)
+				|| points.stream().map(HookPoint::hook).anyMatch(this::isAddedConstant));
+	}
+
+	/** Whether a trigger names a static final field. */
+	private boolean isConstant(String trigger) {
+		int dot = trigger.indexOf('.');
+		if (dot < 0 || trigger.indexOf('(') >= 0) return false;
+		ClassNode owner = game.node(trigger.substring(0, dot));
+		return owner != null && owner.fields.stream().anyMatch(field -> field.name.equals(trigger.substring(dot + 1)) && isFixed(field.access));
+	}
+
+	/** Whether a use of a static final field that the patches add to a game class. */
+	private boolean isAddedConstant(Ref ref) {
+		if (ref.opcode() != Opcodes.GETSTATIC || !game.isGame(ref.owner()) || !game.isAdded(ref)) return false;
+		FieldNode field = game.field(ref.owner(), ref.name(), ref.desc());
+		return field != null && isFixed(field.access);
+	}
+
+	private static boolean isFixed(int access) {
+		int fixed = Opcodes.ACC_STATIC | Opcodes.ACC_FINAL;
+		return (access & fixed) == fixed;
+	}
+
+	/** A mod's mixin into the platform only runs where the hooks that call what it changes are in. */
+	private void mixable(Ref ref, Set<String> mixable) {
+		if (!ref.isMethod()) return;
+		String declarer = game.declarer(ref);
+		if (declarer == null || !declarer.startsWith(Game.PLATFORM) || declarer.startsWith(BUS)) return;
+		mixable.add(Seams.MIXED + declarer);
+		mixable.add(Seams.MIXED + declarer + "." + ref.name());
 	}
 
 	/**
@@ -190,8 +245,13 @@ final class HookTriggers {
 		else if (facts.isPublic(type) && !facts.isHolder(type)) put(found, type, names.api(type, null));
 	}
 
+	private static void attribute(Ref ref, Map<String, Set<String>> found) {
+		if (ATTRIBUTES.contains(key(ref))) put(found, FileTriggers.PREFIX + DataFiles.ATTRIBUTES.trigger(), DataFiles.ATTRIBUTES.row());
+	}
+
 	/** A file of one of the kinds the platform reads can fill what a hook reads. */
 	private void data(Ref ref, Map<String, Set<String>> found) {
+		attribute(ref, found);
 		for (DataFiles files : DataFiles.values()) {
 			for (String reader : files.readers()) {
 				if (!ref.owner().equals(reader) && !ref.desc().contains("L" + reader + ";")) continue;

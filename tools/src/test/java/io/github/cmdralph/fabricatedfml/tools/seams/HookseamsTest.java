@@ -180,7 +180,9 @@ class HookseamsTest {
 	void aClassThatPostsOtherEventsAsWellIsNoManagerUnlessItKeepsWhatIsRegistered() {
 		assertTrue(loaded().contains("dispatch"), loaded().toString());
 		assertEquals(Set.of(), triggersLoading("dispatch"));
-		assertEquals(Set.of(event("RegisterLayers")), triggersLoading("layers"));
+		// A mixin into what it calls is all else that asks for it.
+		String called = "@" + API + "common/Layers";
+		assertEquals(Set.of(called, called + ".size", event("RegisterLayers")), triggersLoading("layers"));
 	}
 
 	@Test

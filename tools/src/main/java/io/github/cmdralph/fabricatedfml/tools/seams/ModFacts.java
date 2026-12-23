@@ -16,13 +16,15 @@ import java.util.Set;
  * @param supertypes each class of theirs with its superclass and interfaces
  * @param data       what their data files ask of the platform, by {@link DataFiles#trigger}
  * @param mixins     the classes their mixins change
+ * @param marks      what their mixins into the platform and their enum constants hit, as the launch writes triggers
  * @param used       the classes their code and supertypes name, as the launch reads them: not annotations or the list of
  *                   nested classes
  */
 record ModFacts(String name, Set<String> named, Set<String> listened, Map<String, Set<String>> members, Map<String, Set<String>> methods,
 		Map<String, List<String>> supertypes, Set<String> unsupported, Set<String> data, Set<String> mixins,
-		Set<String> used) {
+		Set<String> used, Set<String> marks) {
 	ModFacts(String name) {
-		this(name, new HashSet<>(), new HashSet<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new java.util.TreeSet<>(), new HashSet<>(), new HashSet<>(), new HashSet<>());
+		this(name, new HashSet<>(), new HashSet<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new java.util.TreeSet<>(), new HashSet<>(), new HashSet<>(), new HashSet<>(),
+				new HashSet<>());
 	}
 }

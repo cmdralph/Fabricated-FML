@@ -9,6 +9,7 @@ import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 /** Which mods hit a trigger. */
 final class Reach {
@@ -55,6 +56,7 @@ final class Reach {
 	/** Whether a mod hits a trigger as the launch writes it in {@code hooks.json}. */
 	boolean hits(ModFacts mod, String trigger) {
 		if (trigger.startsWith(FileTriggers.PREFIX)) return mod.data().contains(trigger.substring(FileTriggers.PREFIX.length()));
+		if (trigger.startsWith(Seams.MIXED) || trigger.startsWith(Seams.ENUM)) return mod.marks().contains(trigger);
 		if (Trigger.isConstructor(trigger)) {
 			int dot = trigger.indexOf('.');
 			return mod.members().getOrDefault(trigger.substring(dot + 1), Set.of()).contains(trigger.substring(0, dot));
