@@ -67,8 +67,9 @@ final class Workplace implements Closeable {
 			Map<String, byte[]> patchedByLoader = loader.patchedByLoader();
 			ClassBytesSource patchedBefore = name -> patchedByLoader.get(name.replace('/', '.'));
 			unpatched = patchedBefore.or(loader.gameClasses());
-			patches = new GamePatches(jar.entryNames(), jar::read, shapes);
-			effects = fabric.of(patches, unpatched, platform.or(classPath).or(fabricMods));
+			GamePatches all = new GamePatches(jar.entryNames(), jar::read, shapes);
+			effects = fabric.of(all, unpatched, platform.or(classPath).or(fabricMods));
+			patches = all.without(effects.brought());
 			game = patches.over(unpatched, effects.kept()).memoised();
 			this.tweaks = ClassTweaks.read(jar.readText("fabricated-fml/runtime.classtweaker"));
 			this.tweaks.addAll(tweaks);
@@ -90,6 +91,11 @@ final class Workplace implements Closeable {
 	/** The methods that stay as they are, by class. */
 	Map<String, Set<String>> kept() {
 		return effects.kept();
+	}
+
+	/** The platform's additions that Fabric mods bring themselves, by class. */
+	Map<String, Set<String>> brought() {
+		return effects.brought();
 	}
 
 	/**

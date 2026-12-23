@@ -114,9 +114,9 @@ final class Launch {
 				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
-			// Another set of methods that stay the game's is another game to check against.
+			// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
 			translator = new Translator(platform, seams, enums, cache,
-					keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()))));
+					keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()) + new TreeMap<>(place.brought()))));
 			discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
 			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs(), enums);
 			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));

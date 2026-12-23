@@ -113,6 +113,25 @@ public final class HookClashes {
 		}
 	}
 
+	/**
+	 * What the platform adds to classes and a mod's mixin writes into them too, by class. Mixin refuses to load such a class for
+	 * a config that asks for {@code @Overwrite}, and puts the mod's in the place of the platform's for any other.
+	 */
+	static Map<String, Set<String>> brought(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
+		Map<String, Set<String>> brought = new TreeMap<>();
+		for (Installed mod : mods) {
+			if (mod.mixinConfigs().isEmpty()) continue;
+			MixinProbe probe = new MixinProbe(game, mod.mixinConfigs(), mod.files(), client, MixinProbe.WORK);
+			for (String type : probe.targets()) {
+				if (!patches.membered().contains(type)) continue;
+				Set<String> both = new TreeSet<>(probe.writes(type));
+				both.retainAll(patches.members(type));
+				if (!both.isEmpty()) brought.computeIfAbsent(type, key -> new TreeSet<>()).addAll(both);
+			}
+		}
+		return brought;
+	}
+
 	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes)
 			throws IOException {
 		List<Clash> clashes = new ArrayList<>();

@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 
+import org.objectweb.asm.tree.MethodNode;
+
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
@@ -81,6 +83,26 @@ public final class MixinProbe {
 	/** The classes the mod's mixins go into. */
 	public Set<String> targets() {
 		return targets;
+	}
+
+	/**
+	 * The methods the mod's mixins write into a class and that Mixin wouldn't put over one that is there already, because their
+	 * config asks for {@code @Overwrite}, as {@code name(args)ret}.
+	 */
+	public Set<String> writes(String target) {
+		Set<String> writes = new TreeSet<>();
+		for (Config config : configs) {
+			if (!config.loaded().config().overwritesNeedAnnotations()) continue;
+			for (MixinClass mixin : config.loaded().mixins()) {
+				if (!mixin.targets().contains(target)) continue;
+				List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
+				for (MethodNode method : mixin.node().methods) {
+					work.spend(1L + soft.size());
+					if (Additions.isWritten(method)) writes.add(Additions.entry(mixin, soft, method, target, work));
+				}
+			}
+		}
+		return writes;
 	}
 
 	/** @param world the game, with the class in the form to look at */
