@@ -154,8 +154,10 @@ final class BlockProbe implements BooleanSupplier {
 			return;
 		}
 		loaded.setLevel(level);
-		if (!loaded.saveWithFullMetadata(registries).equals(saved)) {
+		CompoundTag again = loaded.saveWithFullMetadata(registries);
+		if (!again.equals(saved)) {
 			record.put("saved", "is written differently once loaded");
+			Findings.LOGGER.info("PROBE saved {} as {}, and once loaded as {}", record.get("block_entity"), saved, again);
 		}
 	}
 }
