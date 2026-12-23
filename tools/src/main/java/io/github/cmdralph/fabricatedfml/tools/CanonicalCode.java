@@ -39,7 +39,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  * condition and its opposite are one, short returns are repeated where they are shared, casts are left out, the numbers
  * of anonymous classes don't count, and a lambda's body stands where the lambda is made. Debug information never counts.
  */
-final class CanonicalCode {
+public final class CanonicalCode {
 	private static final int SHORT_TAIL = 3;
 	private static final Pattern ANONYMOUS = Pattern.compile("\\$\\d+");
 
@@ -70,7 +70,7 @@ final class CanonicalCode {
 	}
 
 	/** The tokens, with local variables numbered in the order the code uses them. */
-	static List<String> of(ClassNode owner, MethodNode method) {
+	public static List<String> of(ClassNode owner, MethodNode method) {
 		return new CanonicalCode(owner, method, true, new HashSet<>()).read();
 	}
 
@@ -219,7 +219,7 @@ final class CanonicalCode {
 	}
 
 	/** The body of the lambda a handle refers to, or null when the handle is no lambda of this class. */
-	static MethodNode lambda(ClassNode owner, Handle handle) {
+	public static MethodNode lambda(ClassNode owner, Handle handle) {
 		if (!handle.getOwner().equals(owner.name) || !handle.getName().startsWith("lambda$")) return null;
 		for (MethodNode method : owner.methods) {
 			if (method.name.equals(handle.getName()) && method.desc.equals(handle.getDesc()) && (method.access & Opcodes.ACC_SYNTHETIC) != 0) {
