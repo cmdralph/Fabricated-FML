@@ -136,11 +136,12 @@ class SettlingTroubleTest extends SettlingFolders {
 		add("aaa.jar", broken(copies, "aaa"));
 		add("slow.jar", using("slow", "game/Slow", "open", "slow/Api").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("quick", "1", "quick.jar"))
 				.bytes("quick.jar", mod("quick", "1", "").toBytes()));
+		add("user.jar", mod("user", "1", needs("user", "quick", "")));
 		add("yak.jar", using("yak", "zoo/Api", "hello()V", "yak/Api"));
 		add("zoo.jar", using("zoo", "game/Level", "open", "zoo/Api"));
-		assertEquals(List.of("slow.jar > quick.jar", "yak.jar", "zoo.jar"), settle());
+		assertEquals(List.of("slow.jar > quick.jar", "user.jar", "yak.jar", "zoo.jar"), settle());
 		assertEquals(Fence.TOO_LONG, reason("slow.jar"));
-		assertEquals(List.of("slow.jar > quick.jar", "yak.jar", "zoo.jar"), nextLaunch());
+		assertEquals(List.of("slow.jar > quick.jar", "user.jar", "yak.jar", "zoo.jar"), nextLaunch());
 	}
 
 	/** It was slow only beside the broken one, and is not to blame for what ends the first settling. */

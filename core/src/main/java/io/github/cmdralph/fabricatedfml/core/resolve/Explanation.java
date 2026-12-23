@@ -91,7 +91,10 @@ final class Explanation {
 			if (reason != null) give(candidate, reason);
 			else if (copy != null && !Resolver.isNewer(candidate, copy, releases)) replace(candidate, copy);
 			else if (faults.containsKey(candidate)) give(candidate, faults.get(candidate));
-			else given(candidate, beside(candidate, copy));
+			else {
+				String problem = beside(candidate, copy);
+				given(candidate, problem == null ? leftover(candidate) : problem);
+			}
 		}
 		refused.forEach(this::gone);
 		follow();
@@ -212,6 +215,11 @@ final class Explanation {
 		}
 		// In its place it would take more away than it brings.
 		return copy == null || Resolver.ids(candidate).containsAll(Resolver.ids(copy)) ? null : Resolver.shared(names, candidate.file().first(), copy);
+	}
+
+	private String leftover(Candidate candidate) {
+		Candidate parent = candidate.parent();
+		return parent == null || owners.containsKey(parent.file().first().id()) ? null : Resolver.broughtBy(parent);
 	}
 
 	/** Whether one of the jars that aren't there has what this asks for, or may have it. */

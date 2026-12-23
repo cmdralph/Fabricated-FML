@@ -1,6 +1,9 @@
 package io.github.cmdralph.fabricatedfml.core.resolve;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -8,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
@@ -46,6 +50,38 @@ public final class Needs {
 			if (!later.contains(circle[i])) first.add(all.get(i));
 		}
 		return first;
+	}
+
+	/**
+	 * Which mods are more than what is left of others: a bundled one goes with the mod that brings it, of which any copy will
+	 * do, unless one that stays requires it.
+	 *
+	 * @param loaded what would be there
+	 * @param always those that stay whatever else does
+	 */
+	public static Predicate<Candidate> wanted(Collection<Candidate> loaded, Set<Candidate> always, boolean client) {
+		Map<String, List<Candidate>> brought = new HashMap<>();
+		Map<String, Candidate> owners = new HashMap<>();
+		Deque<Candidate> open = new ArrayDeque<>();
+		for (Candidate candidate : loaded) {
+			Resolver.ids(candidate).forEach(id -> owners.put(id, candidate));
+			if (candidate.parent() == null || always.contains(candidate)) open.add(candidate);
+			else brought.computeIfAbsent(candidate.parent().file().first().id(), id -> new ArrayList<>()).add(candidate);
+		}
+		Set<Candidate> staying = new HashSet<>();
+		Set<String> there = new HashSet<>();
+		Set<String> required = new HashSet<>();
+		while (!open.isEmpty()) {
+			Candidate candidate = open.remove();
+			if (!staying.add(candidate)) continue;
+			for (String id : Resolver.ids(candidate)) {
+				there.add(id);
+				open.addAll(brought.getOrDefault(id, List.of()));
+			}
+			of(candidate, client).filter(required::add).map(owners::get).filter(Objects::nonNull).forEach(open::add);
+		}
+		return candidate -> candidate.parent() == null || always.contains(candidate) || there.contains(candidate.parent().file().first().id())
+				|| Resolver.ids(candidate).stream().anyMatch(required::contains);
 	}
 
 	private static List<Integer> among(Map<String, Integer> places, Candidate candidate, boolean client) {

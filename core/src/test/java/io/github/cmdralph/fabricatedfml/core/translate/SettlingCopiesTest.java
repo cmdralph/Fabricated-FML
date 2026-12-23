@@ -169,6 +169,14 @@ class SettlingCopiesTest extends SettlingFolders {
 		assertEquals(List.of("tools.jar", "with-lib.jar", "with-lib.jar > new.jar"), settle());
 	}
 
+	/** The newer copy would be used instead of the second mod of a jar that is there, which then would lose the first one too. */
+	@Test
+	void whatABrokenModBundlesIsTriedWithoutTheCopyThatCostsMoreThanItBrings() throws Exception {
+		add("dead.jar", holding(broken(mod("lib", "3", ""), "lib"), mod("part", "3", "")));
+		add("pair.jar", holding(mod("app", "2", "[[mods]]\nmodId = \"lib\"\nversion = \"2\"\n"), mod("lib", "3", "")));
+		assertEquals(List.of("dead.jar > mod0.jar", "pair.jar"), settle());
+	}
+
 	@Test
 	void copiesOfABrokenModCostFewLooks() throws Exception {
 		TestJars evil = mod("evil", "1", "");

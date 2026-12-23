@@ -222,6 +222,11 @@ public final class Resolver {
 		return "its jar also holds " + broken.file().first().id() + ", which can't be loaded: " + reason;
 	}
 
+	/** Why a bundled mod that may be fine goes with the one that brings it. */
+	public static String broughtBy(Candidate owner) {
+		return owner.file().first().id() + ", which brings it, isn't loaded, and no other mod needs it";
+	}
+
 	static String shared(Names names, Mod mod, Candidate owner) {
 		return names.label(mod.id()) + " is also in " + owner.source() + ", and only one jar can provide it";
 	}

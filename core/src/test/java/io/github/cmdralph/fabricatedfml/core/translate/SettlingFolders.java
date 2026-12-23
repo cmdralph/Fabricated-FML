@@ -41,6 +41,9 @@ abstract class SettlingFolders {
 	IntConsumer beforeLook = look -> { };
 	Consumer<String> beforeRead = type -> { };
 	Fence.Limits limits = Fence.Limits.DEFAULT;
+	/** The Fabric mods there are, with their versions. */
+	Map<String, String> fabric = Map.of();
+	List<String> off = List.of();
 
 	@BeforeEach
 	void start() throws IOException {
@@ -65,12 +68,12 @@ abstract class SettlingFolders {
 			discovery.add(file);
 		}
 		assertEquals(List.of(), discovery.refused());
-		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
+		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), fabric, Map.of("javafml", "3"));
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false), limits);
 		looks = 0;
 		try (JarPool pool = new JarPool()) {
 			outcome = new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of(), EnumTable.EMPTY)
-					.settle(List.of(), (mods, checked, libraries, ids) -> {
+					.settle(off, (mods, checked, libraries, ids) -> {
 				assertTrue(++looks < 1000, "it never ends");
 				there = mods.stream().map(mod -> mod.candidate().source()).toList();
 				beforeLook.accept(looks);

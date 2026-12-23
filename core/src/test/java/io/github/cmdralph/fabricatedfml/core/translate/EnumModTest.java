@@ -199,6 +199,16 @@ class EnumModTest {
 		assertEquals(List.of("abc", "owner"), loaded(settle()));
 	}
 
+	/** What is left of a broken mod's jar would have the name first. */
+	@Test
+	void aModThatIsOnlyLeftOfAnotherKeepsNoNameFromOne() throws Exception {
+		add("whole", SettlingFolders.holding(SettlingFolders.broken(TranslationFixture.mod("whole", ""), "whole"), adding("deep_sea", "game/Kind DEEP_SEA_FISH ()V")));
+		add("deep", adding("deep", "game/Kind DEEP_SEA_FISH ()V"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("deep"), loaded(outcome));
+		assertEquals("whole, which brings it, isn't loaded, and no other mod needs it", disabled(outcome).get("deep_sea"));
+	}
+
 	@Test
 	void leavesOutAJarWhoseModsAddOneName() throws Exception {
 		add("pair", SettlingFolders.holding(adding("one", "game/Kind ONETWO_A ()V"), adding("onetwo", "game/Kind ONETWO_A ()V")));

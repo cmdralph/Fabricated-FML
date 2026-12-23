@@ -6,9 +6,14 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
  * One jar whose metadata was read. {@code source} is what the player sees: {@code example-1.0.jar > nested.jar}. Each is
  * equal to itself only: to compare or hash all its metadata, once for each of its dependencies, may take minutes.
  *
- * @param jar the name of the one in the mods folder that brings it, or its own
+ * @param jar    the name of the one in the mods folder that brings it, or its own
+ * @param parent the mod that bundles it; null if none does, or a jar that is no mod
  */
-public record Candidate(ModFile file, String source, boolean nested, String jar) {
+public record Candidate(ModFile file, String source, boolean nested, String jar, Candidate parent) {
+	public Candidate(ModFile file, String source, boolean nested, String jar) {
+		this(file, source, nested, jar, null);
+	}
+
 	@Override
 	public boolean equals(Object other) {
 		return this == other;

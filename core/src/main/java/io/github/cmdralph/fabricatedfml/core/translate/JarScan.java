@@ -93,7 +93,7 @@ final class JarScan {
 			if (!archive.contains(platform.metadataPath()) || LIBRARY.equals(kind) && brings) {
 				library(archive, jar, sha, outermost, kind, brings);
 			} else {
-				Candidate candidate = candidate(archive, outermost, false);
+				Candidate candidate = candidate(archive, outermost, false, null);
 				if (candidate == null) return;
 				mods.add(new ModJar(candidate, jar, sha));
 				nested(archive, sha, outermost, candidate, 1);
@@ -154,12 +154,12 @@ final class JarScan {
 	}
 
 	/** The jar's metadata, or null when it can't be used, which is then in {@link #refused} or {@link #unsupported()}. */
-	private Candidate candidate(SafeArchive archive, String source, boolean nested) throws IOException {
+	private Candidate candidate(SafeArchive archive, String source, boolean nested, Candidate parent) throws IOException {
 		try {
 			ModFile file = ModsTomlParser.parse(description(Discovery.metadata(archive, platform)), Discovery.jarVersion(archive));
 			declared += file.mods().size();
 			if (declared > MAX_MODS) throw new ArchiveException("it holds more than " + MAX_MODS + " mods");
-			Candidate candidate = new Candidate(file, source, nested, outermost);
+			Candidate candidate = new Candidate(file, source, nested, outermost, parent);
 			String reason = unsupportedFile(archive);
 			if (reason == null) reason = enums(archive, file, candidate);
 			if (reason == null) return candidate;
@@ -237,7 +237,7 @@ final class JarScan {
 				boolean brings = (LIBRARY.equals(kind) || kind == null && !described) && inner.contains(Discovery.serviceFile(platform));
 				// Even with a Fabric side: Fabric Loader doesn't look into a jar that is no Fabric mod.
 				if (described && !brings) {
-					self = candidate(inner, name, true);
+					self = candidate(inner, name, true, parent);
 					if (self == null) continue;
 					mods.add(new ModJar(self, stored, TranslationCache.nestedSha(stored)));
 				} else {

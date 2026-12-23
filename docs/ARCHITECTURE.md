@@ -20,7 +20,9 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
    for both platforms is a NeoForge mod too. A jar that isn't safe to read is refused with the reason. With no mod, nothing else
    happens.
 3. `Resolver` picks versions, orders the mods and leaves out what lacks something. Fabric mods count as installed, under ids and
-   versions as NeoForge writes them, and FML's own mod list gets the same ones (`FabricMods`).
+   versions as NeoForge writes them, and FML's own mod list gets the same ones (`FabricMods`). A mod that a jar bundles goes with
+   the jar's own mod, as its libraries do, unless another mod requires it: what is left of a set of mods made for one another
+   may stop the game.
 4. `Translator` turns each access transformer into a class tweaker in a small jar beside the untouched one, and `Verifier` checks
    links and mixins, also of the libraries a mod bundles, against everything that will run, with what every mod's
    mixins add, Fabric mods' included (`InstalledMods`). A mod that would certainly fail is left out, and what needs it; then
