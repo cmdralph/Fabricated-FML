@@ -1,8 +1,10 @@
 package io.github.cmdralph.fabricatedfml.core.patch;
 
 import java.io.IOException;
-import java.util.HashMap;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -16,6 +18,8 @@ import org.objectweb.asm.tree.ClassNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
 /**
  * The game's classes as the platform ships them, from bytes to bytes: the hooks that are wanted, then what the platform
@@ -29,7 +33,14 @@ public final class GamePatches {
 		byte[] read(String path) throws IOException;
 	}
 
+	/**
+	 * Which hooks call another method than the game's code did, one the platform adds under the same name: by the game's
+	 * method, as {@code class#name(args)ret}, the hooks in the same form.
+	 */
+	public static final String MOVED = "fabricated-fml/moved.json";
+
 	private final Files files;
+	private final boolean moves;
 	private final ClassShapes shapes;
 	private final Set<String> hooked = new TreeSet<>();
 	private final Set<String> membered = new TreeSet<>();
@@ -38,6 +49,7 @@ public final class GamePatches {
 	public GamePatches(Collection<String> names, Files files, ClassShapes shapes) {
 		this.files = files;
 		this.shapes = shapes;
+		moves = names.contains(MOVED);
 		for (String name : names) {
 			if (!name.endsWith(ClassRecipes.SUFFIX)) continue;
 			String path = name.substring(0, name.length() - ClassRecipes.SUFFIX.length());
@@ -67,6 +79,19 @@ public final class GamePatches {
 	public Set<String> hooks(String type) throws IOException {
 		ClassRecipes recipes = hooked.contains(type) ? recipes(ClassRecipes.HOOKS, type) : null;
 		return recipes == null ? Set.of() : recipes.methods();
+	}
+
+	/** What {@link #MOVED} says. */
+	Map<String, List<String>> moved() throws IOException {
+		Map<String, List<String>> moved = new TreeMap<>();
+		if (!moves) return moved;
+		try {
+			Json.parseObject(new String(files.read(MOVED), StandardCharsets.UTF_8)).forEach((method, hooks) ->
+					moved.put(method, ((List<?>) hooks).stream().map(String::valueOf).toList()));
+		} catch (JsonException e) {
+			throw new IOException("Can't read " + MOVED, e);
+		}
+		return moved;
 	}
 
 	/** The classes to patch when these have hooks that are wanted: those, and all that get additions or another shape. */

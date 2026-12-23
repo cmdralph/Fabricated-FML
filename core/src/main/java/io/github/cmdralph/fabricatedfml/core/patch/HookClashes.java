@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
@@ -111,12 +112,44 @@ public final class HookClashes {
 	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes)
 			throws IOException {
 		List<Clash> clashes = new ArrayList<>();
+		Map<String, List<String>> moved = patches.moved();
 		for (String type : probe.targets()) {
-			byte[] data = patches.hooked().contains(type) ? classes.read(type) : null;
+			boolean isHooked = patches.hooked().contains(type);
+			boolean isLeft = moved.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
+			byte[] data = isHooked || isLeft ? classes.read(type) : null;
 			if (data == null) continue;
-			new HookClashes(patches, others, probe, type, data).blame().forEach((method, difference) ->
-					clashes.add(new Clash(type, method, mod.name(), difference.mixin(), difference.reason())));
+			HookClashes one = new HookClashes(patches, others, probe, type, data);
+			if (isHooked) {
+				one.blame().forEach((method, difference) ->
+						clashes.add(new Clash(type, method, mod.name(), difference.mixin(), difference.reason())));
+			}
+			if (isLeft) clashes.addAll(one.passedOver(mod.name(), moved));
 		}
+		return clashes.stream().filter(distinctMethod()).toList();
+	}
+
+	/** One reason is enough for a hook. */
+	private static Predicate<Clash> distinctMethod() {
+		Set<String> seen = new HashSet<>();
+		return clash -> seen.add(clash.type() + "#" + clash.method());
+	}
+
+	/** The hooks that no longer call a method a mixin changes, but another of its name that only the platform has. */
+	private List<Clash> passedOver(String mod, Map<String, List<String>> moved) throws IOException {
+		Map<String, String> mixins = new TreeMap<>();
+		MixinProbe.Look look = side(Set.of()).look();
+		look.points().keySet().forEach(key -> mixins.putIfAbsent(key.method(), key.mixin()));
+		List<Clash> clashes = new ArrayList<>();
+		moved.forEach((method, hooks) -> {
+			if (!method.startsWith(type + "#")) return;
+			String mixin = mixins.get(method.substring(type.length() + 1));
+			if (mixin == null && look.complete()) return;
+			for (String hook : hooks) {
+				int split = hook.indexOf('#');
+				clashes.add(new Clash(hook.substring(0, split), hook.substring(split + 1), mod, mixin == null ? "" : mixin,
+						"it would no longer call " + method.replace('/', '.').replaceFirst("\\(.*", "") + ", which the mixin changes"));
+			}
+		});
 		return clashes;
 	}
 

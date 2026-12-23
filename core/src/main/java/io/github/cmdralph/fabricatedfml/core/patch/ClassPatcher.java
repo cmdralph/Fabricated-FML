@@ -142,7 +142,11 @@ public final class ClassPatcher {
 			take(result, there);
 		} else {
 			present.put(key, result);
-			target.methods.add(result);
+			int at = target.methods.size();
+			for (int i = from.first.contains(key) ? 0 : at; i < at; i++) {
+				if (target.methods.get(i).name.equals(result.name)) at = i;
+			}
+			target.methods.add(at, result);
 		}
 	}
 

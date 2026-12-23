@@ -39,6 +39,7 @@ public final class ClassRecipes {
 	public static final String HOOKS = "fabricated-fml/hooks/";
 	public static final String SUFFIX = ".recipe";
 	private static final String PRINTS = "Lio/github/cmdralph/fabricatedfml/core/patch/Fingerprints;";
+	private static final String FIRST = "Lio/github/cmdralph/fabricatedfml/core/patch/First;";
 
 	private final String name;
 	final Map<String, MethodNode> recipes = new LinkedHashMap<>();
@@ -46,6 +47,8 @@ public final class ClassRecipes {
 	private final Map<String, String> prints = new HashMap<>();
 	/** The methods with a recipe that no other recipe brings along. */
 	private final Set<String> methods = new TreeSet<>();
+	/** The added methods that go before the game's of the same name: a mixin that gives only a name takes the first. */
+	final Set<String> first = new TreeSet<>();
 
 	private ClassRecipes(ClassNode node) {
 		name = node.name;
@@ -53,6 +56,7 @@ public final class ClassRecipes {
 		node.methods.forEach(recipe -> recipes.put(key(recipe), recipe));
 		if (node.invisibleAnnotations != null) {
 			for (AnnotationNode annotation : node.invisibleAnnotations) {
+				if (annotation.desc.equals(FIRST)) ((List<?>) annotation.values.get(1)).forEach(method -> first.add((String) method));
 				// A file that copies nothing has an empty list, which is read back as none.
 				if (!annotation.desc.equals(PRINTS) || annotation.values == null) continue;
 				for (int i = 0; i < annotation.values.size(); i += 2) prints.put((String) annotation.values.get(i), (String) annotation.values.get(i + 1));
@@ -71,6 +75,11 @@ public final class ClassRecipes {
 	 * @param fields  those to add
 	 */
 	public static byte[] write(ClassNode game, List<MethodNode> recipes, List<FieldNode> fields) {
+		return write(game, recipes, fields, Set.of());
+	}
+
+	/** @param first the added methods that go before the game's of the same name, as {@code name(args)ret} */
+	public static byte[] write(ClassNode game, List<MethodNode> recipes, List<FieldNode> fields, Set<String> first) {
 		ClassWriter writer = new ClassWriter(0);
 		writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, game.name, null, "java/lang/Object", null);
 		Map<String, String> prints = new TreeMap<>();
@@ -89,6 +98,11 @@ public final class ClassRecipes {
 		annotation.values = new ArrayList<>();
 		prints.forEach((source, print) -> annotation.values.addAll(List.of(source, print)));
 		annotation.accept(writer.visitAnnotation(PRINTS, false));
+		if (!first.isEmpty()) {
+			AnnotationNode order = new AnnotationNode(FIRST);
+			order.values = List.of("value", new ArrayList<>(new TreeSet<>(first)));
+			order.accept(writer.visitAnnotation(FIRST, false));
+		}
 		fields.stream().sorted((a, b) -> (a.name + a.desc).compareTo(b.name + b.desc)).forEach(field -> field.accept(writer));
 		recipes.stream().sorted((a, b) -> key(a).compareTo(key(b))).forEach(recipe -> recipe.accept(writer));
 		writer.visitEnd();

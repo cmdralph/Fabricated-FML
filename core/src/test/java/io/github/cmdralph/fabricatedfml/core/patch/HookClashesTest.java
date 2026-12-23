@@ -191,6 +191,18 @@ class HookClashesTest {
 	}
 
 	@Test
+	void aMethodThatTheHooksWouldNoLongerCall() throws IOException {
+		byte[] moved = "{\"game/World#rest()V\": [\"game/World#left()V\", \"game/Night#fall()V\"]}".getBytes(StandardCharsets.UTF_8);
+		GamePatches patches = new GamePatches(List.of(GamePatches.MOVED), name -> name.equals(GamePatches.MOVED) ? moved : null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		List<HookClashes.Clash> found = HookClashes.find(List.of(mod("m", inject("\"rest\"", "@At(\"HEAD\")"))), game(), patches, true);
+		assertEquals(Map.of("game/World", Set.of("left()V"), "game/Night", Set.of("fall()V")), HookClashes.kept(found));
+		assertEquals("it would no longer call game.World#rest, which the mixin changes", found.get(0).reason());
+		assertEquals(2, HookClashes.find(List.of(mod("m", "@Overwrite public void rest() { }")), game(), patches, true).size());
+		assertEquals(List.of(), HookClashes.find(List.of(mod("m", inject("\"tick\"", "@At(\"HEAD\")"))), game(), patches, true));
+	}
+
+	@Test
 	void whatOnlyTwoHooksTogetherBreakKeepsBothAway() throws IOException {
 		Map<String, String> found = clashes(mod("m",
 				"@Inject(method = {\"left\", \"right\"}, at = @At(value = \"INVOKE\", " + STEP + "), allow = 3) private void at(CallbackInfo info) { }"));
