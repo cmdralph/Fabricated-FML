@@ -8,13 +8,19 @@ import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/** A fluid of the mod's, which is a single one from 26.4 on. */
+/** A fluid of the mod's, which is a single one from 26.4 on and carries a boat. */
 final class Oil {
 	private static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, FfmlTest.ID);
 	static final DeferredHolder<Fluid, FlowingFluid> FLUID = FLUIDS.register("oil",
-			() -> new BaseFlowingFluid(Fluid.Properties.of(), DrownCheck.OIL));
+			Oil::fluid);
 
 	private Oil() {
+	}
+
+	private static FlowingFluid fluid() {
+		Fluid.Properties properties = Fluid.Properties.of();
+		properties.getExtendedProperties().supportsBoating(true);
+		return new BaseFlowingFluid(properties, DrownCheck.OIL);
 	}
 
 	static void register(IEventBus modBus) {
