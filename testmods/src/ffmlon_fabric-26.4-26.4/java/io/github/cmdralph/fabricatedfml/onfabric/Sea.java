@@ -1,5 +1,7 @@
 package io.github.cmdralph.fabricatedfml.onfabric;
 
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import net.minecraft.core.BlockPos;
@@ -25,12 +27,12 @@ import org.slf4j.LoggerFactory;
 /**
  * Fluids as a Fabric mod has them: of no NeoForge mod's name, and without a word to NeoForge. The game's tags make brine
  * water and tar lava, foam is neither, and only Fabric API is told that foam carries boats. On NeoForge itself all three
- * would be what it takes a silent fluid for, so that nothing of this holds there.
+ * would be what it takes a silent fluid for, so that nothing of this holds there. Mud is this mod's own.
  */
 @EventBusSubscriber(modid = OnFabric.ID)
 public final class Sea {
 	private static final Logger LOGGER = LoggerFactory.getLogger(OnFabric.ID);
-	private static final String NAMESPACE = OnFabric.ID + "_sea";
+	private static final String SILENT = OnFabric.ID + "_sea";
 	private static final int HEIGHT = 250;
 
 	private Sea() {
@@ -43,14 +45,16 @@ public final class Sea {
 
 	@SubscribeEvent
 	public static void register(RegisterEvent event) {
-		register(event, "brine", Fluid.Properties::pathfindable);
-		register(event, "tar", properties -> properties);
-		register(event, "foam", properties -> carryingBoats(properties.pathfindable()));
+		register(event, "brine", BaseFlowingFluid::new, Fluid.Properties::pathfindable);
+		register(event, "tar", BaseFlowingFluid::new, properties -> properties);
+		register(event, "foam", BaseFlowingFluid::new, properties -> carryingBoats(properties.pathfindable()));
+		register(event, "mud", Mud::new, Fluid.Properties::pathfindable);
 	}
 
-	private static void register(RegisterEvent event, String name, UnaryOperator<Fluid.Properties> properties) {
-		Identifier id = Identifier.fromNamespaceAndPath(NAMESPACE, name);
-		event.register(Registries.FLUID, id, () -> new BaseFlowingFluid(properties.apply(Fluid.Properties.of()), () -> (LiquidBlock) block(name)));
+	private static void register(RegisterEvent event, String name, BiFunction<Fluid.Properties, Supplier<LiquidBlock>, BaseFlowingFluid> made,
+			UnaryOperator<Fluid.Properties> properties) {
+		Identifier id = id(name);
+		event.register(Registries.FLUID, id, () -> made.apply(properties.apply(Fluid.Properties.of()), () -> (LiquidBlock) block(name)));
 		event.register(Registries.BLOCK, id, () -> new LiquidBlock((BaseFlowingFluid) BuiltInRegistries.FLUID.getValue(id),
 				BlockBehaviour.Properties.ofFullCopy(Blocks.WATER).setId(ResourceKey.create(Registries.BLOCK, id))));
 	}
@@ -64,8 +68,12 @@ public final class Sea {
 		}
 	}
 
+	private static Identifier id(String name) {
+		return Identifier.fromNamespaceAndPath(name.equals("mud") ? OnFabric.ID : SILENT, name);
+	}
+
 	static Block block(String name) {
-		return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath(NAMESPACE, name));
+		return BuiltInRegistries.BLOCK.getValue(id(name));
 	}
 
 	@SubscribeEvent

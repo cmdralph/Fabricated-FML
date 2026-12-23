@@ -33,7 +33,7 @@ final class BoatCheck {
 		double water = sinks(level, pos, Blocks.WATER);
 		double air = sinks(level, pos, Blocks.AIR);
 		if (water <= air + 0.01) return "it moved by " + water + " in water and by " + air + " in air";
-		for (String name : List.of("brine", "foam")) {
+		for (String name : List.of("mud", "brine", "foam")) {
 			if (!isCarried(level, pos, Sea.block(name))) return "NeoForge's boat doesn't float in " + name;
 			double moved = sinks(level, pos, Sea.block(name));
 			if (Math.abs(water - moved) > 0.001) return "it moved by " + moved + " in " + name + ", " + water + " in water and " + air + " in air";
@@ -88,6 +88,7 @@ final class BoatCheck {
 
 	static @Nullable String dispensed(ServerLevel level, BlockPos pos) throws ReflectiveOperationException {
 		if (!isDispensed(level, pos, Blocks.WATER)) return "a dispenser doesn't put it on water either";
+		if (!isDispensed(level, pos, Sea.block("mud"))) return "a dispenser doesn't put it on mud";
 		if (!isDispensed(level, pos, Sea.block("brine"))) return "a dispenser doesn't put it on brine";
 		return isDispensed(level, pos, Sea.block("tar")) ? "a dispenser puts it on tar" : null;
 	}
