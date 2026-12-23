@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -37,8 +38,10 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  * The seams of this build and what makes a mod need each.
  *
  * <p>A trigger is a class ({@code pkg/Event}: the mod's code names it), a member ({@code pkg/Owner.name}: the code uses
- * it, through that class or one below), an override ({@code name(args)ret}: a class of the mod declares such a method) or
- * files ({@link FileTriggers}). A seam without triggers is always there, since the platform's own code needs it. A
+ * it, through that class or one below), an override ({@code name(args)ret}: a class of the mod declares such a method),
+ * files ({@link FileTriggers}), constants a mod adds to an enum ({@code enum:pkg/Enum}), or a mixin into a class that no
+ * seam changes but whose methods seams call ({@code @pkg/Class.name} for one into a method, {@code @pkg/Class} where the
+ * method can't be told). A seam without triggers is always there, since the platform's own code needs it. A
  * seam that changes methods is also needed where a mod has a mixin into one of their classes, which nothing has to write
  * as a trigger: it is noted as {@code @<class>}.
  *
@@ -48,9 +51,17 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 public final class Seams {
 	private static final int MAX_SUPERTYPES = 1024;
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
-	private static final String MIXED = "@";
+	/** What a trigger starts with that a mixin into a class hits. */
+	public static final String MIXED = "@";
+	/** What a trigger starts with that constants added to an enum hit. */
+	public static final String ENUM = "enum:";
+	private static final String INJECTORS = "Lorg/spongepowered/asm/mixin/injection/";
+	private static final String EXTRAS = "Lcom/llamalad7/mixinextras/injector/";
+	private static final String OVERWRITE = "Lorg/spongepowered/asm/mixin/Overwrite;";
 	/** Longer than any name of the game's classes, and short enough to try its spellings. */
 	private static final int MAX_CLASS_NAME = 512;
+	/** Longer than any method's selector. */
+	private static final int MAX_SELECTOR = 1_000;
 
 	/**
 	 * @param configs the mixin configs that make up the seam
@@ -76,6 +87,7 @@ public final class Seams {
 				changed.addAll(seam.methods().keySet());
 			}
 			for (String trigger : new TreeSet<>(triggers)) {
+				if (trigger.startsWith(MIXED) || trigger.startsWith(ENUM) || trigger.startsWith(FileTriggers.PREFIX)) continue;
 				int dot = trigger.indexOf('.');
 				if (dot >= 0) owners.computeIfAbsent(trigger.substring(dot + 1), name -> new ArrayList<>()).add(trigger.substring(0, dot));
 			}
@@ -230,20 +242,100 @@ public final class Seams {
 		return types;
 	}
 
-	/** Notes that a mod has a mixin into a class, if a seam changes it or asks for that. The name may be written as mixins write names. */
+	/** Notes that a mod adds constants to an enum, if a seam asks for that. */
+	public void extended(String type, Set<String> hit) {
+		add(ENUM + type, hit);
+	}
+
+	/** Notes that a mod has a mixin into a class, if a seam changes it. The name may be written as mixins write names. */
 	public void mixedInto(String target, Set<String> hit) {
-		if (target.length() > MAX_CLASS_NAME) return;
+		String name = named(target, one -> index().changed().contains(one));
+		if (name != null) hit.add(MIXED + name);
+	}
+
+	/** The class a mixin's target means among those known, or null. */
+	private static String named(String target, Predicate<String> known) {
+		if (target.length() > MAX_CLASS_NAME) return null;
 		String name = target.strip();
 		if (name.startsWith("L") && name.endsWith(";")) name = name.substring(1, name.length() - 1);
 		name = name.replace('.', '/');
-		Index known = index();
 		// A class in another one may be written with a dot, like a package.
-		while (!known.changed().contains(name) && !known.triggers().contains(MIXED + name)) {
+		while (!known.test(name)) {
 			int slash = name.lastIndexOf('/');
-			if (slash < 0) return;
+			if (slash < 0) return null;
 			name = name.substring(0, slash) + '$' + name.substring(slash + 1);
 		}
-		hit.add(MIXED + name);
+		return name;
+	}
+
+	/** A mixin into a class of which seams only call methods: they are needed by the method it goes into. */
+	private void intoCalled(String target, ClassNode mixin, Set<String> hit) {
+		String name = named(target, one -> index().changed().contains(one) || index().triggers().contains(MIXED + one));
+		if (name == null || index().changed().contains(name)) return;
+		for (String mark : marks(name, mixin)) add(mark, hit);
+	}
+
+	/**
+	 * What a mixin into a class hits: a mark for each method it injects into, overwrites or may override, and the class's
+	 * own where that names none or one of them can't be told.
+	 *
+	 * @param target the class's internal name
+	 */
+	public static Set<String> marks(String target, ClassNode mixin) {
+		Set<String> marks = new TreeSet<>();
+		boolean told = false;
+		boolean untold = false;
+		for (MethodNode method : mixin.methods) {
+			List<AnnotationNode> annotations = annotations(method.visibleAnnotations, method.invisibleAnnotations);
+			// One without annotations takes the place of the target's of its name.
+			if (annotations.isEmpty() && !method.name.startsWith("<")) marks.add(MIXED + target + "." + method.name);
+			for (AnnotationNode annotation : annotations) {
+				if (annotation.desc.equals(OVERWRITE)) {
+					marks.add(MIXED + target + "." + method.name);
+					told = true;
+				} else if (annotation.desc.startsWith(INJECTORS) || annotation.desc.startsWith(EXTRAS)) {
+					List<?> selectors = value(annotation, "method") instanceof List<?> list ? list : List.of();
+					untold |= selectors.isEmpty();
+					for (Object selector : selectors) {
+						String name = selected(String.valueOf(selector));
+						if (name == null) untold = true;
+						else marks.add(MIXED + target + "." + name);
+						told = true;
+					}
+				}
+			}
+		}
+		if (untold || !told) marks.add(MIXED + target);
+		return marks;
+	}
+
+	/** The method's name in a selector as mixins write them; null for a pattern, or where it names none. */
+	private static String selected(String selector) {
+		if (selector.length() > MAX_SELECTOR) return null;
+		String text = selector.replaceAll("\\s", "");
+		if (text.startsWith("@") || text.indexOf('/') == 0 || text.contains("=/") || text.contains("->")) return null;
+		int end = 0;
+		while (end < text.length() && text.charAt(end) != '(' && text.charAt(end) != ':') end++;
+		String name = text.substring(0, end);
+		// An owner is written Lpkg/Class; or pkg.Class. before the name.
+		name = name.substring(name.lastIndexOf(';') + 1);
+		name = name.substring(name.lastIndexOf('.') + 1);
+		int count = 0;
+		while (count < name.length() && "*+{".indexOf(name.charAt(count)) < 0) count++;
+		name = name.substring(0, count);
+		return name.isEmpty() || name.indexOf('/') >= 0 ? null : name;
+	}
+
+	private static List<AnnotationNode> annotations(List<AnnotationNode> visible, List<AnnotationNode> invisible) {
+		return Stream.of(visible, invisible).filter(Objects::nonNull).flatMap(List::stream).toList();
+	}
+
+	private static Object value(AnnotationNode annotation, String key) {
+		if (annotation.values == null) return null;
+		for (int i = 0; i + 1 < annotation.values.size(); i += 2) {
+			if (key.equals(annotation.values.get(i))) return annotation.values.get(i + 1);
+		}
+		return null;
 	}
 
 	/**
@@ -287,17 +379,20 @@ public final class Seams {
 
 	/** What the {@code @Mixin} of a class names, by class or by name. */
 	private void mixins(ClassNode node, Set<String> hit) {
-		Stream.of(node.visibleAnnotations, node.invisibleAnnotations).filter(Objects::nonNull).flatMap(List::stream)
-				.filter(annotation -> MIXIN.equals(annotation.desc)).forEach(annotation -> targets(annotation, hit));
+		annotations(node.visibleAnnotations, node.invisibleAnnotations).stream().filter(annotation -> MIXIN.equals(annotation.desc))
+				.forEach(annotation -> targets(annotation, node, hit));
 	}
 
-	private void targets(AnnotationNode mixin, Set<String> hit) {
+	private void targets(AnnotationNode mixin, ClassNode node, Set<String> hit) {
 		if (mixin.values == null) return;
 		for (int i = 1; i < mixin.values.size(); i += 2) {
 			if (!(mixin.values.get(i) instanceof List<?> list)) continue;
 			for (Object target : list) {
-				if (target instanceof Type type && type.getSort() == Type.OBJECT) mixedInto(type.getInternalName(), hit);
-				else if (target instanceof String name) mixedInto(name, hit);
+				String name = target instanceof Type type && type.getSort() == Type.OBJECT ? type.getInternalName()
+						: target instanceof String written ? written : null;
+				if (name == null) continue;
+				mixedInto(name, hit);
+				intoCalled(name, node, hit);
 			}
 		}
 	}

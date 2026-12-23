@@ -165,7 +165,7 @@ public final class Discovery {
 	}
 
 	/** The constants of a jar whose files were taken before. */
-	static List<EnumEntry> enumEntries(SafeArchive archive, ModFile file, Consumer<String> problems) {
+	public static List<EnumEntry> enumEntries(SafeArchive archive, ModFile file, Consumer<String> problems) {
 		List<EnumEntry> entries = new ArrayList<>();
 		for (ModFile.Mod mod : file.mods()) {
 			if (mod.enumExtensions() == null) continue;

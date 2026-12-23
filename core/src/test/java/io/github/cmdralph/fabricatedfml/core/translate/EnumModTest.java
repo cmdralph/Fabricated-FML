@@ -43,6 +43,7 @@ class EnumModTest {
 	Path folder;
 	private TranslationCache cache;
 	private Discovery discovery;
+	private Seams seams = TranslationFixture.seams();
 
 	@BeforeEach
 	void start() throws IOException {
@@ -74,7 +75,7 @@ class EnumModTest {
 
 	private Settling.Outcome settle() throws Exception {
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), Map.of("javafml", "3"));
-		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), fixture.enums, cache, TestPlatform.parts(false));
+		Translator translator = new Translator(TestPlatform.PLATFORM, seams, fixture.enums, cache, TestPlatform.parts(false));
 		try (JarPool pool = new JarPool()) {
 			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of(), fixture.enums).settle(List.of(), (mods, checked, libraries, ids) -> {
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
@@ -99,6 +100,14 @@ class EnumModTest {
 		assertEquals(List.of("alpha"), loaded(outcome));
 		assertEquals(List.of(new EnumEntry("alpha", "game/Kind", "ALPHA_A", "()V", new EnumEntry.Values(List.of()))),
 				discovery.enumEntries(outcome.mods().get(0).mod().candidate()));
+	}
+
+	@Test
+	void asksForTheSeamsThatReadWhatAnEnumGainedForAModThatAddsConstantsToIt() throws Exception {
+		seams = Seams.parse("{\"seams\": [{\"id\": \"kinds\", \"triggers\": [\"enum:game/Kind\"]}]}");
+		add("alpha", adding("alpha", "game/Kind ALPHA_A ()V"));
+
+		assertEquals(Set.of("enum:game/Kind"), settle().mods().get(0).verdict().triggers());
 	}
 
 	@Test

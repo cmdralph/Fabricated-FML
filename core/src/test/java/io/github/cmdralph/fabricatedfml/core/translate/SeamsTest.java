@@ -134,6 +134,63 @@ class SeamsTest {
 		assertEquals(Set.of(), collected(seams, game, marked));
 	}
 
+	@Test
+	void constantsAddedToAnEnumAreNotedWhereASeamAsks() throws JsonException {
+		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"s\", \"triggers\": [\"enum:game/Tone\"]}]}");
+		Set<String> hit = new TreeSet<>();
+		seams.extended("game/Other", hit);
+		assertEquals(Set.of(), hit);
+		seams.extended("game/Tone", hit);
+		assertEquals(Set.of("enum:game/Tone"), hit);
+		assertEquals(List.of("s"), ids(seams, hit));
+	}
+
+	@Test
+	void aMixinIntoAClassThatSeamsOnlyCallIsNotedByTheMethodItGoesInto() throws JsonException {
+		Seams seams = Seams.parse("{\"triggers\": [\"@api/Layouts\", \"@api/Layouts.arrange\", \"@api/Layouts.draw\"],"
+				+ " \"seams\": [{\"id\": \"s\", \"triggers\": [0, 1, 2]}]}");
+		ClassIndex game = new ClassIndex(name -> null);
+		for (String selector : new String[] {"arrange", "arrange()V", "arrange*", "Lapi/Layouts;arrange()V", "api.Layouts.arrange", " arrange "}) {
+			assertEquals(Set.of("@api/Layouts.arrange"), collected(seams, game, injecting(selector)), selector);
+		}
+		// What can't be told counts as any method of the class.
+		for (String selector : new String[] {"/arr.*/", "@Desc", "*", "()V", "a->b", "x".repeat(2_000)}) {
+			assertEquals(Set.of("@api/Layouts"), collected(seams, game, injecting(selector)), selector);
+		}
+		assertEquals(Set.of("@api/Layouts"), collected(seams, game, injecting()));
+
+		ClassNode overwriting = withMethod("arrange", "Lorg/spongepowered/asm/mixin/Overwrite;", null);
+		assertEquals(Set.of("@api/Layouts.arrange"), collected(seams, game, overwriting));
+		// A method without an annotation may take the place of one of the class's.
+		assertEquals(Set.of("@api/Layouts", "@api/Layouts.draw"), collected(seams, game, withMethod("draw", null, null)));
+		assertEquals(Set.of("@api/Layouts"), collected(seams, game, withMethod("held", "Lorg/spongepowered/asm/mixin/Shadow;", null)));
+		assertEquals(Set.of(), collected(seams, game, mixin("targets", "api.Unknown")));
+	}
+
+	/** A class that a seam changes keeps its own mark, whatever the mixin goes into. */
+	@Test
+	void aMixinIntoAChangedClassIsNotMarkedByItsMethods() throws JsonException {
+		Seams seams = Seams.parse("{\"triggers\": [\"@api/Layouts.arrange\"], \"seams\": [{\"id\": \"s\", \"triggers\": [0],"
+				+ " \"methods\": {\"api/Layouts\": [\"arrange()V\"]}}]}");
+		assertEquals(Set.of("@api/Layouts"), collected(seams, new ClassIndex(name -> null), injecting("arrange")));
+	}
+
+	private static ClassNode injecting(String... selectors) {
+		return withMethod("added", "Lorg/spongepowered/asm/mixin/injection/Inject;", new ArrayList<>(List.of(selectors)));
+	}
+
+	private static ClassNode withMethod(String name, String annotation, List<String> selectors) {
+		ClassNode node = mixin("targets", "api.Layouts");
+		MethodNode method = new MethodNode(Opcodes.ACC_PRIVATE, name, "()V", null, null);
+		if (annotation != null) {
+			AnnotationNode marked = new AnnotationNode(annotation);
+			if (selectors != null) marked.values = new ArrayList<>(List.of("method", selectors));
+			method.visibleAnnotations = new ArrayList<>(List.of(marked));
+		}
+		node.methods.add(method);
+		return node;
+	}
+
 	private static Set<String> collected(Seams seams, ClassIndex game, ClassNode node) {
 		Set<String> hit = new TreeSet<>();
 		seams.collect(node, game, hit);

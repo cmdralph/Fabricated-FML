@@ -23,6 +23,7 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumChecks;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.link.LinkChecker;
 import io.github.cmdralph.fabricatedfml.core.link.LinkProblem;
@@ -86,7 +87,10 @@ final class Verifier {
 		};
 
 		ClassIndex index = world.view(Map.of(), outside);
-		new EnumChecks(enums, index).check(Discovery.enumEntries(jar, file, problem -> note(broken, problem)), problem -> note(broken, problem));
+		List<EnumEntry> constants = Discovery.enumEntries(jar, file, problem -> note(broken, problem));
+		new EnumChecks(enums, index).check(constants, problem -> note(broken, problem));
+		// The hooks that read what the platform added to an enum serve the constants a mod adds to it.
+		constants.forEach(constant -> seams.extended(constant.target(), triggers));
 		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
 		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
 		for (MixinConfig config : configs) {

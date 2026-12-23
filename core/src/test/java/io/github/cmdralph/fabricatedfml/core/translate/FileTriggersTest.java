@@ -69,6 +69,25 @@ class FileTriggersTest {
 				.text("assets/a/models/y.json", "{\"loaders\": 1, \"a loader\": 2, \"loader")));
 	}
 
+	@Test
+	void oneFileOfAnyNamespace() throws IOException, ArchiveException {
+		FileTriggers single = new FileTriggers(List.of("file:data/priorities.json"));
+		Set<String> hit = new TreeSet<>();
+		for (String elsewhere : List.of("data/a/x/priorities.json", "data/a/priorities.json/x.json", "data/priorities.json",
+				"assets/a/priorities.json", "data/a/other_priorities.json")) {
+			try (SafeArchive archive = SafeArchive.open(TestJars.create().text(elsewhere, "{}").write(folder.resolve("mod.jar")),
+					ArchiveLimits.DEFAULTS)) {
+				single.collect(archive, hit);
+			}
+			assertEquals(Set.of(), hit, elsewhere);
+		}
+		try (SafeArchive archive = SafeArchive.open(TestJars.create().text("data/a/priorities.json", "{}").write(folder.resolve("mod.jar")),
+				ArchiveLimits.DEFAULTS)) {
+			single.collect(archive, hit);
+		}
+		assertEquals(Set.of("file:data/priorities.json"), hit);
+	}
+
 	/** Text that doesn't compress so far that the jar is refused for it. */
 	private static String noise(int length) {
 		return new Random(1).ints(length, 'a', 'z').collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
