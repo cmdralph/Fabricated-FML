@@ -173,8 +173,8 @@ anew, three times at most. Results are stored only once all mods of a look are c
 What takes time for a large one, writing and hashing its record, counts as work on the jar.
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, what a
-mod's covers for all mods alike, and what the platform and Fabric mods open and add; the classes of others that were looked
-at are listed with their hashes, as for a mod.
+mod's covers for all mods alike, what the platform and Fabric mods open and add, and other jars' copies of the library's own
+classes where theirs is the one used; the classes of others that were looked at are listed with their hashes, as for a mod.
 
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.

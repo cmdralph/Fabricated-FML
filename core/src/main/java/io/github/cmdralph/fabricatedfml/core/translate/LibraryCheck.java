@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -34,7 +35,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
  */
 public final class LibraryCheck {
 	/** Of what is kept of a library. */
-	private static final String FORMAT = "1";
+	private static final String FORMAT = "2";
 	/** How many configs a warning names: a crafted library can list thousands. */
 	private static final int NAMED = 3;
 
@@ -97,8 +98,11 @@ public final class LibraryCheck {
 		return others <= 0 ? shown : shown + " and " + others + (others == 1 ? " other" : " others");
 	}
 
-	/** @param draft what is to be kept of it; null where the cache has it, or nothing may be */
-	private record Found(Checked checked, TranslationCache.Draft draft, long size) {
+	/**
+	 * @param draft what is to be kept of it; null where the cache has it, or nothing may be
+	 * @param entry the name to keep it under
+	 */
+	private record Found(Checked checked, TranslationCache.Draft draft, String entry, long size) {
 	}
 
 	/** @param parts the translator's, with what tells the game */
@@ -135,15 +139,15 @@ public final class LibraryCheck {
 		Map<String, String> hashes = new ConcurrentHashMap<>();
 		fence.restart();
 		List<Fence.Outcome<Found>> outcomes = fence.run(owners, () -> verifier(watched),
-				(verifier, i) -> look(paths.get(i), entryName(paths.get(i), state), round, jars, verifier, watched, hashes), Found::size);
+				(verifier, i) -> look(paths.get(i), state, round, jars, verifier, watched, hashes), Found::size);
 		// What a disk that failed once gave must not be kept.
 		game.check();
 		base.check();
-		return keep(paths, owners, outcomes, round, state);
+		return keep(paths, owners, outcomes, round);
 	}
 
 	/** Keeps what was found, and leaves out what goes past the limit on interfaces. */
-	private List<Checked> keep(List<Path> paths, List<String> owners, List<Fence.Outcome<Found>> outcomes, int round, String state) {
+	private List<Checked> keep(List<Path> paths, List<String> owners, List<Fence.Outcome<Found>> outcomes, int round) {
 		List<Map.Entry<String, Map<String, List<String>>>> additions = new ArrayList<>();
 		for (int i = 0; i < paths.size(); i++) {
 			Found one = outcomes.get(i).value();
@@ -158,15 +162,37 @@ public final class LibraryCheck {
 				checked.add(Checked.failed(paths.get(i), problem));
 				continue;
 			}
-			if (one.draft() != null) cache.store(Translator.inRound(entryName(paths.get(i), state), round), one.draft());
+			if (one.draft() != null) cache.store(Translator.inRound(one.entry(), round), one.draft());
 			checked.add(one.checked());
 		}
 		return checked;
 	}
 
 	/** A library's jar is stored under its hash, and all else that can change what is found of it goes with that. */
-	private String entryName(Path library, String state) {
-		return TranslationCache.entryName("library", Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library), state)));
+	private String entryName(Path library, String state, String contested) {
+		return TranslationCache.entryName("library",
+				Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library), state, contested)));
+	}
+
+	/**
+	 * The hash of the classes of which a library has a copy that isn't the one used, each with the one that is: the checks
+	 * read the one in use, so what they find holds for that one only. As for a mod, there are hardly ever any.
+	 */
+	private static String contested(SafeArchive library, OpenJars jars, World world, Map<String, String> hashes) {
+		Map<String, String> contested = new TreeMap<>();
+		Consumer<String> used = Translator.noting(world, hashes, contested, new AtomicLong());
+		Map<String, Boolean> inFabric = new HashMap<>();
+		for (String entry : library.classEntryNames()) {
+			Fence.check();
+			String name = entry.substring(0, entry.length() - ".class".length());
+			String folder = name.substring(0, Math.max(0, name.lastIndexOf('/')));
+			if (jars.from(name) == library
+					&& !inFabric.computeIfAbsent(folder, one -> one.isEmpty() || world.fabric().test(one.replace('/', '.')))) continue;
+			used.accept(name);
+			byte[] own = read(library, entry);
+			if (own != null && Hashing.sha256(own).equals(contested.get(name))) contested.remove(name);
+		}
+		return Hashing.sha256(contested.toString());
 	}
 
 	private Verifier verifier(World world) {
@@ -181,30 +207,31 @@ public final class LibraryCheck {
 		return Translator.state(added, world.tweaks(), platform.namespace());
 	}
 
-	private Found look(Path path, String name, int round, OpenJars jars, Verifier verifier, World world, Map<String, String> hashes) {
+	private Found look(Path path, String state, int round, OpenJars jars, Verifier verifier, World world, Map<String, String> hashes) {
+		SafeArchive library = jars.get(path);
+		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, null, 0);
+		String name = entryName(path, state, contested(library, jars, world, hashes));
 		for (int i = round; i >= 0; i--) {
 			TranslationCache.Entry entry = cache.lookup(Translator.inRound(name, i)).orElse(null);
-			if (entry != null && Translator.unchanged(entry, world, hashes)) return found(cached(path, entry), null, 0);
+			if (entry != null && Translator.unchanged(entry, world, hashes)) return found(cached(path, entry), null, name, 0);
 		}
-		SafeArchive library = jars.get(path);
-		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, 0);
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
 		Verifier.Looked looked = verifier.look(library, Translator.noting(world, hashes, reads, length), members::addAndGet);
-		if (length.get() > Translator.MAX_READS) return found(Checked.failed(path, Translator.TOO_MANY_READS), null, 0);
+		if (length.get() > Translator.MAX_READS) return found(Checked.failed(path, Translator.TOO_MANY_READS), null, name, 0);
 		Checked checked = new Checked(path, looked.triggers(), looked.leftOut(), looked.additions(), null);
 		Map<String, Object> metadata = new LinkedHashMap<>();
 		metadata.put("triggers", looked.triggers().stream().sorted().toList());
 		metadata.put("leftOut", new TreeMap<>(looked.leftOut()));
 		metadata.put("additions", new TreeMap<>(looked.additions()));
 		metadata.put("reads", new TreeMap<>(reads));
-		return found(checked, TranslationCache.draft(Map.of(), metadata), members.get() + Translator.size(reads));
+		return found(checked, TranslationCache.draft(Map.of(), metadata), name, members.get() + Translator.size(reads));
 	}
 
 	/** @param more about how many bytes it holds besides the result */
-	private static Found found(Checked checked, TranslationCache.Draft draft, long more) {
-		return new Found(checked, draft,
+	private static Found found(Checked checked, TranslationCache.Draft draft, String entry, long more) {
+		return new Found(checked, draft, entry,
 				more + Translator.size(checked.triggers()) + Translator.size(checked.leftOut()) + Translator.size(checked.additions()));
 	}
 

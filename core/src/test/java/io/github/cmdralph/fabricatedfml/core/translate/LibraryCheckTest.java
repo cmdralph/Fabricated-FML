@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +54,8 @@ class LibraryCheckTest {
 	private final Map<Path, String> owners = new HashMap<>();
 	/** The files of the mods' jars by name, which the class path has before the libraries'. */
 	private final Map<String, String> modFiles = new HashMap<>();
+	/** The mods' jars that the class path has before the libraries. */
+	private final List<Path> modJars = new ArrayList<>();
 	/** How often a library was looked into: the seams are asked for then only. */
 	private final AtomicInteger looks = new AtomicInteger();
 	private final AtomicBoolean slow = new AtomicBoolean();
@@ -111,7 +114,8 @@ class LibraryCheckTest {
 		LibraryCheck check = new LibraryCheck(TestPlatform.PLATFORM, seams, cache, parts, limits);
 		try (JarPool pool = new JarPool()) {
 			OpenJars jars = open(pool, libraries);
-			World world = new World(game, ClassBytesSource.EMPTY, ((ClassBytesSource) mods::get).or(jars), fixture.tweaks, fixture.additions,
+			World world = new World(game, ClassBytesSource.EMPTY, ((ClassBytesSource) fixture.fabric::get).or(mods::get).or(jars), fixture.tweaks,
+					fixture.additions,
 					fixture::fabricHas, name -> {
 						while (slow.get() && name.equals("slow")) Fence.check();
 						return false;
@@ -126,8 +130,8 @@ class LibraryCheckTest {
 		return check(TestPlatform.parts(false), libraries);
 	}
 
-	private static OpenJars open(JarPool pool, Library... libraries) {
-		return new OpenJars(List.of(libraries).stream().map(Library::path).toList(), pool);
+	private OpenJars open(JarPool pool, Library... libraries) {
+		return new OpenJars(Stream.concat(modJars.stream(), List.of(libraries).stream().map(Library::path)).toList(), pool);
 	}
 
 	private LibraryCheck.Registration registration(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
@@ -254,6 +258,43 @@ class LibraryCheckTest {
 		mods.put("mod/Thing", type("mod/Thing", null, writer -> { }));
 		assertEquals(Map.of("mod/Thing", List.of("added()V")), check(library).get(0).additions());
 		assertEquals(2, looks.get());
+	}
+
+	/** A library with a class of its own, and a mixin that needs a method of it. */
+	private static TestJars mixinIntoItself() {
+		byte[] thing = type("lib/Thing", null, writer -> writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "present", "()V", null, null)
+				.visitEnd());
+		byte[] shadows = mixin("lib/mixin/Shadows", List.of("lib/Thing"), writer -> {
+			MethodVisitor shadow = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "present", "()V", null, null);
+			shadow.visitAnnotation("Lorg/spongepowered/asm/mixin/Shadow;", true).visitEnd();
+			shadow.visitEnd();
+		});
+		return jar("a.json", thing, shadows).text("a.json", config("lib.mixin", "Shadows"));
+	}
+
+	/** The same class without the method. */
+	private static byte[] olderThing() {
+		return type("lib/Thing", null, writer -> { });
+	}
+
+	@Test
+	void aCopyOfALibrarysOwnClassThatAFabricModBringsCounts() throws IOException {
+		Library library = library(mixinIntoItself());
+		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
+		fixture.fabric.put("lib/Thing", olderThing());
+		assertEquals(Set.of("a.json"), check(library).get(0).leftOut().keySet());
+		fixture.fabric.remove("lib/Thing");
+		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
+		assertEquals(2, looks.get());
+	}
+
+	@Test
+	void aCopyOfALibrarysOwnClassThatAModHadStopsCountingWithTheMod() throws IOException {
+		Library library = library(mixinIntoItself());
+		modJars.add(library(TestJars.create().bytes("lib/Thing.class", olderThing())).path());
+		assertEquals(Set.of("a.json"), check(library).get(0).leftOut().keySet());
+		modJars.clear();
+		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
 	}
 
 	@Test
