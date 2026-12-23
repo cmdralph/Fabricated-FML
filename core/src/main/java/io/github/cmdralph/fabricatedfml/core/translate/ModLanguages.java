@@ -22,7 +22,10 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.Fence;
@@ -47,6 +50,11 @@ final class ModLanguages {
 	/** More supertypes than any class has that isn't made to be walked for ever. */
 	private static final int MAX_SUPERTYPES = 64;
 	private static final String SUFFIX = ".class";
+	private static final String PACKAGE_VERSION = "java/lang/Package.getImplementationVersion()Ljava/lang/String;";
+	/** What leads to the lookup of a version, and from its result to the text. */
+	private static final Set<String> STEPS = Set.of("getClass()Ljava/lang/Class;", "getPackage()Ljava/lang/Package;",
+			"orElse(Ljava/lang/Object;)Ljava/lang/Object;", "ofNullable(Ljava/lang/Object;)Ljava/util/Optional;",
+			"requireNonNull(Ljava/lang/Object;)Ljava/lang/Object;");
 	/** For all that one jar in the mods folder bundles, at any depth: real ones bring one or two languages of a few KB. */
 	private static final int MAX_LANGUAGES = 64;
 	private static final long MAX_READ = 16 << 20;
@@ -95,11 +103,12 @@ final class ModLanguages {
 	/**
 	 * The languages a jar brings; none when it lists none.
 	 *
-	 * @param service    the name of the interface that makes a class a language
+	 * @param platform   says which interface makes a class a language, and how one takes its version from the manifest
 	 * @param jarVersion the version its manifest gives, or null
 	 * @throws ArchiveException with the reason, where one can't be told without running it
 	 */
-	static List<Provided> read(SafeArchive archive, String service, String jarVersion, Allowance allowance) throws ArchiveException {
+	static List<Provided> read(SafeArchive archive, Platform platform, String jarVersion, Allowance allowance) throws ArchiveException {
+		String service = platform.languageService();
 		byte[] file = archive.read("META-INF/services/" + service, MAX_SERVICE_FILE);
 		if (file == null) return List.of();
 		Set<String> classes = new LinkedHashSet<>();
@@ -114,7 +123,7 @@ final class ModLanguages {
 		List<Provided> provided = new ArrayList<>(classes.size());
 		for (String type : classes) {
 			allowance.language();
-			provided.add(provided(new Jar(archive, allowance), service.replace('.', '/'), type, jarVersion));
+			provided.add(provided(new Jar(archive, allowance), platform, type, jarVersion));
 		}
 		return provided;
 	}
@@ -170,17 +179,24 @@ final class ModLanguages {
 		}
 	}
 
-	private static Provided provided(Jar jar, String service, String type, String jarVersion) throws ArchiveException {
+	private static Provided provided(Jar jar, Platform platform, String type, String jarVersion) throws ArchiveException {
 		Outline outline = jar.outline(type.replace('.', '/'), true);
 		if (outline == null) throw broken(type + " isn't in it or can't be read");
 		if (!outline.isConstructible()) throw broken(type + " is no class that can be made");
-		if (!mayBe(jar, outline, service, type)) throw broken(type + " is none");
-		String name = constant(jar, outline, "name");
+		if (!mayBe(jar, outline, platform.languageService().replace('.', '/'), type)) throw broken(type + " is none");
+		MethodNode named = declaring(jar, outline, "name").methods.get("name");
+		String name = named == null ? null : text(named);
 		if (name == null || name.isBlank() || name.length() > MAX_NAME) {
 			throw broken(type + " doesn't give its name in a way that can be read without running it");
 		}
-		String version = constant(jar, outline, "version");
-		if (version == null) version = jarVersion;
+		Outline versioned = declaring(jar, outline, "version");
+		MethodNode own = versioned.methods.get("version");
+		String version = own == null ? null : text(own);
+		if (version == null) {
+			boolean fromManifest = own == null ? platform.languageBase().equals(versioned.superName) : takesManifest(own, platform.versionLookup());
+			if (!fromManifest) throw broken(type + " doesn't give its version in a way that can be read without running it");
+			version = jarVersion;
+		}
 		if (version == null || version.isBlank() || version.length() > MAX_VERSION) throw broken(name + " names no version");
 		return new Provided(name, version, type);
 	}
@@ -213,17 +229,21 @@ final class ModLanguages {
 		return false;
 	}
 
-	/** What a method without arguments returns, when it is one text written into it, here or in a class above in the jar. */
-	private static String constant(Jar jar, Outline outline, String method) throws ArchiveException {
+	/**
+	 * The class that has the method a call on this one runs, as far as the jar holds the classes above it; the highest of
+	 * those when none has it.
+	 */
+	private static Outline declaring(Jar jar, Outline outline, String method) throws ArchiveException {
 		Outline type = outline;
-		for (int depth = 0; type != null && depth <= MAX_SUPERTYPES; depth++) {
-			MethodNode one = type.methods.get(method);
-			if (one != null) return text(one);
-			type = type.superName == null ? null : jar.outline(type.superName, true);
+		for (int depth = 0; depth < MAX_SUPERTYPES && !type.methods.containsKey(method) && type.superName != null; depth++) {
+			Outline above = jar.outline(type.superName, true);
+			if (above == null) break;
+			type = above;
 		}
-		return null;
+		return type;
 	}
 
+	/** What a method returns when it is one text written into it, or null. */
 	private static String text(MethodNode method) {
 		List<AbstractInsnNode> code = new ArrayList<>(2);
 		for (AbstractInsnNode insn : method.instructions) {
@@ -233,6 +253,24 @@ final class ModLanguages {
 		}
 		return code.size() == 2 && code.get(0) instanceof LdcInsnNode ldc && ldc.cst instanceof String text
 				&& code.get(1).getOpcode() == Opcodes.ARETURN ? text : null;
+	}
+
+	/**
+	 * Whether all a method does is look the version up in its jar's manifest, as the platform's own loaders do, with no
+	 * more than a text for a jar that names none. What it calls besides gives nothing back.
+	 */
+	private static boolean takesManifest(MethodNode method, String lookup) {
+		boolean looksUp = false;
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof MethodInsnNode call) {
+				String called = call.owner + "." + call.name + call.desc;
+				if (called.equals(lookup) || called.equals(PACKAGE_VERSION)) looksUp = true;
+				else if (!STEPS.contains(call.name + call.desc) && (!call.desc.endsWith(")V") || call.name.equals("<init>"))) return false;
+			} else if (insn instanceof FieldInsnNode || insn instanceof InvokeDynamicInsnNode) {
+				return false;
+			}
+		}
+		return looksUp;
 	}
 
 	/** The packages of a jar's classes, as Java names them. */

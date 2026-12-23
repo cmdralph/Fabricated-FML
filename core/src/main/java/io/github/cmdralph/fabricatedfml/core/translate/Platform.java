@@ -26,13 +26,16 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
  * @param suppliedLibraries the {@code group:artifact} of libraries that are there without a mod bundling them
  * @param unsupported       files whose presence in a jar means that it can't work, and why
  * @param languageService   the interface whose implementations, listed by a library, are mod languages
+ * @param languageBase      the internal name of the platform's class for a language, whose {@code version()} is its
+ *                          manifest's
+ * @param versionLookup     the {@code owner.name(desc)} of the static method with which it looks that version up
  * @param redirects         calls of its module layers that a mod language makes, {@code owner.name(desc)} to the
  *                          {@code owner.name} of the static method that answers them on Fabric
  */
 public record Platform(String id, String name, String version, String minecraft, String namespace, String metadataPath, Map<String, String> loaders,
 		Map<String, String> mixinLevels, String defaultMixin, List<String> modMarkers, List<String> hookMarkers, List<String> tweakable,
 		List<String> clientPackages, List<String> suppliedLibraries, Map<String, String> unsupported, String languageService,
-		Map<String, String> redirects) {
+		String languageBase, String versionLookup, Map<String, String> redirects) {
 	public Platform {
 		loaders = Map.copyOf(loaders);
 		mixinLevels = Map.copyOf(mixinLevels);
@@ -52,7 +55,7 @@ public record Platform(String id, String name, String version, String minecraft,
 				strings(json, "loaders"), strings(json, "mixinLevels"), string(json, "defaultMixin"), list(json, "modMarkers"),
 				list(json, "hookMarkers"), list(json, "tweakable"),
 				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"), string(json, "languageService"),
-				strings(json, "redirects"));
+				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"));
 	}
 
 	public boolean isTweakable(String internalName) {

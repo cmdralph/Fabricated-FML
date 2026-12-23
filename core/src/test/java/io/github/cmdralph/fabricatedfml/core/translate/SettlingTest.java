@@ -136,6 +136,11 @@ class SettlingTest {
 					name.visitLdcInsn("kotlin");
 					name.visitInsn(Opcodes.ARETURN);
 					name.visitMaxs(0, 0);
+					MethodVisitor own = writer.visitMethod(Opcodes.ACC_PUBLIC, "version", "()Ljava/lang/String;", null, null);
+					own.visitCode();
+					own.visitLdcInsn(version);
+					own.visitInsn(Opcodes.ARETURN);
+					own.visitMaxs(0, 0);
 				}));
 		for (byte[] one : classes) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
 		return jar;

@@ -26,6 +26,8 @@
     "META-INF/services/net.neoforged.neoforgespi.EarlyBootstrapper": "it runs in NeoForge's launcher, which isn't there"
   },
   "languageService": "net.neoforged.neoforgespi.language.IModLanguageLoader",
+  "languageBase": "net/neoforged/fml/loading/BuiltInLanguageLoader",
+  "versionLookup": "net/neoforged/fml/loading/JarVersionLookupHandler.getVersion(Ljava/lang/Class;)Ljava/util/Optional;",
   "redirects": {
     "java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "io/github/cmdralph/fabricatedfml/neoforge/Layers.findModule",
     "java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class;": "io/github/cmdralph/fabricatedfml/neoforge/Layers.forName"

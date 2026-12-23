@@ -114,7 +114,7 @@ final class JarScan {
 			unread = "it brings a mod language, but its manifest doesn't call it a library, so the platform wouldn't read it";
 		} else if (brings && LIBRARY.equals(kind)) {
 			try {
-				provided = ModLanguages.read(archive, platform.languageService(), Discovery.jarVersion(archive), allowance);
+				provided = ModLanguages.read(archive, platform, Discovery.jarVersion(archive), allowance);
 			} catch (ArchiveException e) {
 				unread = e.getMessage();
 			}
@@ -215,7 +215,7 @@ final class JarScan {
 					List<ModLanguages.Provided> provided = List.of();
 					if (reason == null && brings) {
 						try {
-							provided = ModLanguages.read(inner, platform.languageService(), Discovery.jarVersion(inner), allowance);
+							provided = ModLanguages.read(inner, platform, Discovery.jarVersion(inner), allowance);
 						} catch (ArchiveException e) {
 							reason = e.getMessage();
 						}

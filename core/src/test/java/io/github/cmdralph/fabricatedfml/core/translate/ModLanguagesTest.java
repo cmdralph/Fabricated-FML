@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.zip.ZipFile;
@@ -47,32 +48,62 @@ class ModLanguagesTest {
 		discovery = new Discovery(TestPlatform.PLATFORM, cache);
 	}
 
-	/** A language class; a part that is null is worked out by its method rather than written into it. */
+	/** A language class; one without a name works it out, one without a version looks up its manifest's. */
 	private static byte[] type(String name, String language, String version, int access, String... interfaces) {
+		return type(name, "java/lang/Object", language, version == null ? ModLanguagesTest::lookedUp : written(version), access, interfaces);
+	}
+
+	/** @param version the body of its {@code version()}, or null for none */
+	private static byte[] type(String name, String superName, String language, Consumer<MethodVisitor> version, int access, String... interfaces) {
 		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-		writer.visit(Opcodes.V17, access, name, null, "java/lang/Object", interfaces);
+		writer.visit(Opcodes.V17, access, name, null, superName, interfaces);
 		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
 		method.visitCode();
 		method.visitVarInsn(Opcodes.ALOAD, 0);
-		method.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+		method.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
 		method.visitInsn(Opcodes.RETURN);
 		method.visitMaxs(0, 0);
 		method.visitEnd();
-		text(writer, "name", language);
-		text(writer, "version", version);
+		text(writer, "name", language == null ? ModLanguagesTest::workedOut : written(language));
+		if (version != null) text(writer, "version", version);
 		writer.visitEnd();
 		return writer.toByteArray();
 	}
 
-	private static void text(ClassWriter writer, String name, String value) {
+	private static Consumer<MethodVisitor> written(String text) {
+		return method -> method.visitLdcInsn(text);
+	}
+
+	private static void workedOut(MethodVisitor method) {
+		method.visitVarInsn(Opcodes.ALOAD, 0);
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Object", "toString", "()Ljava/lang/String;", false);
+	}
+
+	/** As the platform's own loaders do, with a version for a jar whose manifest names none. */
+	private static void lookedUp(MethodVisitor method) {
+		method.visitVarInsn(Opcodes.ALOAD, 0);
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Object", "getClass", "()Ljava/lang/Class;", false);
+		method.visitMethodInsn(Opcodes.INVOKESTATIC, "api/Jar", "version", "(Ljava/lang/Class;)Ljava/util/Optional;", false);
+		method.visitLdcInsn("0");
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Optional", "orElse", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+		method.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/String");
+	}
+
+	/** As a Kotlin loader may do, which checks what it gets. */
+	private static void askedOfThePackage(MethodVisitor method) {
+		method.visitVarInsn(Opcodes.ALOAD, 0);
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Object", "getClass", "()Ljava/lang/Class;", false);
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getPackage", "()Ljava/lang/Package;", false);
+		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Package", "getImplementationVersion", "()Ljava/lang/String;", false);
+		method.visitInsn(Opcodes.DUP);
+		method.visitLdcInsn("getImplementationVersion(...)");
+		method.visitMethodInsn(Opcodes.INVOKESTATIC, "some/Checks", "notNull", "(Ljava/lang/Object;Ljava/lang/String;)V", false);
+	}
+
+	private static void text(ClassWriter writer, String name, Consumer<MethodVisitor> body) {
 		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, name, "()Ljava/lang/String;", null, null);
 		method.visitCode();
-		if (value != null) {
-			method.visitLdcInsn(value);
-		} else {
-			method.visitVarInsn(Opcodes.ALOAD, 0);
-			method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Object", "toString", "()Ljava/lang/String;", false);
-		}
+		body.accept(method);
 		method.visitInsn(Opcodes.ARETURN);
 		method.visitMaxs(0, 0);
 		method.visitEnd();
@@ -241,6 +272,32 @@ class ModLanguagesTest {
 					refusal(broken(type("lang/Loader", name, null))), name);
 		}
 		assertEquals(REFUSED + "kotlin names no version", refusal(library("kotlin", null)));
+	}
+
+	/** The platform asks the loader, so the manifest only says something where the loader takes its version from there. */
+	@Test
+	void theManifestGivesTheVersionOnlyWhereTheLoaderTakesItFromThere() throws IOException {
+		String unread = REFUSED + "lang.Loader doesn't give its version in a way that can be read without running it";
+		List<Consumer<MethodVisitor>> others = List.of(ModLanguagesTest::workedOut, method -> {
+			lookedUp(method);
+			method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "trim", "()Ljava/lang/String;", false);
+		}, method -> method.visitFieldInsn(Opcodes.GETSTATIC, "lang/Loader", "VERSION", "Ljava/lang/String;"), method -> {
+			method.visitTypeInsn(Opcodes.NEW, "java/lang/String");
+			method.visitInsn(Opcodes.DUP);
+			method.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/String", "<init>", "()V", false);
+		});
+		for (Consumer<MethodVisitor> version : others) {
+			assertEquals(unread, refusal(broken(type("lang/Loader", "java/lang/Object", "kotlin", version, Opcodes.ACC_PUBLIC, "api/Language"))));
+		}
+		assertEquals(unread, refusal(broken(type("lang/Loader", "gone/Base", "kotlin", null, Opcodes.ACC_PUBLIC, "api/Language"))));
+
+		add("inherits.jar", library("inherits", "1").bytes("lang/Loader.class",
+				type("lang/Loader", "api/Base", "inherits", null, Opcodes.ACC_PUBLIC, "api/Language")));
+		add("looks.jar", library("looks", "2"));
+		add("package.jar", library("package", "3").bytes("lang/Loader.class",
+				type("lang/Loader", "java/lang/Object", "package", ModLanguagesTest::askedOfThePackage, Opcodes.ACC_PUBLIC, "api/Language")));
+		assertEquals(List.of(), reasons());
+		assertEquals(List.of("inherits 1 from inherits.jar", "looks 2 from looks.jar", "package 3 from package.jar"), languages());
 	}
 
 	@Test
