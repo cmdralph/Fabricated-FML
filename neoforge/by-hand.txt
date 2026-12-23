@@ -26,6 +26,7 @@ net/minecraft/world/level/saveddata/SavedDataType#codecFactory:Lnet/minecraft/wo
 net/minecraft/world/level/saveddata/SavedDataType#factory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/storage/SavedDataStorage#level:Lnet/minecraft/server/level/ServerLevel;
+net/minecraft/world/level/block/PoweredRailBlock#isActivator:Z
 net/minecraft/world/level/storage/SavedDataStorage#<init>(Lnet/minecraft/server/level/ServerLevel;Ljava/nio/file/Path;Lcom/mojang/datafixers/DataFixer;Lnet/minecraft/core/HolderLookup$Provider;)V
 net/minecraft/world/item/crafting/ShapelessRecipe#isSimple:Z
 net/minecraft/resources/RegistryDataLoader$RegistryData#registryBuilderConsumer:Ljava/util/function/Consumer;

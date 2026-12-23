@@ -25,6 +25,7 @@ public final class Lifecycle implements ModInitializer {
 				ServerStart.begin();
 			}
 		});
+		HookedCalls.postEarlyEvents();
 	}
 
 	/** The last moment before Fabric freezes the registries. */
