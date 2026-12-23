@@ -99,6 +99,11 @@
       "isBed(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;)Z",
       "setBedOccupied(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/LivingEntity;Z)V",
       "getBedDirection(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Direction;"
+    ]},
+    {"id": "effects", "configs": ["fabricated-fml.effects.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent",
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Applicable",
+      "net/neoforged/neoforge/event/entity/living/MobEffectEvent$Remove"
     ]}
   ]
 }
