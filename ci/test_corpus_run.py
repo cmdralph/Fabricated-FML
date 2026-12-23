@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -417,6 +418,83 @@ class ProbeRunTest(unittest.TestCase):
         for text in ("0/2", "3/2", "1", "1/0", "a/b", "1/2/3"):
             with self.assertRaises(SystemExit, msg=text):
                 self.main(["--part", text])
+
+    def test_a_need_nothing_can_give_stops_the_run_before_any_game(self):
+        with self.assertRaises(SystemExit):
+            self.main([], rows=[dict(CHECK, mod="one", versions="26.3", side="client", needs="lok=title")])
+
+    def needing(self, needs, side="client", on="fabric", probe=False, jar=None):
+        """A run of a side whose check needs something: what it was made with, and what its game was started with."""
+        seen = {}
+
+        def prepare(directory, minecraft, run, _):
+            os.makedirs(os.path.join(directory, "mods"), exist_ok=True)
+            with open(os.path.join(directory, "options.txt"), "w") as f:
+                f.write("onboardAccessibility:false\nrenderDistance:4\n")
+            if jar:
+                with zipfile.ZipFile(os.path.join(directory, "mods", "ffmlprobe-1.jar"), "w") as archive:
+                    for name, text in jar.items():
+                        archive.writestr(name, text)
+            seen.update(run, directory=directory)
+
+        def command(minecraft, run, directory, options):
+            seen["jvm"] = options.jvm
+            return []
+
+        options = argparse.Namespace(on=on, probe=probe, jvm=["-Done"])
+        with mock.patch.object(corpus_run.game, "ROOT", self.folder), \
+                mock.patch.multiple(corpus_run.smoke, prepare=prepare, command=command, launch=lambda *_: None):
+            seen["result"] = corpus_run.run_side("26.3", dict(ITEM, dependencies=[]), [], side,
+                                                 [dict(CHECK, commands="", needs=needs)], options)
+        self.assertEqual(["-Done"], options.jvm, "one mod's needs must not stay for the next")
+        return seen
+
+    def test_a_check_that_needs_a_look_gets_the_probe_and_is_told_what_to_look_at(self):
+        ran = self.needing("look=title look=leaves look=title")
+        self.assertEqual(corpus_run.OURS + " harness " + corpus_run.PROBE_MOD, ran["mods"])
+        self.assertEqual(["-Done", "-Dffml.probe.look=leaves,title"], ran["jvm"])
+        plain = self.needing("")
+        self.assertEqual(corpus_run.OURS + " harness", plain["mods"])
+        self.assertEqual(["-Done"], plain["jvm"])
+
+    def test_a_check_can_need_a_clients_option(self):
+        ran = self.needing("option=onboardAccessibility:true option=maxFps:30")
+        with open(os.path.join(ran["directory"], "options.txt")) as f:
+            self.assertEqual("renderDistance:4\nonboardAccessibility:true\nmaxFps:30\n", f.read())
+        self.assertEqual(corpus_run.OURS + " harness", ran["mods"])
+
+    def test_a_check_can_need_the_probe_in_another_mod_language(self):
+        jar = {"META-INF/neoforge.mods.toml": 'modLoader="javafml"\nloaderVersion="[1,)"\n', "a.class": "bytes"}
+        for on in ("fabric", "platform"):
+            # The probe's findings in another language are compared with nothing, and nothing waits for them on a server.
+            ran = self.needing("language=klf", side="server", on=on, probe=True, jar=jar)
+            self.assertEqual("", ran["commands"])
+            self.assertEqual({"result": "failed", "why": ran["result"]["why"]}, ran["result"])
+            self.assertNotIn("probe", ran["result"]["why"])
+            with zipfile.ZipFile(os.path.join(ran["directory"], "mods", "ffmlprobe-1.jar")) as archive:
+                self.assertEqual(b'modLoader="klf"\nloaderVersion="[1,)"\n', archive.read("META-INF/neoforge.mods.toml"))
+                self.assertEqual(b"bytes", archive.read("a.class"))
+        client = self.needing("language=klf", on="platform", probe=True, jar=jar)
+        self.assertEqual("PROBE done", client["until"])
+        self.assertIn(corpus_run.PROBE_MOD, self.needing("language=klf", jar=jar)["mods"])
+
+    def test_a_probe_that_names_no_mod_language_cannot_be_given_another(self):
+        with self.assertRaisesRegex(corpus_run.game.GameError, "no modLoader"):
+            self.needing("language=klf", jar={"META-INF/neoforge.mods.toml": 'loaderVersion="[1,)"\n'})
+
+    def test_a_need_nothing_can_give_is_refused(self):
+        for word in ("lok=title", "look", "look="):
+            with self.assertRaisesRegex(ValueError, "one-block"):
+                corpus_run.needs([dict(CHECK, needs=word)])
+        self.assertEqual({"look": [], "option": [], "language": []}, corpus_run.needs([CHECK]))
+
+    def test_every_check_of_the_corpus_is_one_that_can_run(self):
+        rows = check_log.table("corpus-checks.tsv")
+        for row in rows:
+            corpus_run.needs([row])
+            re.compile(re.sub(r"^(?:!|#\d+ )", "", row["pattern"]))
+            if "option=" in row["needs"]:
+                self.assertEqual("client", row["side"], row["id"])
 
     def test_the_platform_runs_a_client_only_with_the_probe(self):
         self.assertEqual(["server"], self.sides("--on", "platform"))
