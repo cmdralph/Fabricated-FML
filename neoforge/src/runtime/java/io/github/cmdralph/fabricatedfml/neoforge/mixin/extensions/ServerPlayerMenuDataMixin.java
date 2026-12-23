@@ -18,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * A menu opened the game's way, which Fabric API builds on, with what its NeoForge mod sends along. It goes around
  * Fabric API's redirect of the same call, which a menu without such data still goes through.
+ *
+ * <p>From Minecraft 26.4 on NeoForge's hook of the method sends the data itself, but it is only applied for mods that
+ * use enough of NeoForge to need it. This is for both forms: with the hook, this call is reached without data.
  */
 @Mixin(ServerPlayer.class)
 abstract class ServerPlayerMenuDataMixin {
