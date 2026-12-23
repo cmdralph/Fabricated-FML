@@ -74,6 +74,16 @@ class WorldGuardTest {
 		assertEquals(List.of("it is broken"), guard.check(world).missing().stream().map(Missing::reason).toList());
 	}
 
+	/** A mod whose language loader fails while it loads is there to Fabric Loader, but writes nothing into the world. */
+	@Test
+	void aModThatTurnsOutNotToLoadIsMissed() {
+		WorldGuard.set(with("gears", "pipes"));
+		WorldGuard.failed("pipes", "its language loader failed");
+		WorldGuard.Findings found = WorldGuard.get().check(world);
+		assertEquals(List.of("pipes"), ids(found.missing()));
+		assertEquals(List.of("its language loader failed"), found.missing().stream().map(Missing::reason).toList());
+	}
+
 	@Test
 	void theFabricBuildStandsForAMod() {
 		assertTrue(new WorldGuard(InstalledNow.of(List.of(), List.of(), List.of()), () -> Set.of("gears", "pipes"), settings).check(world).fine());

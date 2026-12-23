@@ -106,7 +106,7 @@ final class Launch {
 				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
-			discovery.checkLanguages(jars -> place.with(place.open(jars)), loader.isClient(), build);
+			discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
 			outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(),
 					(mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 		}
@@ -216,18 +216,11 @@ final class Launch {
 
 		List<Addition> additions = new ArrayList<>();
 		additions.add(new Addition(Json.write(metadata, true), List.of(runtime)));
-		List<Path> libraries = new ArrayList<>();
-		List<String> languages = new ArrayList<>();
-		for (Discovery.Language language : discovery.languages(outcome.resolution().loaded())) {
-			Path overlay = discovery.overlay(language.jar());
-			if (overlay != null && !libraries.contains(overlay)) libraries.add(overlay);
-			if (language.packageVersion() != null) loader.definePackages(language.packages(), language.packageVersion());
-			languages.add(language.provider());
-		}
-		outcome.libraries().forEach(library -> libraries.add(library.path()));
-		if (!libraries.isEmpty()) {
+		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
+				loader::definePackages);
+		if (!languages.classPath().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
-					"name", "Libraries of " + platform.name() + " mods"), true), libraries));
+					"name", "Libraries of " + platform.name() + " mods"), true), languages.classPath()));
 		}
 		for (Translated mod : outcome.mods()) {
 			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
@@ -240,7 +233,7 @@ final class Launch {
 			for (String text : texts) additions.add(new Addition(text, jars));
 		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), languages));
+				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), languages.languages()));
 		loader.add(additions);
 	}
 

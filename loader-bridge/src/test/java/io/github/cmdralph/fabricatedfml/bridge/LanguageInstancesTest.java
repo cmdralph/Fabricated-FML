@@ -1,0 +1,122 @@
+package io.github.cmdralph.fabricatedfml.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+class LanguageInstancesTest {
+	/** What a mod language's class is to the platform. */
+	public interface Language {
+		String name();
+
+		default String version() {
+			return "2";
+		}
+	}
+
+	public static class Kotlin implements Language {
+		@Override
+		public String name() {
+			return "kotlin";
+		}
+	}
+
+	public static class BrokenConstructor extends Kotlin {
+		public BrokenConstructor() {
+			throw new IllegalStateException("no");
+		}
+	}
+
+	public static class BrokenClass extends Kotlin {
+		private static final int FAILED = fail();
+
+		private static int fail() {
+			throw new IllegalStateException("no");
+		}
+	}
+
+	public static class Older extends Kotlin {
+		@Override
+		public String version() {
+			return "1";
+		}
+	}
+
+	public static class Silent extends Kotlin {
+		@Override
+		public String version() {
+			throw new AbstractMethodError();
+		}
+	}
+
+	public static class Unrelated {
+	}
+
+	private final List<Throwable> problems = new ArrayList<>();
+
+	private Language make(String name, String provider) {
+		return LanguageInstances.make(new LaunchState.Language(name, "2", provider), Language.class, getClass().getClassLoader(), Language::name,
+				Language::version, problem -> {
+					problems.add(problem);
+					return () -> "stand-in";
+				});
+	}
+
+	@Test
+	void aLoaderThatIsWhatWasCheckedIsUsed() {
+		assertInstanceOf(Kotlin.class, make("kotlin", Kotlin.class.getName()));
+		assertEquals(List.of(), problems);
+	}
+
+	/** Without it the platform's loader would miss the language, and end the launch for all mods. */
+	@Test
+	void whateverALoaderDoesAnotherStandsInForIt() {
+		List<String> broken = List.of("no.Such", BrokenConstructor.class.getName(), BrokenClass.class.getName(), Unrelated.class.getName(),
+				Older.class.getName(), Silent.class.getName());
+		for (String provider : broken) assertEquals("stand-in", make("kotlin", provider).name(), provider);
+		assertEquals("stand-in", make("scala", Kotlin.class.getName()).name());
+		assertEquals(broken.size() + 1, problems.size());
+		assertEquals("it says it is kotlin 2, but was read as scala 2", problems.get(broken.size()).getMessage());
+	}
+
+	private static <T extends Throwable> void sneak(Throwable thrown) throws T {
+		@SuppressWarnings("unchecked")
+		T unchecked = (T) thrown;
+		throw unchecked;
+	}
+
+	private String call(Throwable thrown) {
+		return LanguageInstances.call(() -> {
+			if (thrown != null) LanguageInstancesTest.<RuntimeException>sneak(thrown);
+			return "made";
+		}, IllegalStateException.class, problem -> {
+			problems.add(problem);
+			return "failed";
+		});
+	}
+
+	@Test
+	void whatACallIntoALoaderThrowsEndsThere() {
+		assertEquals("made", call(null));
+		// A Kotlin method may throw what it doesn't declare.
+		for (Throwable thrown : List.of(new IllegalArgumentException(), new NoClassDefFoundError(), new StackOverflowError(), new IOException())) {
+			assertEquals("failed", call(thrown));
+			assertSame(thrown, problems.get(problems.size() - 1));
+		}
+	}
+
+	/** The platform's own report of a mod that fails to load, and what no loader is to blame for. */
+	@Test
+	void thePlatformsOwnErrorsAndFullMemoryPass() {
+		assertThrows(IllegalStateException.class, () -> call(new IllegalStateException()));
+		assertThrows(OutOfMemoryError.class, () -> call(new OutOfMemoryError()));
+		assertEquals(List.of(), problems);
+	}
+}
