@@ -7,10 +7,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
 import io.github.cmdralph.fabricatedfml.tools.Options;
@@ -34,12 +40,27 @@ public final class HookseamsCommand {
 		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
 		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
 		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform).files(), platform);
-		HookSeams.Result result = HookSeams.of(game, listing);
+		HookSeams.Result result = HookSeams.of(game, listing, files(options.paths("platform")));
 		String file = HooksFile.write(result.seams());
 		write(options.path("out"), file);
 		System.out.println("Hook seams: " + result.totals() + ", " + file.getBytes(StandardCharsets.UTF_8).length + " bytes");
 		if (options.has("needs")) writeNeeds(options.path("needs"), result.needs());
 		if (options.has("mods")) measure(game, result, options);
+	}
+
+	/** The triggers the files in the platform's jars hit. Its data maps repeat the values the game has without them. */
+	private static Set<String> files(List<Path> jars) throws IOException {
+		Set<String> hit = new TreeSet<>();
+		for (Path jar : jars) {
+			if (!Files.isRegularFile(jar)) continue;
+			try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+				DataFiles.search().collect(archive, hit);
+			} catch (ArchiveException e) {
+				throw new IOException(jar + " can't be read: " + e.getMessage(), e);
+			}
+		}
+		hit.remove(FileTriggers.PREFIX + DataFiles.DATA_MAPS.trigger());
+		return hit;
 	}
 
 	private static void writeNeeds(Path file, Map<String, List<List<String>>> needs) throws IOException {

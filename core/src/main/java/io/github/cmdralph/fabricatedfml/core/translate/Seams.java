@@ -270,6 +270,10 @@ public final class Seams {
 				} else if (insn instanceof LdcInsnNode constant && constant.cst instanceof Type type) {
 					for (String name : types(type.getDescriptor())) add(name, hit);
 				} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
+					// A lambda has the interface's method without a method of that name.
+					if (dynamic.bsmArgs.length > 0 && dynamic.bsmArgs[0] instanceof Type type && type.getSort() == Type.METHOD) {
+						add(dynamic.name + type.getDescriptor(), hit);
+					}
 					for (Object argument : dynamic.bsmArgs) {
 						if (argument instanceof org.objectweb.asm.Handle handle) {
 							member(handle.getOwner(), handle.getName(), world, hit);

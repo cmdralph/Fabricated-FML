@@ -176,8 +176,28 @@ final class HookGame {
 		sources.put("net/neoforged/neoforge/network/registration/Channels", """
 				package net.neoforged.neoforge.network.registration;
 				public class Channels {
-					public static void receive() {}
+					public static void receive() { Own.TICKER.hashCode(); new Own(); }
 				}
+				""");
+		sources.put("net/neoforged/neoforge/network/registration/Own", """
+				package net.neoforged.neoforge.network.registration;
+				class Own implements net.neoforged.neoforge.common.Guard {
+					static final net.neoforged.neoforge.common.Ticker TICKER = world -> {};
+					public void guard(net.minecraft.World world) {}
+				}
+				""");
+		for (String one : List.of("Ticker.tick", "Guard.guard", "Sleeper.sleep")) {
+			String[] type = one.split("\\.");
+			sources.put("net/neoforged/neoforge/common/" + type[0], "package net.neoforged.neoforge.common; public interface " + type[0]
+					+ " { void " + type[1] + "(net.minecraft.World world); }");
+		}
+		sources.put("net/neoforged/neoforge/common/Dozer", """
+				package net.neoforged.neoforge.common;
+				public interface Dozer { static Sleeper sleeper() { return world -> {}; } }
+				""");
+		sources.put("net/neoforged/neoforge/common/conditions/ICondition", """
+				package net.neoforged.neoforge.common.conditions;
+				public interface ICondition { static void read() {} }
 				""");
 		sources.put("net/neoforged/neoforge/client/ModsButton", """
 				package net.neoforged.neoforge.client;
@@ -402,6 +422,26 @@ final class HookGame {
 					public void receive() {
 				+		%s
 				+		net.neoforged.neoforge.network.registration.Channels.receive();
+					}
+
+					public void tickOwn(Object ticker) {
+				+		((net.neoforged.neoforge.common.Ticker) ticker).tick(this);
+					}
+
+					public void guardOwn(Object guard) {
+				+		((net.neoforged.neoforge.common.Guard) guard).guard(this);
+					}
+
+					public void sleepOther(Object sleeper) {
+				+		((net.neoforged.neoforge.common.Sleeper) sleeper).sleep(this);
+					}
+
+					public void doze(Object target) {
+				+		if (target instanceof net.neoforged.neoforge.common.Dozer) net.neoforged.neoforge.common.Dozer.sleeper();
+					}
+
+					public void conditional() {
+				+		net.neoforged.neoforge.common.conditions.ICondition.read();
 					}
 
 					public void menu() {

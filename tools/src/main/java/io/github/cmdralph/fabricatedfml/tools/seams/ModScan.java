@@ -192,6 +192,10 @@ final class ModScan {
 			if (type.getSort() == Type.OBJECT) facts.listened().add(type.getInternalName());
 			use(type, facts);
 		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
+			if (dynamic.bsmArgs.length > 0 && dynamic.bsmArgs[0] instanceof Type type && type.getSort() == Type.METHOD) {
+				facts.methods().computeIfAbsent(dynamic.name + type.getDescriptor(), key -> new HashSet<>())
+						.add(Type.getReturnType(dynamic.desc).getInternalName());
+			}
 			for (Object argument : dynamic.bsmArgs) {
 				if (argument instanceof Handle handle) {
 					handle(handle, facts);

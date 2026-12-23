@@ -64,6 +64,23 @@ class SeamsTest {
 		assertEquals(Set.of(), hit("absent/Type", "cancel"));
 	}
 
+	/** A mod may give the platform a lambda for one of its interfaces: no method of the mod's then has the name. */
+	@Test
+	void aLambdaCountsAsTheMethodItStandsFor() throws JsonException {
+		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"level\", \"configs\": [], \"triggers\": [\"create(Lgame/Level;)Ljava/lang/Object;\"]}]}");
+		ClassNode node = new ClassNode();
+		node.name = "mod/Main";
+		MethodNode code = new MethodNode(Opcodes.ACC_STATIC, "run", "()V", null, null);
+		Handle factory = new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory", "()V", false);
+		code.instructions.add(new InvokeDynamicInsnNode("create", "()Lgame/Factory;", factory, Type.getMethodType("(Lgame/Level;)Ljava/lang/Object;"),
+				new Handle(Opcodes.H_INVOKESTATIC, "mod/Main", "lambda$run$0", "(Lgame/Level;)Lmod/Data;", false),
+				Type.getMethodType("(Lgame/Level;)Lmod/Data;")));
+		node.methods.add(code);
+		Set<String> hit = new TreeSet<>();
+		seams.collect(node, new ClassIndex(name -> null), hit);
+		assertEquals(Set.of("create(Lgame/Level;)Ljava/lang/Object;"), hit);
+	}
+
 	/** A jar may hold a chain of any length; what lies past the end of the search may be the seam's class. */
 	@Test
 	void aVeryDeepChainEndsAndCountsAsNeedingTheSeam() throws JsonException {

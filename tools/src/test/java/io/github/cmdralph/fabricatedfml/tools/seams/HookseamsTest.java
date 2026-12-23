@@ -51,7 +51,8 @@ class HookseamsTest {
 				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V", "make()V",
 				"makeOther()V", "use()V", "climate(Lnet/minecraft/world/level/biome/Biome;)V",
 				"climateTold(Lnet/minecraft/world/level/biome/Biome;)V", "climateAndMore(Lnet/minecraft/world/level/biome/Biome;)V", "dispatch()V",
-				"layers()V")) {
+				"layers()V", "tickOwn(Ljava/lang/Object;)V", "guardOwn(Ljava/lang/Object;)V", "sleepOther(Ljava/lang/Object;)V", "conditional()V",
+				"doze(Ljava/lang/Object;)V")) {
 			methods.put(method, "changed");
 		}
 		methods.put("extra()V", "added");
@@ -64,7 +65,9 @@ class HookseamsTest {
 	static void run() throws Exception {
 		vanilla = Compiled.jar(folder.resolve("vanilla.jar"), HookGame.vanillaJar());
 		patched = Compiled.jar(folder.resolve("patched.jar"), HookGame.patchedJar());
-		platform = Compiled.jar(folder.resolve("platform.jar"), HookGame.platformJar());
+		Map<String, byte[]> own = new LinkedHashMap<>(HookGame.platformJar());
+		own.put("data/neoforge/recipe/own.json", "{\"neoforge:conditions\": []}".getBytes(StandardCharsets.UTF_8));
+		platform = Compiled.jar(folder.resolve("platform.jar"), own);
 		listing = listing("listing", new ArrayList<>(METHODS.keySet()));
 		result = build(listing, "hooks");
 	}
@@ -269,6 +272,17 @@ class HookseamsTest {
 	void alwaysLoadsWhatNoModCanBeSeenToNeed() {
 		// A tag a data file fills, the platform's network, and its own button to what mods registered.
 		assertTrue(loaded().containsAll(List.of("tagged", "receive", "menu")), loaded().toString());
+	}
+
+	/** The platform is there whenever a mod is, and asks like one: with what it makes in the code that runs, and with its files. */
+	@Test
+	void alwaysLoadsWhatThePlatformNeedsItself() {
+		assertTrue(loaded().containsAll(List.of("tickOwn", "guardOwn")), "a lambda and an object of a class: " + loaded());
+		assertTrue(loaded().contains("conditional"), "one of its data files: " + loaded());
+		assertFalse(loaded().contains("sleepOther"), "only code that nothing always there leads to makes one");
+		assertTrue(added("sleep(Lnet/minecraft/World;)V").contains("sleepOther"));
+		assertTrue(added(API + "common/Dozer").containsAll(List.of("doze", "sleepOther")), "with the hook whose code makes one: "
+				+ added(API + "common/Dozer"));
 	}
 
 	@Test

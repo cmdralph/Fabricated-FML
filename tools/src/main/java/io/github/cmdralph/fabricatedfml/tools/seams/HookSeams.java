@@ -46,6 +46,8 @@ final class HookSeams {
 	private final Needs needs;
 	private final HookTriggers hooks;
 	private final Listing listing;
+	/** The triggers the platform's own files hit. */
+	private final Set<String> files;
 
 	/** The triggers of each method that has any, each with the features it stands for. */
 	private final Map<Listing.Method, Map<String, Set<String>>> telling = new TreeMap<>();
@@ -55,9 +57,10 @@ final class HookSeams {
 	/** The hooks that must be there, since what needs them can't be seen. */
 	private final Set<Listing.Method> flagged = new TreeSet<>();
 
-	private HookSeams(Game game, Listing listing) {
+	private HookSeams(Game game, Listing listing, Set<String> files) {
 		this.game = game;
 		this.listing = listing;
+		this.files = files;
 		Names names = new Names(game.platformClasses());
 		this.facts = new Facts(game, names);
 		this.walk = new Walk(game, facts);
@@ -65,8 +68,9 @@ final class HookSeams {
 		this.hooks = new HookTriggers(game, facts, walk, names);
 	}
 
-	static Result of(Game game, Listing listing) throws IOException {
-		return new HookSeams(game, listing).sort();
+	/** @param files the triggers the platform's own files hit */
+	static Result of(Game game, Listing listing, Set<String> files) throws IOException {
+		return new HookSeams(game, listing, files).sort();
 	}
 
 	private Result sort() throws IOException {
@@ -76,7 +80,7 @@ final class HookSeams {
 		listing.methods().stream().filter(part -> part.kind() == Listing.Kind.ADDED && !owned.contains(part)).forEach(added::add);
 		Map<Listing.Method, Set<Listing.Method>> all = needs.all();
 		Map<String, List<List<String>>> groups = needs.groups(owned);
-		Map<Listing.Method, Set<Listing.Method>> together = needs.together(all, groups);
+		Map<Listing.Method, Set<Listing.Method>> together = new TreeMap<>(needs.together(all, groups));
 
 		Map<String, Set<String>> triggers = new TreeMap<>();
 		Map<String, Set<Listing.Method>> members = new TreeMap<>();
@@ -93,11 +97,41 @@ final class HookSeams {
 		// The hooks an added method calls are loaded too, so what they rely on has to be.
 		always.stream().filter(part -> part.kind() != Listing.Kind.ADDED).forEach(kept::add);
 		always.addAll(closure(kept, together));
+		int others = always.size();
+		servePlatform(always, together);
 
 		List<Seam> seams = seams(together, always, triggers, members);
 		if (!always.isEmpty()) seams.add(new Seam(ALWAYS, Set.of(), byClass(always)));
 		seams.sort((a, b) -> a.id().compareTo(b.id()));
-		return new Result(seams, silent, totals(seams, always, lone, owned), groups);
+		return new Result(seams, silent, totals(seams, always, always.size() - others, lone, owned), groups);
+	}
+
+	/**
+	 * Adds what the platform itself needs, as one more mod: to the methods that are always there what the code they run and
+	 * the platform's files ask for, and to what any other goes together with what the code that one runs does.
+	 */
+	private void servePlatform(Set<Listing.Method> always, Map<Listing.Method, Set<Listing.Method>> together) {
+		PlatformsOwn own = new PlatformsOwn(game);
+		Set<String> hit = new TreeSet<>(files);
+		do hit.addAll(own.implemented(always));
+		while (always.addAll(closure(told(hit), together)));
+		for (Listing.Method part : listing.methods()) {
+			if (always.contains(part)) continue;
+			Set<Listing.Method> more = told(new PlatformsOwn(game).implemented(List.of(part)));
+			more.removeAll(always);
+			if (more.isEmpty()) continue;
+			more.addAll(together.getOrDefault(part, Set.of()));
+			together.put(part, more);
+		}
+	}
+
+	/** The methods that any of these triggers tells of. */
+	private Set<Listing.Method> told(Set<String> hit) {
+		Set<Listing.Method> told = new TreeSet<>();
+		telling.forEach((part, triggers) -> {
+			if (triggers.keySet().stream().anyMatch(hit::contains)) told.add(part);
+		});
+		return told;
 	}
 
 	/**
@@ -241,7 +275,8 @@ final class HookSeams {
 		return byClass;
 	}
 
-	private Map<String, Integer> totals(List<Seam> seams, Set<Listing.Method> always, Set<Listing.Method> lone, Set<Listing.Method> owned) {
+	private Map<String, Integer> totals(List<Seam> seams, Set<Listing.Method> always, int platforms, Set<Listing.Method> lone,
+			Set<Listing.Method> owned) {
 		Map<String, Integer> totals = new LinkedHashMap<>();
 		totals.put("methods", listing.methods().size());
 		for (Listing.Kind kind : Listing.Kind.values()) {
@@ -253,6 +288,7 @@ final class HookSeams {
 		totals.put("always", always.size());
 		totals.put("always-added", (int) always.stream().filter(method -> method.kind() == Listing.Kind.ADDED).count());
 		totals.put("always-unseenNeed", flagged.size());
+		totals.put("always-platforms", platforms);
 		totals.put("silent", silent.size());
 		totals.put("silent-alone", lone.size());
 		totals.put("addedOwned", owned.size());
