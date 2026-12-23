@@ -114,4 +114,29 @@ final class World {
 	List<String> problems() {
 		return problems("mod/Use");
 	}
+
+	/** Three classes that read one another's private field; the host may not list the last one. */
+	void nest(boolean hostAgrees) {
+		add(PUBLIC, "mod/Outer", OBJECT, List.of(), writer -> {
+			writer.visitNestMember("mod/Outer$Inner");
+			if (hostAgrees) writer.visitNestMember("mod/Outer$Other");
+			field(writer, PRIVATE, "secret", "I");
+			method(writer, PUBLIC, "read", "()V", code -> {
+				code.visitFieldInsn(Opcodes.GETFIELD, "mod/Outer$Inner", "secret", "I");
+				code.visitInsn(Opcodes.RETURN);
+			});
+		});
+		add(PUBLIC, "mod/Outer$Inner", OBJECT, List.of(), writer -> {
+			writer.visitNestHost("mod/Outer");
+			field(writer, PRIVATE, "secret", "I");
+		});
+		add(PUBLIC, "mod/Outer$Other", OBJECT, List.of(), writer -> {
+			writer.visitNestHost("mod/Outer");
+			method(writer, PUBLIC, "read", "()V", code -> {
+				code.visitFieldInsn(Opcodes.GETFIELD, "mod/Outer", "secret", "I");
+				code.visitFieldInsn(Opcodes.GETFIELD, "mod/Outer$Inner", "secret", "I");
+				code.visitInsn(Opcodes.RETURN);
+			});
+		});
+	}
 }
