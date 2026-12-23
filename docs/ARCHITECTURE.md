@@ -73,8 +73,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
 - A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
   each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`).
   The player is told. What Fabric API's mixins and ours clash with is decided at build time in
-  [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, or
-  a variable NeoForge dropped that a mixin names. The build stops at a clash without a rule (`HookCheck`).
+  [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, a
+  call of the game's that is made beside the one NeoForge has in its place, or a variable NeoForge dropped that a mixin names. The build stops at a clash without a rule (`HookCheck`).
 - A member that NeoForge adds and a Fabric mod's mixin adds too is left to the mixin. A default method of NeoForge's interfaces
   that such a mixin hides with a method for its own use gets a copy of its call in the class (`HiddenDefaults`).
 - Where a method stays the game's, a mixin of ours has to do what NeoForge does there. The build compares what NeoForge calls in

@@ -54,7 +54,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - Payloads without a channel are not dropped from bundles.
 - NeoForge's checks of extended enums and feature flags can turn away a client.
 - NeoForge's own sync of registries beside Fabric's is not tested, nor are extra pongs and synced server configs.
-- A NeoForge client is not tested. Fabric API's check no longer turns one without Fabric API away over NeoForge's own entries.
+- Neither a NeoForge client on our server nor our client on a NeoForge server is tested. Fabric API's check no longer turns a client
+  without Fabric API away over NeoForge's own entries.
 - A client without NeoForge (vanilla, or Fabric without this mod) gets in only while no mod adds content it would need. In
   recipes it is shown an empty slot where NeoForge's is a fluid, and it gets no tags of a NeoForge mod's own registries,
   even if a Fabric port on it has the same registry.
