@@ -52,6 +52,16 @@ The build stops at a clash that none settles (`DefaultClashes`).
 Ours compiles against stubs of the patched classes, so a mixin can name what another one adds. Sources are in `neoforge/src/runtime`,
 and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
+## Enum constants
+Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`
+checks each entry on bytes against the enum and the mod's classes (`EnumChecks`), as a fault would stop the game when the
+enum's class loads. What the game's extensible enums allow is in `fabricated-fml/enums.json`, which the build writes from
+NeoForge's patched game. The launcher puts the constants of the loaded mods in a jar beside the runtime library, with an
+empty mixin for each enum (`EnumPlan`); `EnumPlugin` writes the code FML's `RuntimeEnumExtender` writes into the class
+(`EnumExtender`), so names, ordinals, arguments and `getExtensionInfo` are NeoForge's. Two mods that add one constant are
+both left out. Where the game's own code can't take a constant it didn't make, a mixin of ours does what NeoForge's patch
+does.
+
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added
 as its server starts, missing ones leave the list once the world has loaded (`WorldRecorder`). Before a world is opened, or optimized,

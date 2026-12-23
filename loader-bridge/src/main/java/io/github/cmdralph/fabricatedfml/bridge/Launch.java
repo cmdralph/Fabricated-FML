@@ -23,6 +23,9 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumPlan;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
@@ -97,7 +100,7 @@ final class Launch {
 		seams = Seams.parse(text("seams.json"));
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
 				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
-		translator = new Translator(platform, seams, cache, keyParts);
+		translator = new Translator(platform, seams, EnumTable.parse(text("enums.json")), cache, keyParts);
 		fabric = loader.mods();
 
 		discovery = new Discovery(platform, cache);
@@ -213,7 +216,7 @@ final class Launch {
 		metadata.put("mixins", configs);
 
 		List<Addition> additions = new ArrayList<>();
-		additions.add(new Addition(Json.write(metadata, true), List.of(runtime)));
+		additions.add(new Addition(Json.write(metadata, true), runtimeJars(outcome)));
 		if (!outcome.libraries().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
 					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries().stream().map(Library::path).toList()));
@@ -231,6 +234,12 @@ final class Launch {
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
 				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods()));
 		loader.add(additions);
+	}
+
+	/** The runtime library and, beside it, what its plugin adds to enums for the mods that are loaded. */
+	private List<Path> runtimeJars(Outcome outcome) throws IOException {
+		List<EnumEntry> entries = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
+		return entries.isEmpty() ? List.of(runtime) : List.of(runtime, cache.storeNested(EnumPlan.jar(entries)));
 	}
 
 	private void write(Outcome outcome) throws IOException {
