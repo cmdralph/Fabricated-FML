@@ -10,6 +10,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -42,6 +43,10 @@ public final class FfmlTest {
 	public FfmlTest(IEventBus modBus) {
 		BLOCKS.register(modBus);
 		ITEMS.register(modBus);
+		Builders.register(modBus);
+		if (FMLEnvironment.getDist().isClient()) {
+			KeyCheck.register(modBus);
+		}
 		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));
 		modBus.addListener(RegisterEvent.class, event -> event.register(WORDS, Identifier.fromNamespaceAndPath(ID, "word"), () -> "word"));
 		modBus.addListener(RegisterEvent.class, event -> FILLED.add(event.getRegistryKey()));

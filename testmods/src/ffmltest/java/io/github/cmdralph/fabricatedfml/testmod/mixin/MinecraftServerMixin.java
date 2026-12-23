@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.testmod.mixin;
 
+import io.github.cmdralph.fabricatedfml.testmod.Builders;
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
 import io.github.cmdralph.fabricatedfml.testmod.Scenario;
 import java.util.function.BooleanSupplier;
@@ -35,6 +36,7 @@ abstract class MinecraftServerMixin {
 			Checks.access(level);
 			Checks.added(level);
 			Checks.enums(level);
+			Builders.check(level);
 		}
 		ffmltest$scenario.tick(server);
 	}

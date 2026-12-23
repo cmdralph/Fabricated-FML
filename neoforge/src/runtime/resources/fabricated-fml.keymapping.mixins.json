@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.keymapping",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "CategoryAccess",
+    "KeyBindsScreenMixin",
+    "KeyEntryMixin",
+    "KeyMappingMixin",
+    "OptionsContextsMixin",
+    "OptionsMixin",
+    "ToggleKeyMappingAccess",
+    "ToggleKeyMappingMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

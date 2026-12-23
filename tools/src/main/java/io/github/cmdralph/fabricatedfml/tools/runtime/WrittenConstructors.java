@@ -17,7 +17,8 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
 /**
  * Turns the constructors we write ourselves into ones of the game's classes. In Java they belong to a subclass and call
  * one of the game's constructors as {@code super(...)}; read as the game's class, that is {@code this(...)}. The subclass
- * goes, and its constructors join those the runtime copies into the game.
+ * goes, and its constructors join those the runtime copies into the game. An abstract method in it is for javac only, where
+ * the game's class gets the same default method from two interfaces.
  */
 final class WrittenConstructors {
 	static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/written/";
@@ -32,6 +33,7 @@ final class WrittenConstructors {
 			String target = written.superName;
 			if (!written.fields.isEmpty()) throw new IllegalStateException(written.name + " has fields; only constructors are carried");
 			Map<String, String> names = new HashMap<>(Map.of(written.name, target));
+			written.methods.removeIf(method -> (method.access & Opcodes.ACC_ABSTRACT) != 0);
 			for (MethodNode method : written.methods) {
 				boolean lambda = (method.access & Opcodes.ACC_SYNTHETIC) != 0 && method.name.startsWith("lambda$");
 				if (!lambda && !method.name.equals("<init>")) throw new IllegalStateException(written.name + "." + method.name + " is not a constructor");
