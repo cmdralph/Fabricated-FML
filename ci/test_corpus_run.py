@@ -10,7 +10,7 @@ from unittest import mock
 import check_log
 import corpus_run
 
-ITEM = {"slug": "one", "project": "P1", "file": "one (new)-1.0.jar", "dependencies": ["P2"], "version_number": "1.0"}
+ITEM = {"slug": "one", "project": "P1", "version": "V1", "file": "one (new)-1.0.jar", "dependencies": ["P2"], "version_number": "1.0"}
 LIBRARY = {"slug": "two", "project": "P2", "file": "two.jar", "dependencies": ["P1", "P3", "gone"]}
 SMALL = {"slug": "three", "project": "P3", "file": "three.jar", "dependencies": []}
 SERVER = {"run": "corpus/one-server", "side": "server", "on": "fabric"}
@@ -59,6 +59,34 @@ class CorpusRunTest(unittest.TestCase):
         self.fine("[LOADED] two 1.0 (two.jar)")
         self.assertEqual({"result": "failed", "why": "the report doesn't name it"}, self.outcome())
         self.assertEqual("passed", self.outcome(on="platform")["result"])
+
+    def test_a_jar_that_fabric_loader_runs_is_not_ours(self):
+        jar = os.path.join(self.folder, "both.jar")
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", "{}")
+        self.fine("[LOADED] two 1.0 (two.jar)")
+        # Not even when it keeps Fabric Loader from starting.
+        for status in ("exit 0\n", "exit 1\n"):
+            self.write("status-1.txt", status)
+            with mock.patch.object(corpus_run.corpus, "mod_path", lambda *_: jar):
+                self.assertEqual("fabric", self.outcome()["result"])
+                self.assertNotEqual("fabric", self.outcome(on="platform")["result"])
+        self.assertEqual("failed", self.outcome()["result"])
+
+    def test_a_world_kept_closed_for_a_mod_that_is_off_is_no_failure(self):
+        client = {"side": "client", "run": "corpus/one-client"}
+        asked = 'HARNESS screen io.github.cmdralph.fabricatedfml.guard.MissingModsScreen "Open this world without its mods?"\n'
+        self.fine("[DISABLED] one 1.0 (one (new)-1.0.jar): why")
+        self.write("out-1.txt", asked)
+        self.assertEqual({"result": "disabled", "why": "why"}, self.outcome(**client))
+        self.write("status-1.txt", "exit 1\n")
+        self.assertEqual("failed", self.outcome(**client)["result"])
+        self.write("status-1.txt", "exit 0\n")
+        self.write("out-1.txt", "no question\n")
+        self.assertEqual("failed", self.outcome(**client)["result"])
+        self.fine()
+        self.write("out-1.txt", asked)
+        self.assertEqual("failed", self.outcome(**client)["result"])
 
     def test_a_game_that_ends_badly_fails_even_with_the_mod_off(self):
         self.fine("[DISABLED] one 1.0 (one (new)-1.0.jar): why")

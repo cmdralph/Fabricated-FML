@@ -34,6 +34,8 @@ LINE = re.compile(r"\[([A-Z]+)\] (.*?) \((.*?)\)(?:: (.*))?$")
 GENERAL = ("started", "stopped", "joined", "stayed", "client-exit", "drawn", "no-crash", "no-exception")
 # Those of them that need the harness, a Fabric mod, which the platform's client goes without.
 HARNESS = ("joined", "stayed", "drawn")
+# We ask before a client opens a world whose mods are off; the harness says no, and never gets into the world.
+ASKED = r"HARNESS screen \S*MissingModsScreen"
 TOML_TABLE = re.compile(r"\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
 TOML_MOD_ID = re.compile(r"""\s*modId\s*=\s*["']([^"']+)["']""")
 # What a probe writes that doesn't show a mod to have added anything.
@@ -58,6 +60,15 @@ def reported(lines, item):
     found = [match for match in map(LINE.match, lines) if match and match.group(3) == item["file"]]
     # A jar may hold several mods.
     return next(((m.group(1), m.group(4) or "") for m in sorted(found, key=lambda m: m.group(1) != "DISABLED")), None)
+
+
+def for_fabric(jar):
+    """Whether Fabric Loader takes the jar for a mod of its own."""
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            return "fabric.mod.json" in archive.namelist()
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def namespaces(jar):
@@ -185,7 +196,7 @@ def probe_of(directory, side):
 
 def probed(minecraft, item, run, directory, result):
     """A run's result, with what its probe shows: the content check passes when ours finds what the platform found."""
-    if result["result"] in ("failed", "disabled"):
+    if result["result"] in ("failed", "disabled", "fabric"):
         return result
     side = run["side"]
     found = probe_of(directory, side)
@@ -212,19 +223,25 @@ def outcome(minecraft, item, run, directory, rows):
 
     disabled: we turned the mod off and the game runs. failed: the game or a check of the mod did not do as it should.
     unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there.
+    fabric: the jar is for both platforms, and Fabric Loader runs it, not we.
     """
+    lines = check_log.lines_of(directory, "report") if run["on"] == "fabric" else []
+    status = reported(lines, item)
+    if run["on"] == "fabric" and status is None and for_fabric(corpus.mod_path(item, game.CACHE)):
+        return {"result": "fabric", "why": "the jar is a Fabric mod too, so Fabric Loader runs it"}
+    off = status is not None and status[0] == "DISABLED"
     without = HARNESS if run["on"] == "platform" else ()
     general = [row for row in check_log.table("checks.tsv")
                if row["id"] in GENERAL and row["id"] not in without and row["side"] in ("*", run["side"])]
     lost = [row["id"] for row in general if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"]))[0]]
+    if off and set(lost) <= set(HARNESS) and check_log.holds(ASKED, check_log.lines_of(directory, "out"))[0]:
+        lost = []
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
-    if run["on"] == "fabric":
-        status = reported(check_log.lines_of(directory, "report"), item)
-        if status is None:
-            return {"result": "failed", "why": "the report doesn't name it"}
-        if status[0] == "DISABLED":
-            return {"result": "disabled", "why": status[1][:300]}
+    if run["on"] == "fabric" and status is None:
+        return {"result": "failed", "why": "the report doesn't name it"}
+    if off:
+        return {"result": "disabled", "why": status[1][:300]}
     lost = [row["id"] for row in rows if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"]))[0]]
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
