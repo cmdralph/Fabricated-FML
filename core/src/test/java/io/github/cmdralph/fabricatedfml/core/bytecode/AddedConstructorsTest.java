@@ -36,7 +36,7 @@ class AddedConstructorsTest {
 	@Test
 	void theClassRunsWithTheConstructorsItGets() throws ReflectiveOperationException {
 		ClassNode target = node("g/Thing", "g/Thing", 0);
-		AddedConstructors.add(target, node(AddedConstructors.carrier("g/Thing"), "g/Thing", 0, 1, 2));
+		AddedConstructors.add(target, node("g/Carrier", "g/Thing", 0, 1, 2));
 		assertEquals(3, target.methods.size(), "the constructor it had is not there twice");
 		assertEquals("()V", target.methods.get(0).desc, "the game's own stays first");
 
@@ -48,10 +48,5 @@ class AddedConstructorsTest {
 			}
 		}.define(writer.toByteArray());
 		assertNotNull(type.getConstructor(int.class, int.class).newInstance(1, 2));
-	}
-
-	@Test
-	void carriersHaveOneNameForEachClass() {
-		assertEquals("io/github/cmdralph/fabricatedfml/neoforge/constructors/g_Outer_Inner", AddedConstructors.carrier("g/Outer$Inner"));
 	}
 }

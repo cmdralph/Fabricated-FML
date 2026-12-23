@@ -11,14 +11,7 @@ import org.objectweb.asm.tree.MethodNode;
  * lambdas they use; their code already names the game's class.
  */
 public final class AddedConstructors {
-	private static final String FOLDER = "io/github/cmdralph/fabricatedfml/neoforge/constructors/";
-
 	private AddedConstructors() {
-	}
-
-	/** The internal name of the class that carries a game class's constructors. */
-	public static String carrier(String target) {
-		return FOLDER + target.replace('/', '_').replace('$', '_');
 	}
 
 	/**
