@@ -25,8 +25,10 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 public final class Platform {
 	/** The game's files, client and server together. */
 	public final Map<String, byte[]> vanilla;
-	/** The patched game's files, anonymous classes under their vanilla names. */
+	/** The patched game's files with what the platform changes at launch, anonymous classes under their vanilla names. */
 	public final Map<String, byte[]> patched;
+	/** The getters that the platform asks in place of a field, as {@code class.name(args)ret}. */
+	public final Set<String> getters;
 	/** The classes the platform adds to the game that are neither anonymous nor local. */
 	final Set<String> addedClasses = new TreeSet<>();
 	/** The game at runtime for what both sides run, and for what only the client runs. */
@@ -68,7 +70,9 @@ public final class Platform {
 		this.kept = kept;
 		this.vanilla = vanilla;
 		this.serverPaths = serverPaths;
-		this.patched = NestedClasses.align(vanilla, patched);
+		LaunchChanges launched = LaunchChanges.of(patched, neoforge);
+		this.patched = NestedClasses.align(vanilla, launched.classes());
+		getters = launched.getters();
 		this.patches = patches;
 		for (String path : this.patched.keySet()) {
 			if (!path.endsWith(".class") || vanilla.containsKey(path)) continue;

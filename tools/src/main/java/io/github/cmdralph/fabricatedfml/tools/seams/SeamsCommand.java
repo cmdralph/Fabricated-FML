@@ -12,6 +12,7 @@ import java.util.TreeMap;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
+import io.github.cmdralph.fabricatedfml.tools.LaunchChanges;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 
 /**
@@ -37,8 +38,9 @@ public final class SeamsCommand {
 		} catch (JsonException e) {
 			throw new IOException(config + " is broken: " + e.getMessage(), e);
 		}
-		Game game = new Game(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("patched"))),
-				Jars.read(options.paths("platform")));
+		Map<String, byte[]> platformJars = Jars.read(options.paths("platform"));
+		Map<String, byte[]> patched = LaunchChanges.of(Jars.read(List.of(options.path("patched"))), platformJars).classes();
+		Game game = new Game(Jars.read(options.paths("vanilla")), patched, platformJars);
 		SeamsReport report = analyse(game, options.has("ours") ? Jars.read(List.of(options.path("ours"))) : Map.of(),
 				options.has("listing") ? HookseamsCommand.listing(options.path("listing")) : new Listing(List.of()),
 				options.has("mods") ? options.paths("mods") : List.of(),
