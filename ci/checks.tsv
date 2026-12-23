@@ -81,6 +81,7 @@ broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no di
 on-fabric-dependency	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dependency	a mod that requires Fabric API loads and finds it in NeoForge's mod list
 on-fabric-entity	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS entity	an item dropped into the world became the entity its class makes
 on-fabric-fluid	26.1.2,26.2,26.3	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid	a fluid that says no type, as a Fabric mod's, has that of water by the game's tag, or none
+on-fabric-fuel	26.1.2,26.2	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API
