@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.testmod;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.lang.reflect.Proxy;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -20,8 +21,20 @@ import org.jspecify.annotations.Nullable;
 final class FluidCheck {
 	/** What one drawing of the water handed over: how much, and how much of it with the overlay's sprite. */
 	private static final class Drawn {
+		private final TextureAtlasSprite sprite;
 		private int all;
 		private int overlay;
+
+		private Drawn(TextureAtlasSprite sprite) {
+			this.sprite = sprite;
+		}
+
+		private void add(float u, float v) {
+			all++;
+			if (u >= sprite.getU0() && u <= sprite.getU1() && v >= sprite.getV0() && v <= sprite.getV1()) {
+				overlay++;
+			}
+		}
 	}
 
 	private FluidCheck() {
@@ -65,27 +78,21 @@ final class FluidCheck {
 		FluidRenderer renderer = new FluidRenderer(Minecraft.getInstance().getModelManager().getFluidStateModelSet());
 		TextureAtlasSprite overlay = Minecraft.getInstance().getModelManager().getFluidStateModelSet()
 				.get(Fluids.WATER.defaultFluidState()).overlayMaterial().sprite();
-		Drawn drawn = new Drawn();
+		Drawn drawn = new Drawn(overlay);
 		ClassLoader loader = FluidCheck.class.getClassLoader();
 		Object vertices = Proxy.newProxyInstance(loader, new Class<?>[] {VertexConsumer.class}, (proxy, method, arguments) -> {
 			// The vertex and all it has at once: place, colour, then where on the atlas.
 			if (method.getName().equals("addVertex") && arguments.length > 5) {
-				float u = (float) arguments[4];
-				float v = (float) arguments[5];
-				drawn.all++;
-				if (u >= overlay.getU0() && u <= overlay.getU1() && v >= overlay.getV0() && v <= overlay.getV1()) {
-					drawn.overlay++;
-				}
+				drawn.add((float) arguments[4], (float) arguments[5]);
 			}
 			return method.getReturnType() == VertexConsumer.class ? proxy : null;
 		});
 		Class<?> type = Class.forName(FluidRenderer.class.getName() + "$Output", true, loader);
 		Object output = Proxy.newProxyInstance(loader, new Class<?>[] {type}, (proxy, method, arguments) -> {
 			if (method.getName().equals("put")) {
-				drawn.all++;
-				if (((BakedQuad) arguments[4]).materialInfo().sprite() == overlay) {
-					drawn.overlay++;
-				}
+				// The game gives these no material.
+				long corner = ((BakedQuad) arguments[4]).packedUV0();
+				drawn.add(UVPair.unpackU(corner), UVPair.unpackV(corner));
 			}
 			return method.getName().equals("getBuilder") ? vertices : null;
 		});
