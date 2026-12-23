@@ -71,7 +71,7 @@ game net/minecraft/client/KeyMapping#forAllKeyMappings(Lcom/mojang/blaze3d/platf
 game net/minecraft/client/KeyMapping#registerMapping(Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
 game net/minecraft/client/KeyMapping#resetMapping()V
 
-# ParticleResources.providers is keyed by name there, not by number. A mixin of ours has that table show the game's.
+# ParticleResources.providers is keyed by name there, not by number. A mixin of ours has the game's table show that one.
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#<init>()V
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleProvider;)V
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleResources$SpriteParticleRegistration;)V
@@ -317,6 +317,9 @@ always net/minecraft/world/entity/player/Player#createAttributes()Lnet/minecraft
 always net/minecraft/client/renderer/block/FluidModel#tintSource()Lnet/minecraft/client/color/block/BlockTintSource;
 always net/minecraft/client/renderer/block/FluidModel$Unbaked#tintSource()Lnet/minecraft/client/color/block/BlockTintSource;
 always net/minecraft/client/renderer/block/FluidModel$Unbaked#bake(Lnet/minecraft/client/resources/model/sprite/MaterialBaker;Lnet/minecraft/client/resources/model/ModelDebugName;)Lnet/minecraft/client/renderer/block/FluidModel;
+
+# On a server that lacks a mod, that mod's types of particles have no number, by which the game would look for what makes them.
+always [26.1-26.3] net/minecraft/client/particle/ParticleEngine#makeParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;
 
 # Fabric API's event after an entity is hurt takes the damage before it was blocked by its name, which NeoForge 26.1 dropped.
 variable [26.1-26.1] net/minecraft/world/entity/LivingEntity#hurtServer(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z originalDamage
