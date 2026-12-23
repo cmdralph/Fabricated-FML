@@ -75,11 +75,22 @@ public final class Recipe {
 		});
 	}
 
-	static void cookFound(MethodNode recipe, MethodNode target, Function<String, Original> game) {
-		new Recipe(recipe, game).into(target);
+	/**
+	 * What someone else added to another method that is copied from, by the instruction it was put after; -1 for none.
+	 *
+	 * @param source the other method
+	 * @param along  such an instruction that is copied, and what was added with it
+	 * @param left   one that isn't
+	 */
+	record Borrowed(String source, int along, int left) {
 	}
 
-	private void into(MethodNode target) {
+	/** @return the other methods copied from to which someone else has added something */
+	static List<Borrowed> cookFound(MethodNode recipe, MethodNode target, Function<String, Original> game) {
+		return new Recipe(recipe, game).into(target);
+	}
+
+	private List<Borrowed> into(MethodNode target) {
 		Map<LabelNode, LabelNode> labels = new HashMap<>();
 		for (AbstractInsnNode insn : recipe.instructions) {
 			if (insn instanceof LabelNode label) labels.put(label, new LabelNode());
@@ -95,7 +106,16 @@ public final class Recipe {
 		String key = target.name + target.desc;
 		// Whether or not anything is copied from it, nobody else's code in it may get lost.
 		if (game.apply(key) != null) source(key);
-		for (Source source : sources.values()) source.check();
+		List<Borrowed> borrowed = new ArrayList<>();
+		for (Source source : sources.values()) {
+			source.checkJumps();
+			Borrowed added = source.added();
+			if (!source.name.equals(key)) {
+				if (added.along() >= 0 || added.left() >= 0) borrowed.add(added);
+			} else if (added.left() >= 0) {
+				throw new IllegalArgumentException("What was added after instruction " + added.left() + " of " + key + " would be lost");
+			}
+		}
 		List<TryCatchBlockNode> handlers = new ArrayList<>();
 		for (TryCatchBlockNode block : recipe.tryCatchBlocks) {
 			handlers.add(new TryCatchBlockNode(labels.get(block.start), labels.get(block.end), labels.get(block.handler), block.type));
@@ -116,6 +136,7 @@ public final class Recipe {
 		target.invisibleLocalVariableAnnotations = null;
 		target.maxStack = Math.max(target.maxStack, recipe.maxStack);
 		target.maxLocals = recipe.maxLocals;
+		return borrowed;
 	}
 
 	public static boolean isCopy(InvokeDynamicInsnNode dynamic) {
@@ -196,13 +217,19 @@ public final class Recipe {
 			targets.put(label, wanted.computeIfAbsent(positions.get(label), key -> new LabelNode()));
 		}
 
-		void check() {
+		/** What someone else put into the method goes with the instruction before it. */
+		Borrowed added() {
+			int along = -1;
+			int left = -1;
 			for (int i = 0; i + 1 < starts.length; i++) {
-				// What someone else put into the method goes with the instruction before it.
-				if (starts[i + 1] - starts[i] > 1 && !before.containsKey(starts[i])) {
-					throw new IllegalArgumentException("What was added after instruction " + i + " of " + name + " would be lost");
-				}
+				if (starts[i + 1] - starts[i] <= 1) continue;
+				if (before.containsKey(starts[i])) along = i;
+				else left = i;
 			}
+			return new Borrowed(name, along, left);
+		}
+
+		void checkJumps() {
 			for (Integer position : wanted.keySet()) {
 				if (!before.containsKey(position)) {
 					throw new IllegalArgumentException("A jump leads to instruction " + position + " of " + name + ", which isn't copied");

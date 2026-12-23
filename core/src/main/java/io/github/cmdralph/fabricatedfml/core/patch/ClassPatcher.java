@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.patch;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -10,11 +11,13 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
@@ -73,22 +76,50 @@ public final class ClassPatcher {
 			if (cooked.containsKey(method) || !wanted.test(method)) continue;
 			try {
 				Map<String, MethodNode> done = new LinkedHashMap<>();
+				List<Recipe.Borrowed> borrowed = new ArrayList<>();
 				for (String part : recipes.parts(method)) {
 					if (cooked.containsKey(part)) continue;
 					MethodNode recipe = recipes.recipes.get(part);
 					MethodNode result = new MethodNode(recipe.access, recipe.name, recipe.desc, recipe.signature, recipe.exceptions.toArray(String[]::new));
 					if (before.containsKey(part)) result.maxStack = before.get(part).maxStack;
-					Recipe.cookFound(recipe, result, source -> before.containsKey(source) ? find(source, recipes) : null);
+					borrowed.addAll(Recipe.cookFound(recipe, result, source -> before.containsKey(source) ? find(source, recipes) : null));
 					// A method the game has stays as it is marked; only its code changes.
 					if (!before.containsKey(part)) describe(recipe, result);
 					done.put(part, result);
 				}
+				check(borrowed, done.values());
 				done.forEach((part, result) -> put(part, result, recipes));
 			} catch (IllegalArgumentException e) {
 				refused.put(method, e.getMessage());
 			}
 		}
 		return refused;
+	}
+
+	/**
+	 * What someone else added to a method that others copy from has to be there once: in that method while it is still used,
+	 * else in what was copied. A lambda of the game's may go on under another name.
+	 */
+	private void check(List<Recipe.Borrowed> borrowed, Collection<MethodNode> done) {
+		for (Recipe.Borrowed one : borrowed) {
+			boolean stays = (before.get(one.source()).access & Opcodes.ACC_SYNTHETIC) == 0 || done.stream().anyMatch(method -> uses(method, one.source()));
+			if (stays ? one.along() < 0 : one.left() < 0) continue;
+			throw new IllegalArgumentException("What was added after instruction " + (stays ? one.along() : one.left()) + " of " + one.source()
+					+ " would be " + (stays ? "there twice" : "lost"));
+		}
+	}
+
+	private boolean uses(MethodNode method, String key) {
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof MethodInsnNode call) {
+				if (call.owner.equals(target.name) && key.equals(call.name + call.desc)) return true;
+			} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
+				for (Object argument : dynamic.bsmArgs) {
+					if (argument instanceof Handle handle && handle.getOwner().equals(target.name) && key.equals(handle.getName() + handle.getDesc())) return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/** Whether anything is no longer as it was. */

@@ -125,7 +125,11 @@ class ClassRecipesTest {
 	}
 
 	private static void insert(ClassNode node, int before, String what) {
-		MethodNode method = method(node, TWICE);
+		insert(node, TWICE, before, what);
+	}
+
+	private static void insert(ClassNode node, String key, int before, String what) {
+		MethodNode method = method(node, key);
 		InsnList code = new InsnList();
 		for (AbstractInsnNode insn : say(what)) code.add(insn);
 		method.instructions.insertBefore(Recipe.code(method).get(before), code);
@@ -180,6 +184,52 @@ class ClassRecipesTest {
 		assertEquals(List.of("loader"), Log.SAID);
 		assertEquals(Map.of(), apply(game, without), "the game's own code may go");
 		assertEquals(1, run(game, "twice", 3));
+	}
+
+	/** A recipe may take an instruction or two from any method of the class. */
+	@Test
+	void whatTheLoaderPutIntoAMethodOthersCopyFromIsThereOnce() throws ReflectiveOperationException {
+		int size = Recipe.code(method(game, TWICE)).size();
+		MethodNode made = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "made", "(I)I", Recipe.copy(TWICE, 0, size - 1), Recipe.copy(TWICE, size - 1, size));
+		MethodNode end = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "made", "(I)I", new InsnNode(Opcodes.ICONST_5), Recipe.copy(TWICE, size - 1, size));
+		ClassNode target = read();
+		insert(target, 1, "loader");
+		assertEquals(Map.of(), apply(target, end), "what is copied has nothing added to it");
+		assertEquals(5, run(target, "made", 3));
+		assertEquals(List.of(), Log.SAID);
+		run(target, "twice", 3);
+		assertEquals(List.of("loader"), Log.SAID, "and the other method keeps it");
+
+		ClassNode twice = read();
+		insert(twice, 1, "loader");
+		assertEquals(Map.of("made(I)I", "What was added after instruction 0 of " + TWICE + " would be there twice"), apply(twice, made));
+	}
+
+	/** The platform's compiler may give a lambda of the game's another name: what was added to it goes along. */
+	@Test
+	void whatTheLoaderPutIntoALambdaGoesWhereItsCodeGoes() throws ReflectiveOperationException {
+		MethodNode made = method(game, "made(I)I");
+		InvokeDynamicInsnNode making = (InvokeDynamicInsnNode) Recipe.code(made).stream().filter(InvokeDynamicInsnNode.class::isInstance).findFirst().orElseThrow();
+		Handle lambda = (Handle) making.bsmArgs[1];
+		String key = lambda.getName() + lambda.getDesc();
+		int at = Recipe.code(made).indexOf(making);
+		int all = Recipe.code(made).size();
+		int size = Recipe.code(method(game, key)).size();
+		InvokeDynamicInsnNode renamed = new InvokeDynamicInsnNode(making.name, making.desc, making.bsm, making.bsmArgs[0],
+				new Handle(lambda.getTag(), GAME, "lambda$renamed", lambda.getDesc(), lambda.isInterface()), making.bsmArgs[2]);
+		MethodNode host = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "made", "(I)I", Recipe.copy("made(I)I", 0, at), renamed, Recipe.copy("made(I)I", at + 1, all));
+		int synthetic = Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC;
+
+		ClassNode target = read();
+		insert(target, key, 1, "loader");
+		assertEquals(Map.of(), apply(target, host, recipe(synthetic, "lambda$renamed", lambda.getDesc(), Recipe.copy(key, 0, size))));
+		assertEquals(5, run(target, "made", 4));
+		assertEquals(List.of("loader"), Log.SAID);
+
+		ClassNode less = read();
+		insert(less, key, 1, "loader");
+		MethodNode other = recipe(synthetic, "lambda$renamed", lambda.getDesc(), new InsnNode(Opcodes.ICONST_5), Recipe.copy(key, size - 1, size));
+		assertEquals(Map.of("made(I)I", "What was added after instruction 0 of " + key + " would be lost"), apply(less, host, other));
 	}
 
 	@Test
