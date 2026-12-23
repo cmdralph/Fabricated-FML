@@ -1,0 +1,66 @@
+# Known limits
+
+What doesn't work as on NeoForge, or not yet, on the four 26.x versions. Each was found by a review, a test or a mod of the corpus. What
+stops a mod from loading is told to the player in the report; the rest of this list is what the report can't know.
+
+## Mods that stay off
+- Mods for FML's launcher: class processors, launch plugins, mod locators, dependency locators (libx, mafglib).
+- Loaders and ports of Fabric (Sinytra Connector, Connector Extras, Forgified Fabric API) load, but what they are for has no use here.
+- Mods that ask for FML's `dependencyOverrides`.
+- FML picks among copies of a language by the version in their file name; we ask the language's own `version()`. A language is linked
+  against a library copy that may not be the one a mod brings later.
+- Mixins that a config's plugin adds in code are not checked before the game runs (Structure Gel API).
+
+## NeoForge's code inside the game's methods
+- A generated hook is left out where a mixin of an installed Fabric mod would no longer apply. The report names the method.
+- Hooks load for what a mod's code, files and mixins name. Not seen: NeoForge-only keys in a data pack that the player adds, and
+  reflection. The setting `allHooks` loads every hook.
+- The game's own code doesn't ask an entity or block entity that overrides `getType()` (26.3, 26.4).
+- A Fabric mod's private mixin method that isn't `@Unique` and has the name of a default method of NeoForge's still hides it.
+- A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
+- The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
+- `PieceBeardifierModifier` is not asked (26.3, 26.4). Sprite sources get no additional metadata types.
+- Stencil formats of `TextureFormat` are missing on 26.1.2.
+
+## Blocks, items and entities
+- A block is removed before its tool takes damage.
+- After NeoForge's use events the game's handling of use components stays, and the adventure mode check comes before the event.
+- The three-argument `hurtAndBreak` doesn't pass on the mob.
+- Hoppers prefer a container entity to a block that only has a capability. While a mod with item capabilities is installed, an idle hopper
+  makes one more search for entities.
+- Fluid types: no `LivingBreatheEvent` or `LivingDrownEvent` for an eye in a fluid that only a Fabric mod's tag makes one to drown in.
+- Particles of sprinting and landing don't get NeoForge's block position. On 26.3 only the particles are skipped after a block's own
+  landing effects, where NeoForge returns.
+
+## On the screen
+- A HUD layer of a mod between hearts and armour, or between a vehicle's health and the air, is drawn after both.
+- `RegisterGuiLayersEvent` is posted on the first frame of the HUD.
+- `ModifyBakingResult` is missing on 26.1.2, and entity animations from data files on all versions.
+- Overlays and hidden faces of NeoForge's fluids. The overlay inside a block doesn't know the level on 26.2.
+- Screens for changing dimensions, stencil tests on pipeline snippets, FML's early loading screen.
+- Injections of other mods within `ItemStack#addAttributeTooltips` are skipped while a mod adds tooltip appenders between the game's
+  lines.
+
+## Networking
+- An optional NeoForge payload doesn't reach the Fabric port of the same mod.
+- Channels that a NeoForge client registers while playing reach only Fabric's networking.
+- Payloads without a channel are not dropped from bundles.
+- NeoForge's checks of extended enums and feature flags can turn away a client.
+- NeoForge's own sync of registries beside Fabric's is not tested, nor are extra pongs and synced server configs.
+
+## Elsewhere
+- NeoForge's console (JLine) is not used on servers.
+- The text of the watchdog's message, conditions in the `neoforge:value` wrapper form.
+- The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
+
+## Damaged and crafted jars
+- A broken library is checked again beside each add-on that has an access transformer, about a second each on the first launch.
+- A refused jar that ran out of time costs its 15 seconds again at each launch, and once more for its second chance; up to four times
+  where it is slow beside some mods only.
+- The settling is no search for the best set: made-up folders of copies that need one another can lose one that would have fitted.
+- Mods of one jar may be lost on account of one another: a jar that is out is tried again only as a whole.
+- Two jars that need each other's classes without saying so, together with a clash of libraries, may both stay out.
+- Several crafted jars together may use up another mod's share of memory. Data in pack overlays isn't counted in the ranking.
+
+## Also so on NeoForge
+- mafglib on a 26.2 server, ModernFix on a 26.1.2 client and Kambrik on 26.1.2 fail there too.
