@@ -226,6 +226,10 @@ redirect [26.2-26.2] net/minecraft/client/renderer/LevelRenderer.addMainPass(Lco
 game [26.1-26.1] net/minecraft/client/renderer/feature/BlockFeatureRenderer#renderBreakingBlockModelSubmits(Lnet/minecraft/client/renderer/SubmitNodeCollection;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V
 game net/minecraft/client/renderer/block/model/BlockStateModelWrapper#update(Lnet/minecraft/client/renderer/block/BlockModelRenderState;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/client/renderer/block/model/BlockDisplayContext;J)V
 
+# Fabric API carries the player's attachments over here. Our ClientPacketListenerMixin posts NeoForge's event;
+# its screens for a change of dimension are not shown.
+game net/minecraft/client/multiplayer/ClientPacketListener#handleRespawn(Lnet/minecraft/network/protocol/game/ClientboundRespawnPacket;)V
+
 
 # The same for the server's players, commands and watchdog.
 game net/minecraft/server/dedicated/ServerWatchdog#createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;
@@ -240,6 +244,8 @@ game net/minecraft/server/network/ServerGamePacketListenerImpl#handlePickItemFro
 game [26.1-26.3] net/minecraft/world/entity/Entity#updateSwimming()V
 game [26.4-26.4] net/minecraft/world/entity/EntityFluidInteraction#update(Lnet/minecraft/world/entity/Entity;Z)Z
 game net/minecraft/world/entity/LivingEntity#baseTick()V
+# Fabric API's fluids swim here. Our LivingEntityMixin lets an entity swim up in NeoForge's.
+game [26.1-26.3] net/minecraft/world/entity/LivingEntity#aiStep()V
 game [26.2-26.4] net/minecraft/world/entity/LivingEntity#canGlide()Z
 game net/minecraft/world/entity/LivingEntity#forceAddEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)V
 game net/minecraft/world/entity/LivingEntity#removeAllEffects()Z
@@ -251,6 +257,8 @@ game net/minecraft/world/entity/vehicle/boat/AbstractBoat#checkInWater()Z
 game net/minecraft/world/entity/vehicle/boat/AbstractBoat#isUnderwater()Lnet/minecraft/world/entity/vehicle/boat/AbstractBoat$Status;
 
 # The same for items, containers and chunks.
+# Fabric API redirects the check of an item here. Our EnchantmentHelperMixin asks NeoForge's items around it.
+game net/minecraft/world/item/enchantment/EnchantmentHelper#getAvailableEnchantmentResults(ILnet/minecraft/world/item/ItemStack;Ljava/util/stream/Stream;)Ljava/util/List;
 game net/minecraft/world/SimpleContainer#setItem(ILnet/minecraft/world/item/ItemStack;)V
 game net/minecraft/world/inventory/AnvilMenu#createResult()V
 game net/minecraft/world/item/ItemStack#addDetailsToTooltip(Lnet/minecraft/world/item/Item$TooltipContext;Lnet/minecraft/world/item/component/TooltipDisplay;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/TooltipFlag;Ljava/util/function/Consumer;)V
