@@ -56,7 +56,7 @@ public final class FfmlTest {
 			StandaloneCheck.register(modBus);
 			SectionCheck.register();
 			HudEvents.register(modBus);
-			RenderCheck.register();
+			RenderCheck.register(modBus);
 			ModelCheck.register(modBus);
 		}
 		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));

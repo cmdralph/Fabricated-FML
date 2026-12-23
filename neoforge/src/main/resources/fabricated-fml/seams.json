@@ -87,6 +87,18 @@
     ]},
     {"id": "outline", "configs": ["fabricated-fml.outline.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/ExtractBlockOutlineRenderStateEvent"
-    ]}
+    ]},
+    {"id": "screen-effects", "configs": ["fabricated-fml.screeneffect.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/RenderBlockScreenEffectEvent",
+      "net/neoforged/neoforge/client/event/ExtractBlockScreenEffectEvent",
+      "getRenderOverlayTexture(Lnet/minecraft/client/Minecraft;)Lnet/minecraft/resources/Identifier;",
+      "renderOverlay(Lnet/minecraft/client/Minecraft;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
+      "extractOverlay(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/core/BlockPos;F)V"
+    ], "methods": {
+      "net/minecraft/client/renderer/ScreenEffectRenderer": [
+        "submit(FLnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;Z)V"
+      ],
+      "net/minecraft/client/renderer/state/level/PlayerRenderState": ["reset()V"]
+    }}
   ]
 }

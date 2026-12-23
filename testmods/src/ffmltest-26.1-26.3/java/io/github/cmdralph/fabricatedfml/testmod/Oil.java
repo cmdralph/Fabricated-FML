@@ -14,7 +14,7 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 final class Oil {
 	private static final DeferredRegister<FluidType> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.FLUID_TYPES, FfmlTest.ID);
 	private static final DeferredRegister<Fluid> FLUIDS = DeferredRegister.create(Registries.FLUID, FfmlTest.ID);
-	private static final DeferredHolder<FluidType, FluidType> TYPE = TYPES.register("oil", () -> new FluidType(FluidType.Properties.create()));
+	static final DeferredHolder<FluidType, FluidType> TYPE = TYPES.register("oil", () -> new FluidType(FluidType.Properties.create()));
 	static final DeferredHolder<Fluid, FlowingFluid> FLUID = FLUIDS.register("oil", () -> new BaseFlowingFluid.Source(properties()));
 	private static final DeferredHolder<Fluid, FlowingFluid> FLOWING = FLUIDS.register("flowing_oil", () -> new BaseFlowingFluid.Flowing(properties()));
 

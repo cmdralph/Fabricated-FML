@@ -4,15 +4,23 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.state.level.BlockOutlineRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.CustomBlockOutlineRenderer;
 import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -28,16 +36,91 @@ public final class RenderCheck {
 	private static Outline outline = Outline.LEAVE;
 	private static int outlineEvents;
 	private static boolean outlineDrawn;
+	/** What the screen effect event is asked about while this check draws, and null otherwise. */
+	private static @Nullable List<String> covering;
+	private static boolean overlayAsked;
 
 	private RenderCheck() {
 	}
 
-	static void register() {
+	static void register(IEventBus modBus) {
 		NeoForge.EVENT_BUS.addListener(ExtractBlockOutlineRenderStateEvent.class, RenderCheck::outline);
+		ScreenEffectEvents.register();
+		OilOverlay.register(modBus);
 	}
 
 	public static void check(Level level) {
 		report("outline", level, () -> outlineOf(level));
+		report("overlay", level, () -> overlaysOf(level));
+	}
+
+	/** Whether the check asks now; what it asks about is cancelled, so nothing is drawn. */
+	static boolean covers(String type, BlockState state, BlockPos pos) {
+		if (covering == null) {
+			return false;
+		}
+		covering.add(type + " " + state.getBlock() + " " + pos.toShortString());
+		return true;
+	}
+
+	static void overlayAsked() {
+		overlayAsked = true;
+	}
+
+	/**
+	 * A mod is asked about a block around the head, with where it is, and about the fire on a burning player, and a
+	 * mod's fluid about its overlay.
+	 */
+	private static @Nullable String overlaysOf(Level level) throws ReflectiveOperationException {
+		LocalPlayer player = Minecraft.getInstance().player;
+		BlockPos eyes = BlockPos.containing(player.getEyePosition());
+		BlockState before = level.getBlockState(eyes);
+		int burning = player.getRemainingFireTicks();
+		List<String> asked = new ArrayList<>();
+		try {
+			// The client's own world, for the length of this method: nothing ticks in between.
+			level.setBlock(eyes, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+			player.setRemainingFireTicks(20);
+			covering = asked;
+			drawOverlays();
+			covering = null;
+			level.setBlock(eyes, DrownCheck.OIL.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+			Method fluids = Entity.class.getDeclaredMethod("updateFluidInteraction");
+			fluids.setAccessible(true);
+			fluids.invoke(player);
+			overlayAsked = false;
+			drawOverlays();
+		} finally {
+			covering = null;
+			player.setRemainingFireTicks(burning);
+			level.setBlock(eyes, before, Block.UPDATE_CLIENTS);
+		}
+		String block = "BLOCK " + Blocks.STONE + " " + eyes.toShortString();
+		String fire = "FIRE " + Blocks.FIRE + " " + player.blockPosition().toShortString();
+		if (!asked.contains(block) || !asked.contains(fire)) {
+			return "the screen effect event was asked about " + asked + ", not about " + block + " and " + fire;
+		}
+		return overlayAsked ? null : "the mod's fluid around the eyes was not asked for its overlay";
+	}
+
+	/** Calls what finds and draws the screen's overlays, which is another method on almost every version. */
+	private static void drawOverlays() throws ReflectiveOperationException {
+		Minecraft minecraft = Minecraft.getInstance();
+		Object camera = field(minecraft.gameRenderer, "mainCamera");
+		Object effects = field(minecraft.gameRenderer, "screenEffectRenderer");
+		Method draw = declaring(effects, "renderScreenEffect");
+		if (draw == null) {
+			draw = declaring(effects, "submit");
+		}
+		if (draw.getParameterTypes()[0] == boolean.class) {
+			// First person, awake, no HUD, and so nothing that needs the collector.
+			draw.invoke(effects, true, false, 0f, null, true);
+			return;
+		}
+		Object extractor = field(minecraft, "levelExtractor");
+		Method extract = declaring(extractor, "extractPlayerState");
+		Class<?> state = extract.getParameterTypes()[3];
+		extract.invoke(extractor, camera, field(minecraft, "deltaTracker"), 0f, state.getConstructor().newInstance());
 	}
 
 	private static void outline(ExtractBlockOutlineRenderStateEvent event) {
