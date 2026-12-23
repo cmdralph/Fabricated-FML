@@ -67,7 +67,6 @@ final class RecipeWriter {
 	/** For each source, the platform's place for each of its instructions. */
 	private final List<Map<Integer, Integer>> placed = new ArrayList<>();
 	private final Definitions definitions;
-	private final Liveness liveness;
 	/** The {@code new} instructions that a frame names: a recipe can only be read back when it writes those itself. */
 	private final Set<AbstractInsnNode> named = new HashSet<>();
 	/** Stores and loads that belong together: one variable, whatever others share its slot. */
@@ -105,7 +104,6 @@ final class RecipeWriter {
 			if (matching.source()[i] >= 0) placed.get(matching.source()[i]).put(matching.index()[i], i);
 		}
 		definitions = new Definitions(owner, platform);
-		liveness = new Liveness(platform);
 		named();
 		variables();
 	}
@@ -204,6 +202,10 @@ final class RecipeWriter {
 		}
 		for (AbstractInsnNode insn : code) {
 			if (slot(insn) >= 0) join(stores(insn));
+		}
+		// A variable that is read no more may have several stores that only a frame brings together.
+		for (AbstractInsnNode insn : platform.instructions) {
+			if (insn instanceof FrameNode frame) framed(frame).keySet().forEach(slot -> join(definitions.before(at(platform, frame), slot)));
 		}
 		Map<Integer, Map<Integer, Integer>> wishes = new TreeMap<>();
 		// What the first source says about a variable's slot counts before what the others say.
@@ -427,30 +429,41 @@ final class RecipeWriter {
 		return insn.clone(labels);
 	}
 
-	/** The frame with each variable in its slot. */
+	/** Where a frame holds: at the instruction it is for, as a jump may lead to a label between the two. */
+	private static int at(MethodNode method, AbstractInsnNode frame) {
+		AbstractInsnNode insn = frame;
+		while (insn.getOpcode() < 0) insn = insn.getNext();
+		return method.instructions.indexOf(insn);
+	}
+
+	/** What a frame says each slot holds, by slot; a slot it says nothing of is left out. */
+	private static Map<Integer, Object> framed(FrameNode frame) {
+		Map<Integer, Object> values = new TreeMap<>();
+		int slot = 0;
+		for (Object value : frame.local) {
+			if (value != Opcodes.TOP) values.put(slot, value);
+			slot += value == Opcodes.LONG || value == Opcodes.DOUBLE ? 2 : 1;
+		}
+		return values;
+	}
+
+	/**
+	 * The frame with each variable in its slot. It keeps those that are read no more: Mixin takes the variables that are
+	 * there from the frames, so a mod may pick one that the platform's frames have.
+	 */
 	private FrameNode frame(FrameNode frame, Function<LabelNode, LabelNode> label) {
-		int at = platform.instructions.indexOf(frame);
+		int at = at(platform, frame);
 		Object[] locals = new Object[nextSlot + 2];
 		Arrays.fill(locals, Opcodes.TOP);
-		int slot = 0;
 		int last = 0;
-		for (Object value : frame.local) {
-			boolean wide = value == Opcodes.LONG || value == Opcodes.DOUBLE;
-			// A constructor's frames have to say that the object isn't made yet, read or not.
-			if (value != Opcodes.TOP && (liveness.isRead(at, slot) || value == Opcodes.UNINITIALIZED_THIS)) {
-				Set<Integer> stores = definitions.before(at, slot);
-				Set<Integer> variables = new HashSet<>();
-				stores.forEach(store -> variables.add(find(store)));
-				// Stores of several variables at once: the value is never read again.
-				if (variables.size() == 1) {
-					int place = slots.get(variables.iterator().next());
-					if (locals[place] == Opcodes.TOP) {
-						locals[place] = value instanceof LabelNode one ? label.apply(one) : value;
-						last = Math.max(last, place + (wide ? 2 : 1));
-					}
-				}
-			}
-			slot += wide ? 2 : 1;
+		for (Map.Entry<Integer, Object> entry : framed(frame).entrySet()) {
+			Object value = entry.getValue();
+			Set<Integer> stores = definitions.before(at, entry.getKey());
+			if (stores.isEmpty()) continue;
+			int place = slots.get(find(stores.iterator().next()));
+			if (locals[place] != Opcodes.TOP) continue;
+			locals[place] = value instanceof LabelNode one ? label.apply(one) : value;
+			last = Math.max(last, place + (value == Opcodes.LONG || value == Opcodes.DOUBLE ? 2 : 1));
 		}
 		List<Object> local = new ArrayList<>();
 		for (int i = 0; i < last; i++) {
@@ -492,21 +505,54 @@ final class RecipeWriter {
 			AbstractInsnNode insn = code.get(i);
 			if (slot(insn) < 0 || isStore(insn)) continue;
 			Set<Integer> wanted = definitions.before(platform.instructions.indexOf(insn), slot(insn));
-			Set<Integer> found = new TreeSet<>();
-			for (int store : after.before(cooked.instructions.indexOf(made.get(i)), slot(made.get(i)))) found.add(store < 0 ? store : places.get(store));
-			if (wanted.isEmpty() || found.equals(wanted)) continue;
-			int own = find(wanted.iterator().next());
-			int best = -1;
-			for (int store : found) {
-				if (find(store) != own && !moved.contains(find(store)) && !isParameter(find(store))) best = find(store);
+			Set<Integer> found = found(after, cooked.instructions.indexOf(made.get(i)), slot(made.get(i)), places);
+			if (!wanted.isEmpty() && !found.equals(wanted)) return toMove(wanted, found);
+		}
+		return clashAtFrames(after, places);
+	}
+
+	/** The same of what the frames say is there, read or not; the two methods have the same frames in the same order. */
+	private Integer clashAtFrames(Definitions after, Map<Integer, Integer> places) {
+		List<AbstractInsnNode> madeFrames = frames(cooked);
+		List<AbstractInsnNode> frames = frames(platform);
+		for (int i = 0; i < frames.size(); i++) {
+			int at = at(platform, frames.get(i));
+			int madeAt = at(cooked, madeFrames.get(i));
+			for (int slot : framed((FrameNode) frames.get(i)).keySet()) {
+				Set<Integer> wanted = definitions.before(at, slot);
+				if (wanted.isEmpty()) continue;
+				int place = slots.get(find(wanted.iterator().next()));
+				Set<Integer> found = found(after, madeAt, place, places);
+				// The slot of a wide variable before it may have overwritten it on one of the ways here.
+				if (!after.holds(madeAt, place) || !found.equals(wanted)) return toMove(wanted, found);
 			}
-			// The one that fewer copies depend on goes, but never a parameter.
-			boolean canMove = !moved.contains(own) && !isParameter(own);
-			if (best < 0 && !canMove) throw new IllegalStateException("A variable's stores differ and none can move");
-			if (best < 0 || canMove && votes.getOrDefault(own, 0) < votes.getOrDefault(best, 0)) return own;
-			return best;
 		}
 		return null;
+	}
+
+	private static List<AbstractInsnNode> frames(MethodNode method) {
+		return Arrays.stream(method.instructions.toArray()).filter(FrameNode.class::isInstance).toList();
+	}
+
+	/** The stores that reach a slot of the cooked method, by their places in the platform's. */
+	private static Set<Integer> found(Definitions after, int at, int slot, Map<Integer, Integer> places) {
+		Set<Integer> found = new TreeSet<>();
+		for (int store : after.before(at, slot)) found.add(store < 0 ? store : places.get(store));
+		return found;
+	}
+
+	/** Which of two variables that share a slot gets another. */
+	private int toMove(Set<Integer> wanted, Set<Integer> found) {
+		int own = find(wanted.iterator().next());
+		int best = -1;
+		for (int store : found) {
+			if (find(store) != own && !moved.contains(find(store)) && !isParameter(find(store))) best = find(store);
+		}
+		// The one that fewer copies depend on goes, but never a parameter.
+		boolean canMove = !moved.contains(own) && !isParameter(own);
+		if (best < 0 && !canMove) throw new IllegalStateException("A variable's stores differ and none can move");
+		if (best < 0 || canMove && votes.getOrDefault(own, 0) < votes.getOrDefault(best, 0)) return own;
+		return best;
 	}
 
 	private MethodNode source(String key) {

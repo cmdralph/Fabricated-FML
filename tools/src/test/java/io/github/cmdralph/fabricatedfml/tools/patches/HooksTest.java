@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +19,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -751,6 +754,91 @@ class HooksTest {
 		assertEquals(result.index, ((VarInsnNode) before.get(before.size() - 1)).var);
 		LocalVariableNode start = reload.localVariables.stream().filter(one -> one.name.equals("start")).findFirst().orElseThrow();
 		assertTrue(reload.instructions.indexOf(start.start) < reload.instructions.indexOf(Recipe.code(reload).get(0)));
+	}
+
+	/** javac's frames name every variable in scope, and Mixin takes what is there from them. */
+	@Test
+	void framesKeepAVariableThatIsReadNoMore() throws Exception {
+		Built built = built().add("net/minecraft/Kept", """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Kept {
+					public static int run(int a) {
+						int kept = a * 3;
+						int result = kept + 1;
+				-		if (a > 0) result++;
+				+		if (a > 0) result = Hook.twice(result);
+						return result;
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(32, built.call("net/minecraft/Kept", "run", 5));
+		assertEquals(List.of("[I, I, I]"), frames(built.cooked("net/minecraft/Kept"), "run"));
+	}
+
+	/** The game gives blocks' variables one slot; where the platform has both in scope, one of them needs another. */
+	@Test
+	void variablesThatOneFrameHasDoNotShareASlot() throws Exception {
+		Built built = built().add("net/minecraft/Shared", """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Shared {
+					public static int run(int a) {
+				-		{
+						int first = a + 1;
+						Hook.twice(first);
+				-		}
+				-		{
+						int second = a + 2;
+						a += Hook.twice(second);
+				-		}
+						if (a > 0) Hook.seen();
+						return a;
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(7, built.call("net/minecraft/Shared", "run", 1));
+		List<String> frames = frames(built.cooked("net/minecraft/Shared"), "run");
+		assertEquals(1, frames.size());
+		assertEquals(3, frames.get(0).split("I", -1).length - 1, frames.get(0));
+	}
+
+	/** A long takes the slot after its own too, which the game may give another block's variable. */
+	@Test
+	void aWideVariableDoesNotOverwriteOneThatAFrameHas() throws Exception {
+		Built built = built().add("net/minecraft/Wide", """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Wide {
+					public static int run(int a) {
+				-		{
+						int first = a + 1;
+						int second = a + 2;
+						Hook.twice(first + second);
+				-		}
+				-		{
+						long wide = a + 3;
+						a += Hook.twice((int) wide);
+				-		}
+						if (a > 0) Hook.seen();
+						return a;
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(9, built.call("net/minecraft/Wide", "run", 1));
+		List<String> frames = frames(built.cooked("net/minecraft/Wide"), "run");
+		assertEquals(3, frames.get(0).split("I", -1).length - 1, frames.get(0));
+		assertTrue(frames.get(0).contains(String.valueOf(Opcodes.LONG)), frames.get(0));
+	}
+
+	private static List<String> frames(ClassNode type, String method) {
+		MethodNode found = type.methods.stream().filter(one -> one.name.equals(method)).findFirst().orElseThrow();
+		return Arrays.stream(found.instructions.toArray()).filter(FrameNode.class::isInstance)
+				.map(frame -> ((FrameNode) frame).local.stream().map(value -> value == Opcodes.INTEGER ? "I" : String.valueOf(value)).toList().toString())
+				.toList();
 	}
 
 	@Test

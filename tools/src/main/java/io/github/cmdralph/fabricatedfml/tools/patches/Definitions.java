@@ -107,6 +107,12 @@ final class Definitions {
 		frames = new Analyzer<>(new Reader(method)).analyze(owner, method);
 	}
 
+	/** Whether every way to an instruction leaves a value of one kind in a slot. */
+	boolean holds(int insn, int slot) {
+		return insn < frames.length && frames[insn] != null && slot < frames[insn].getLocals()
+				&& !BasicValue.UNINITIALIZED_VALUE.equals(frames[insn].getLocal(slot).type());
+	}
+
 	/** The stores that may have filled a slot before an instruction; none when it holds nothing or can't be reached. */
 	Set<Integer> before(int insn, int slot) {
 		if (insn >= frames.length || frames[insn] == null || slot >= frames[insn].getLocals()) return Set.of();
