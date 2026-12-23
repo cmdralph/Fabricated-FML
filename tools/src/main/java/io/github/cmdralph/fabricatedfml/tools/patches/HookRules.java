@@ -7,8 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+
+import io.github.cmdralph.fabricatedfml.tools.VersionRange;
 
 /**
  * What the generator is told not to work out itself, one rule a line, {@code #} starts a comment:
@@ -25,8 +25,6 @@ import java.util.regex.Pattern;
  * nothing is stale, and fails the build.
  */
 public final class HookRules {
-	private static final Pattern RANGE = Pattern.compile("\\[(\\d+\\.\\d+)(?:\\.\\d+)?-(\\d+\\.\\d+)(?:\\.\\d+)?]");
-
 	/** The rules of this version, each with its line. */
 	private final Map<String, String> game = new LinkedHashMap<>();
 	private final Map<String, String> redirects = new LinkedHashMap<>();
@@ -37,17 +35,11 @@ public final class HookRules {
 
 	public static HookRules parse(String text, String minecraft) {
 		HookRules rules = new HookRules();
-		int version = version(minecraft);
 		for (String line : text.split("\\R")) {
 			String rule = line.replaceAll("(^|\\s)#.*", "").strip();
 			if (rule.isEmpty()) continue;
 			List<String> words = new ArrayList<>(List.of(rule.split("\\s+")));
-			Matcher range = words.size() > 1 ? RANGE.matcher(words.get(1)) : null;
-			if (range != null && words.get(1).startsWith("[")) {
-				if (!range.matches()) throw new IllegalArgumentException("Not a version range: " + line);
-				words.remove(1);
-				if (version < version(range.group(1)) || version > version(range.group(2))) continue;
-			}
+			if (words.size() > 1 && VersionRange.is(words.get(1)) && !VersionRange.covers(words.remove(1), minecraft)) continue;
 			boolean isMethod = words.size() > 1 && words.get(1).indexOf('#') > 0 && words.get(1).indexOf('(') > 0;
 			if (words.get(0).equals("game") && words.size() == 2 && isMethod) {
 				rules.game.put(words.get(1), rule);
@@ -63,13 +55,6 @@ public final class HookRules {
 			}
 		}
 		return rules;
-	}
-
-	/** The first two numbers of a version as one. */
-	private static int version(String version) {
-		String[] parts = version.split("\\.");
-		if (parts.length < 2) throw new IllegalArgumentException("Not a version: " + version);
-		return Integer.parseInt(parts[0]) * 1000 + Integer.parseInt(parts[1].replaceAll("\\D.*", ""));
 	}
 
 	/** Whether a method that would get a recipe stays the game's; {@code key} is {@code class#name(args)ret}. */
@@ -91,7 +76,7 @@ public final class HookRules {
 	}
 
 	/** The {@code class.name} of the static method that takes such a call, or null. */
-	String redirect(String owner, String name, String desc) {
+	public String redirect(String owner, String name, String desc) {
 		String call = owner + "." + name + desc;
 		String target = redirects.get(call);
 		if (target != null) used.add(call);

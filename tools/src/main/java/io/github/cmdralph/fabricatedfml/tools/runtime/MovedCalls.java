@@ -163,7 +163,7 @@ public final class MovedCalls {
 	}
 
 	/** How often a method and the lambdas it makes call each other method, or null where the class has no such method. */
-	private static Map<String, Integer> calls(ClassNode node, String method) {
+	static Map<String, Integer> calls(ClassNode node, String method) {
 		if (node == null || find(node, method) == null) return null;
 		Map<String, Integer> calls = new TreeMap<>();
 		Set<String> seen = new HashSet<>();
@@ -182,7 +182,8 @@ public final class MovedCalls {
 		return calls;
 	}
 
-	private static List<String> calls(MethodNode method) {
+	/** The methods that the code calls or makes lambdas of, as {@code class#name(args)ret}. */
+	static List<String> calls(MethodNode method) {
 		List<String> calls = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn instanceof MethodInsnNode call) calls.add(call.owner + "#" + call.name + call.desc);
@@ -220,7 +221,7 @@ public final class MovedCalls {
 		});
 	}
 
-	private static ClassNode node(byte[] data) {
+	static ClassNode node(byte[] data) {
 		if (data == null) return null;
 		ClassNode node = new ClassNode();
 		new ClassReader(data).accept(node, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
