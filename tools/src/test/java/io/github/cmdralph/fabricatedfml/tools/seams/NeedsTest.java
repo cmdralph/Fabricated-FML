@@ -169,16 +169,80 @@ class NeedsTest {
 				public void change() {
 			+		if (capturing) return;
 				}
+
+				public String potted;
+				public String kept;
+			+	public java.util.function.Supplier<String> delegate;
+			+	public String marked;
+
+				public void plant(String what) {
+			-		potted = what;
+			+		potted = null;
+			+		delegate = () -> what;
+				}
+
+				public void replant(String what) {
+					potted = what;
+			+		marked = what;
+				}
+
+				public void clear() {
+			-		potted = null;
+				}
+
+				public String potted() {
+			-		return potted;
+			+		return delegate.get();
+				}
+
+				public boolean isEmpty() {
+			-		return potted == null;
+			+		return potted() == null;
+				}
+
+				public int stillReads() {
+			-		return potted.length();
+			+		return potted.hashCode();
+				}
+
+				public void keep(String what) {
+			-		kept = what;
+			+		assign(what);
+				}
+
+			+	private void assign(String what) {
+			+		kept = what;
+			+	}
+
+				public String kept() {
+			-		return kept;
+			+		return "";
+				}
+
+			-	public int range;
+			+	public java.util.function.IntSupplier ranges;
+
+				public void widen(int by) {
+			-		range = by;
+			+		ranges = () -> by;
+				}
+
+				public int range() {
+			-		return range;
+			+		return ranges.getAsInt();
+				}
 			}
 			""";
 
 	private static final List<String> CHANGED = List.of(CONSTRUCTOR, OTHER_CONSTRUCTOR, "push()V", "pop()V", "writeOne()V", "writeTwo()V",
 			"readTwice()Ljava/lang/String;", "put()V", "take()Ljava/lang/String;", "load()V", "show()Ljava/lang/String;", "useOne()V", "useTwo()V",
 			"deepenOne()V", "deepenTwo()V", "capture()V", "change()V", DELEGATING, "copy()V", "rename()V",
-			"label()Ljava/lang/String;", "start()V", "holder()Ljava/lang/String;");
+			"label()Ljava/lang/String;", "start()V", "holder()Ljava/lang/String;", "plant(Ljava/lang/String;)V",
+			"replant(Ljava/lang/String;)V", "clear()V", "potted()Ljava/lang/String;", "isEmpty()Z", "stillReads()I", "keep(Ljava/lang/String;)V",
+			"kept()Ljava/lang/String;", "widen(I)V", "range()I");
 	private static final List<String> ADDED = List.of("fill()V", "deeper()V", "look()Ljava/lang/String;", "set(Ljava/lang/String;)V",
 			"lookup()Ljava/lang/String;", ADDED_CONSTRUCTOR,
-			"<init>(ILjava/lang/String;)V");
+			"<init>(ILjava/lang/String;)V", "assign(Ljava/lang/String;)V");
 
 	private static Map<String, List<List<String>>> needs;
 
@@ -277,6 +341,26 @@ class NeedsTest {
 	void whoTurnsAFlagOnAlsoReliesOnWhoReadsIt() {
 		assertEquals(List.of(List.of("capture()V")), groups("change()V"));
 		assertEquals(List.of(List.of("change()V")), groups("capture()V"));
+	}
+
+	/** The hook leaves the game's field empty, so whoever read it there has to read it the platform's way. */
+	@Test
+	void whoTakesAValueOutOfAGamesFieldReliesOnEveryHookThatNoLongerReadsItThere() {
+		assertEquals(List.of(List.of("isEmpty()Z"), List.of("potted()Ljava/lang/String;")), groups("plant(Ljava/lang/String;)V"));
+		assertEquals(List.of(List.of("plant(Ljava/lang/String;)V")), groups("potted()Ljava/lang/String;"));
+	}
+
+	@Test
+	void aFieldThePlatformHasNoLongerIsEmptiedAsWell() {
+		assertEquals(List.of(List.of("range()I")), groups("widen(I)V"));
+	}
+
+	@Test
+	void aHookThatStillFillsTheFieldOrOnlyEmptiedItAsTheGameDidTakesNothingAway() {
+		assertNull(groups("replant(Ljava/lang/String;)V"));
+		assertNull(groups("clear()V"));
+		// The value is put there by a method the hook calls, which it is a group of its own for.
+		assertEquals(List.of(List.of("assign(Ljava/lang/String;)V")), groups("keep(Ljava/lang/String;)V"));
 	}
 
 	@Test

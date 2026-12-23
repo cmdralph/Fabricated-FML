@@ -36,6 +36,7 @@ final class Game {
 	/** The patched game with the platform. */
 	final ClassIndex after;
 	private final Map<String, ClassNode> nodes = new HashMap<>();
+	private final Map<String, ClassNode> vanillaNodes = new HashMap<>();
 	/** The platform's extension interfaces the patches put on vanilla classes, and those classes. */
 	private final Map<String, Set<String>> extensions = new TreeMap<>();
 	/** The game classes with an added method, by its {@code name(args)ret}; filled when first asked. */
@@ -126,9 +127,42 @@ final class Game {
 		return null;
 	}
 
+	/**
+	 * The class of vanilla's that declares a field, looked for from a class up, whether or not the patches leave it there;
+	 * null when vanilla has none, or only the compiler's own.
+	 *
+	 * @param field as {@code name:desc}
+	 */
+	String vanillaDeclarer(String owner, String field) {
+		Deque<String> queue = new ArrayDeque<>(List.of(owner));
+		Set<String> seen = new HashSet<>();
+		while (!queue.isEmpty()) {
+			String name = queue.poll();
+			ClassIndex.ClassInfo info = seen.add(name) ? before.get(name) : null;
+			if (info == null) continue;
+			Integer access = info.fields().get(field);
+			if (access != null) return (access & Opcodes.ACC_SYNTHETIC) == 0 ? name : null;
+			if (info.superName() != null) queue.add(info.superName());
+			queue.addAll(info.interfaces());
+		}
+		return null;
+	}
+
 	/** A class as vanilla has it; null when it doesn't. */
 	ClassIndex.ClassInfo vanillaClass(String name) {
 		return before.get(name);
+	}
+
+	/** A class of vanilla's, with its code; null when it has none of the name. */
+	ClassNode vanillaNode(String name) {
+		ClassNode known = vanillaNodes.get(name);
+		if (known != null) return known;
+		byte[] bytes = vanilla.get(name + ".class");
+		if (bytes == null) return null;
+		ClassNode node = new ClassNode();
+		new ClassReader(bytes).accept(node, ClassReader.SKIP_FRAMES);
+		vanillaNodes.put(name, node);
+		return node;
 	}
 
 	/** A reference by the class that declares what it names, so that two that mean the same read the same. */

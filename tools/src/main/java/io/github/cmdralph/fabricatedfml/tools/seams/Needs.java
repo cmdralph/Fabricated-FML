@@ -25,8 +25,8 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 
 /**
- * Which listed methods need which to work: one that calls a method only the other's recipe adds, or that reads state the
- * other writes. State is a field the patches add to a game class, or one of the platform's that changes while the game
+ * Which listed methods need which to work: one that calls a method only the other's recipe adds, that reads state the
+ * other writes, or that takes a value out of a game field the other no longer reads there. State is a field the patches add to a game class, or one of the platform's that changes while the game
  * runs, touched by the method itself or by what it calls close by. A read and a write through the same method are no
  * dependency: such a method, a cache or a switch, serves each caller by itself.
  */
@@ -63,6 +63,9 @@ final class Needs {
 	private final Map<String, Listing.Method> listed = new HashMap<>();
 	private final Map<Field, State> states = new TreeMap<>();
 	private final Map<Listing.Method, Set<Listing.Method>> calls = new TreeMap<>();
+	/** By a field of the game's own, the hooks that no longer put a value in it, and those that no longer read it. */
+	private final Map<String, Set<Listing.Method>> emptied = new TreeMap<>();
+	private final Map<String, Set<Listing.Method>> left = new TreeMap<>();
 
 	Needs(Game game, Facts facts, Listing listing) {
 		this.game = game;
@@ -72,6 +75,11 @@ final class Needs {
 
 	/** Reads what a listed method calls and touches. */
 	void add(Listing.Method part, ClassNode owner, MethodNode method) {
+		if (part.kind() == Listing.Kind.CHANGED) {
+			GameFields.Moved moved = GameFields.of(game, owner, method);
+			moved.emptied().forEach(field -> emptied.computeIfAbsent(field, key -> new TreeSet<>()).add(part));
+			moved.left().forEach(field -> left.computeIfAbsent(field, key -> new TreeSet<>()).add(part));
+		}
 		Deque<Body> queue = new ArrayDeque<>(List.of(new Body(owner, method, part.at())));
 		Set<String> entered = new HashSet<>(List.of(part.at()));
 		for (int depth = 0; depth <= DEPTH && !queue.isEmpty(); depth++) {
@@ -225,7 +233,9 @@ final class Needs {
 	/**
 	 * What each hook relies on, for when one is left out of a launch or loaded by itself: groups of methods, of each of which
 	 * one has to be there. A method the platform adds that isn't always there, as only listed ones call it, is a group of its
-	 * own for each hook that runs it. The other groups are for state, of hooks only. Who reads a field needs one of those that write it, but each writer that is required or a
+	 * own for each hook that runs it. So is, for a hook that no longer puts a value in a field of the game's, each hook that
+	 * no longer reads it there: the game's version of that one would find nothing. The other groups are for state, of hooks
+	 * only. Who reads a field needs one of those that write it, but each writer that is required or a
 	 * constructor of the field's class by itself, as what it makes would lack the value; who turns a flag on for a while
 	 * also needs one of those that read it. Only a hook can be left out: what an added method reads and writes counts for
 	 * the hooks that call it, and for no one else.
@@ -237,6 +247,8 @@ final class Needs {
 		Map<Listing.Method, Set<Listing.Method>> runBy = runBy();
 		Map<String, Set<List<String>>> groups = new TreeMap<>();
 		owned.forEach(part -> runBy.getOrDefault(part, Set.of()).forEach(hook -> rely(groups, hook, List.of(part))));
+		emptied.forEach((field, hooks) -> hooks.forEach(hook -> left.getOrDefault(field, Set.of()).stream()
+				.filter(reader -> !reader.equals(hook)).forEach(reader -> rely(groups, hook, List.of(reader)))));
 		states.forEach((field, state) -> {
 			if (isCounter(field, state)) return;
 			Map<Listing.Method, Set<String>> readers = byHook(state.reads, runBy, (access, hook) -> true);
