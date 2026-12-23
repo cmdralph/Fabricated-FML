@@ -113,6 +113,7 @@ public final class Scenario {
 				start.getX() + LENGTH, HEIGHT + 3, start.getZ() + APART + 1)).forEach(ItemEntity::discard);
 		lane(level, start, FfmlTest.PROBE.get().defaultBlockState());
 		lane(level, start.south(APART), Blocks.STONE.defaultBlockState());
+		Push.check(level, start.south(2 * APART));
 		onProbe = drop(level, start);
 		onStone = drop(level, start.south(APART));
 	}

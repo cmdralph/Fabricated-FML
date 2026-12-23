@@ -21,7 +21,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
 
 sourceSets {
 	main {
-		java.srcDirs = ["${shared}/ffmltest/java"]
+		java.srcDirs = ["${shared}/ffmltest/java"] + ranged('ffmltest').collect { "${it}/java" }
 		resources.srcDirs = ["${shared}/ffmltest/resources"]
 	}
 	// Declares a method Minecraft lacks, for ffmlbroken_link to compile against. It goes into no jar.
