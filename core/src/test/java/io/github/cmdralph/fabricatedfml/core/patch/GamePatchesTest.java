@@ -104,6 +104,16 @@ class GamePatchesTest {
 		assertEquals(Set.of(LEVEL, "game/Mob"), patches().classes(Set.of()), "what is added is added without any hook");
 	}
 
+	/** The classes that hooks and additions bring along use the private members of the game's class they stand in. */
+	@Test
+	void theHelpersOfHooksAndOfAdditionsBelongToTheirClass() throws IOException {
+		List<String> helpers = List.of(LEVEL + "$ffml$1", LEVEL + "$ffmlhook$1");
+		GamePatches patches = new GamePatches(List.of(), name -> null, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of(LEVEL, helpers)));
+		assertEquals(Set.of(LEVEL), patches.classes(Set.of()));
+		assertEquals(helpers, TestRecipes.node(patches.patch(LEVEL, GAME.get(LEVEL), method -> false).bytes()).nestMembers);
+		assertEquals(helpers, TestRecipes.node(patches.over(GAME::get, Map.of()).read(LEVEL)).nestMembers);
+	}
+
 	@Test
 	void aClassWhoseAdditionsDontFitStaysTheGames() throws IOException {
 		byte[] other = MixinFixture.classes("package game; public class Level { public static int first() { return 7; } }").get(LEVEL);
