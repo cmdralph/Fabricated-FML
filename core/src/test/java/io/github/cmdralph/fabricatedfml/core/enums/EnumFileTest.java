@@ -93,6 +93,33 @@ class EnumFileTest {
 		assertEquals(10, parse(entry(TARGET, "BETA", "()V", "[]") + ("," + entry(TARGET, "BETA", "()V", "[]")).repeat(50)).problems().size());
 	}
 
+	private static EnumFile.Read number(String type, String value) {
+		return parse(entry(TARGET, "ALPHA_A", "(" + type + ")V", "[" + value + "]"));
+	}
+
+	@Test
+	void readsANumberWrittenAsTextWithThePlatformsRanges() {
+		for (String[] refused : new String[][] {{"B", "300"}, {"B", "1.0"}, {"S", "40000"}, {"I", "1.9"}, {"I", "3000000000"}, {"I", "1e3"}, {"J", "1.5"},
+				{"J", "9223372036854775808"}, {"F", "one"}, {"D", ""}}) {
+			EnumFile.Read read = number(refused[0], "\"" + refused[1] + "\"");
+			assertEquals(1, read.problems().size(), refused[1]);
+			assertTrue(read.problems().get(0).startsWith("Failed to load enum extension data at "), read.problems().get(0));
+		}
+		EnumFile.Read read = parse(entry(TARGET, "ALPHA_A", "(BSIJFD)V", "[\"-128\", \"+300\", \"7\", \"-5\", \"1.5\", \"NaN\"]"));
+		assertEquals(List.of(), read.problems());
+		assertEquals(new EnumEntry.Values(List.of((byte) -128, (short) 300, 7, -5L, 1.5f, Double.NaN)), read.entries().get(0).params());
+		// A number that is written as one is narrowed, as the platform's reader does.
+		assertEquals(new EnumEntry.Values(List.of((byte) 44, 1)), parse(entry(TARGET, "ALPHA_A", "(BI)V", "[300, 1.9]")).entries().get(0).params());
+	}
+
+	@Test
+	void boundsANumberWrittenAsText() {
+		for (String type : List.of("B", "S", "I", "J", "F", "D")) {
+			assertTrue(number(type, "\"" + "0".repeat(65) + "1\"").problems().get(0).contains("longer than 64 characters"), type);
+		}
+		assertEquals(List.of(), number("I", "\"" + "0".repeat(63) + "1\"").problems());
+	}
+
 	@Test
 	void takesPathsAsThePlatformDoes() {
 		assertEquals("META-INF/enums.json", EnumFile.normalize("/META-INF\\\\enums.json"));

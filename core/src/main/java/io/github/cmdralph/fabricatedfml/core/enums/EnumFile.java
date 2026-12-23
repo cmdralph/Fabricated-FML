@@ -24,6 +24,8 @@ public final class EnumFile {
 	private static final int MAX_NAME = 256;
 	private static final int MAX_DESCRIPTOR = 1024;
 	private static final int MAX_TEXT = 1024;
+	/** Of a number written as text: as long as {@link Json} lets one be that isn't. Parsing takes longer than the text is long. */
+	private static final int MAX_NUMBER = 64;
 	private static final int MAX_PROBLEMS = 10;
 
 	/** @param problems why the mod that names the file can't be loaded; its entries count only when there are none */
@@ -162,12 +164,13 @@ public final class EnumFile {
 					}
 					result.add(text.charAt(0));
 				}
-				case "B" -> result.add(number(value).byteValue());
-				case "S" -> result.add(number(value).shortValue());
-				case "I" -> result.add(number(value).intValue());
-				case "J" -> result.add(number(value).longValue());
-				case "F" -> result.add(Float.parseFloat(text(value, "parameter")));
-				case "D" -> result.add(Double.parseDouble(text(value, "parameter")));
+				// The platform narrows a number, and takes a text only where it says exactly such a number.
+				case "B" -> result.add(value instanceof BigDecimal number ? number.byteValue() : Byte.parseByte(number(value)));
+				case "S" -> result.add(value instanceof BigDecimal number ? number.shortValue() : Short.parseShort(number(value)));
+				case "I" -> result.add(value instanceof BigDecimal number ? number.intValue() : Integer.parseInt(number(value)));
+				case "J" -> result.add(value instanceof BigDecimal number ? number.longValue() : Long.parseLong(number(value)));
+				case "F" -> result.add(Float.parseFloat(number(value)));
+				case "D" -> result.add(Double.parseDouble(number(value)));
 				case "Ljava/lang/String;" -> {
 					String text = value == null ? null : text(value, "parameter");
 					if (text != null && text.length() > MAX_TEXT) throw new Unreadable("a text parameter is longer than " + MAX_TEXT + " characters");
@@ -216,8 +219,10 @@ public final class EnumFile {
 		throw new Unreadable("an entry's " + what + " is missing or no text");
 	}
 
-	private static BigDecimal number(Object value) {
-		return value instanceof BigDecimal number ? number : new BigDecimal(text(value, "parameter"));
+	private static String number(Object value) {
+		String text = text(value, "parameter");
+		if (text.length() > MAX_NUMBER) throw new Unreadable("a number is longer than " + MAX_NUMBER + " characters");
+		return text;
 	}
 
 	private static boolean isIdentifier(String text) {
