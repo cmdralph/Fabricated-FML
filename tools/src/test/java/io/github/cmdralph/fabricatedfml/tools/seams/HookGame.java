@@ -71,6 +71,30 @@ final class HookGame {
 				public class RegisterManagedEvent extends net.neoforged.bus.api.Event implements net.neoforged.fml.event.IModBusEvent {}
 				""");
 		sources.put(EVENTS + "CommandsEvent", "package net.neoforged.neoforge.event; public class CommandsEvent extends net.neoforged.bus.api.Event {}");
+		sources.put("net/neoforged/neoforge/common/StateSet", """
+				package net.neoforged.neoforge.common;
+				public class StateSet {
+					private final java.util.Set<Object> states = new java.util.HashSet<>();
+					public StateSet(Object first) { states.add(first); }
+					public int size() { return states.size(); }
+				}
+				""");
+		sources.put("net/neoforged/neoforge/common/Unasked", """
+				package net.neoforged.neoforge.common;
+				public class Unasked {
+					private final java.util.Set<Object> states = new java.util.HashSet<>();
+					public Unasked(Object first) { states.add(first); }
+					public boolean equals(Object other) { return other instanceof Unasked unasked && unasked.states.equals(states); }
+				}
+				""");
+		sources.put("net/neoforged/neoforge/common/Extender", """
+				package net.neoforged.neoforge.common;
+				public class Extender {
+					public static void extend(Object states) {
+						if (!(states instanceof StateSet)) throw new IllegalStateException();
+					}
+				}
+				""");
 		sources.put("net/neoforged/neoforge/common/Things", """
 				package net.neoforged.neoforge.common;
 				public class Things {
@@ -437,6 +461,16 @@ final class HookGame {
 					public void receive() {
 				+		%s
 				+		net.neoforged.neoforge.network.registration.Channels.receive();
+					}
+
+					public Object states() {
+				-		return new Object();
+				+		return new net.neoforged.neoforge.common.StateSet("");
+					}
+
+					public Object unasked() {
+				-		return new Object();
+				+		return new net.neoforged.neoforge.common.Unasked("");
 					}
 
 					public void tickOwn(Object ticker) {

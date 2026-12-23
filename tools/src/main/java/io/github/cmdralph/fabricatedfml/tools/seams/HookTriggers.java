@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.tools.seams;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
@@ -64,6 +66,8 @@ final class HookTriggers {
 	private final Map<String, Set<String>> below = new TreeMap<>();
 	/** The events the platform's own features listen to. */
 	private final Set<String> heard = new TreeSet<>();
+	/** The platform's classes that others of its classes tell an object by. */
+	private final Set<String> told = new HashSet<>();
 
 	HookTriggers(Game game, Facts facts, Walk walk, Names names) {
 		this.game = game;
@@ -77,8 +81,34 @@ final class HookTriggers {
 			}
 		}
 		for (String type : game.platformClasses()) {
-			if (!type.startsWith(BUS)) game.node(type).methods.forEach(this::listeners);
+			if (type.startsWith(BUS)) continue;
+			for (MethodNode method : game.node(type).methods) {
+				listeners(method);
+				tells(type, method);
+			}
 		}
+	}
+
+	/** Notes the platform's classes that a method of another tests an object for. */
+	private void tells(String owner, MethodNode method) {
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof TypeInsnNode type && type.getOpcode() == Opcodes.INSTANCEOF) {
+				told(owner, type.desc);
+			} else if (insn instanceof InvokeDynamicInsnNode tested && tested.name.equals("typeSwitch")) {
+				for (Object label : tested.bsmArgs) {
+					if (label instanceof Type type && type.getSort() == Type.OBJECT) told(owner, type.getInternalName());
+				}
+			}
+		}
+	}
+
+	private void told(String owner, String type) {
+		if (type.startsWith(Game.PLATFORM) && !outermost(type).equals(outermost(owner))) told.add(type);
+	}
+
+	private static String outermost(String type) {
+		int nested = type.indexOf('$');
+		return nested < 0 ? type : type.substring(0, nested);
 	}
 
 	/** Notes the events a method of the platform's listens to: as a listener itself, or in one it makes. */
@@ -117,7 +147,7 @@ final class HookTriggers {
 		for (HookPoint point : points) {
 			point.hits().keySet().forEach(trigger -> add(trigger, found));
 			always |= point.hits().keySet().stream().anyMatch(this::isHeard);
-			always |= isForAll(point.hook());
+			always |= isForAll(point.hook()) || isTold(point.hook());
 			attribute(point.hook(), found);
 			for (Map.Entry<Ref, Integer> reached : walk.reached(point.hook()).entrySet()) {
 				int depth = reached.getValue();
@@ -296,6 +326,14 @@ final class HookTriggers {
 		if (NETWORK.stream().anyMatch(hook.owner()::startsWith)) return true;
 		return hook.isConstructor() && hook.owner().startsWith(Game.PLATFORM)
 				&& SHOWN.stream().anyMatch(shown -> game.isBelow(hook.owner(), shown));
+	}
+
+	/**
+	 * Whether a hook makes an object that the platform tells by its class when it gets it back from the game. It counts on
+	 * every such object of the game's to be of that class, and what leads it there may name neither the class nor the hook.
+	 */
+	private boolean isTold(Ref hook) {
+		return hook.isConstructor() && told.contains(hook.owner()) && !facts.isEvent(hook.owner());
 	}
 
 	/**

@@ -51,7 +51,7 @@ class HookseamsTest {
 				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V", "make()V",
 				"makeOther()V", "use()V", "climate(Lnet/minecraft/world/level/biome/Biome;)V",
 				"climateTold(Lnet/minecraft/world/level/biome/Biome;)V", "climateAndMore(Lnet/minecraft/world/level/biome/Biome;)V", "dispatch()V",
-				"layers()V", "tickOwn(Ljava/lang/Object;)V", "guardOwn(Ljava/lang/Object;)V", "sleepOther(Ljava/lang/Object;)V", "conditional()V",
+				"layers()V", "states()Ljava/lang/Object;", "unasked()Ljava/lang/Object;", "tickOwn(Ljava/lang/Object;)V", "guardOwn(Ljava/lang/Object;)V", "sleepOther(Ljava/lang/Object;)V", "conditional()V",
 				"doze(Ljava/lang/Object;)V", "kept()Ljava/lang/Object;")) {
 			methods.put(method, "changed");
 		}
@@ -293,6 +293,13 @@ class HookseamsTest {
 		assertTrue(added("sleep(Lnet/minecraft/World;)V").contains("sleepOther"));
 		assertTrue(added(API + "common/Dozer").containsAll(List.of("doze", "sleepOther")), "with the hook whose code makes one: "
 				+ added(API + "common/Dozer"));
+	}
+
+	/** What the platform later tests an object of the game's for has to be true of all of them, whoever asks it to look. */
+	@Test
+	void alwaysLoadsWhatMakesAnObjectThatThePlatformTellsByItsClass() {
+		assertTrue(loaded().contains("states"), loaded().toString());
+		assertFalse(loaded().contains("unasked"), "only the class itself asks: " + triggersLoading("unasked"));
 	}
 
 	@Test
