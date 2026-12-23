@@ -31,6 +31,12 @@
       "net/neoforged/neoforge/capabilities/Capabilities$Item.BLOCK",
       "net/neoforged/neoforge/capabilities/Capabilities$Item.ENTITY_AUTOMATION"
     ]},
+    {"id": "underfoot", "configs": ["fabricated-fml.underfoot.mixins.json"], "triggers": [
+      "addRunningEffects(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)Z",
+      "addLandingEffects(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/entity/LivingEntity;I)Z",
+      "net/minecraft/world/level/block/state/BlockState.addRunningEffects",
+      "net/minecraft/world/level/block/state/BlockState.addLandingEffects"
+    ]},
     {"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/RenderGuiEvent$Pre",
       "net/neoforged/neoforge/client/event/RenderGuiEvent$Post",
