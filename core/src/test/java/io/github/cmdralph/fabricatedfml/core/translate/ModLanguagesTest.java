@@ -463,9 +463,10 @@ class ModLanguagesTest {
 		add("a.jar", mod("mod_a", "").text(BUNDLE, "{\"jars\": [" + entry("language", "1.0", "[1,2)") + "]}").bytes("META-INF/jars/language.jar", old));
 		add("b.jar", mod("mod_b", "").text(BUNDLE, "{\"jars\": [" + entry("language", "2.0", "[2,)") + "]}").bytes("META-INF/jars/language.jar", current));
 		assertEquals(List.of("kotlin 2 from b.jar > language.jar"), languages());
-		assertEquals(List.of("current"), classPath(all(), new HashMap<>()));
-		assertTrue(discovery.warnings(all()).stream().anyMatch(warning -> warning.startsWith("a.jar > language.jar asks for lib:language")),
-				discovery.warnings(all()).toString());
+		Map<Candidate, String> broken = new HashMap<>();
+		assertEquals(List.of("current"), classPath(all(), broken));
+		assertEquals(List.of("mod_a"), broken.keySet().stream().map(one -> one.file().first().id()).toList());
+		assertTrue(broken.values().iterator().next().startsWith("a.jar > language.jar asks for lib:language"), broken.toString());
 	}
 
 	// What a mod bundles goes with it, its language too; what a language jar that is no mod bundles is always there.

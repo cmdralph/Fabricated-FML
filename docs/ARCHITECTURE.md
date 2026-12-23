@@ -63,7 +63,8 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   loaded, or is no `IModLanguageLoader`, is left out with a reason, so that only mods written in it are.
 - Which languages there are depends on the mods that load, and is settled with them: what a mod bundles goes with it, so a
   mod that is turned off or left out has no say in a language's or a library's version. What a jar that is no mod bundles is
-  always there.
+  always there. Of the bundled copies of one library one is used, chosen as for any other, whether or not a copy brings a
+  language: a copy that isn't used brings none, and a mod that asks for another version is turned off.
 - Before the language's jar goes a jar of the classes that call module layers, redirected as the runtime library's are
   (`LanguageOverlay`, the `redirects` in `platform.json`). The redirects name methods of the JDK only, and apply to every
   language.

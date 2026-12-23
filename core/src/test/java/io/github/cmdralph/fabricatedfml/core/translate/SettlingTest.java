@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadMXBean;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -18,6 +19,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -246,6 +249,61 @@ class SettlingTest {
 			assertEquals(List.of("lib", "user"), loaded(outcome).stream().sorted().toList(), order.toString());
 			assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
 		}
+	}
+
+	/** Of two copies of one library one is used, chosen as of any other, whether or not it brings a language. */
+	@Test
+	void ofTwoCopiesOfALibraryOneIsUsedWhetherItBringsALanguageOrNot() throws Exception {
+		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", language("1")));
+		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[2,)", stdlib("2")));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals("user needs the language loader kotlin, which is not available: a.jar > inner.jar brings it, "
+				+ "but another copy of its library is used", disabled(outcome).get("user"));
+		assertEquals(List.of("2"), versions(outcome));
+	}
+
+	@Test
+	void aCopyWithALanguageIsUsedInPlaceOfAnOlderOneWithout() throws Exception {
+		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", stdlib("1")));
+		add("b", bundling(TranslationFixture.mod("mod_b", "modLoader = \"kotlin\""), "k", "2", "[2,)", language("2")));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(1, outcome.libraries().size());
+		assertEquals(discovery.languages(outcome.resolution().loaded()).get(0).jar(), outcome.libraries().get(0).path());
+	}
+
+	@Test
+	void whatAsksForAnOlderCopyWithALanguageIsOutLikeAnyOther() throws Exception {
+		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,2)", language("1")));
+		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[2,)", stdlib("2")));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("mod_b"), loaded(outcome));
+		assertTrue(disabled(outcome).get("mod_a").startsWith("a.jar > inner.jar asks for lib:k 1 or later, before 2"),
+				disabled(outcome).get("mod_a"));
+		assertEquals(List.of(), warnings(outcome));
+	}
+
+	/** A newer copy without a language keeps the older one's away only while its mod loads. */
+	@Test
+	void aLeftOutModsCopyKeepsNoLanguageAway() throws Exception {
+		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", language("1")));
+		add("b", bundling(TranslationFixture.mod("mod_b", "[[dependencies.mod_b]]\nmodId = \"gone\"\n"), "k", "2", "[2,)", stdlib("2")));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		assertEquals(List.of("mod_a", "user"), loaded(settle()).stream().sorted().toList());
+	}
+
+	/** Which version of the test's library each of the jars for the class path is. */
+	private static List<String> versions(Settling.Outcome outcome) throws IOException {
+		List<String> versions = new ArrayList<>();
+		for (Discovery.Library library : outcome.libraries()) {
+			try (ZipFile zip = new ZipFile(library.path().toFile())) {
+				ZipEntry entry = zip.getEntry("is/stdlib");
+				versions.add(entry == null ? "a language" : new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8));
+			}
+		}
+		return versions;
 	}
 
 	@Test

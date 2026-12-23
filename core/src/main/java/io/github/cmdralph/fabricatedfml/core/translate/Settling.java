@@ -59,7 +59,7 @@ public final class Settling {
 	private final Set<Candidate> suspects = new HashSet<>();
 	/** Of all jars, so that what is better stays so whichever of them are looked at: each step leads to something better. */
 	private final Releases releases;
-	/** Those that bundle a mod language, which is only there when they load. */
+	/** Those on whose copy of a library it depends which mod languages are there. */
 	private final Set<Candidate> offering;
 	private Translation translation;
 

@@ -221,8 +221,8 @@ final class JarScan {
 						}
 					}
 					NestedJars.Found<Discovery.Library> found = new NestedJars.Found<>(jar, name, outermost, new Discovery.Library(stored, parent));
-					if (provided.isEmpty()) bundled.add(found);
-					else offer(inner, provided, stored, name, found);
+					bundled.add(found);
+					if (!provided.isEmpty()) offer(inner, provided, stored, name, found);
 					if (reason != null) reason = "its bundled jar " + name.substring(name.lastIndexOf(" > ") + 3) + " can't be used: " + reason;
 					if (reason != null && parent == null) {
 						if (libraryProblem == null) libraryProblem = reason;

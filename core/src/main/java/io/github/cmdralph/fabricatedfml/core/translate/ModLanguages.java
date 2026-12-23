@@ -285,21 +285,17 @@ final class ModLanguages {
 	}
 
 	/**
-	 * Of the offers of each name, the newest; of equally new ones, one in the mods folder. Of the copies of one library that
-	 * jars bundle, only the one that would be on the class path counts.
+	 * Of the offers of each name, the newest; of equally new ones, one in the mods folder.
 	 *
 	 * <p>A jar is on the class path as a whole. So one of which a language is replaced by another jar's isn't used at all:
 	 * its class might be the one that runs, though the other's was checked.
 	 *
+	 * @param offers  those of jars in the mods folder and of the copies of bundled libraries that are used
 	 * @param builtIn the names the platform has itself, which no jar replaces
 	 */
 	static Choice choose(List<Offer> offers, Set<String> builtIn) {
 		List<String> warnings = new ArrayList<>();
-		NestedJars.Selection<Discovery.Library> copies = NestedJars.select(offers.stream().map(Offer::bundled).filter(one -> one != null).distinct().toList());
-		copies.unmet().forEach(unmet -> warnings.add(unmet.reason()));
-		Set<Path> used = copies.chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
 		List<Discovery.Language> left = new ArrayList<>(offers.stream()
-				.filter(offer -> offer.bundled() == null || used.contains(offer.language().jar()))
 				.sorted(Comparator.<Offer, Boolean>comparing(offer -> offer.bundled() != null).thenComparing(offer -> offer.language().source())
 						.thenComparing(offer -> offer.language().jar()))
 				.map(Offer::language)

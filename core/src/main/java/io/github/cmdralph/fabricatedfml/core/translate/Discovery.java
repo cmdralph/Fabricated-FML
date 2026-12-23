@@ -322,9 +322,16 @@ public final class Discovery {
 		return overlays.get(jar);
 	}
 
-	/** The mods that bundle a mod language, which is only there when they load. */
+	/** The mods that bundle a copy of a library of which some copy brings a mod language: which are there depends on them. */
 	Set<Candidate> offering() {
-		return languages.stream().map(ModLanguages.Offer::parent).filter(Objects::nonNull).collect(Collectors.toSet());
+		Set<String> bringing = languages.stream().map(ModLanguages.Offer::bundled).filter(Objects::nonNull).map(Discovery::library)
+				.collect(Collectors.toSet());
+		return bundled.stream().filter(found -> bringing.contains(library(found))).map(found -> found.handle().parent()).filter(Objects::nonNull)
+				.collect(Collectors.toSet());
+	}
+
+	private static String library(NestedJars.Found<Library> found) {
+		return found.jar().group() + ":" + found.jar().artifact();
 	}
 
 	/** The mod languages that are there beside these mods, one of each name: what mods that don't load bring doesn't count. */
@@ -342,11 +349,13 @@ public final class Discovery {
 	/** Why a language that a jar brings isn't there beside these mods, by its name. */
 	Map<String, String> missing(Collection<Candidate> there) {
 		Set<Candidate> mods = Set.copyOf(there);
+		Set<Path> copies = copies(there);
 		Map<String, String> missing = new TreeMap<>(choice(there).missing());
 		languages.stream().sorted(Comparator.comparing(offer -> offer.language().source())).forEach(offer -> {
 			String problem = unlinkable.get(Part.of(offer));
 			String why = problem != null ? "it can't be used: " + problem
-					: offer.parent() != null && !mods.contains(offer.parent()) ? "only with a mod that isn't loaded" : null;
+					: offer.parent() != null && !mods.contains(offer.parent()) ? "only with a mod that isn't loaded"
+					: offer.bundled() != null && !copies.contains(offer.language().jar()) ? "another copy of its library is used" : null;
 			if (why != null) missing.putIfAbsent(offer.language().name(), offer.language().source() + " brings it, but " + why);
 		});
 		return missing;
@@ -370,13 +379,22 @@ public final class Discovery {
 	}
 
 	private ModLanguages.Choice choice(Collection<Candidate> loaded) {
-		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(Part.of(offer))).toList(), platform.loaders().keySet());
+		Set<Path> copies = copies(loaded);
+		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(Part.of(offer)))
+				.filter(offer -> offer.bundled() == null || copies.contains(offer.language().jar())).toList(), platform.loaders().keySet());
 	}
 
+	/** The bundled jars that are used beside these mods. */
+	private Set<Path> copies(Collection<Candidate> loaded) {
+		return select(loaded).chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
+	}
+
+	/** Of each library that is bundled beside these mods the copy to use. One whose mod languages can't be used doesn't count. */
 	private NestedJars.Selection<Library> select(Collection<Candidate> loaded) {
 		Set<Candidate> mods = Set.copyOf(loaded);
 		return NestedJars.select(bundled.stream()
-				.filter(found -> found.handle().parent() == null || mods.contains(found.handle().parent())).toList());
+				.filter(found -> found.handle().parent() == null || mods.contains(found.handle().parent()))
+				.filter(found -> !unlinkable.containsKey(new Part(found.owner(), found.handle().path()))).toList());
 	}
 
 	/**
@@ -393,6 +411,9 @@ public final class Discovery {
 		});
 		Set<Path> seen = new HashSet<>();
 		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.stream()).map(path -> new Library(path, null));
-		return Stream.concat(own, selection.chosen().stream().map(NestedJars.Found::handle)).filter(library -> seen.add(library.path())).toList();
+		// A language's jar is only there as one that is chosen.
+		Set<Path> ofLanguages = languages.stream().map(offer -> offer.language().jar()).collect(Collectors.toSet());
+		Stream<Library> others = selection.chosen().stream().map(NestedJars.Found::handle).filter(library -> !ofLanguages.contains(library.path()));
+		return Stream.concat(own, others).filter(library -> seen.add(library.path())).toList();
 	}
 }
