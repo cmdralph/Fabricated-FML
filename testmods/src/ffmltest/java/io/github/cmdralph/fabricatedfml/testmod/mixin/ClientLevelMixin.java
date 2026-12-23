@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.testmod.mixin;
 import io.github.cmdralph.fabricatedfml.testmod.Builders;
 import io.github.cmdralph.fabricatedfml.testmod.ButtonCheck;
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
+import io.github.cmdralph.fabricatedfml.testmod.CommandCheck;
 import io.github.cmdralph.fabricatedfml.testmod.HudCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
@@ -46,6 +47,7 @@ abstract class ClientLevelMixin {
 			Checks.tags(level);
 			KeyCheck.check(level);
 			ButtonCheck.check(level);
+			CommandCheck.check(level);
 			SpriteCheck.pixel(level);
 			StandaloneCheck.check(level);
 			TintCheck.check(level);

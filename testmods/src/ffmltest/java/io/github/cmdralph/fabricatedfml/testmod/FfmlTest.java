@@ -51,6 +51,7 @@ public final class FfmlTest {
 		DrownCheck.register(modBus);
 		if (FMLEnvironment.getDist().isClient()) {
 			KeyCheck.register(modBus);
+			CommandCheck.register();
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
 			SectionCheck.register();
