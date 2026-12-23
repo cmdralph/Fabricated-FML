@@ -10,11 +10,12 @@ import java.util.Map;
  * @param runtime    the runtime library's own jar
  * @param mods       the original jars of the mods to load, in load order
  * @param fabricMods the installed Fabric mods, id to version, written as the platform does
+ * @param packs      the ids of Fabric mods whose resources each replace those of the ones before: the runtime library's, then the mods'
  * @param languages  the mod languages the jars bring, one for each name
  * @param enumPlan   the constants to add to enums, as {@code EnumPlan} writes them
  */
 public record LaunchState(boolean client, Path gameDir, String minecraft, String platformVersion, Path runtime, List<Path> mods,
-		Map<String, String> fabricMods, List<Language> languages, String enumPlan) {
+		Map<String, String> fabricMods, List<String> packs, List<Language> languages, String enumPlan) {
 	private static volatile LaunchState current;
 
 	/** @param provider the class that is the language, with the name and version that were read from it */
@@ -24,6 +25,7 @@ public record LaunchState(boolean client, Path gameDir, String minecraft, String
 	public LaunchState {
 		mods = List.copyOf(mods);
 		fabricMods = Map.copyOf(fabricMods);
+		packs = List.copyOf(packs);
 		languages = List.copyOf(languages);
 	}
 

@@ -17,3 +17,10 @@ versionRange="[${neoforge},)"
 modId="minecraft"
 type="required"
 versionRange="[${minecraft}]"
+
+# Its resources replace that mod's, though its id comes first.
+[[dependencies.ffmlin_lang]]
+modId="ffmlplain"
+type="required"
+versionRange="[1,)"
+ordering="AFTER"

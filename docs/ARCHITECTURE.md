@@ -44,7 +44,7 @@ Added only when a NeoForge mod is there. It holds NeoForge's published classes, 
 - **mixins of ours**, for what the generated code can't do beside Fabric API.
 
 Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. It orders the packs of mods by their ids,
-so the metadata of each translated mod names the one before it in NeoForge's order (`ResourceOrder`). NeoForge's events are fired from its
+so a mixin of ours puts those of NeoForge's mods in the order the mods load in (`ModPacks`). NeoForge's events are fired from its
 callbacks. Where both give a class of the game the same default method, Java refuses to call either, so a mixin of ours names one.
 The build stops at a clash that none settles (`DefaultClashes`).
 
