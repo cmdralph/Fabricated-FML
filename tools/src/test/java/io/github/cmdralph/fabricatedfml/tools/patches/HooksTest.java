@@ -123,6 +123,35 @@ class HooksTest {
 		assertEquals(11, built.call("net/minecraft/Lambdas", "run", 1));
 	}
 
+	/** The platform's compiler may number a method's lambdas in another order than the game's: the game lacks those names only. */
+	@Test
+	void aLambdaThatOnlyHasAnotherNameIsNothingTheGameLacks() throws Exception {
+		Built built = built().add("net/minecraft/Renumbered", """
+				package net.minecraft;
+				public class Renumbered {
+					public static int plain(int a) {
+				-		java.util.function.IntSupplier one = () -> a;
+				-		java.util.function.IntSupplier two = () -> 2;
+				+		java.util.function.IntSupplier two = () -> 2;
+				+		java.util.function.IntSupplier one = () -> a;
+						return one.getAsInt() + two.getAsInt();
+					}
+					public static int needing(int a) {
+						java.util.function.IntSupplier supplier = () -> {
+				-			return a;
+				+			return net.neoforged.Hook.twice(a);
+						};
+						return supplier.getAsInt();
+					}
+				}
+				""").unpatched("net/minecraft/Renumbered").generate(folder);
+
+		assertEquals(List.of("needing(I)I changed"), built.listed("net/minecraft/Renumbered"));
+		assertEquals(List.of(), built.leftOut());
+		assertEquals(6, built.call("net/minecraft/Renumbered", "plain", 4));
+		assertEquals(8, built.call("net/minecraft/Renumbered", "needing", 4));
+	}
+
 	@Test
 	void methodsOnlyThePlatformHasAreAddedUnlessTheMembersBringThem() throws Exception {
 		Built built = built().add("net/minecraft/Base", """

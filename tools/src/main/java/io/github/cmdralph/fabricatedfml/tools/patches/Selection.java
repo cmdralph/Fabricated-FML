@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
@@ -163,9 +164,15 @@ final class Selection {
 		return numbers;
 	}
 
-	/** Whether code names something the game doesn't have. */
+	/**
+	 * Whether a method and its lambdas name something the game doesn't have. A lambda's own name doesn't count: the two
+	 * compilers name them differently, and what is in its body is looked at here as well.
+	 */
 	private boolean lacks(List<MethodNode> code) {
-		return code.stream().flatMap(method -> References.of(method).stream()).anyMatch(this::lacks);
+		Set<String> lambdas = code.stream().skip(1).map(lambda -> lambda.name + lambda.desc).collect(Collectors.toSet());
+		return code.stream().flatMap(method -> References.of(method).stream())
+				.filter(reference -> !reference.owner().equals(platform.name) || !lambdas.contains(reference.name() + reference.desc()))
+				.anyMatch(this::lacks);
 	}
 
 	private boolean lacks(References.Reference reference) {
