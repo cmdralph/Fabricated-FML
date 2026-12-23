@@ -37,6 +37,12 @@
       "net/minecraft/world/level/block/state/BlockState.addRunningEffects",
       "net/minecraft/world/level/block/state/BlockState.addLandingEffects"
     ]},
+    {"id": "standalone-models", "configs": ["fabricated-fml.standalone.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/ModelEvent$RegisterStandalone",
+      "net/neoforged/neoforge/client/model/standalone/StandaloneModelKey",
+      "net/minecraft/client/resources/model/ModelManager.getStandaloneModel",
+      "net/minecraft/client/resources/model/ModelManager.getModelBakery"
+    ]},
     {"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/RenderGuiEvent$Pre",
       "net/neoforged/neoforge/client/event/RenderGuiEvent$Post",

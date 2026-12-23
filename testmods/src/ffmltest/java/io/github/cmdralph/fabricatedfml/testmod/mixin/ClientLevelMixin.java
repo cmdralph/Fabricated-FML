@@ -5,6 +5,7 @@ import io.github.cmdralph.fabricatedfml.testmod.Checks;
 import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
 import io.github.cmdralph.fabricatedfml.testmod.PayloadCheckClient;
 import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
+import io.github.cmdralph.fabricatedfml.testmod.StandaloneCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
@@ -41,6 +42,7 @@ abstract class ClientLevelMixin {
 			Checks.tags(level);
 			KeyCheck.check(level);
 			SpriteCheck.pixel(level);
+			StandaloneCheck.check(level);
 		}
 		JoinCheck.clientTick();
 		PayloadCheckClient.tick(level);
