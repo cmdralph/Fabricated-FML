@@ -109,16 +109,27 @@
    "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "beyond-storage-config",
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "1.4.0-26.2.0-neoforge"
  },
  "c2me-neoforge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "c2me-neoforge-random"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "c2me-neoforge-command",
+    "c2me-neoforge-storage"
+   ],
+   "result": "passed"
   },
   "version": "0.4.2-alpha.0.101+26.2"
  },
@@ -157,10 +168,16 @@
  },
  "coroutil": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "coroutil-config"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "coroutil-command"
+   ],
+   "result": "passed"
   },
   "version": "26.2-1.3.8"
  },
@@ -343,10 +360,16 @@
  },
  "kotlin-for-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-for-forge-mod-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-for-forge-mod-server"
+   ],
+   "result": "passed"
   },
   "version": "6.6.0"
  },
@@ -361,10 +384,17 @@
  },
  "krypton-fnp": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "krypton-fnp-natives-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "krypton-fnp-natives-server",
+    "krypton-fnp-command"
+   ],
+   "result": "passed"
   },
   "version": "26.3.2-26.2"
  },
@@ -400,7 +430,10 @@
  },
  "mafglib": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "mafglib-language"
+   ],
+   "result": "passed"
   },
   "server": {
    "result": "failed",
@@ -642,7 +675,10 @@
  },
  "visuality-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "visuality-config"
+   ],
+   "result": "passed"
   },
   "server": {
    "result": "unchecked"

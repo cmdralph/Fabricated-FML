@@ -141,10 +141,17 @@
  },
  "c2me-neoforge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "c2me-neoforge-random"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "c2me-neoforge-command",
+    "c2me-neoforge-storage"
+   ],
+   "result": "passed"
   },
   "version": "0.4.2-alpha.0.110+26.3"
  },
@@ -257,10 +264,16 @@
  },
  "friends-and-foes-flowery-mooblooms-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "flowerymooblooms-variants-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "flowerymooblooms-variants-server"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-3.0.4+mc26.3"
  },
@@ -341,10 +354,16 @@
  },
  "kotlin-for-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-for-forge-mod-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-for-forge-mod-server"
+   ],
+   "result": "passed"
   },
   "version": "6.6.0"
  },
@@ -582,7 +601,12 @@
    "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "simple-backups-done",
+    "simple-backups-archive",
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3.2"
  },
@@ -670,7 +694,10 @@
  },
  "visuality-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "visuality-config"
+   ],
+   "result": "passed"
   },
   "server": {
    "result": "unchecked"
