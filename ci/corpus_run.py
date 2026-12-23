@@ -45,7 +45,8 @@ TOML_MOD_ID = re.compile(r"""\s*modId\s*=\s*["']([^"']+)["']""")
 # What a probe writes that doesn't show a mod to have added anything.
 NOT_CONTENT = ("side", "errors", "tried", "commands")
 # What a row of ci/corpus-checks.tsv can need of its run, as words name=value in its column "needs".
-NEEDS = ("look", "option", "language")
+NEEDS = ("look", "option", "setting", "language")
+SETTING = re.compile(r"([\w.-]+\.toml):(\w+=.+)")
 MOD_LOADER = re.compile(rb"""(?m)^modLoader[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*')""")
 
 
@@ -281,7 +282,7 @@ def needs(rows):
     for row in rows:
         for word in row.get("needs", "").split():
             name, _, value = word.partition("=")
-            if name not in asked or not value:
+            if name not in asked or not value or name == "setting" and not SETTING.fullmatch(value):
                 raise ValueError("%s needs %r, which no run can give" % (row["id"], word))
             asked[name].append(value)
     return asked
@@ -295,6 +296,15 @@ def set_options(directory, wanted):
     keys = {line.partition(":")[0] for line in wanted}
     with open(path, "w") as f:
         f.write("\n".join([line for line in lines if line.partition(":")[0] not in keys] + wanted) + "\n")
+
+
+def add_settings(directory, wanted):
+    """Puts file:key=value lines into the platform's settings, which fill in the rest themselves."""
+    os.makedirs(os.path.join(directory, "config"), exist_ok=True)
+    for one in wanted:
+        name, line = SETTING.fullmatch(one).groups()
+        with open(os.path.join(directory, "config", name), "a") as f:
+            f.write(line + "\n")
 
 
 def speak(directory, language):
@@ -331,6 +341,8 @@ def run_side(minecraft, item, pinned, side, rows, options):
     smoke.prepare(directory, minecraft, run, options)
     if asked["option"] and side == "client":
         set_options(directory, asked["option"])
+    if asked["setting"]:
+        add_settings(directory, asked["setting"])
     for language in asked["language"][:1]:
         speak(directory, language)
     if compared and side == "server":

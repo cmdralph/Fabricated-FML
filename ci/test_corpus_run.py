@@ -463,6 +463,16 @@ class ProbeRunTest(unittest.TestCase):
             self.assertEqual("renderDistance:4\nonboardAccessibility:true\nmaxFps:30\n", f.read())
         self.assertEqual(corpus_run.OURS + " harness", ran["mods"])
 
+    def test_a_check_can_need_a_setting_of_the_platform(self):
+        for on in ("fabric", "platform"):
+            ran = self.needing("setting=one.toml:shown=false setting=one.toml:count=3 setting=two.toml:a=1", on=on)
+            for name, text in (("one.toml", "shown=false\ncount=3\n"), ("two.toml", "a=1\n")):
+                with open(os.path.join(ran["directory"], "config", name)) as f:
+                    self.assertEqual(text, f.read())
+        for word in ("setting=one.toml", "setting=:a=1", "setting=../one.toml:a=1", "setting=one.toml:a"):
+            with self.assertRaisesRegex(ValueError, "one-block"):
+                corpus_run.needs([dict(CHECK, needs=word)])
+
     def test_a_check_can_need_the_probe_in_another_mod_language(self):
         jar = {"META-INF/neoforge.mods.toml": 'modLoader="javafml"\nloaderVersion="[1,)"\n', "a.class": "bytes"}
         for on in ("fabric", "platform"):
@@ -486,7 +496,7 @@ class ProbeRunTest(unittest.TestCase):
         for word in ("lok=title", "look", "look="):
             with self.assertRaisesRegex(ValueError, "one-block"):
                 corpus_run.needs([dict(CHECK, needs=word)])
-        self.assertEqual({"look": [], "option": [], "language": []}, corpus_run.needs([CHECK]))
+        self.assertEqual({"look": [], "option": [], "setting": [], "language": []}, corpus_run.needs([CHECK]))
 
     def test_every_check_of_the_corpus_is_one_that_can_run(self):
         rows = check_log.table("corpus-checks.tsv")

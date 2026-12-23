@@ -11,6 +11,7 @@
 #     when they tick. title: the widgets of a title screen. tooltips: what a few foods' tooltips say, by translation key.
 #     create-world: the world creation screen is opened. rain: how hard it rains on a client low down and above the clouds.
 #   option=<key>:<value>: a line of the client's options.txt, in place of what runs have otherwise.
+#   setting=<file>:<key>=<value>: a line of a file in the config folder, as the platform writes its own settings.
 #   language=<loader>: the probe mod comes along, to be loaded by this mod language instead of javafml. Its constructor
 #     logs "PROBE container <class>"; its findings are compared with nothing.
 id	mod	versions	side	commands	file	pattern	description	needs
@@ -24,6 +25,7 @@ coroutil-config	coroutil	26.2	client		config/CoroUtil/General.toml	^\s*\w+ = 	it
 defaultworldtype-presets	defaultworldtype	26.4.1	client		config/defaultworldtype/world-presets.txt	possible world-presets found:	a world creation screen made it list the world types into its file	look=create-world
 disable-accessibility-screen-join	disable-accessibility-screen	26.4.1	client		out	HARNESS joined a world|PROBE done	a first start, with the accessibility screen still to come, goes straight into the world	option=onboardAccessibility:true
 fallingleavesforge-particles	fallingleavesforge	26.1.2,26.2,26.3	client		out	PROBE look leaves particles: .*de\.cheaterpaul\.fallingleaves\.	leaves that tick let its own leaf particles fall	look=leaves
+fantasy-furniture-warning	fantasy-furniture	26.2,26.3	client		out	fantasyfurniture\.loading_issue\.missing_furniture_sets	it warns that no furniture set is installed; the screen that says so waits for a click, so it stays closed	setting=neoforge-client.toml:showLoadWarnings=false
 flowerymooblooms-variants-server	friends-and-foes-flowery-mooblooms-forge	26.3	server		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (server)
 flowerymooblooms-variants-client	friends-and-foes-flowery-mooblooms-forge	26.3	client		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (client)
 foodeffecttooltips-golden-apple	foodeffecttooltips	26.4.1	client		out	PROBE look tooltip minecraft:golden_apple: .*foodeffecttooltips\.food\.whenEaten	a golden apple's tooltip lists what eating it does	look=tooltips
