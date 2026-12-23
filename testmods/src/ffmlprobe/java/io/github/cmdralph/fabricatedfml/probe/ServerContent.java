@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -64,21 +65,23 @@ final class ServerContent {
 		lookups.forEach((id, lookup) -> findings.guard("registry " + id, () -> registry(id, lookup)));
 	}
 
-	/** A mod's tags with all they hold, and of the game's tags what mods have put into them. */
+	/** A mod's tags with all they hold but Fabric API's additions, and of the game's tags what mods have put into them. */
 	private <T> void registry(Identifier id, HolderLookup.RegistryLookup<T> lookup) {
 		List<String> ids = lookup.listElementIds().map(ResourceKey::identifier).filter(Findings::wanted)
 				.map(Identifier::toString).sorted().toList();
 		if (!ids.isEmpty() || Findings.wanted(id)) {
 			findings.section("registries").put(id.toString(), ids);
 		}
+		FabricTags fabric = FabricTags.of(server.getResourceManager(), lookup);
 		lookup.listTags().forEach(tag -> {
 			Identifier name = tag.key().location();
 			boolean own = Findings.wanted(name);
 			if (!own && !name.getNamespace().equals("minecraft")) {
 				return;
 			}
+			Set<Identifier> added = fabric.addedTo(name);
 			List<String> members = tag.stream().flatMap(holder -> holder.unwrapKey().stream()).map(ResourceKey::identifier)
-					.filter(member -> own || Findings.wanted(member)).map(Identifier::toString).sorted().toList();
+					.filter(member -> (own || Findings.wanted(member)) && !added.contains(member)).map(Identifier::toString).sorted().toList();
 			if (own || !members.isEmpty()) {
 				findings.section("tags").put(id + " #" + name, members);
 			}
