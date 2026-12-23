@@ -2,9 +2,11 @@ package io.github.cmdralph.fabricatedfml.core.enums;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.objectweb.asm.ClassReader;
@@ -36,8 +38,16 @@ public final class EnumChecks {
 	private record Target(EnumInfo about, ClassNode declared) {
 	}
 
-	/** @param broken is told why a mod with these entries can't be loaded */
+	/**
+	 * @param entries those of the mods of one jar in the mods folder
+	 * @param broken  is told why they can't be loaded
+	 */
 	public void check(List<EnumEntry> entries, Consumer<String> broken) {
+		Set<String> names = new HashSet<>();
+		entries.stream().sorted().forEach(entry -> {
+			if (names.add(entry.target() + " " + entry.name())) return;
+			broken.accept(duplicate(entry, entry));
+		});
 		Map<String, List<EnumEntry>> byTarget = new LinkedHashMap<>();
 		entries.forEach(entry -> byTarget.computeIfAbsent(entry.target(), target -> new ArrayList<>()).add(entry));
 		byTarget.forEach((name, some) -> {
@@ -72,6 +82,13 @@ public final class EnumChecks {
 		} catch (RuntimeException e) {
 			broken.accept("its enum " + name.replace('/', '.') + " can't be extended: " + e.getMessage());
 		}
+	}
+
+	/** FML's message, naming the two mods in the order their entries are added in. */
+	private static String duplicate(EnumEntry one, EnumEntry other) {
+		boolean isFirst = one.compareTo(other) <= 0;
+		return "Found duplicate field " + one.name() + " for enum " + one.target() + ", provided by mods " + (isFirst ? one : other).mod() + " and "
+				+ (isFirst ? other : one).mod();
 	}
 
 	private void check(EnumEntry entry, Target target, Consumer<String> broken) {
@@ -150,9 +167,7 @@ public final class EnumChecks {
 			for (EnumEntry entry : entries) {
 				Map.Entry<K, EnumEntry> first = names.putIfAbsent(entry.target() + " " + entry.name(), Map.entry(mod, entry));
 				if (first != null && !first.getKey().equals(mod)) {
-					EnumEntry other = first.getValue();
-					String reason = "Found duplicate field " + entry.name() + " for enum " + entry.target() + ", provided by mods "
-							+ (entry.compareTo(other) < 0 ? entry.mod() + " and " + other.mod() : other.mod() + " and " + entry.mod());
+					String reason = duplicate(entry, first.getValue());
 					clashes.put(first.getKey(), reason);
 					clashes.put(mod, reason);
 				}

@@ -33,7 +33,6 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
-import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
@@ -74,7 +73,7 @@ final class ModScan {
 			unsupported.forEach((file, reason) -> {
 				if (archive.contains(file)) facts.unsupported().add(reason);
 			});
-			metadata(archive, jar, source, facts);
+			metadata(archive, jar, source);
 			for (String entry : archive.classEntryNames()) {
 				try {
 					read(archive.read(entry), facts);
@@ -129,13 +128,12 @@ final class ModScan {
 		}
 	}
 
-	/** What the jar's mods.toml asks for that this build doesn't do, read as core reads it. */
-	private void metadata(SafeArchive archive, Path jar, String source, ModFacts facts) throws ArchiveException {
+	/** Reads the jar's mods.toml as core does, to name the jars whose description it won't take. */
+	private void metadata(SafeArchive archive, Path jar, String source) throws ArchiveException {
 		byte[] toml = archive.read(ModsTomlParser.NEOFORGE_PATH, ModsTomlParser.MAX_LENGTH);
 		if (toml == null) return;
 		try {
-			var file = ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
-			if (file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) facts.unsupported().add(Discovery.ADDS_ENUM_VALUES);
+			ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
 		} catch (MetadataException e) {
 			// The rest of the jar is still read.
 			skip(source, jar, e.getMessage());

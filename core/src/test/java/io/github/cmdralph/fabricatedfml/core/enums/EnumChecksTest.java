@@ -48,10 +48,17 @@ class EnumChecksTest {
 
 	@Test
 	void takesWhatThePlatformWouldTake() {
-		assertEquals(List.of(), problems(constants("alpha", COLOUR, "ALPHA_A", TEXT_NUMBER, "a", 1),
-				fromField(COLOUR, TEXT_NUMBER, SOURCES, "COLOUR"), fromMethod(SOURCES, "colour"),
+		assertEquals(List.of(), problems(constants("alpha", COLOUR, "ALPHA_B", TEXT_NUMBER, "a", 1),
 				constants("alpha", SLOT, "ALPHA_S", "(ILjava/lang/String;)V", -1, "alpha:s"),
 				constants("alpha", GAME, "ALPHA_K", TEXT_NUMBER, "alpha:k", 3)));
+		assertEquals(List.of(), problems(fromField(COLOUR, TEXT_NUMBER, SOURCES, "COLOUR")));
+		assertEquals(List.of(), problems(fromMethod(SOURCES, "colour")));
+	}
+
+	@Test
+	void refusesOneNameTwiceInOneJar() {
+		assertEquals(List.of("Found duplicate field ALPHA_A for enum " + COLOUR + ", provided by mods alpha and alpha"),
+				problems(fromMethod(SOURCES, "colour"), fromMethod(SOURCES, "colour")));
 	}
 
 	@Test

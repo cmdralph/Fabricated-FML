@@ -17,6 +17,8 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import io.github.cmdralph.fabricatedfml.core.config.Config;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumChecks;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
@@ -284,7 +286,21 @@ public final class Settling {
 			}
 		}
 		if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));
+		if (broken.isEmpty()) leaveOutEnumClashes(loading);
 		return new Outcome(resolution, result, libraries, ids);
+	}
+
+	/**
+	 * Mods that add one constant to one enum stop the platform, so neither is tried beside the other again: each of them would
+	 * be fine alone.
+	 */
+	private void leaveOutEnumClashes(List<ModJar> loading) {
+		Map<ModJar, List<EnumEntry>> added = new LinkedHashMap<>();
+		loading.forEach(mod -> added.put(mod, discovery.enumEntries(mod.candidate())));
+		Map<ModJar, String> clashes = EnumChecks.clashes(added);
+		if (!clashes.isEmpty()) {
+			throw new Changed(clashes.entrySet().stream().map(one -> Translated.clashing(one.getKey(), one.getValue())).toList());
+		}
 	}
 
 	private static String reason(Translated one) {

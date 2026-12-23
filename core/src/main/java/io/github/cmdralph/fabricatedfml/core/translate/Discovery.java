@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
@@ -24,6 +25,8 @@ import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
@@ -33,8 +36,6 @@ import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
 /** Finds the platform's mods among jars, and what they bundle. Reads bytes only, each jar behind {@link SafeArchive}. */
 public final class Discovery {
-	/** Why a mod with enum extensions is left out. */
-	public static final String ADDS_ENUM_VALUES = "it adds values to enums, which isn't supported yet";
 	private static final String FABRIC_METADATA = "fabric.mod.json";
 	private static final String MANIFEST = "META-INF/MANIFEST.MF";
 	private static final int MAX_DEPTH = 8;
@@ -70,6 +71,7 @@ public final class Discovery {
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
 	private final List<NestedJars.Found<Library>> bundled = new ArrayList<>();
+	private final Map<Candidate, List<EnumEntry>> enums = new HashMap<>();
 	/** Of the jar that is being looked into: the name of the one in the mods folder. */
 	private String outermost;
 	private int entries;
@@ -189,13 +191,64 @@ public final class Discovery {
 			if (declared > MAX_MODS) throw new ArchiveException("it holds more than " + MAX_MODS + " mods");
 			Candidate candidate = new Candidate(file, source, nested, outermost);
 			String reason = unsupportedFile(archive);
-			if (reason == null && file.mods().stream().anyMatch(mod -> mod.enumExtensions() != null)) reason = ADDS_ENUM_VALUES;
+			if (reason == null) reason = enums(archive, file, candidate);
 			if (reason == null) return candidate;
 			unsupported.put(candidate, reason);
 		} catch (MetadataException e) {
 			refused.add(new Refused(source, e.getMessage(), List.of()));
 		}
 		return null;
+	}
+
+	/**
+	 * Keeps the constants that the jar's mods add to enums. Whether the enums can take them is seen when the mod is checked.
+	 *
+	 * @return why the platform would not take a file that lists them, or null
+	 */
+	private String enums(SafeArchive archive, ModFile file, Candidate candidate) throws ArchiveException {
+		List<String> problems = new ArrayList<>();
+		List<EnumEntry> entries = new ArrayList<>();
+		for (ModFile.Mod mod : file.mods()) {
+			if (mod.enumExtensions() == null) continue;
+			String text = enumFile(archive, mod);
+			if (text == null) {
+				problems.add(EnumFile.missing(mod.enumExtensions(), mod.id()));
+				continue;
+			}
+			EnumFile.Read read = EnumFile.parse(description(text), mod.id(), mod.enumExtensions());
+			problems.addAll(read.problems());
+			entries.addAll(read.entries());
+		}
+		if (!problems.isEmpty()) return Verdict.shorten(problems);
+		if (!entries.isEmpty()) enums.put(candidate, entries);
+		return null;
+	}
+
+	/** The text of the file a mod names for its constants, or null when the jar has none there. */
+	private static String enumFile(SafeArchive archive, ModFile.Mod mod) throws ArchiveException {
+		String path = EnumFile.normalize(mod.enumExtensions());
+		byte[] data = path == null ? null : archive.read(path, EnumFile.MAX_LENGTH);
+		return data == null ? null : new String(data, StandardCharsets.UTF_8);
+	}
+
+	/** The constants of a jar whose files were taken before. */
+	static List<EnumEntry> enumEntries(SafeArchive archive, ModFile file, Consumer<String> problems) {
+		List<EnumEntry> entries = new ArrayList<>();
+		for (ModFile.Mod mod : file.mods()) {
+			if (mod.enumExtensions() == null) continue;
+			try {
+				String text = enumFile(archive, mod);
+				if (text != null) entries.addAll(EnumFile.parse(text, mod.id(), mod.enumExtensions()).entries());
+			} catch (ArchiveException e) {
+				problems.accept(EnumFile.unreadable(mod.enumExtensions(), mod.id(), e.getMessage()));
+			}
+		}
+		return entries;
+	}
+
+	/** The constants that the jar's mods add to enums. */
+	public List<EnumEntry> enumEntries(Candidate candidate) {
+		return List.copyOf(enums.getOrDefault(candidate, List.of()));
 	}
 
 	/** What the jar relies on that Fabricated-FML doesn't do, so that it would not work as its author means it to. */

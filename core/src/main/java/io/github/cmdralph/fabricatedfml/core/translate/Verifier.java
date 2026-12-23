@@ -22,9 +22,12 @@ import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumChecks;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.link.LinkChecker;
 import io.github.cmdralph.fabricatedfml.core.link.LinkProblem;
 import io.github.cmdralph.fabricatedfml.core.link.SureFailures;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
@@ -42,8 +45,10 @@ final class Verifier {
 	private final ClassIndex world;
 	private final Predicate<String> packages;
 	private final boolean client;
+	private final EnumTable enums;
 
-	Verifier(Platform platform, Seams seams, ClassIndex world, Predicate<String> packages, boolean client) {
+	Verifier(Platform platform, Seams seams, EnumTable enums, ClassIndex world, Predicate<String> packages, boolean client) {
+		this.enums = enums;
 		this.platform = platform;
 		this.seams = seams;
 		this.world = world;
@@ -69,7 +74,7 @@ final class Verifier {
 	 * @param members   is told about how many bytes the members of each class take: any other mod may name it, and then has
 	 *                  them in memory
 	 */
-	Verdict verify(SafeArchive jar, List<SafeArchive> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members) {
+	Verdict verify(SafeArchive jar, ModFile file, List<SafeArchive> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members) {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
@@ -79,6 +84,7 @@ final class Verifier {
 		};
 
 		ClassIndex index = world.view(Map.of(), outside);
+		new EnumChecks(enums, index).check(Discovery.enumEntries(jar, file, problem -> note(broken, problem)), problem -> note(broken, problem));
 		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
 		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
 		for (MixinConfig config : configs) {
