@@ -239,7 +239,8 @@ final class Explanation {
 		Resolution beside = Resolver.resolve(all, reasons, with.apply(all), releases);
 		Map<Candidate, String> rejected = new HashMap<>();
 		beside.disabled().forEach(one -> rejected.put(one.candidate(), one.reason()));
-		String hurt = loaded.stream().filter(rejected::containsKey).map(rejected::get).findFirst().orElse("it doesn't work together with those that are loaded");
+		String hurt = loaded.stream().filter(rejected::containsKey).findFirst()
+				.map(one -> "beside it " + one.file().first().id() + " can't be loaded: " + rejected.get(one)).orElse("it doesn't work together with those that are loaded");
 		Map<String, Candidate> broken = new HashMap<>();
 		for (Candidate candidate : out) {
 			if (reasons.containsKey(candidate)) broken.putIfAbsent(candidate.jar(), candidate);

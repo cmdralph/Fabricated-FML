@@ -143,6 +143,17 @@ class ExplanationTest {
 		assertEquals(1, result.disabled().size());
 	}
 
+	/** With its copy of a library there, the language that one of the others needs isn't. */
+	@Test
+	void whatAModWouldDoToAnotherIsNotSaidAsIfItWereSo() {
+		Candidate user = new Candidate(new ModFile("kotlin", "[1,)", "MIT", List.of(mod("user", "1.0")), List.of(), List.of()), "user.jar", false, "user.jar");
+		Candidate other = jar("other");
+		Resolution result = Resolver.explained(List.of(user), List.of(other), Map.of(), Map.of(), Map.of(),
+				there -> there.contains(other) ? server() : server().withLoaders(Map.of("kotlin", "2"), Map.of()),
+				Releases.of(List.of(user, other)));
+		assertEquals("beside it user can't be loaded: USER (user) needs the language loader kotlin, which is not available", reason(result, other));
+	}
+
 	@Test
 	void thereIsAlwaysAReason() {
 		Candidate other = jar("other");
