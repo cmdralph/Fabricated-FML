@@ -1,0 +1,307 @@
+{
+ "ae2": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.3-alpha"
+ },
+ "ageing-spawners": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "13.0.0"
+ },
+ "ai-improvements": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.5.5"
+ },
+ "applied-energistics-2-wireless-terminals": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.3-beta"
+ },
+ "aquaculture": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.11.3"
+ },
+ "arphex": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped, no-crash"
+  },
+  "version": "6.0.5e"
+ },
+ "bad-wither-no-cookie": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "4.0.5"
+ },
+ "bagus-lib": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-28.5.0"
+ },
+ "better-modlist": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.0"
+ },
+ "beyonddimensions": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.7.32-26.3-neoforge"
+ },
+ "c2me-neoforge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.4.2-alpha.0.110+26.3"
+ },
+ "corpse": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.22+26.3"
+ },
+ "corpse-x-curios-api-compat": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "4.2.1"
+ },
+ "curios": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "17.0.2+26.3"
+ },
+ "easy-villagers": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.49+26.3"
+ },
+ "fallingleavesforge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-3.1.1-beta"
+ },
+ "fantasy-furniture": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.4"
+ },
+ "fastquit-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.2+26.4.1neoforge"
+ },
+ "friends-and-foes-beekeeper-hut-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-3.0.5+mc26.3"
+ },
+ "friends-and-foes-flowery-mooblooms-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-3.0.4+mc26.3"
+ },
+ "friends-and-foes-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-5.0.9+mc26.3"
+ },
+ "gravestone-mod": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.0.41+26.3"
+ },
+ "gravestone-x-curios-api-compat": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "4.2.1"
+ },
+ "guard-villagers": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "5.0.2"
+ },
+ "guideme": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.7-alpha"
+ },
+ "kotlin-for-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "6.6.0"
+ },
+ "kotlin-lang-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.21.0-k2.5.0-3.1+neoforge"
+ },
+ "ldlib": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "mc26.3-26.3.2.51-neoforge"
+ },
+ "libx": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-9.0.0"
+ },
+ "mafglib": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.6.3+mc26.3"
+ },
+ "mob-sunscreen": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.3.0"
+ },
+ "occultism": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-neoforge-1.272.1"
+ },
+ "paragliders": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.1"
+ },
+ "photon-editor": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "mc26.3-26.3.2.13-neoforge"
+ },
+ "playerrevive": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.1.4"
+ },
+ "powah": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "9.0.0-alpha-neoforge"
+ },
+ "raided": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.1.8"
+ },
+ "repurposed-structures-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "7.8.6+26.3-neoforge"
+ },
+ "revampedwolf": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.0-27.2.0"
+ },
+ "seasonhud": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-2.0.12"
+ },
+ "security-craft": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "v1.10.2.1-beta4"
+ },
+ "silent-lib": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "13.0.0"
+ },
+ "simple-backups": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.2"
+ },
+ "sophisticated-backpacks": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-3.26.30.2302"
+ },
+ "sophisticated-backpacks-create-integration": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "26.3-0.1.10.199"
+ },
+ "sophisticated-core": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-1.5.53.2547"
+ },
+ "sophisticated-storage": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3-1.5.147.2288"
+ },
+ "stardew-fishing": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.8"
+ },
+ "tweakerge": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.6.1+mc26.3"
+ },
+ "visuality-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.0"
+ }
+}

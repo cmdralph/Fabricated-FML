@@ -1,0 +1,330 @@
+{
+ "ae2": {
+  "server": {
+   "result": "failed",
+   "why": "started, no-exception"
+  },
+  "version": "26.2.1-alpha"
+ },
+ "ageing-spawners": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "12.0.0"
+ },
+ "ai-improvements": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.5.4"
+ },
+ "applied-energistics-2-wireless-terminals": {
+  "server": {
+   "result": "failed",
+   "why": "started, no-exception"
+  },
+  "version": "26.2.0-beta"
+ },
+ "aquaculture": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "2.10.2"
+ },
+ "bagus-lib": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-27.7.0"
+ },
+ "better-modlist": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2.3"
+ },
+ "beyond_storage_addon": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "1.4.0-26.2.0-neoforge"
+ },
+ "c2me-neoforge": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.4.2-alpha.0.101+26.2"
+ },
+ "cold-sweat": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "2.4.5-a2"
+ },
+ "connector": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "3.1.0-beta.4+26.2"
+ },
+ "connector-extras": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "2.1.1+26.2"
+ },
+ "coroutil": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-1.3.8"
+ },
+ "corpse": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "neoforge-1.1.22+26.2"
+ },
+ "corpse-x-curios-api-compat": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "4.2.1"
+ },
+ "curios": {
+  "server": {
+   "result": "failed",
+   "why": "started, no-crash, no-exception"
+  },
+  "version": "16.0.1+26.2"
+ },
+ "easy-villagers": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.49+26.2"
+ },
+ "fallingleavesforge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-3.1.0-beta"
+ },
+ "fantasy-furniture": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2.7"
+ },
+ "forgematica": {
+  "server": {
+   "result": "disabled",
+   "why": "Forgematica (forgematica) needs mafglib 0.4 or later, which is not installed"
+  },
+  "version": "0.5.0+mc26.2"
+ },
+ "forgified-fabric-api": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "0.161.0+26.2+4.0.2"
+ },
+ "friends-and-foes-forge": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "neoforge-5.0.9+mc26.2"
+ },
+ "gravestone-mod": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.0.40+26.2"
+ },
+ "guard-villagers": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "4.0.5"
+ },
+ "guideme": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2.2-alpha"
+ },
+ "iron-chests": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-neoforge-16.8.3"
+ },
+ "kotlin-for-forge": {
+  "server": {
+   "result": "disabled",
+   "why": "the jar can't be used: its bundled jar thedarkcolour.kfflang-neoforge-6.6.0.jar can't be used: it brings its own mod language, which isn't supported yet"
+  },
+  "version": "6.6.0"
+ },
+ "kotlin-lang-forge": {
+  "server": {
+   "result": "disabled",
+   "why": "it brings its own mod language, which isn't supported yet"
+  },
+  "version": "2.21.0-k2.5.0-3.1+neoforge"
+ },
+ "krypton-fnp": {
+  "server": {
+   "result": "disabled",
+   "why": "Krypton Reno (kreno) needs SpringLotus (springlotus), which is disabled: mixin springlotus.neoforge.mixins.json, one/pkg/libsl/neoforge/mixin/event/ItemStackMixin into net/minecraft/world/item/ItemStack: @Inject onItemBroke finds no method applyDamage(ILnet/minecraft/world/entity/LivingEntity;Ljava/"
+  },
+  "version": "26.3.2-26.2"
+ },
+ "ldlib": {
+  "server": {
+   "result": "failed",
+   "why": "started, no-exception"
+  },
+  "version": "mc26.2-26.2.2.51-neoforge"
+ },
+ "libx": {
+  "server": {
+   "result": "disabled",
+   "why": "its bundled jar libx-coremods-26.2-8.0.3.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "version": "26.2-8.0.3"
+ },
+ "mafglib": {
+  "server": {
+   "result": "disabled",
+   "why": "MaFgLib (mafglib) needs FoxifiedClassTweaker (foxified_classtweaker), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "version": "0.5.3+mc26.2"
+ },
+ "paragliders": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.2.3"
+ },
+ "photon-editor": {
+  "server": {
+   "result": "disabled",
+   "why": "Photon (photon) needs ldlib2 26.2.2.49 or later, which is not installed"
+  },
+  "version": "mc26.2-26.2.2.13-neoforge"
+ },
+ "playerrevive": {
+  "server": {
+   "result": "disabled",
+   "why": "PlayerRevive (playerrevive) needs CreativeCore (creativecore), which is disabled: mixin creativecore.forge.mixins.json, team/creative/creativecore/mixin/ServerConfigurationPacketListenerImplMixin into net/minecraft/server/network/ServerConfigurationPacketListenerImpl: @Redirect handleConfigurationFi"
+  },
+  "version": "2.1.2"
+ },
+ "powah": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "8.0.1-alpha-neoforge"
+ },
+ "raided": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "0.1.7"
+ },
+ "repurposed-structures-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "7.7.6+26.2-neoforge"
+ },
+ "revampedwolf": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2.0-26.0.0"
+ },
+ "seasonhud": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-2.0.12"
+ },
+ "security-craft": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "v1.10.2.1"
+ },
+ "silent-lib": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "12.0.0"
+ },
+ "sophisticated-backpacks": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.2-3.26.28.2301"
+ },
+ "sophisticated-core": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-1.5.51.2546"
+ },
+ "sophisticated-storage": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-1.5.146.2287"
+ },
+ "stardew-fishing": {
+  "server": {
+   "result": "disabled",
+   "why": "mixin stardew_fishing.mixins.json, com/bonker/stardewfishing/mixin/FishingHookMixin into net/minecraft/world/entity/projectile/FishingHook: @Inject retrieve needs 1 injections (require) but finds 0"
+  },
+  "version": "3.8"
+ },
+ "tweakerge": {
+  "server": {
+   "result": "disabled",
+   "why": "Tweakerge (tweakerge) needs MaFgLib (mafglib), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "version": "0.5.1+mc26.2"
+ },
+ "valhelsia-core": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "1.1.7"
+ },
+ "visuality-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.0"
+ },
+ "what-are-they-up-to": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-1.2.8"
+ }
+}

@@ -1,0 +1,322 @@
+{
+ "5head": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "15.0.0"
+ },
+ "ae2": {
+  "server": {
+   "result": "failed",
+   "why": "started, no-exception"
+  },
+  "version": "26.4.1-alpha"
+ },
+ "alan-unified-ui": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.5.0-pre.1"
+ },
+ "anvilcraft": {
+  "server": {
+   "result": "disabled",
+   "why": "AnvilCraft (anvilcraft) needs AnvilLib (anvillib), which is disabled: its bundled jar anvillib-sync-processor-neoforge-26.4-2.0.1+snapshot.756-slim.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
+  "version": "26.4.1-1.6.1+build.3254"
+ },
+ "automatic-tool-swap": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.0"
+ },
+ "bagus-lib": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-30.0.0"
+ },
+ "big-brain": {
+  "server": {
+   "result": "disabled",
+   "why": "mixin bigbrain.mixins.json, tallestegg/bigbrain/mixins/RangedCrossbowAttackGoalMixin into net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal: @Shadow field mob:Lnet/minecraft/world/entity/Mob; is not in net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal"
+  },
+  "version": "4.0.0"
+ },
+ "c2me-neoforge": {
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.4.2-alpha.0.117+26.4.1"
+ },
+ "camera-mod": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.12+26.4.1"
+ },
+ "common-capabilities": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-2.11.8-445"
+ },
+ "corpse": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.23+26.4.1"
+ },
+ "defaultworldtype": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.0"
+ },
+ "disable-accessibility-screen": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "1.2.1+26.4-neoforge"
+ },
+ "drippy-early-loading-module": {
+  "server": {
+   "result": "disabled",
+   "why": "the jar can't be used: it runs in NeoForge's launcher, which isn't there"
+  },
+  "version": "3.2.1-26.4-neoforge"
+ },
+ "easy-piglins": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.10+26.4.1"
+ },
+ "easy-villagers": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.1.50+26.4.1"
+ },
+ "enchantwithmob": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.4-38.2.0"
+ },
+ "evilcraft": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.4.1-1.2.98-1281"
+ },
+ "fastquit-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.2+26.4.1neoforge"
+ },
+ "foodeffecttooltips": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.1.2+26.4"
+ },
+ "geore": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "10.0.2"
+ },
+ "gravestone-mod": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.0.43+26.4.1"
+ },
+ "guard-villagers": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "6.0.0"
+ },
+ "guideme": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.3-alpha"
+ },
+ "head-in-the-clouds": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.3.0+26.4"
+ },
+ "hunters-return": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.4-35.1.0"
+ },
+ "illagers-wear-armor": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "6.0.0"
+ },
+ "integrated-crafting": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.4.1-1.4.7-954"
+ },
+ "integrated-dynamics": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.4.1-1.33.4-2611"
+ },
+ "integrated-terminals": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.4.1-1.7.0-1175"
+ },
+ "integrated-tunnels": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.4.1-1.9.6-905"
+ },
+ "kotlin-lang-forge": {
+  "server": {
+   "result": "disabled",
+   "why": "it brings its own mod language, which isn't supported yet"
+  },
+  "version": "2.21.0-k2.5.0-3.1+neoforge"
+ },
+ "middle-key-ping": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.0.0+build.87"
+ },
+ "pipez": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.2.34+26.4.1"
+ },
+ "reap-mod": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "neoforge-1.2.1+26.4.1"
+ },
+ "reliquary-reincarnations": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "26.4.1-2.0.105.1621"
+ },
+ "repurposed-structures-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "7.9.2+26.4-neoforge"
+ },
+ "revampedwolf": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4-28.0.0"
+ },
+ "simple-backups": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.0"
+ },
+ "sophisticated-backpacks": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.4.1-3.26.30.2303"
+ },
+ "sophisticated-core": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-1.5.50.2548"
+ },
+ "sophisticated-inventory-interactions": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-0.1.25.256"
+ },
+ "sophisticated-item-actions": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-0.4.22.463"
+ },
+ "sophisticated-storage": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-1.5.142.2289"
+ },
+ "sophisticated-storage-in-motion": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.4.1-0.10.43.425"
+ },
+ "starcatcher": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "5.4-NEOFORGE-26.4.1"
+ },
+ "tofucraftreload": {
+  "server": {
+   "result": "disabled",
+   "why": "it adds values to enums, which isn't supported yet"
+  },
+  "version": "26.4.1-30.0.2.0"
+ },
+ "ultimate-car-mod": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "neoforge-1.0.52+26.4.1"
+ },
+ "ultimate-plane-mod": {
+  "server": {
+   "result": "failed",
+   "why": "started"
+  },
+  "version": "neoforge-1.5.10+26.4.1"
+ },
+ "visuality-forge": {
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.0"
+ }
+}
