@@ -92,7 +92,7 @@ class HookClashesTest {
 	}
 
 	/** A Fabric mod whose mixins into the world these are, each a class body. */
-	private static Installed mod(String name, String... bodies) {
+	static Installed mod(String name, String... bodies) {
 		List<String> sources = new ArrayList<>();
 		List<String> mixins = new ArrayList<>();
 		for (int i = 0; i < bodies.length; i++) {

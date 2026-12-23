@@ -1,0 +1,181 @@
+package io.github.cmdralph.fabricatedfml.core.patch;
+
+import static io.github.cmdralph.fabricatedfml.core.patch.HookClashesTest.mod;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
+
+/** Which hooks stay out for what a mod's handlers find in the variables, or at the last return. */
+class HookClashesLocalsTest {
+	private static final String WORLD = "game/World";
+
+	private static final Map<String, byte[]> GAME = MixinFixture.classes("""
+			package game;
+			public class World {
+				public void order() { int late = 1; step("here"); use(late); }
+				public void after() { int first = 1; use(first); step("after"); }
+				public int early(int key) { long value = key + 1; return (int) value; }
+				public void start(int key) { use(key); }
+				public int tail(int key) { step("tail"); return 1; }
+				public int soon(int key) { step("soon"); return 1; }
+				public void stored() { int first = 1; use(first); }
+				public void block(boolean flag) {
+					int inner = 1;
+					if (flag) step("y");
+					use(inner);
+					if (flag) step("z");
+					step("end");
+				}
+				public void texts() { String text = "a"; step(text); }
+				public void step(String what) { }
+				public void use(int what) { }
+			}
+			""");
+
+	private static final Map<String, byte[]> PLATFORM = MixinFixture.classes("""
+			package game;
+			public class World {
+				public void order() { step("here"); int late = 1; use(late); }
+				public void after() { int first = 1; use(first); step("after"); int second = 2; use(second); }
+				public int early(int key) { if (key < 0) return 0; long value = key + 1; return (int) value; }
+				public void start(int key) { int extra = key + 1; use(extra); use(key); }
+				public int tail(int key) { step("tail"); if (key != 5) return 1; return 2; }
+				public int soon(int key) { if (key == 5) return 2; step("soon"); return 1; }
+				public void stored() { int first = 1; use(first); int second = 2; use(second); }
+				public void block(boolean flag) {
+					{
+						int inner = 1;
+						if (flag) step("y");
+						use(inner);
+					}
+					if (flag) step("z");
+					step("end");
+				}
+				public void texts() { String text = "a"; step(text); int count = 1; use(count); step("more"); }
+				public void step(String what) { }
+				public void use(int what) { }
+			}
+			""");
+
+	private static final List<String> HOOKED = List.of("order()V", "after()V", "early(I)I", "start(I)V", "tail(I)I", "soon(I)I", "stored()V",
+			"block(Z)V", "texts()V");
+
+	private static final String LOCAL = "@com.llamalad7.mixinextras.sugar.Local";
+	private static final String REF = "com.llamalad7.mixinextras.sugar.ref.";
+	private static final String CAPTURE = "locals = org.spongepowered.asm.mixin.injection.callback.LocalCapture.CAPTURE_FAILHARD";
+
+	private static GamePatches patches() {
+		byte[] file = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), HOOKED);
+		String path = ClassRecipes.HOOKS + WORLD + ClassRecipes.SUFFIX;
+		return new GamePatches(List.of(path), name -> name.equals(path) ? file : null, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+	}
+
+	/** By method, the reason it stays the game's, for one handler. */
+	private static Map<String, String> clashes(String handler) throws IOException {
+		Map<String, String> clashes = new LinkedHashMap<>();
+		for (HookClashes.Clash clash : HookClashes.find(List.of(mod("m", handler)), GAME::get, patches(), true)) {
+			clashes.put(clash.method(), clash.reason());
+		}
+		return clashes;
+	}
+
+	private static String call() {
+		return "@At(value = \"INVOKE\", target = \"Lgame/World;step(Ljava/lang/String;)V\")";
+	}
+
+	/** A handler into one method that takes the parameters written after its CallbackInfo. */
+	private static String inject(String method, String at, String parameters) {
+		return "@Inject(method = \"" + method + "\", at = " + at + ") private void h(CallbackInfo info, " + parameters + ") { }";
+	}
+
+	private static String capture(String method, String at, String parameters) {
+		return "@Inject(method = \"" + method + "\", at = " + at + ", " + CAPTURE + ") private void h(CallbackInfo info, " + parameters + ") { }";
+	}
+
+	private static String modify(String method, String at, String chosen) {
+		return "@ModifyVariable(method = \"" + method + "\", at = " + at + chosen + ") private int h(int value) { return value; }";
+	}
+
+	private static final Map<String, String> NONE = Map.of();
+
+	private static Map<String, String> other(String method) {
+		return Map.of(method, "another variable of the type it looks for would be in " + method);
+	}
+
+	private static Map<String, String> named(String method) {
+		return Map.of(method, "a variable it takes by its name wouldn't be there in " + method);
+	}
+
+	@Test
+	void aVariableThatIsNotThereYetWhereItIsTaken() throws IOException {
+		String here = call();
+		assertEquals(other("order()V"), clashes(inject("order", here, LOCAL + " int value")));
+		assertEquals(other("order()V"), clashes(inject("order", here, LOCAL + "(index = 1) int value")));
+		assertEquals(named("order()V"), clashes(inject("order", here, LOCAL + "(name = \"late\") int value")));
+		assertEquals(other("order()V"), clashes(capture("order", here, "int late")));
+		assertEquals(named("order()V"), clashes(modify("order", here, ", name = \"late\"")));
+		assertEquals(other("order()V"), clashes(modify("order", here, ", index = 1")));
+		assertEquals(NONE, clashes(inject("order", "@At(\"RETURN\")", LOCAL + " int value")));
+		assertEquals(NONE, clashes(capture("order", "@At(\"RETURN\")", "int late")));
+	}
+
+	@Test
+	void aVariableThatTheFramesNoLongerHave() throws IOException {
+		assertEquals(other("block(Z)V"), clashes("@Inject(method = \"block\", at = @At(value = \"INVOKE\", "
+				+ "target = \"Lgame/World;step(Ljava/lang/String;)V\", ordinal = 2)) private void h(CallbackInfo info, " + LOCAL + " int value) { }"));
+	}
+
+	@Test
+	void aVariableThatComesLaterChangesNothingBefore() throws IOException {
+		assertEquals(NONE, clashes(inject("after", call(), LOCAL + " int value")));
+		assertEquals(NONE, clashes(inject("after", call(), LOCAL + "(ordinal = 0) int value")));
+		assertEquals(NONE, clashes(capture("after", call(), "int first")));
+		assertEquals(other("after()V"), clashes(inject("after", "@At(\"RETURN\")", LOCAL + " int value")));
+	}
+
+	@Test
+	void aReturnThatThePlatformBringsIsAskedToo() throws IOException {
+		String taking = "@Inject(method = \"early\", at = @At(\"%s\")) private void h(CallbackInfoReturnable<Integer> info, " + LOCAL
+				+ " long value) { }";
+		assertEquals(other("early(I)I"), clashes(taking.formatted("RETURN")));
+		assertEquals(NONE, clashes(taking.formatted("TAIL")));
+	}
+
+	@Test
+	void theStartOfAMethodHasOnlyItsArguments() throws IOException {
+		assertEquals(NONE, clashes(modify("start", "@At(\"HEAD\")", "")));
+		assertEquals(NONE, clashes(modify("start", "@At(\"HEAD\")", ", ordinal = 0")));
+		assertEquals(NONE, clashes(inject("start", "@At(\"HEAD\")", LOCAL + " int value")));
+		assertEquals(NONE, clashes(inject("start", "@At(\"RETURN\")", LOCAL + "(argsOnly = true) int value")));
+		assertEquals(other("start(I)V"), clashes(inject("start", "@At(\"RETURN\")", LOCAL + " int value")));
+	}
+
+	@Test
+	void theLastReturnMayNotBecomeAnother() throws IOException {
+		String at = "@Inject(method = \"%s\", at = @At(\"TAIL\")) private void h(CallbackInfoReturnable<Integer> info) { }";
+		assertEquals(Map.of("tail(I)I", "it would pick other instructions of tail(I)I"), clashes(at.formatted("tail")));
+		assertEquals(NONE, clashes(at.formatted("soon")));
+	}
+
+	@Test
+	void theStoresOfTheVariableThatIsChangedAreCounted() throws IOException {
+		assertEquals(NONE, clashes(modify("stored", "@At(\"STORE\")", ", ordinal = 0")));
+		assertEquals(NONE, clashes(modify("stored", "@At(value = \"STORE\", ordinal = 0)", ", name = \"first\"")));
+		assertEquals(NONE, clashes(modify("stored", "@At(\"LOAD\")", ", name = \"first\"")));
+	}
+
+	@Test
+	void aReferenceIsOfTheTypeItsSignatureSays() throws IOException {
+		assertEquals(NONE, clashes(inject("texts", "@At(\"RETURN\")", LOCAL + " " + REF + "LocalRef<String> text")));
+		assertEquals(other("texts()V"), clashes(inject("texts", "@At(\"RETURN\")", LOCAL + " " + REF + "LocalIntRef count")));
+	}
+}

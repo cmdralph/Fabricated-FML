@@ -168,7 +168,7 @@ final class InjectorCheck {
 		}
 		InjectionPoints points = new InjectionPoints(method, mixin::resolve, context.budget());
 		PointNotes notes = context.notes();
-		if (notes != null) notes.injector(mixin.name(), handler, injector, type, method);
+		if (notes != null) notes.injector(mixin.name(), handler, method);
 		// Mixin injects once at an instruction, however many points pick it.
 		Set<AbstractInsnNode> found = new LinkedHashSet<>();
 		if (type == InjectorType.WRAP_METHOD) {

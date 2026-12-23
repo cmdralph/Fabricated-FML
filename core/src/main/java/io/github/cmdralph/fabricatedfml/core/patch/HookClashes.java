@@ -20,18 +20,15 @@ import java.util.function.Predicate;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
-import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
@@ -291,10 +288,9 @@ public final class HookClashes {
 		boolean same = switch (point.kind()) {
 			case PICKED -> isSame(base.form().patcher().method(key.method()), before, was.positions(), other.form().patcher().method(key.method()), after,
 					now.positions());
+			case END -> at(after, now.positions()).equals(at(before, was.positions())) || Collections.disjoint(after, at(before, was.positions()));
 			case VARIABLES -> at(before, was.positions()).equals(at(after, now.positions()));
-			case LOCAL -> variables(base.form().patcher().method(key.method()), point.type())
-					.containsAll(variables(other.form().patcher().method(key.method()), point.type()));
-			case NAMED -> !was.positions().isEmpty() || now.positions().isEmpty();
+			case LOCAL, NAMED -> findsTheSame(before, was, after, now);
 			case WHOLE -> true;
 		};
 		if (same) return null;
@@ -303,6 +299,34 @@ public final class HookClashes {
 			case NAMED -> "a variable it takes by its name wouldn't be there in " + key.method();
 			default -> "it would pick other instructions of " + key.method();
 		};
+	}
+
+	/**
+	 * Whether a parameter takes the same variables: at each of the game's instructions as before, and at one the platform
+	 * brings as at one of the game's.
+	 */
+	private static boolean findsTheSame(List<String> before, MixinProbe.Point was, List<String> after, MixinProbe.Point now) {
+		Map<String, List<MixinProbe.Variable>> games = new HashMap<>();
+		List<String> picked = at(before, was.positions());
+		for (int i = 0; i < picked.size(); i++) {
+			if (picked.get(i) != null) games.put(picked.get(i), was.seen().get(i));
+		}
+		picked = at(after, now.positions());
+		Set<List<MixinProbe.Variable>> any = new HashSet<>(games.values());
+		for (int i = 0; i < picked.size(); i++) {
+			List<MixinProbe.Variable> found = now.seen().get(i);
+			List<MixinProbe.Variable> game = picked.get(i) == null ? null : games.get(picked.get(i));
+			if (game != null ? !isSame(game, found) : !games.isEmpty() && any.stream().noneMatch(one -> isSame(one, found))) return false;
+		}
+		return true;
+	}
+
+	private static boolean isSame(List<MixinProbe.Variable> one, List<MixinProbe.Variable> other) {
+		if (one.size() != other.size()) return false;
+		for (int i = 0; i < one.size(); i++) {
+			if (!one.get(i).is(other.get(i))) return false;
+		}
+		return true;
 	}
 
 	private static List<String> at(List<String> origins, List<Integer> positions) {
@@ -383,26 +407,5 @@ public final class HookClashes {
 			}
 		}
 		return run;
-	}
-
-	/** The variables of a type, or all, by slot and name; slots without a name are told by what is stored in them. */
-	private static Set<String> variables(MethodNode method, String type) {
-		Set<String> variables = new HashSet<>();
-		if (method == null) return variables;
-		Set<Integer> named = new HashSet<>();
-		if (method.localVariables != null) {
-			for (LocalVariableNode variable : method.localVariables) {
-				named.add(variable.index);
-				if (type == null || type.equals(variable.desc)) variables.add(variable.index + " " + variable.name);
-			}
-		}
-		int store = type == null ? -1 : Type.getType(type).getOpcode(Opcodes.ISTORE);
-		for (AbstractInsnNode insn : method.instructions) {
-			boolean stores = insn.getOpcode() >= Opcodes.ISTORE && insn.getOpcode() <= Opcodes.ASTORE;
-			if (stores && (store < 0 || insn.getOpcode() == store) && !named.contains(((VarInsnNode) insn).var)) {
-				variables.add(((VarInsnNode) insn).var + " ");
-			}
-		}
-		return variables;
 	}
 }

@@ -1,98 +1,58 @@
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FrameNode;
-import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Key;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Kind;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Point;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Variable;
 
-/** Notes what the injectors of mixins into a class pick in its methods, and which methods the mixins put there. */
+/**
+ * Notes what the injectors of mixins into a class pick in its methods, which variables their handlers find there, and which
+ * methods the mixins put there.
+ */
 final class PointNotes {
-	private static final String SUGAR = Annotations.EXTRAS_PACKAGE + "sugar/";
-	private static final String REFERENCE = "com/llamalad7/mixinextras/sugar/ref/Local";
-
 	private final Map<Key, Point> points;
 	private final Budget budget;
+	private final ClassIndex world;
+	private final String target;
 	private final Map<MethodNode, Map<AbstractInsnNode, Integer>> positions = new IdentityHashMap<>();
+	private final Map<String, MixinLocals> locals = new HashMap<>();
+	/** The class as Mixin reads it to change it, and as it reads it besides: read where a handler takes variables. */
+	private ClassNode expanded;
+	private ClassNode written;
 
-	PointNotes(Map<Key, Point> points, Budget budget) {
+	/** @param world has the class in the form that is looked at */
+	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target) {
 		this.points = points;
 		this.budget = budget;
+		this.world = world;
+		this.target = target;
 	}
 
-	/** That a handler goes into a method, and which variables it looks for there. */
-	void injector(String mixin, MethodNode handler, AnnotationNode injector, InjectorType type, MethodNode method) {
-		String name = handler.name + handler.desc;
-		String target = method.name + method.desc;
-		put(new Key(mixin, name, target, -1), Kind.PICKED, List.of(), null);
-		int index = -2;
-		if (type == InjectorType.MODIFY_VARIABLE && isByType(injector)) {
-			put(new Key(mixin, name, target, index--), Kind.LOCAL, List.of(), Type.getReturnType(handler.desc).getDescriptor());
-		}
-		// A capture takes all there are.
-		if (type == InjectorType.INJECT && HandlerSignature.capturesLocals(injector)) {
-			put(new Key(mixin, name, target, index--), Kind.LOCAL, List.of(), null);
-		}
-		Type[] parameters = Type.getArgumentTypes(handler.desc);
-		for (int i = 0; i < parameters.length; i++) {
-			AnnotationNode local = sugar(handler, i);
-			if (local != null && isByType(local)) put(new Key(mixin, name, target, index--), Kind.LOCAL, List.of(), variable(parameters[i]));
-		}
-		// Each of these has the variables of the whole method compared.
-		budget.spend((-2L - index) * method.instructions.size());
-	}
-
-	/** Whether a variable is neither told by its place or name nor among the arguments. */
-	private static boolean isByType(AnnotationNode annotation) {
-		return !Annotations.flag(annotation, "argsOnly") && Annotations.number(annotation, "index", -1) < 0
-				&& Annotations.strings(annotation, "name").isEmpty();
-	}
-
-	private static AnnotationNode sugar(MethodNode handler, int parameter) {
-		for (List<AnnotationNode>[] annotations : List.of(of(handler.visibleParameterAnnotations), of(handler.invisibleParameterAnnotations))) {
-			if (parameter >= annotations.length || annotations[parameter] == null) continue;
-			AnnotationNode local = Annotations.find(annotations[parameter], null, SUGAR + "Local;");
-			if (local != null) return local;
-		}
-		return null;
-	}
-
-	@SuppressWarnings("unchecked")
-	private static List<AnnotationNode>[] of(List<AnnotationNode>[] annotations) {
-		return annotations == null ? (List<AnnotationNode>[]) new List<?>[0] : annotations;
-	}
-
-	/** The type of the variable a parameter stands for; a reference to one may be written to it. */
-	private static String variable(Type parameter) {
-		if (parameter.getSort() != Type.OBJECT || !parameter.getInternalName().startsWith(REFERENCE)) return parameter.getDescriptor();
-		return switch (parameter.getInternalName().substring(REFERENCE.length())) {
-			case "BooleanRef" -> "Z";
-			case "ByteRef" -> "B";
-			case "CharRef" -> "C";
-			case "DoubleRef" -> "D";
-			case "FloatRef" -> "F";
-			case "IntRef" -> "I";
-			case "LongRef" -> "J";
-			case "ShortRef" -> "S";
-			default -> null;
-		};
+	/** That a handler goes into a method. */
+	void injector(String mixin, MethodNode handler, MethodNode method) {
+		put(new Key(mixin, handler.name + handler.desc, method.name + method.desc, -1), Kind.PICKED, List.of());
 	}
 
 	/** That which methods a handler goes into can't be told, so it may be any of them. */
 	void anyMethod(String mixin, MethodNode handler) {
-		put(new Key(mixin, handler.name + handler.desc, "", 0), Kind.WHOLE, List.of(), null);
+		put(new Key(mixin, handler.name + handler.desc, "", 0), Kind.WHOLE, List.of());
 	}
 
 	/**
@@ -101,78 +61,155 @@ final class PointNotes {
 	 * @param picked null where that can't be told
 	 */
 	void point(String mixin, MethodNode handler, MethodNode method, int index, AnnotationNode at, List<AbstractInsnNode> picked) {
-		if (picked != null) named(mixin, handler, method, index, picked);
+		AnnotationNode injector = InjectorType.annotation(handler);
 		String value = Annotations.string(at, "value", "").replaceFirst(":(FIRST|LAST|ONE|ALL)$", "");
-		// The start of a method is the start of it, whatever is there, as is its end; and what is run at every way out still is.
-		if (value.equals("HEAD") || value.equals("CTOR_HEAD") || picked != null && isEnd(value, at, method, picked)) return;
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
+		List<LocalWant> wants = LocalWant.of(mixin, target, handler, injector, method);
+		LocalWant changed = LocalWant.changed(mixin, target, handler, injector);
 		if (value.equals("LOAD") || value.equals("STORE")) {
-			AnnotationNode injector = InjectorType.annotation(handler);
-			List<String> names = injector == null ? List.of() : Annotations.strings(injector, "name");
-			List<Integer> found = variables(method, handler, value.equals("LOAD"), names);
-			boolean every = !names.isEmpty() && Annotations.number(at, "ordinal", -1) < 0;
-			if (every) put(key, Kind.NAMED, found.isEmpty() ? List.of(-1) : List.of(), null);
-			else put(key, Kind.VARIABLES, found, null);
-		} else if (picked == null) {
-			put(key, Kind.WHOLE, List.of(), null);
-		} else {
-			Map<AbstractInsnNode, Integer> places = places(method);
-			boolean shifted = Annotations.constant(at, "shift", "NONE").equals("BY");
-			List<Integer> found = new ArrayList<>();
-			budget.spend(1L + picked.size());
-			for (AbstractInsnNode insn : picked) {
-				int place = places.get(insn);
-				found.add(place);
-				if (shifted) found.add(place + Annotations.number(at, "by", 0));
+			variables(key, handler, injector, method, at, value.equals("LOAD"), changed, wants);
+			return;
+		}
+		if (changed != null && !changed.isArgsOnly()) wants.add(changed);
+		// The start of a method is the start of it, whatever is there.
+		boolean isStart = value.equals("HEAD") || value.equals("CTOR_HEAD");
+		if (picked == null) {
+			if (!isStart || !wants.isEmpty()) put(key, Kind.WHOLE, List.of());
+			return;
+		}
+		Map<AbstractInsnNode, Integer> places = places(method);
+		budget.spend(1L + picked.size());
+		List<Integer> found = picked.stream().map(places::get).toList();
+		if (!wants.isEmpty() && !found.isEmpty()) {
+			MixinLocals there = locals(method);
+			if (there == null) {
+				put(key, Kind.WHOLE, List.of());
+				return;
 			}
-			put(key, Kind.PICKED, found, null);
+			seen(key, wants, found, there, found.stream().map(place -> node(there, place, at, value)).toList());
 		}
-	}
-
-	/** Where the variables that a handler takes by their names aren't there. */
-	private void named(String mixin, MethodNode handler, MethodNode method, int index, List<AbstractInsnNode> picked) {
-		Type[] parameters = Type.getArgumentTypes(handler.desc);
-		for (int i = 0; i < parameters.length; i++) {
-			AnnotationNode local = sugar(handler, i);
-			List<String> names = local == null ? List.of() : Annotations.strings(local, "name");
-			if (names.isEmpty()) continue;
-			String type = variable(parameters[i]);
-			List<Integer> missing = new ArrayList<>();
-			for (AbstractInsnNode insn : picked) {
-				if (!isThere(method, insn, names, type)) missing.add(places(method).get(insn));
+		if (isStart) return;
+		// What is run at every way out still is; the last return is another matter, as the platform may add one behind it.
+		if (isEnd(value, at, method, picked)) {
+			if (value.equals("TAIL")) put(key, Kind.END, found);
+			return;
+		}
+		if (Annotations.constant(at, "shift", "NONE").equals("BY")) {
+			List<Integer> shifted = new ArrayList<>();
+			for (int place : found) {
+				shifted.add(place);
+				shifted.add(place + Annotations.number(at, "by", 0));
 			}
-			// Each parameter at each point has a number of its own, apart from those of the points and of the handler.
-			put(new Key(mixin, handler.name + handler.desc, method.name + method.desc, (index + 1) * 1000 + i), Kind.NAMED, missing, null);
+			found = shifted;
 		}
-	}
-
-	private boolean isThere(MethodNode method, AbstractInsnNode insn, List<String> names, String type) {
-		if (method.localVariables == null) return false;
-		budget.spend(1L + method.localVariables.size());
-		for (LocalVariableNode variable : method.localVariables) {
-			if (!names.contains(variable.name) || type != null && !type.equals(variable.desc)) continue;
-			int asked = asked(method, insn, variable.index);
-			if (method.instructions.indexOf(variable.start) <= asked && asked < method.instructions.indexOf(variable.end)) return true;
-		}
-		return false;
+		put(key, Kind.PICKED, found);
 	}
 
 	/**
-	 * Where Mixin asks for the name of the variable in a slot: it goes through the method up to the instruction, and asks anew at
-	 * each frame, at each load of the slot and behind each store.
+	 * The loads or stores picked: for {@code @ModifyVariable} those of the variable its annotation tells, as Mixin asks at
+	 * each, of which the {@code @At} may count one; for any other injector all of them.
 	 */
-	private int asked(MethodNode method, AbstractInsnNode insn, int slot) {
-		int steps = 1;
-		int asked = method.instructions.indexOf(insn);
-		for (AbstractInsnNode at = insn; at != null; at = at.getPrevious(), steps++) {
-			boolean isStore = at.getOpcode() >= Opcodes.ISTORE && at.getOpcode() <= Opcodes.ASTORE;
-			if (at instanceof FrameNode || at instanceof VarInsnNode variable && variable.var == slot && !(isStore && at == insn)) {
-				asked = method.instructions.indexOf(isStore ? at.getNext() : at);
-				break;
-			}
+	private void variables(Key key, MethodNode handler, AnnotationNode injector, MethodNode method, AnnotationNode at, boolean load,
+			LocalWant changed, List<LocalWant> wants) {
+		int first = load ? Opcodes.ILOAD : Opcodes.ISTORE;
+		int only = Annotations.number(at, "opcode", -1);
+		Type returned = Type.getReturnType(handler.desc);
+		if (only < 0 && returned.getSort() != Type.VOID) only = returned.getOpcode(first);
+		MixinLocals there = changed != null || !wants.isEmpty() ? locals(method) : null;
+		if (there == null && (changed != null || !wants.isEmpty())) {
+			put(key, Kind.WHOLE, List.of());
+			return;
 		}
-		budget.spend(steps);
-		return asked;
+		List<Integer> found = new ArrayList<>();
+		List<AbstractInsnNode> nodes = new ArrayList<>();
+		int place = -1;
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn.getOpcode() < 0) continue;
+			place++;
+			if (!(insn instanceof VarInsnNode variable) || insn.getOpcode() < first || insn.getOpcode() > first + Opcodes.ALOAD - Opcodes.ILOAD
+					|| only >= 0 && insn.getOpcode() != only) continue;
+			// A store is asked about, and injected, behind it.
+			AbstractInsnNode node = there == null ? null : load ? there.instruction(place) : there.instruction(place).getNext();
+			if (changed != null) {
+				Variable[] variables = there.at(node);
+				budget.spend(1L + variables.length);
+				List<Variable> taken = changed.of(there, variables);
+				if (taken.size() != 1 || taken.get(0).slot() != variable.var) continue;
+			}
+			found.add(place);
+			nodes.add(node);
+		}
+		int ordinal = Annotations.number(at, "ordinal", -1);
+		// A slice, which isn't looked for here, bounds what an ordinal counts.
+		boolean counted = changed != null && ordinal >= 0 && Annotations.annotations(injector, "slice").isEmpty();
+		if (counted) {
+			found = ordinal < found.size() ? List.of(found.get(ordinal)) : List.of();
+			nodes = ordinal < nodes.size() ? List.of(nodes.get(ordinal)) : List.of();
+		}
+		put(key, changed != null && (ordinal < 0 || counted) ? Kind.PICKED : Kind.VARIABLES, found);
+		if (!wants.isEmpty()) seen(key, wants, found, there, nodes);
+	}
+
+	/** What each parameter that takes variables finds at each instruction picked. */
+	private void seen(Key key, List<LocalWant> wants, List<Integer> places, MixinLocals there, List<AbstractInsnNode> nodes) {
+		for (int i = 0; i < wants.size(); i++) {
+			LocalWant want = wants.get(i);
+			List<List<Variable>> taken = new ArrayList<>();
+			for (AbstractInsnNode node : nodes) {
+				Variable[] variables = there.at(node);
+				budget.spend(1L + variables.length);
+				taken.add(want.of(there, variables));
+			}
+			// Each parameter at each point has a number of its own, apart from those of the points and of the handler.
+			Key own = new Key(key.mixin(), key.handler(), key.method(), (key.index() + 1) * 1000 + i);
+			budget.spend(1L + places.size());
+			points.put(own, new Point(want.isNamed() ? Kind.NAMED : Kind.LOCAL, places, taken));
+		}
+	}
+
+	/** The instruction, label or frame that Mixin injects at, which an {@code @At} may move away from the one picked. */
+	private static AbstractInsnNode node(MixinLocals locals, int place, AnnotationNode at, String value) {
+		AbstractInsnNode node = locals.instruction(place);
+		if (value.equals("INVOKE_ASSIGN") && node.getNext() != null) {
+			node = node.getNext();
+			if (node instanceof VarInsnNode && node.getOpcode() >= Opcodes.ISTORE && node.getNext() != null) node = node.getNext();
+		}
+		int by = switch (Annotations.constant(at, "shift", "NONE")) {
+			case "BEFORE" -> -1;
+			case "AFTER" -> 1;
+			case "BY" -> Annotations.number(at, "by", 0);
+			default -> 0;
+		};
+		for (; by > 0 && node.getNext() != null; by--) node = node.getNext();
+		for (; by < 0 && node.getPrevious() != null; by++) node = node.getPrevious();
+		return node;
+	}
+
+	/** What Mixin finds in the method's variables; null where the class can't be read. */
+	private MixinLocals locals(MethodNode method) {
+		String name = method.name + method.desc;
+		MixinLocals found = locals.get(name);
+		if (found != null) return found;
+		if (expanded == null) {
+			expanded = world.readNode(target, ClassReader.EXPAND_FRAMES);
+			written = world.readNode(target, 0);
+			if (expanded == null || written == null) return null;
+			for (MethodNode one : expanded.methods) budget.spend(1L + one.instructions.size());
+		}
+		MethodNode full = named(expanded, name);
+		MethodNode compact = named(written, name);
+		if (full == null || compact == null) return null;
+		List<FrameNode> frames = new ArrayList<>();
+		for (AbstractInsnNode insn : compact.instructions) {
+			if (insn instanceof FrameNode frame) frames.add(frame);
+		}
+		found = new MixinLocals(target, full, frames, budget);
+		locals.put(name, found);
+		return found;
+	}
+
+	private static MethodNode named(ClassNode type, String name) {
+		return type == null ? null : type.methods.stream().filter(method -> name.equals(method.name + method.desc)).findFirst().orElse(null);
 	}
 
 	private boolean isEnd(String value, AnnotationNode at, MethodNode method, List<AbstractInsnNode> picked) {
@@ -184,41 +221,6 @@ final class PointNotes {
 		}
 		if (isTail) return picked.size() == 1 && returns.stream().allMatch(insn -> places(method).get(insn) <= places(method).get(picked.get(0)));
 		return Annotations.number(at, "ordinal", -1) < 0 && picked.size() == returns.size();
-	}
-
-	/**
-	 * The loads or stores an ordinal may count: of the handler's type, where it says one, as far as the variables are named.
-	 *
-	 * @param names those of the variables that count, or none for all
-	 */
-	private List<Integer> variables(MethodNode method, MethodNode handler, boolean load, List<String> names) {
-		Type type = Type.getReturnType(handler.desc);
-		int first = load ? Opcodes.ILOAD : Opcodes.ISTORE;
-		int only = type.getSort() == Type.VOID ? -1 : type.getOpcode(first);
-		List<Integer> found = new ArrayList<>();
-		places(method).forEach((insn, place) -> {
-			if (!(insn instanceof VarInsnNode variable) || insn.getOpcode() < first || insn.getOpcode() > first + Opcodes.ALOAD - Opcodes.ILOAD) return;
-			if (!names.isEmpty() && !isNamed(method, variable.var, names)) return;
-			if (only < 0 || insn.getOpcode() == only && mayBe(method, variable.var, type.getDescriptor())) found.add(place);
-		});
-		found.sort(null);
-		return found;
-	}
-
-	private boolean mayBe(MethodNode method, int slot, String type) {
-		boolean named = false;
-		if (method.localVariables == null) return true;
-		budget.spend(1L + method.localVariables.size());
-		for (LocalVariableNode variable : method.localVariables) {
-			if (variable.index != slot) continue;
-			if (variable.desc.equals(type)) return true;
-			named = true;
-		}
-		return !named;
-	}
-
-	private static boolean isNamed(MethodNode method, int slot, List<String> names) {
-		return method.localVariables != null && method.localVariables.stream().anyMatch(one -> one.index == slot && names.contains(one.name));
 	}
 
 	private Map<AbstractInsnNode, Integer> places(MethodNode method) {
@@ -233,7 +235,7 @@ final class PointNotes {
 	}
 
 	/** The methods that are in the class once the mixin is, and take the place of any of the same name. */
-	void declared(MixinClass mixin, String target) {
+	void declared(MixinClass mixin) {
 		List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
 		for (MethodNode method : mixin.node().methods) {
 			budget.spend(1L + soft.size());
@@ -241,12 +243,12 @@ final class PointNotes {
 			boolean isOwn = (method.access & Opcodes.ACC_PRIVATE) != 0 && Annotations.mixin(method, "Unique") != null;
 			if (isGenerated || isOwn || InjectorType.annotation(method) != null || MixinClass.isAccessor(method)) continue;
 			if (Annotations.mixin(method, "Shadow") != null || Annotations.mixin(method, "Intrinsic") != null) continue;
-			put(new Key(mixin.name(), "", Additions.entry(mixin, soft, method, target, budget), 0), Kind.WHOLE, List.of(), null);
+			put(new Key(mixin.name(), "", Additions.entry(mixin, soft, method, target, budget), 0), Kind.WHOLE, List.of());
 		}
 	}
 
-	private void put(Key key, Kind kind, List<Integer> found, String type) {
+	private void put(Key key, Kind kind, List<Integer> found) {
 		budget.spend(1L + found.size());
-		points.put(key, new Point(kind, found, type));
+		points.put(key, new Point(kind, found, List.of()));
 	}
 }

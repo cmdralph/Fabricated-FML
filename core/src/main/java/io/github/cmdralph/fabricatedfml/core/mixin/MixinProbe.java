@@ -29,11 +29,13 @@ public final class MixinProbe {
 		PICKED,
 		/** The method as a whole: a mixin replaces it, or which instructions are picked can't be told. */
 		WHOLE,
+		/** The last return, which is another one only where the game's is gone. */
+		END,
 		/** All loads or stores of a kind, which an ordinal counts. */
 		VARIABLES,
-		/** A local variable that is found by its type. */
+		/** What a parameter takes of the variables by type, ordinal or place, or captures. */
 		LOCAL,
-		/** A local variable that is found by its name: the places where there is none. */
+		/** What a parameter takes of the variables by name. */
 		NAMED
 	}
 
@@ -46,10 +48,23 @@ public final class MixinProbe {
 	}
 
 	/**
-	 * @param positions the places of the instructions among the method's real ones
-	 * @param type      the descriptor of a variable's type, null where it may be any
+	 * A variable as Mixin finds it.
+	 *
+	 * @param name null where the variable table has none for it and Mixin makes one up
 	 */
-	public record Point(Kind kind, List<Integer> positions, String type) {
+	public record Variable(int slot, String name, String desc) {
+		/** Whether it is the same variable: told by its name, which keeps it where its slot changes, or else by its slot. */
+		public boolean is(Variable other) {
+			return desc.equals(other.desc) && (name != null && other.name != null ? name.equals(other.name) : slot == other.slot);
+		}
+	}
+
+	/**
+	 * @param positions the places of the instructions among the method's real ones
+	 * @param seen      for {@link Kind#LOCAL} and {@link Kind#NAMED}, what is taken at each of them: nothing where Mixin finds
+	 *                  nothing or can't tell which
+	 */
+	public record Point(Kind kind, List<Integer> positions, List<List<Variable>> seen) {
 	}
 
 	/** @param complete false where there was too much to look through */
@@ -132,7 +147,7 @@ public final class MixinProbe {
 	public Look look(String target, ClassIndex world) {
 		Set<MixinProblem> problems = new LinkedHashSet<>();
 		Map<Key, Point> points = new LinkedHashMap<>();
-		PointNotes notes = new PointNotes(points, work);
+		PointNotes notes = new PointNotes(points, work, world, target);
 		checker.newLook(work);
 		boolean complete = true;
 		for (Config config : configs) {
@@ -151,7 +166,7 @@ public final class MixinProbe {
 			InjectorGroups groups = new InjectorGroups();
 			for (MixinClass mixin : used) {
 				complete &= MixinChecker.guard(findings, mixin.name(), target, () -> {
-					notes.declared(mixin, target);
+					notes.declared(mixin);
 					checker.checkTarget(context, settings, groups, mixin, target);
 				});
 			}

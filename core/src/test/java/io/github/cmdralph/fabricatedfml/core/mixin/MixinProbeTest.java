@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -64,6 +65,7 @@ class MixinProbeTest {
 		files.put("mod.json", "{\"required\": true, \"package\": \"mod\", \"mixins\": [\"Taking\"]}".getBytes(StandardCharsets.UTF_8));
 		MixinProbe probe = new MixinProbe(GAME::get, List.of("mod.json"), files::get, true, MixinProbe.WORK);
 		MixinProbe.Look look = probe.look(WORLD, new ClassIndex(name -> name.equals(WORLD) ? world : GAME.get(name)));
-		return look.points().values().stream().filter(point -> point.kind() == MixinProbe.Kind.NAMED).findFirst().orElseThrow().positions();
+		MixinProbe.Point named = look.points().values().stream().filter(point -> point.kind() == MixinProbe.Kind.NAMED).findFirst().orElseThrow();
+		return IntStream.range(0, named.positions().size()).filter(i -> named.seen().get(i).isEmpty()).mapToObj(named.positions()::get).toList();
 	}
 }
