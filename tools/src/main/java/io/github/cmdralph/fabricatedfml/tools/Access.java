@@ -38,13 +38,13 @@ final class Access {
 		this.runtime = runtime;
 	}
 
-	/** Code that a mixin or a constructor's carrier puts into a class of the game. */
+	/** Code that a recipe puts into a class of the game. */
 	From target(String name) {
 		ClassIndex.ClassInfo info = runtime.get(name);
 		return new From(name, nestHost(name, info), info.superName());
 	}
 
-	/** An anonymous or local class of that code: Mixin moves it next to the target and into the target's nest. */
+	/** An anonymous or local class of that code: it goes next to the target and into the target's nest. */
 	From carried(ClassNode helper, String target) {
 		return new From(helper.name, target(target).nestHost(), helper.superName);
 	}
@@ -134,7 +134,7 @@ final class Access {
 		if (declarer == null || !platform.vanilla.containsKey(declarer + ".class")) return null;
 		ClassIndex.ClassInfo info = runtime.get(declarer);
 		Integer access = access(info, member);
-		// What a mixin adds is there as the platform wrote it.
+		// What is added is there as the platform wrote it.
 		if (access == null || info.added().contains(member)) return null;
 		Integer patched = access(platform.patchedGame.get(declarer), member);
 		if (reaches(from, declarer, info, access, patched)) return null;

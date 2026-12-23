@@ -3,7 +3,10 @@ package io.github.cmdralph.fabricatedfml.tools;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassHierarchyResolver;
 import java.lang.constant.ClassDesc;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -42,6 +45,15 @@ public final class Verification {
 		} catch (IllegalArgumentException e) {
 			return brief(e.getMessage());
 		}
+	}
+
+	/**
+	 * Everything that doesn't verify, without where in its method it is. Code of the game's own can fail here for the
+	 * libraries that are unknown, and does so whether or not something was added around it.
+	 */
+	Set<String> errors(byte[] bytes) {
+		return ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(hierarchy)).verify(bytes).stream()
+				.map(error -> brief(error.getMessage().replaceAll(" @\\d+", ""))).collect(Collectors.toCollection(LinkedHashSet::new));
 	}
 
 	/** Checks methods as they would stand in a class: its name, access and supertypes, and nothing else of it. */

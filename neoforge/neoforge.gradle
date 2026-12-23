@@ -81,18 +81,21 @@ dependencies {
     tools project(':tools')
 }
 
-// The game's classes as our code sees them: with what the generated mixins add.
+// The game's classes as our code sees them: with the added members.
 def stubs = tasks.register('compileStubs', JavaExec) {
     def out = layout.buildDirectory.dir('stubs')
-    def members = file("${generated}/members/classes")
+    def recipes = file("${generated}/members/recipes")
+    def classes = file("${generated}/members/classes")
     def minecraft = sourceSets.main.compileClasspath
     def listing = file("${generated}/members/members.json")
-    inputs.files(listing, members, minecraft)
+    inputs.files(listing, recipes, classes, minecraft)
     outputs.dir(out)
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     classpath = configurations.tools
     mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.CompileStubs'
-    argumentProviders.add({ [out.get().asFile.path, listing.path, members.path] + minecraft.files*.path } as CommandLineArgumentProvider)
+    argumentProviders.add({
+        [out.get().asFile.path, listing.path, recipes.path, classes.path] + minecraft.files*.path
+    } as CommandLineArgumentProvider)
 }
 sourceSets.runtime.compileClasspath = files(stubs) + sourceSets.runtime.compileClasspath
 
@@ -103,22 +106,25 @@ processResources {
     from("${generated}/tables/data") { into 'fabricated-fml' }
 }
 
-// NeoForge's published classes with ours, as neoforge/runtime.rules says.
+// NeoForge's published classes with ours, as neoforge/runtime.rules says, and what is generated for the game's classes.
 def runtimeJar = tasks.register('runtimeLibrary', JavaExec) {
     def out = layout.buildDirectory.file('runtime/runtime.jar')
     def rules = file("${rootDir}/neoforge/runtime.rules")
-    def folders = files(sourceSets.runtime.output, "${generated}/resources", "${generated}/members/classes", "${generated}/tables/classes")
-    def config = file("${generated}/members/fabricated-fml-members.mixins.json")
-    def listing = file("${generated}/members/members.json")
+    def folders = files(sourceSets.runtime.output, "${generated}/resources", "${generated}/members/classes")
+    // Recipes go where the launcher looks for them.
+    def recipes = [members: file("${generated}/members/recipes")]
+    def listings = files("${generated}/members/members.json")
+    def minecraft = sourceSets.main.compileClasspath
     def jars = configurations.pieces
     dependsOn sourceSets.runtime.classesTaskName
-    inputs.files(rules, listing, folders, config, jars)
+    inputs.files(rules, listings, folders, recipes.values(), minecraft, jars)
     outputs.file(out)
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     classpath = configurations.tools
     mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.RuntimeJar'
     argumentProviders.add({
-        [out.get().asFile.path, rules.path, listing.path, (folders.files + config).join(',')] + jars.files*.path
+        def entries = folders.files*.path + recipes.collect { kind, folder -> "fabricated-fml/${kind}/=${folder.path}" }
+        [out.get().asFile.path, rules.path, listings.files*.path.join(','), entries.join(','), minecraft.files*.path.join(',')] + jars.files*.path
     } as CommandLineArgumentProvider)
 }
 

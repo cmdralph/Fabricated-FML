@@ -16,23 +16,26 @@ import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
-import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
 import io.github.cmdralph.fabricatedfml.core.bytecode.Redirects;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.mixin.Additions;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
 /**
- * Puts the runtime library together: our own classes, then the platform's jars as they are published, less what only its
- * own launcher uses. Calls that need the platform's class loading go to ours instead. What our mixins add to the game is
- * listed in {@code fabricated-fml/additions.json}, for the checks of mods, and what the generated members need opened is
- * added to the class tweaker.
+ * Puts the runtime library together: our own classes, the recipes and classes generated for the game, then the platform's
+ * jars as they are published, less what only its own launcher uses. Calls that need the platform's class loading go to ours
+ * instead. What our mixins add to the game is listed in {@code fabricated-fml/additions.json}, for the checks of mods, and
+ * what the generated files need opened is added to the class tweaker, with what our code uses of the added members from
+ * outside their class.
  *
- * <p>Arguments: the output, the file of rules, the listing of the generated members, the folders of our classes and resources, and single files for the
- * top, separated by commas, then the jars.
+ * <p>Arguments: the output; the file of rules; the listing of the added members, then those of what else is generated,
+ * separated by commas; the folders of classes and resources and single files for the top, separated by commas, a folder
+ * that goes somewhere else written {@code where/=folder}; the class path the game's classes are on, separated by commas;
+ * then the platform's jars.
  */
 public final class RuntimeJar {
 	private static final String SERVICES = "META-INF/services/";
@@ -45,30 +48,48 @@ public final class RuntimeJar {
 
 	public static void main(String[] args) throws IOException, JsonException {
 		Rules rules = Rules.parse(Files.readAllLines(Path.of(args[1])));
-		Map<String, byte[]> ours = new TreeMap<>();
-		for (String one : args[3].split(",")) {
-			Path path = Path.of(one);
-			if (Files.isRegularFile(path)) ours.put(path.getFileName().toString(), Files.readAllBytes(path));
-			else ours.putAll(folder(path));
-		}
+		Map<String, byte[]> ours = entries(args[3]);
 		WrittenConstructors.convert(ours);
 		OurMixins.list(ours, EXTENSIONS);
 		OurMixins.openStatics(ours);
 		Map<String, Object> additions = additions(ours);
-		Map<String, Object> listing = Json.parseObject(Files.readString(Path.of(args[2])), Integer.MAX_VALUE);
-		requireListed(listing, additions, ours);
-		open(listing, ours);
+		List<Map<String, Object>> listings = new ArrayList<>();
+		for (String listing : args[2].split(",")) listings.add(Json.parseObject(Files.readString(Path.of(listing)), Integer.MAX_VALUE));
+		requireListed(listings.get(0), additions, ours);
+		open(listings, ours);
+		List<Path> game = Stream.of(args[4].split(",")).map(Path::of).filter(Files::isRegularFile).toList();
+		open(List.of(Map.of("tweaks", OurAccess.lines(listings.get(0), ours, Jars.read(game)))), ours);
 		ours.put(ADDITIONS, Json.write(additions, true).getBytes(StandardCharsets.UTF_8));
 		List<Map<String, byte[]>> jars = new ArrayList<>();
-		for (int i = 4; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
+		for (int i = 5; i < args.length; i++) jars.add(Jars.read(List.of(Path.of(args[i]))));
 		Path out = Path.of(args[0]);
 		Files.createDirectories(out.toAbsolutePath().getParent());
 		DeterministicJarWriter.write(out, merge(ours, jars, rules));
 	}
 
-	/** Adds to the class tweaker what the generated members need opened beyond the platform's access transformers. */
-	static void open(Map<String, Object> listing, Map<String, byte[]> ours) {
-		if (!(listing.get("tweaks") instanceof List<?> lines)) throw new IllegalStateException("The listing has no tweaks");
+	/** Our files by name: those of each folder, under its place when it is given one, and single files at the top. */
+	static Map<String, byte[]> entries(String list) throws IOException {
+		Map<String, byte[]> files = new TreeMap<>();
+		for (String one : list.split(",")) {
+			int equals = one.indexOf('=');
+			Path path = Path.of(one.substring(equals + 1));
+			if (Files.isRegularFile(path)) {
+				files.put(path.getFileName().toString(), Files.readAllBytes(path));
+				continue;
+			}
+			String place = one.substring(0, Math.max(equals, 0));
+			folder(path).forEach((name, data) -> files.put(place + name, data));
+		}
+		return files;
+	}
+
+	/** Adds to the class tweaker what the generated files need opened beyond the platform's access transformers. */
+	static void open(List<Map<String, Object>> listings, Map<String, byte[]> ours) {
+		List<Object> lines = new ArrayList<>();
+		for (Map<String, Object> listing : listings) {
+			if (!(listing.get("tweaks") instanceof List<?> more)) throw new IllegalStateException("A listing has no tweaks");
+			lines.addAll(more);
+		}
 		if (lines.isEmpty()) return;
 		byte[] data = ours.get(TWEAKS);
 		if (data == null) throw new IllegalStateException("There is no " + TWEAKS + " to add to");
@@ -106,7 +127,7 @@ public final class RuntimeJar {
 		return json;
 	}
 
-	/** The generated members, and those the generator leaves to our own code: the checks of mods go by the additions. */
+	/** The generated members, and those the generator leaves to our own code, must all be added by something of ours. */
 	static void requireListed(Map<String, Object> listing, Map<String, Object> additions, Map<String, byte[]> ours) {
 		List<String> missing = new ArrayList<>();
 		Map<String, List<String>> wanted = ByHand.of(listing);
@@ -121,8 +142,12 @@ public final class RuntimeJar {
 		}
 		wanted.forEach((target, members) -> {
 			Set<Object> there = new HashSet<>(additions.get(target) instanceof List<?> list ? list : List.of());
-			byte[] carrier = ours.get(AddedConstructors.carrier(target) + ".class");
-			if (carrier != null) read(carrier).methods.forEach(method -> there.add(method.name + method.desc));
+			byte[] recipes = ours.get(ClassRecipes.MEMBERS + target + ClassRecipes.SUFFIX);
+			if (recipes != null) {
+				ClassNode node = read(recipes);
+				node.methods.forEach(method -> there.add(method.name + method.desc));
+				node.fields.forEach(field -> there.add(field.name + ":" + field.desc));
+			}
 			members.stream().filter(member -> !there.contains(member)).forEach(member -> missing.add(target + "#" + member));
 		});
 		if (!missing.isEmpty()) throw new IllegalStateException("Nothing of ours adds " + missing);

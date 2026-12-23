@@ -12,6 +12,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.SimpleRemapper;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -84,8 +88,8 @@ final class AddedClasses {
 				}
 			}
 		}
-		tables.forEach((table, renamed) -> files.put(renamed, SwitchMaps.only(node(table), renamed, fields.get(table))));
-		own.forEach((owner, node) -> files.put(owner, tables.isEmpty() ? platform.patched.get(owner + ".class") : MixinWriter.write(node, tables)));
+		tables.forEach((table, renamed) -> files.put(renamed, SwitchMaps.only(node(table), renamed, fields.get(table), null)));
+		own.forEach((owner, node) -> files.put(owner, tables.isEmpty() ? platform.patched.get(owner + ".class") : write(node, tables)));
 		Set<String> names = new HashSet<>(own.keySet());
 		names.addAll(tables.values());
 		written.put(name, new Written(own.values(), tables.keySet(), names));
@@ -109,6 +113,13 @@ final class AddedClasses {
 			changed = true;
 		}
 		return changed;
+	}
+
+	/** The class file, with names replaced as {@link SimpleRemapper} takes them. */
+	static byte[] write(ClassNode node, Map<String, String> renames) {
+		ClassWriter writer = new ClassWriter(0);
+		node.accept(new ClassRemapper(writer, new SimpleRemapper(Opcodes.ASM9, renames)));
+		return writer.toByteArray();
 	}
 
 	private ClassNode node(String name) {

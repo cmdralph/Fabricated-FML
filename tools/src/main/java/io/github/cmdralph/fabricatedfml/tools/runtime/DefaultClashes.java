@@ -18,12 +18,14 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.mixin.Additions;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Finds the classes of the game that get a default method of the same name and descriptor from two interfaces, the platform's
  * and Fabric API's. Java throws an IncompatibleClassChangeError at the first call of such a method, so a mixin of ours has to
- * say which one it is. Whatever it chooses, a mod's class that overrides the method overrides both.
+ * say which one it is. Whatever it chooses, a mod's class that overrides the method overrides both. What the recipes in the
+ * runtime library give the game's classes counts as theirs.
  *
  * <p>Arguments: the file to write when there is none, the runtime library, then the class path with the game and Fabric API.
  */
@@ -37,6 +39,9 @@ public final class DefaultClashes {
 	DefaultClashes(Map<String, byte[]> files) {
 		List<ClassNode> mixins = new ArrayList<>();
 		files.forEach((path, data) -> {
+			if (path.endsWith(ClassRecipes.SUFFIX) && (path.startsWith(ClassRecipes.MEMBERS) || path.startsWith(ClassRecipes.HOOKS))) {
+				recipes(data);
+			}
 			// Classes for newer versions of Java are in there too.
 			if (!path.endsWith(".class") || path.startsWith("META-INF/")) return;
 			ClassNode node = new ClassNode();
@@ -49,6 +54,15 @@ public final class DefaultClashes {
 				if (member.contains("(")) methods.computeIfAbsent(target, key -> new TreeSet<>()).add(member);
 				else if (!member.contains(":")) interfaces.computeIfAbsent(target, key -> new TreeSet<>()).add(member);
 			}));
+		}
+	}
+
+	private void recipes(byte[] file) {
+		ClassNode node = new ClassNode();
+		new ClassReader(file).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
+		for (MethodNode method : node.methods) {
+			if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0 || method.name.startsWith("<")) continue;
+			methods.computeIfAbsent(node.name, key -> new TreeSet<>()).add(method.name + method.desc);
 		}
 	}
 

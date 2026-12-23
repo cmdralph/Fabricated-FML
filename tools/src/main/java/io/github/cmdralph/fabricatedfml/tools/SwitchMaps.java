@@ -27,9 +27,11 @@ final class SwitchMaps {
 	private SwitchMaps() {
 	}
 
-	static byte[] only(ClassNode table, String name, Set<String> fields) {
+	/** @param nestHost the class whose nest the table is in, or null for one of its own */
+	static byte[] only(ClassNode table, String name, Set<String> fields, String nestHost) {
 		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
 		writer.visit(table.version, Opcodes.ACC_SYNTHETIC | Opcodes.ACC_SUPER, name, null, "java/lang/Object", null);
+		if (nestHost != null) writer.visitNestHost(nestHost);
 		for (String field : new TreeSet<>(fields)) {
 			writer.visitField(Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, field, "[I", null, null).visitEnd();
 		}

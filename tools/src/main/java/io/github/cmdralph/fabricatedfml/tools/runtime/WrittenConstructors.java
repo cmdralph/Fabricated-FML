@@ -13,12 +13,13 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.AddedConstructors;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
 /**
  * Turns the constructors we write ourselves into ones of the game's classes. In Java they belong to a subclass and call
  * one of the game's constructors as {@code super(...)}; read as the game's class, that is {@code this(...)}. The subclass
- * goes, and its constructors join those the runtime copies into the game. An abstract method in it is for javac only, where
- * the game's class gets the same default method from two interfaces.
+ * goes, and its constructors join the file of the members its game class gets. An abstract method in it is for javac only,
+ * where the game's class gets the same default method from two interfaces.
  */
 final class WrittenConstructors {
 	static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/written/";
@@ -43,20 +44,20 @@ final class WrittenConstructors {
 			ClassNode renamed = new ClassNode();
 			written.accept(new ClassRemapper(renamed, new SimpleRemapper(Opcodes.ASM9, names)));
 
-			String carrier = AddedConstructors.carrier(target) + ".class";
+			String recipes = ClassRecipes.MEMBERS + target + ClassRecipes.SUFFIX;
 			ClassNode into = new ClassNode();
-			if (ours.containsKey(carrier)) into = read(ours.get(carrier));
-			else into.visit(written.version, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, AddedConstructors.carrier(target), null, "java/lang/Object", null);
+			if (ours.containsKey(recipes)) into = read(ours.get(recipes));
+			else into.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, target, null, "java/lang/Object", null);
 			AddedConstructors.add(into, renamed);
 			ClassWriter writer = new ClassWriter(0);
 			into.accept(writer);
-			ours.put(carrier, writer.toByteArray());
+			ours.put(recipes, writer.toByteArray());
 		}
 	}
 
 	private static ClassNode read(byte[] data) {
 		ClassNode node = new ClassNode();
-		new ClassReader(data).accept(node, 0);
+		new ClassReader(data).accept(node, ClassReader.EXPAND_FRAMES);
 		return node;
 	}
 }

@@ -12,6 +12,8 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
+
 class DefaultClashesTest {
 	private static final int CLASS = Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT;
 	private static final int INTERFACE = CLASS | Opcodes.ACC_INTERFACE;
@@ -49,6 +51,30 @@ class DefaultClashesTest {
 		game();
 		add("m/Ours", CLASS, "java/lang/Object", List.of(), "g/Model", Opcodes.ACC_PUBLIC, "icon");
 		assertEquals(List.of(), new DefaultClashes(files).find());
+	}
+
+	@Test
+	void aMethodThatTheRecipesGiveSettlesIt() {
+		for (String folder : List.of(ClassRecipes.MEMBERS, ClassRecipes.HOOKS)) {
+			game();
+			add("g/Model", CLASS, "java/lang/Object", List.of(), null, Opcodes.ACC_PUBLIC, "icon");
+			byte[] recipes = files.remove("g/Model.class");
+			add("g/Model", CLASS, "java/lang/Object", List.of(), null, Opcodes.ACC_PUBLIC);
+			files.put(folder + "g/Model" + ClassRecipes.SUFFIX, recipes);
+			assertEquals(List.of(), new DefaultClashes(files).find(), folder);
+		}
+	}
+
+	@Test
+	void aPrivateOrStaticMethodOfTheRecipesSettlesNothing() {
+		for (int access : List.of(Opcodes.ACC_PRIVATE, Opcodes.ACC_STATIC)) {
+			game();
+			add("g/Model", CLASS, "java/lang/Object", List.of(), null, access, "icon");
+			byte[] recipes = files.remove("g/Model.class");
+			add("g/Model", CLASS, "java/lang/Object", List.of(), null, Opcodes.ACC_PUBLIC);
+			files.put(ClassRecipes.MEMBERS + "g/Model" + ClassRecipes.SUFFIX, recipes);
+			assertEquals(List.of("g/Model#icon()V: a/Api, b/Api"), new DefaultClashes(files).find());
+		}
 	}
 
 	@Test

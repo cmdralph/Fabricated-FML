@@ -2,7 +2,7 @@
 # Builds the mod for NeoForge versions: scripts/build.sh <minecraft>... [-- <gradle arguments>]
 #
 # First it generates what depends on NeoForge's changes to the game (.cache/generated/<minecraft>): the class tweaker,
-# the mixins with the members NeoForge adds, and the tables the launcher reads. Loom needs the class tweaker before it
+# the recipes for the members NeoForge adds, and the tables the launcher reads. Loom needs the class tweaker before it
 # sets up Minecraft, so this can't be a task of the same build. It is redone when a tool or a pinned version changes.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,7 +29,7 @@ for version in "${versions[@]}"; do
 		main=io.github.cmdralph.fabricatedfml.tools.Main
 		java $main tweaks --vanilla "$client,$server" --neoforge "$neoforge" --out "$out/resources/fabricated-fml/runtime.classtweaker"
 		java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --neoforge "$neoforge" --patches "$patches" --by-hand "$root/neoforge/by-hand.txt" --out "$out/members"
-		java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$server" "$patched" "$neoforge" "$client" "$server"
+		java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$neoforge" "$out/members/classes" "$client" "$server"
 		printf '%s\n' "$stamp" > "$out/.stamp"
 	fi
 	tasks+=(":neoforge:$version:build")

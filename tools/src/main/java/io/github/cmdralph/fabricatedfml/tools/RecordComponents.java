@@ -74,6 +74,11 @@ final class RecordComponents {
 		}
 		First first = first(name, field);
 		if (refusal == null && !first.known) refusal = new LeftOut(accessorKey, LeftOut.Reason.NEEDS_INITIALISER, first.why);
+		List<ClassMembers.Insertion> insertions = new ArrayList<>();
+		if (refusal == null && !first.value.isEmpty()) {
+			String why = place(field, first.value, insertions);
+			if (why != null) refusal = new LeftOut(accessorKey, LeftOut.Reason.NEEDS_INITIALISER, why);
+		}
 		if (refusal != null) {
 			members.leftOut.add(refusal);
 			members.leftOut.add(new LeftOut(fieldKey, refusal.reason(), refusal.detail()));
@@ -82,7 +87,26 @@ final class RecordComponents {
 		members.fields.add(field);
 		members.take(accessor, code, used, tables);
 		members.accessors.put(name, accessor);
-		if (!first.value.isEmpty()) members.values.put(name, first.value);
+		members.initialise(name, insertions, insertions.isEmpty() ? List.of() : List.of(List.of(members.setter(field, "()V", first.value))));
+	}
+
+	/**
+	 * Puts a component's value right after the call of every constructor of vanilla's that doesn't hand over: the platform's
+	 * form of each does.
+	 *
+	 * @return why that can't be done in one of them, or null
+	 */
+	private String place(FieldNode field, List<AbstractInsnNode> value, List<ClassMembers.Insertion> insertions) {
+		ClassNode game = members.game();
+		int index = members.patched.recordComponents.stream().map(component -> component.name).toList().indexOf(field.name);
+		for (MethodNode constructor : game.methods) {
+			if (!constructor.name.equals("<init>") || FieldValues.handsOverTo(game, constructor) != null) continue;
+			String key = constructor.name + constructor.desc;
+			Placement.Result placed = members.place(new FieldValues.Use(key, null, null, value, false, false));
+			if (placed.place() == null) return placed.why();
+			insertions.add(new ClassMembers.Insertion(key, field.name, placed.place(), index, false, value));
+		}
+		return null;
 	}
 
 	/** Whether an accessor is the one a compiler writes: it returns the field. */

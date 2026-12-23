@@ -19,23 +19,23 @@ import org.objectweb.asm.ClassReader;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
 /**
- * Turns the members the platform's patches add to vanilla classes into mixins that give vanilla them, and its added
- * constructors into classes the runtime copies them from. Only what the platform wrote itself is taken: whole declarations
- * of the patches' own lines that repeat no vanilla code. Members our own mixins add are named in a file ({@code --by-hand}),
- * one {@code class#member} a line, so that what needs them can be taken.
+ * Turns the members the platform's patches add to vanilla classes, and its added constructors, into files of recipes that
+ * give vanilla them before any mixin runs. Only what the platform wrote itself is taken: whole declarations of the patches'
+ * own lines that repeat no vanilla code. Members our own code adds are named in a file ({@code --by-hand}), one
+ * {@code class#member} a line, so that what needs them can be taken.
  */
 public final class AddedMembers {
-	static final String CONFIG = "fabricated-fml-members.mixins.json";
 	static final String LISTING = "members.json";
 
 	/**
-	 * @param classes the class files by internal name: the mixins, their inner classes and the added classes
-	 * @param config  the mixin config
+	 * @param recipes the file of each class that gets members, by internal name
+	 * @param classes the class files by internal name: what goes beside those classes, and the added classes
 	 * @param listing what was taken, what was left out and what the class tweaker needs for what was taken
 	 */
-	record Result(Map<String, byte[]> classes, Map<String, Object> config, Map<String, Object> listing) {
+	record Result(Map<String, byte[]> recipes, Map<String, byte[]> classes, Map<String, Object> listing) {
 	}
 
 	private AddedMembers() {
@@ -76,9 +76,8 @@ public final class AddedMembers {
 		// The platform's access transformers are in the class tweaker already; these lines go on top.
 		List<String> tweaks = open.write("official").lines().skip(1).toList();
 
+		Map<String, byte[]> recipes = new TreeMap<>();
 		Map<String, byte[]> classes = new TreeMap<>(added.files);
-		List<String> common = new ArrayList<>();
-		List<String> client = new ArrayList<>();
 		List<Map<String, Object>> targets = new ArrayList<>();
 		List<LeftOut> leftOut = new ArrayList<>(added.leftOut);
 		int methods = 0;
@@ -86,19 +85,15 @@ public final class AddedMembers {
 		int constructors = 0;
 		for (ClassMembers members : found) {
 			leftOut.addAll(members.leftOut);
-			if (!members.needsMixin() && members.constructors.isEmpty()) continue;
+			if (!members.adds()) continue;
 			String name = members.vanilla.name;
-			boolean both = platform.onServer(name);
-			String mixin = members.needsMixin() ? MixinWriter.name(name) : null;
-			if (mixin != null) {
-				classes.putAll(MixinWriter.write(members));
-				(both ? common : client).add(mixin.substring(MixinWriter.PACKAGE.length()).replace('/', '.'));
-			}
-			if (!members.constructors.isEmpty()) classes.put(ConstructorWriter.name(name), ConstructorWriter.write(members));
+			MemberRecipes.Written written = MemberRecipes.write(members);
+			MemberRecipes.prove(platform, members, written);
+			recipes.put(name, written.recipes());
+			classes.putAll(written.helpers());
 			Map<String, Object> target = new LinkedHashMap<>();
 			target.put("target", name);
-			target.put("mixin", mixin);
-			target.put("side", both ? "common" : "client");
+			target.put("side", platform.onServer(name) ? "common" : "client");
 			target.put("methods", members.methods.stream().map(method -> name + "#" + method.name + method.desc).sorted().toList());
 			target.put("fields", members.fields.stream().map(field -> name + "#" + field.name + ":" + field.desc).sorted().toList());
 			target.put("constructors",
@@ -114,7 +109,7 @@ public final class AddedMembers {
 		Map<String, Integer> reasons = new TreeMap<>();
 		leftOut.forEach(left -> reasons.merge((String) left.json().get("reason"), 1, Integer::sum));
 		Map<String, Object> totals = new LinkedHashMap<>();
-		totals.put("mixins", common.size() + client.size());
+		totals.put("recipes", recipes.size());
 		totals.put("methods", methods);
 		totals.put("fields", fields);
 		totals.put("constructors", constructors);
@@ -132,42 +127,34 @@ public final class AddedMembers {
 				.map(AddedMembers::ordered).toList());
 		listing.put("left-out", leftOut.stream().map(LeftOut::json).toList());
 		listing.put("tweaks", tweaks);
-		return new Result(classes, config(common, client), listing);
+		return new Result(recipes, classes, listing);
 	}
 
 	private static Map<String, Object> ordered(Map<String, String> entry) {
 		return new LinkedHashMap<>(new TreeMap<>(entry));
 	}
 
-	private static Map<String, Object> config(List<String> common, List<String> client) {
-		Map<String, Object> config = new LinkedHashMap<>();
-		config.put("required", true);
-		config.put("minVersion", "0.8");
-		config.put("package", MixinWriter.PACKAGE.substring(0, MixinWriter.PACKAGE.length() - 1).replace('/', '.'));
-		config.put("compatibilityLevel", "JAVA_25");
-		config.put("mixins", common.stream().sorted().toList());
-		config.put("client", client.stream().sorted().toList());
-		config.put("injectors", Map.of("defaultRequire", 1));
-		return config;
+	/** Writes {@code recipes/}, {@code classes/} and the listing; what an earlier run wrote there is removed first. */
+	static void write(Path out, Result result) throws IOException {
+		write(out.resolve("recipes"), ClassRecipes.SUFFIX, result.recipes());
+		write(out.resolve("classes"), ".class", result.classes());
+		Files.createDirectories(out);
+		Files.writeString(out.resolve(LISTING), Json.write(result.listing(), true), StandardCharsets.UTF_8);
 	}
 
-	/** Writes {@code classes/}, the mixin config and the listing; class files of an earlier run are removed first. */
-	static void write(Path out, Result result) throws IOException {
-		Path classes = out.resolve("classes");
-		if (Files.isDirectory(classes)) {
+	private static void write(Path folder, String suffix, Map<String, byte[]> files) throws IOException {
+		if (Files.isDirectory(folder)) {
 			List<Path> old;
-			try (Stream<Path> files = Files.walk(classes)) {
-				old = files.filter(file -> file.toString().endsWith(".class")).toList();
+			try (Stream<Path> all = Files.walk(folder)) {
+				old = all.filter(file -> file.toString().endsWith(suffix)).toList();
 			}
 			for (Path file : old) Files.delete(file);
 		}
-		for (Map.Entry<String, byte[]> entry : result.classes().entrySet()) {
-			Path file = classes.resolve(entry.getKey() + ".class");
+		Files.createDirectories(folder);
+		for (Map.Entry<String, byte[]> entry : files.entrySet()) {
+			Path file = folder.resolve(entry.getKey() + suffix);
 			Files.createDirectories(file.getParent());
 			Files.write(file, entry.getValue());
 		}
-		Files.createDirectories(out);
-		Files.writeString(out.resolve(CONFIG), Json.write(result.config(), true), StandardCharsets.UTF_8);
-		Files.writeString(out.resolve(LISTING), Json.write(result.listing(), true), StandardCharsets.UTF_8);
 	}
 }
