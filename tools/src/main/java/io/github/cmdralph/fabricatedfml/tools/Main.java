@@ -21,7 +21,7 @@ public final class Main {
 			hooks    --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
 			--patches <dir> --members <members.json> --minecraft <version> [--rules <file>] --out <dir>
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
-			[--config <platform.json>] --out <hooks.json> [--mods <jar,...> --report <txt>]
+			[--config <platform.json>] --out <hooks.json> [--needs <needs.json>] [--mods <jar,...> --report <txt>]
 			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--listing <listing.json>] \
 			[--mods <jar,...>] [--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]""";
 
@@ -39,7 +39,7 @@ public final class Main {
 			case "hooks" -> Hooks.run(Options.parse(rest,
 					Set.of("vanilla", "server", "patched", "neoforge", "patches", "members", "minecraft", "rules", "out")));
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,
-					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "mods", "report")));
+					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "needs", "mods", "report")));
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);
