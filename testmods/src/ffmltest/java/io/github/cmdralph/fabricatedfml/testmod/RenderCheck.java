@@ -122,6 +122,8 @@ public final class RenderCheck {
 			covering = asked;
 			drawOverlays();
 			covering = null;
+			// Nothing cancels the fire now, and there is no collector to draw it with.
+			player.setRemainingFireTicks(burning);
 			level.setBlock(eyes, DrownCheck.OIL.get().defaultBlockState(), Block.UPDATE_CLIENTS);
 			Method fluids = Entity.class.getDeclaredMethod("updateFluidInteraction");
 			fluids.setAccessible(true);
