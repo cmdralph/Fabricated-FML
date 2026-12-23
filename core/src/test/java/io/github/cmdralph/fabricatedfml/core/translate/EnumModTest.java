@@ -147,6 +147,23 @@ class EnumModTest {
 				disabled(outcome));
 	}
 
+	/** A mod that requires another and adds a constant of a name that both ids begin. */
+	private static TestJars requiring(String id, String needed, String... entries) {
+		return adding(id, entries).text(TestPlatform.METADATA,
+				TestPlatform.toml(id, SettlingFolders.needs(id, needed, "")) + "enumExtensions = \"" + FILE + "\"\n");
+	}
+
+	@Test
+	void leavesTheNameToTheModThatTheOtherCannotBeThereWithout() throws Exception {
+		add("a", adding("create", "game/Kind CREATE_FOO_X ()V"));
+		add("b", requiring("create_foo", "create", "game/Kind CREATE_FOO_X ()V"));
+		add("c", requiring("addon", "create", "game/Kind ADDON_X ()V"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("addon", "create"), loaded(outcome));
+		assertEquals(Map.of("create_foo", "Found duplicate field CREATE_FOO_X for enum game/Kind, provided by mods create and create_foo; "
+				+ "create keeps it, as create_foo can't be there without it"), disabled(outcome));
+	}
+
 	@Test
 	void countsNothingForAnEnumThatNobodyHas() throws Exception {
 		add("a", adding("abc", "other/Missing ABC_X ()V"));

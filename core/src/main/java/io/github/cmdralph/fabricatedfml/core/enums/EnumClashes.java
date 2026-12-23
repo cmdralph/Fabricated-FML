@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.objectweb.asm.Type;
@@ -23,7 +24,7 @@ import org.objectweb.asm.Type;
  *
  * <p>Where the jars add more code to one enum than its initialiser can hold, those that add the most are left out. A
  * constant's name starts with its mod's id, so of the others that add one name to one enum, the one with the longest id
- * has the best claim to it.
+ * has the best claim to it; but a jar that can't be there without another claimant leaves the name to that one.
  */
 public final class EnumClashes {
 	/**
@@ -56,24 +57,31 @@ public final class EnumClashes {
 	 * @param jars    the entries of each jar in the mods folder, in load order
 	 * @param isOfMod whether the jars have the class of an enum that isn't the game's: entries for one that nobody has add
 	 *                nothing, so they count for nothing here
+	 * @param needs   those of the jars that a jar can't be there without
 	 */
-	public <K> Map<K, Lost> find(Map<K, List<EnumEntry>> jars, Predicate<String> isOfMod) {
-		return new Run<>(jars, isOfMod).find();
+	public <K> Map<K, Lost> find(Map<K, List<EnumEntry>> jars, Predicate<String> isOfMod, Function<K, ? extends Iterable<K>> needs) {
+		return new Run<>(jars, isOfMod, needs).find();
 	}
 
 	private final class Run<K> {
 		private final List<K> keys;
+		private final Map<K, Integer> places = new HashMap<>();
+		private final Function<K, ? extends Iterable<K>> needs;
 		/** The constants each jar adds, the first entry of each name. */
 		private final List<Map<Name, EnumEntry>> added = new ArrayList<>();
 		private final Map<Integer, Lost> lost = new LinkedHashMap<>();
+		private final Map<Integer, List<Integer>> direct = new HashMap<>();
+		private final Map<Integer, Set<Integer>> reached = new HashMap<>();
 		/** Who claims a name that more than one jar adds, the best claim first. */
 		private final Map<Name, List<Integer>> claims = new LinkedHashMap<>();
 		/** Where in its claims the best one is that isn't lost. */
 		private final Map<Name, Integer> best = new HashMap<>();
 
-		private Run(Map<K, List<EnumEntry>> jars, Predicate<String> isOfMod) {
+		private Run(Map<K, List<EnumEntry>> jars, Predicate<String> isOfMod, Function<K, ? extends Iterable<K>> needs) {
 			keys = List.copyOf(jars.keySet());
+			this.needs = needs;
 			for (int jar = 0; jar < keys.size(); jar++) {
+				places.put(keys.get(jar), jar);
 				Map<Name, EnumEntry> own = new LinkedHashMap<>();
 				for (EnumEntry entry : jars.get(keys.get(jar))) {
 					if (!table.enums().containsKey(entry.target()) && !isOfMod.test(entry.target())) continue;
@@ -140,7 +148,46 @@ public final class EnumClashes {
 				for (Name name : added.get(jar).keySet()) claims.computeIfAbsent(name, key -> new ArrayList<>()).add(jar);
 			}
 			claims.values().removeIf(claimants -> claimants.size() < 2);
-			claims.forEach((name, claimants) -> claimants.sort(Comparator.comparingInt(jar -> -added.get(jar).get(name).mod().length())));
+			claims.forEach((name, claimants) -> {
+				Set<Integer> all = new HashSet<>(claimants);
+				Set<Integer> yielding = new HashSet<>();
+				for (int jar : claimants) {
+					if (isYielding(jar, all)) yielding.add(jar);
+				}
+				claimants.sort(Comparator.<Integer, Boolean>comparing(yielding::contains)
+						.thenComparingInt(jar -> -added.get(jar).get(name).mod().length()));
+			});
+		}
+
+		/** Whether the jar can't be there without one of the others, so that taking the name would cost both of them. */
+		private boolean isYielding(int jar, Set<Integer> claimants) {
+			Set<Integer> needed = reach(jar);
+			Set<Integer> fewer = needed.size() < claimants.size() ? needed : claimants;
+			Set<Integer> more = fewer == needed ? claimants : needed;
+			return fewer.stream().anyMatch(other -> other != jar && more.contains(other) && !reach(other).contains(jar));
+		}
+
+		/** Those the jar needs, directly or through others. */
+		private Set<Integer> reach(int from) {
+			Set<Integer> known = reached.get(from);
+			if (known != null) return known;
+			Set<Integer> all = new HashSet<>();
+			Deque<Integer> open = new ArrayDeque<>(List.of(from));
+			while (!open.isEmpty()) {
+				for (int needed : direct(open.remove())) {
+					if (all.add(needed)) open.add(needed);
+				}
+			}
+			reached.put(from, all);
+			return all;
+		}
+
+		private List<Integer> direct(int jar) {
+			return direct.computeIfAbsent(jar, one -> {
+				Set<Integer> needed = new HashSet<>();
+				needs.apply(keys.get(one)).forEach(other -> needed.add(places.get(other)));
+				return List.copyOf(needed);
+			});
 		}
 
 		/**
@@ -182,7 +229,9 @@ public final class EnumClashes {
 		private void drop(int jar, Name name, int winner, Map<Integer, List<Name>> names, Map<Integer, Integer> beaten, Deque<Integer> free) {
 			EnumEntry entry = added.get(jar).get(name);
 			EnumEntry kept = added.get(winner).get(name);
-			lose(jar, entry, EnumChecks.duplicate(entry, kept) + "; " + kept.mod() + " keeps it, as its id fits the name best");
+			boolean isNeeded = reach(jar).contains(winner) && !reach(winner).contains(jar);
+			lose(jar, entry, EnumChecks.duplicate(entry, kept) + "; " + kept.mod() + " keeps it, "
+					+ (isNeeded ? "as " + entry.mod() + " can't be there without it" : "as its id fits the name best"));
 			for (Name claimed : names.get(jar)) {
 				List<Integer> claimants = claims.get(claimed);
 				int at = best.getOrDefault(claimed, 0);

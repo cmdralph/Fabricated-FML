@@ -64,7 +64,7 @@ any mod's. `EnumPlugin` writes the code FML's `RuntimeEnumExtender` writes into 
 ordinals, arguments and `getExtensionInfo` are NeoForge's. What mods add to one enum is weighed by jar in the mods folder
 (`EnumClashes`), in one pass, as nothing stops it after a time. Where they add more code to an enum than its initialiser can
 hold, those that add the most are left out. A constant's name starts with its mod's id, so of the others that add one name,
-the one with the longest id keeps it. Entries for an
+the one with the longest id keeps it, unless it can't be there without another of them, which then does. Entries for an
 enum that nobody has count for nothing. Where the game's own code can't take a constant it didn't make, a mixin of ours does
 what NeoForge's patch does.
 

@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -318,7 +319,7 @@ public final class Settling {
 		Map<String, List<EnumEntry>> added = new LinkedHashMap<>();
 		jars.forEach((jar, some) -> added.put(jar, some.stream().flatMap(mod -> discovery.enumEntries(mod.candidate()).stream()).toList()));
 		if (added.values().stream().allMatch(List::isEmpty)) return;
-		Map<String, EnumClashes.Lost> lost = clashes.find(added, enumsOfMods(loading, libraries)::contains);
+		Map<String, EnumClashes.Lost> lost = clashes.find(added, enumsOfMods(loading, libraries)::contains, needs(jars));
 		if (lost.isEmpty()) return;
 		throw new Changed(lost.entrySet().stream().map(one -> {
 			ModJar mod = jars.get(one.getKey()).stream()
@@ -335,6 +336,14 @@ public final class Settling {
 		Stream.concat(loading.stream().map(ModJar::path), libraries.stream().map(Library::path))
 				.forEach(jar -> there.addAll(enumsOfJars.computeIfAbsent(jar, one -> Discovery.classesAmong(one, enumsOfMods))));
 		return there;
+	}
+
+	/** The other jars that one can't be there without: those that alone bring what a mod of it requires. */
+	private Function<String, List<String>> needs(Map<String, List<ModJar>> jars) {
+		Map<String, String> brought = new HashMap<>();
+		jars.forEach((jar, some) -> some.forEach(mod -> mod.candidate().file().mods().forEach(its -> brought.put(its.id(), jar))));
+		return jar -> jars.get(jar).stream().flatMap(mod -> Needs.of(mod.candidate(), environment.client())).map(brought::get)
+				.filter(other -> other != null && !other.equals(jar)).toList();
 	}
 
 	private static String reason(Translated one) {

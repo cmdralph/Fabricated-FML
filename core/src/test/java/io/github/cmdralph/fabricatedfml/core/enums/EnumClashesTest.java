@@ -22,18 +22,21 @@ class EnumClashesTest {
 	private static final EnumInfo INFO = new EnumInfo(Set.of(), Set.of(), Set.of(), -1, 0, null, EnumPatch.NONE);
 
 	private final EnumTable table = new EnumTable(API, Map.of(GAME, INFO));
-	private static Map<String, EnumClashes.Lost> find(EnumTable table, Map<String, List<EnumEntry>> jars) {
+	/** What each jar needs. */
+	private final Map<String, List<String>> needs = new LinkedHashMap<>();
+
+	private static Map<String, EnumClashes.Lost> find(EnumTable table, Map<String, List<EnumEntry>> jars, Map<String, List<String>> needs) {
 		// A mod brings the enum COLOUR, and nobody has any other that isn't the game's.
-		return new EnumClashes(table).find(jars, COLOUR::equals);
+		return new EnumClashes(table).find(jars, COLOUR::equals, jar -> needs.getOrDefault(jar, List.of()));
 	}
 
 	private Set<String> lost(Map<String, List<EnumEntry>> jars) {
-		return find(table, jars).keySet();
+		return find(table, jars, needs).keySet();
 	}
 
 	private Map<String, String> reasons(Map<String, List<EnumEntry>> jars) {
 		Map<String, String> reasons = new LinkedHashMap<>();
-		find(table, jars).forEach((jar, lost) -> reasons.put(jar, lost.reason()));
+		find(table, jars, needs).forEach((jar, lost) -> reasons.put(jar, lost.reason()));
 		return reasons;
 	}
 
@@ -45,7 +48,7 @@ class EnumClashesTest {
 		jars.put("ab", List.of(constants("ab", GAME, "ABC_X", "()V")));
 		assertEquals(Map.of("ab", "Found duplicate field ABC_X for enum g/Kind, provided by mods ab and abc; abc keeps it, as its id fits the name best"),
 				reasons(jars));
-		assertEquals("ab", find(table, jars).get("ab").mod());
+		assertEquals("ab", find(table, jars, needs).get("ab").mod());
 	}
 
 	@Test
@@ -67,6 +70,22 @@ class EnumClashesTest {
 		jars.put("r", List.of(constants("long", GAME, "QR", "()V"), constants("x", GAME, "RP", "()V")));
 		jars.put("s", List.of(constants("s", GAME, "PQ", "()V")));
 		assertEquals(Set.of("r", "p", "s"), lost(jars));
+	}
+
+	@Test
+	void leavesTheNameToAJarThatTheOtherCannotBeThereWithout() {
+		Map<String, List<EnumEntry>> jars = new LinkedHashMap<>();
+		jars.put("addon", List.of(constants("base_addon", GAME, "BASE_ADDON_X", "()V")));
+		jars.put("base", List.of(constants("base", GAME, "BASE_ADDON_X", "()V")));
+		// Through another jar, which adds nothing.
+		needs.put("addon", List.of("middle"));
+		needs.put("middle", List.of("base"));
+		jars.put("middle", List.of());
+		assertEquals(Map.of("addon", "Found duplicate field BASE_ADDON_X for enum g/Kind, provided by mods base and base_addon; "
+				+ "base keeps it, as base_addon can't be there without it"), reasons(jars));
+		// Two that need each other go together anyway, so the ids decide.
+		needs.put("base", List.of("addon"));
+		assertEquals(Set.of("base"), lost(jars));
 	}
 
 	@Test
@@ -127,7 +146,7 @@ class EnumClashesTest {
 		for (int i = 0; i < fit; i++) entries.add(new EnumEntry("alpha", GAME, "ALPHA_" + (10_000 + i), "(Ljava/lang/String;I)V", source));
 		Map<String, List<EnumEntry>> jars = Map.of("alpha", entries);
 		assertEquals(Set.of(), lost(jars));
-		assertEquals(Set.of("alpha"), find(new EnumTable(API, Map.of(GAME, paths)), jars).keySet());
+		assertEquals(Set.of("alpha"), find(new EnumTable(API, Map.of(GAME, paths)), jars, needs).keySet());
 	}
 
 	@Test
@@ -141,7 +160,9 @@ class EnumClashesTest {
 			jars.put("jar" + i, List.of(constants("same", "g/E" + i, "SAME_X", "()V"), constants("same", "g/E" + (i + 1), "SAME_X", "()V")));
 		}
 		for (int i = 0; i < 400; i++) jars.put("more" + i, many("more" + i, "other/Missing", 135));
+		// And each needs the one before.
+		for (int i = 1; i < 200; i++) needs.put("jar" + i, List.of("jar" + (i - 1)));
 		EnumTable large = new EnumTable(API, enums);
-		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertEquals(count / 2, find(large, jars).size()));
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertEquals(count / 2, find(large, jars, needs).size()));
 	}
 }
