@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -460,5 +461,7 @@ class ModLanguagesTest {
 		assertEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build"));
 		assertTrue(Files.isRegularFile(overlay));
 		assertNull(LanguageOverlay.of(discovery.languages(all()).get(1).jar(), TestPlatform.PLATFORM, cache, "build"));
+		// Another build of Fabricated-FML redirects again, to what it has by then.
+		assertNotEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "another"));
 	}
 }

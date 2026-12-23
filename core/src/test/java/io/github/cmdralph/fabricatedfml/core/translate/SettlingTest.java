@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -56,6 +57,10 @@ class SettlingTest {
 		Environment environment = new Environment(false, Map.of("minecraft", "99.1", "testplatform", "5.0"), Map.of(), TestPlatform.PLATFORM.loaders());
 		Translator translator = new Translator(TestPlatform.PLATFORM, TranslationFixture.seams(), cache, TestPlatform.parts(false));
 		try (JarPool pool = new JarPool()) {
+			discovery.checkLanguages(jars -> {
+				OpenJars open = new OpenJars(jars, pool);
+				return new World(fixture.game::get, languageApi()::get, open, fixture.tweaks, new HashMap<>(), fixture::fabricHas, fixture.packages::contains);
+			}, false, "build 1");
 			return new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(off), (mods, checked, libraries, ids) -> {
 				if (checked.size() == mods.size()) rounds++;
 				else tries++;
@@ -64,6 +69,27 @@ class SettlingTest {
 				return translator.translate(mods, checked, libraries, open, world, ids);
 			});
 		}
+	}
+
+	/** The interface that makes a class a mod language, and a class of the platform that has it. */
+	private static Map<String, byte[]> languageApi() {
+		ClassWriter service = new ClassWriter(0);
+		service.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, "api/Language", null, "java/lang/Object", null);
+		service.visitEnd();
+		byte[] base = TranslationFixture.withInterfaces(TranslationFixture.type("api/Base", null, writer -> constructor(writer, "java/lang/Object")),
+				"api/Language");
+		return Map.of("api/Language", service.toByteArray(), "api/Base", base, "api/Unrelated",
+				TranslationFixture.type("api/Unrelated", null, writer -> constructor(writer, "java/lang/Object")));
+	}
+
+	private static void constructor(ClassWriter writer, String superName) {
+		MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+		constructor.visitCode();
+		constructor.visitVarInsn(Opcodes.ALOAD, 0);
+		constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+		constructor.visitInsn(Opcodes.RETURN);
+		constructor.visitMaxs(1, 1);
+		constructor.visitEnd();
 	}
 
 	@Test
@@ -95,17 +121,16 @@ class SettlingTest {
 	}
 
 	private static TestJars language(String version, byte[]... classes) {
+		return languageExtending("api/Base", version, classes);
+	}
+
+	private static TestJars languageExtending(String superName, String version, byte[]... classes) {
 		String loader = "lang/Loader";
 		TestJars jar = TestJars.create()
 				.text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\nImplementation-Version: " + version + "\r\n\r\n")
 				.text("META-INF/services/api.Language", "lang.Loader")
-				.bytes(loader + ".class", TranslationFixture.type(loader, "api/Base", null, writer -> {
-					MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
-					constructor.visitCode();
-					constructor.visitVarInsn(Opcodes.ALOAD, 0);
-					constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "api/Base", "<init>", "()V", false);
-					constructor.visitInsn(Opcodes.RETURN);
-					constructor.visitMaxs(0, 0);
+				.bytes(loader + ".class", TranslationFixture.type(loader, superName, null, writer -> {
+					constructor(writer, superName);
 					MethodVisitor name = writer.visitMethod(Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
 					name.visitCode();
 					name.visitLdcInsn("kotlin");
@@ -222,6 +247,79 @@ class SettlingTest {
 		Settling.Outcome outcome = settle();
 		assertEquals(List.of("fine"), loaded(outcome));
 		assertEquals(List.of(), warnings(outcome));
+	}
+
+	/** Its supertype isn't there, which only the classes it would run with can tell. */
+	@Test
+	void aLanguageWhoseClassCantBeLoadedTakesOnlyItsOwnModsWithIt() throws Exception {
+		add("odd", languageExtending("gone/Base", "2"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));
+		add("fine", TranslationFixture.mod("fine", ""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("fine"), loaded(outcome));
+		String problem = "lang.Loader can't be loaded: lang/Loader: NoClassDefFoundError: there is no superclass or superinterface gone/Base";
+		assertEquals("user needs the language loader kotlin, which is not available: odd.jar brings it, but it can't be used: " + problem,
+				disabled(outcome).get("user"));
+		assertEquals(List.of("The mod language kotlin 2 from odd.jar can't be used: " + problem), warnings(outcome));
+		assertEquals(List.of(), outcome.libraries());
+	}
+
+	@Test
+	void aClassThatDoesNotImplementTheServiceIsNoLanguage() throws Exception {
+		add("odd", languageExtending("api/Unrelated", "2"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));
+		assertTrue(disabled(settle()).get("user").endsWith("it can't be used: lang.Loader is none"));
+	}
+
+	/** A broken copy has no say: the older one is what is there. */
+	@Test
+	void aBrokenLanguageDoesNotReplaceAGoodOne() throws Exception {
+		add("good", language("1"));
+		add("newer", languageExtending("gone/Base", "3"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[1,)\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("user"), loaded(outcome));
+		assertEquals(List.of("1"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
+	}
+
+	/** Whatever a language's classes make the check do, only its languages are lost. */
+	@Test
+	void checkingALanguageIsFenced() throws Exception {
+		add("large", language("2"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));
+		discovery.checkLanguages(jars -> {
+			throw new OutOfMemoryError();
+		}, false, "build 1");
+		assertEquals(Map.of("kotlin", "large.jar brings it, but it can't be used: checking it takes too much memory"),
+				discovery.missing(discovery.mods().stream().map(ModJar::candidate).toList()));
+		assertEquals(List.of(), discovery.languages(List.of()));
+	}
+
+	/** A dedicated server doesn't have the game's classes for the client, and runs none of the code for them. */
+	@Test
+	void aLanguageMayNameWhatOnlyTheClientHas() throws Exception {
+		byte[] loader = TranslationFixture.type("lang/Loader", "api/Base", null, writer -> {
+			MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+			constructor.visitCode();
+			constructor.visitVarInsn(Opcodes.ALOAD, 0);
+			constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "api/Base", "<init>", "()V", false);
+			constructor.visitMethodInsn(Opcodes.INVOKESTATIC, "game/client/Screen", "open", "()V", false);
+			constructor.visitInsn(Opcodes.RETURN);
+			constructor.visitMaxs(1, 1);
+			MethodVisitor name = writer.visitMethod(Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
+			name.visitCode();
+			name.visitLdcInsn("kotlin");
+			name.visitInsn(Opcodes.ARETURN);
+			name.visitMaxs(1, 1);
+		});
+		add("client", language().bytes("lang/Loader.class", loader));
+		for (boolean client : List.of(false, true)) {
+			try (JarPool pool = new JarPool()) {
+				discovery.checkLanguages(jars -> new World(fixture.game::get, languageApi()::get, new OpenJars(jars, pool), fixture.tweaks, Map.of(),
+						fixture::fabricHas, fixture.packages::contains), client, "build 1");
+			}
+			assertEquals(client ? 0 : 1, discovery.languages(List.of()).size());
+		}
 	}
 
 	/** A language's jar has no mod it belongs to; a mod with other copies of its classes must still be told about them. */

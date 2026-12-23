@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
@@ -47,6 +48,7 @@ public final class LanguageOverlay {
 		long size = 0;
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			for (String name : archive.classEntryNames()) {
+				Fence.check();
 				if (archive.declaredSize(name) > ClassBytesSource.MAX_PARSED) continue;
 				byte[] data;
 				try {

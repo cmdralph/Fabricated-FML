@@ -20,6 +20,8 @@ import java.util.TreeMap;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -43,6 +45,8 @@ public final class Discovery {
 	public static final String ADDS_ENUM_VALUES = "it adds values to enums, which isn't supported yet";
 	private static final String FABRIC_METADATA = "fabric.mod.json";
 	private static final String MANIFEST = "META-INF/MANIFEST.MF";
+	/** About what is kept of one language jar. */
+	private static final long FOUND = 1024;
 	/** For the first section of a manifest: real ones' take 6 KB at most. */
 	private static final int MAX_MANIFEST = 64 << 10;
 
@@ -82,6 +86,10 @@ public final class Discovery {
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
 	private final List<Path> carriers = new ArrayList<>();
+	/** The jars whose mod languages can't be used, with the reason. */
+	private final Map<Path, String> unlinkable = new HashMap<>();
+	/** By language jar, what goes before it on the class path. */
+	private final Map<Path, Path> overlays = new HashMap<>();
 	private final Fence fence;
 
 	public Discovery(Platform platform, TranslationCache cache) {
@@ -246,6 +254,59 @@ public final class Discovery {
 		return Collections.unmodifiableMap(unsupported);
 	}
 
+	/** What became of one language jar; {@code problem} is null when its languages can be used. */
+	private record Looked(Path overlay, String problem) {
+	}
+
+	/**
+	 * Leaves out the mod languages of each jar in which a class that is one can't be loaded or linked, and makes the overlays
+	 * of the others. Whatever in such a jar takes too much costs only its languages.
+	 *
+	 * @param world what a jar's classes are checked against, with these jars on the class path
+	 * @param build what tells one build of Fabricated-FML from another
+	 */
+	public void checkLanguages(Function<List<Path>, World> world, boolean client, String build) throws IOException {
+		List<Path> jars = languages.stream().map(offer -> offer.language().jar()).distinct().sorted().toList();
+		List<Fence.Outcome<Looked>> outcomes = fence.run(jars, () -> null, (nothing, part) -> look(jars.get(part), world, client, build),
+				looked -> FOUND);
+		for (int i = 0; i < jars.size(); i++) {
+			Looked looked = outcomes.get(i).value();
+			String problem = looked == null ? outcomes.get(i).problem() : looked.problem();
+			if (problem != null) unlinkable.put(jars.get(i), problem);
+			else if (looked.overlay() != null) overlays.put(jars.get(i), looked.overlay());
+		}
+	}
+
+	private Looked look(Path jar, Function<List<Path>, World> world, boolean client, String build) {
+		try {
+			LanguageCheck check = new LanguageCheck(platform, client, world.apply(classPath(jar)));
+			for (ModLanguages.Offer offer : languages) {
+				String problem = offer.language().jar().equals(jar) ? check.problem(offer.language().provider()) : null;
+				if (problem != null) return new Looked(null, problem);
+			}
+			return new Looked(LanguageOverlay.of(jar, platform, cache, build), null);
+		} catch (IOException e) {
+			return new Looked(null, e.getMessage());
+		}
+	}
+
+	/** A language's jar and all that may be on the class path with it, the jar first. */
+	private List<Path> classPath(Path jar) {
+		Set<Candidate> parents = languages.stream().filter(offer -> offer.language().jar().equals(jar)).map(ModLanguages.Offer::parent)
+				.filter(Objects::nonNull).collect(Collectors.toSet());
+		Predicate<Candidate> beside = parent -> parent == null || parents.contains(parent);
+		return Stream.of(Stream.of(jar),
+				languages.stream().filter(offer -> beside.test(offer.parent())).map(offer -> offer.language().jar()),
+				carriers.stream(),
+				bundled.stream().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path()),
+				mods.stream().map(ModJar::path)).flatMap(Function.identity()).distinct().toList();
+	}
+
+	/** What goes before a language's jar on the class path, as {@link #checkLanguages} made it; null when nothing does. */
+	public Path overlay(Path jar) {
+		return overlays.get(jar);
+	}
+
 	/** The mods that bundle a mod language, which is only there when they load. */
 	Set<Candidate> offering() {
 		return languages.stream().map(ModLanguages.Offer::parent).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -267,23 +328,34 @@ public final class Discovery {
 	Map<String, String> missing(Collection<Candidate> there) {
 		Set<Candidate> mods = Set.copyOf(there);
 		Map<String, String> missing = new TreeMap<>(choice(there).missing());
-		languages.stream().filter(offer -> offer.parent() != null && !mods.contains(offer.parent())).map(ModLanguages.Offer::language)
-				.sorted(Comparator.comparing(Language::source))
-				.forEach(language -> missing.putIfAbsent(language.name(), language.source() + " brings it, but only with a mod that isn't loaded"));
+		languages.stream().sorted(Comparator.comparing(offer -> offer.language().source())).forEach(offer -> {
+			String problem = unlinkable.get(offer.language().jar());
+			String why = problem != null ? "it can't be used: " + problem
+					: offer.parent() != null && !mods.contains(offer.parent()) ? "only with a mod that isn't loaded" : null;
+			if (why != null) missing.putIfAbsent(offer.language().name(), offer.language().source() + " brings it, but " + why);
+		});
 		return missing;
 	}
 
 	/** What there is to say about languages and libraries that several jars bring, beside these mods. */
 	public List<String> warnings(Collection<Candidate> loaded) {
+		Stream<String> unused = offered(loaded).filter(offer -> unlinkable.containsKey(offer.language().jar()))
+				.map(offer -> "The mod language " + offer.language().name() + " " + offer.language().version() + " from " + offer.language().source()
+						+ " can't be used: " + unlinkable.get(offer.language().jar()))
+				.sorted();
 		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
 		Stream<String> unmet = select(loaded).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
-		return Stream.concat(choice(loaded).warnings().stream(), unmet).distinct().toList();
+		return Stream.of(unused, choice(loaded).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
+	}
+
+	/** The languages that are offered beside these mods. */
+	private Stream<ModLanguages.Offer> offered(Collection<Candidate> loaded) {
+		Set<Candidate> mods = Set.copyOf(loaded);
+		return languages.stream().filter(offer -> offer.parent() == null || mods.contains(offer.parent()));
 	}
 
 	private ModLanguages.Choice choice(Collection<Candidate> loaded) {
-		Set<Candidate> mods = Set.copyOf(loaded);
-		return ModLanguages.choose(languages.stream().filter(offer -> offer.parent() == null || mods.contains(offer.parent())).toList(),
-				platform.loaders().keySet());
+		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(offer.language().jar())).toList(), platform.loaders().keySet());
 	}
 
 	private NestedJars.Selection<Library> select(Collection<Candidate> loaded) {

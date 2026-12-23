@@ -37,7 +37,6 @@ import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
 import io.github.cmdralph.fabricatedfml.core.translate.KeyParts;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
-import io.github.cmdralph.fabricatedfml.core.translate.LanguageOverlay;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Platform;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
@@ -107,6 +106,7 @@ final class Launch {
 				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
+			discovery.checkLanguages(jars -> place.with(place.open(jars)), loader.isClient(), build);
 			outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(),
 					(mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 		}
@@ -219,7 +219,7 @@ final class Launch {
 		List<Path> libraries = new ArrayList<>();
 		List<String> languages = new ArrayList<>();
 		for (Discovery.Language language : discovery.languages(outcome.resolution().loaded())) {
-			Path overlay = LanguageOverlay.of(language.jar(), platform, cache, build);
+			Path overlay = discovery.overlay(language.jar());
 			if (overlay != null && !libraries.contains(overlay)) libraries.add(overlay);
 			if (language.packageVersion() != null) loader.definePackages(language.packages(), language.packageVersion());
 			languages.add(language.provider());
