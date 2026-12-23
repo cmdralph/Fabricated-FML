@@ -48,6 +48,7 @@ public final class Settling {
 	/** How often some of the copies that can't be loaded are dropped before the others. */
 	private static final int MAX_STEPS = 16;
 	private static final int MAX_NAMED = 3;
+	private static final int MAX_ENVIRONMENTS = 8;
 
 	private final Discovery discovery;
 	private final Platform platform;
@@ -73,6 +74,13 @@ public final class Settling {
 	private final Releases releases;
 	/** Those on whose copy of a library it depends which mod languages are there. */
 	private final Set<Candidate> offering;
+	/** What there was beside the last few choices of those. It is asked for each mod that isn't loaded, mostly for the same. */
+	private final Map<Set<Candidate>, Environment> environments = new LinkedHashMap<>(16, 0.75f, true) {
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<Set<Candidate>, Environment> eldest) {
+			return size() > MAX_ENVIRONMENTS;
+		}
+	};
 	private Translation translation;
 
 	/** @param ids of all mods that will be there */
@@ -183,7 +191,11 @@ public final class Settling {
 
 	/** What is there besides these mods: with the mod languages that they bring, or that are there whatever loads. */
 	private Environment beside(Collection<Candidate> mods) {
-		return environment.withLoaders(discovery.loaders(mods), discovery.missing(mods));
+		return environments.computeIfAbsent(mods.stream().filter(offering::contains).collect(Collectors.toSet()),
+				deciding -> {
+					Discovery.Loaders loaders = discovery.loaders(deciding);
+					return environment.withLoaders(loaders.versions(), loaders.missing());
+				});
 	}
 
 	/**

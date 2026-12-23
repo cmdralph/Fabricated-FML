@@ -14,6 +14,7 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.VersionMemory;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars.Found;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars.Selection;
 
@@ -74,16 +75,16 @@ class NestedJarsTest {
 			Random random = new Random(seed);
 			List<Found<String>> copies = new ArrayList<>();
 			for (int i = 0; i < 40; i++) copies.add(found("a", "[0,)", odd.get(random.nextInt(odd.size())), "jar" + (10 + i)));
-			List<String> chosen = chosen(NestedJars.select(copies));
+			List<String> chosen = chosen(NestedJars.select(copies, new VersionMemory()));
 			Collections.shuffle(copies, random);
-			assertEquals(chosen, chosen(NestedJars.select(copies)), "seed " + seed);
+			assertEquals(chosen, chosen(NestedJars.select(copies, new VersionMemory())), "seed " + seed);
 		}
 	}
 
 	@Test
 	void picksTheHighestVersionInsideEveryRange() {
 		Selection<String> selection = NestedJars.select(List.of(found("a", "[1.0,2.0)", "1.0", "x.jar"),
-				found("a", "[1.0,1.9]", "1.9", "y.jar"), found("a", "[1.0,)", "1.10", "z.jar"), found("b", "[5,)", "1.0", "x.jar")));
+				found("a", "[1.0,1.9]", "1.9", "y.jar"), found("a", "[1.0,)", "1.10", "z.jar"), found("b", "[5,)", "1.0", "x.jar")), new VersionMemory());
 		assertEquals(List.of("a 1.9", "b 1.0"), chosen(selection));
 		assertEquals("y.jar", selection.chosen().get(0).handle());
 		assertEquals(List.of(), selection.unmet());
@@ -92,7 +93,7 @@ class NestedJarsTest {
 	@Test
 	void rangesThatDoNotOverlapNameTheJarsLeftOut() {
 		Selection<String> selection = NestedJars.select(List.of(found("a", "[1,2)", "1.5", "old.jar"),
-				found("a", "[2,)", "2.0", "new.jar"), found("a", "[2,)", "2.1", "newer.jar")));
+				found("a", "[2,)", "2.0", "new.jar"), found("a", "[2,)", "2.1", "newer.jar")), new VersionMemory());
 		assertEquals(List.of("a 2.1"), chosen(selection));
 		assertEquals(1, selection.unmet().size());
 		assertEquals("old.jar", selection.unmet().get(0).request().handle());
@@ -101,7 +102,7 @@ class NestedJarsTest {
 
 	@Test
 	void noCopyFittingAnyRangeChoosesNone() {
-		Selection<String> selection = NestedJars.select(List.of(found("a", "[3,)", "1.0", "x.jar"), found("a", "[[", "2.0", "y.jar")));
+		Selection<String> selection = NestedJars.select(List.of(found("a", "[3,)", "1.0", "x.jar"), found("a", "[[", "2.0", "y.jar")), new VersionMemory());
 		assertEquals(List.of(), selection.chosen());
 		assertEquals(2, selection.unmet().size());
 		assertTrue(selection.unmet().stream().allMatch(u -> u.reason().endsWith("and no bundled copy fits")));
@@ -111,7 +112,7 @@ class NestedJarsTest {
 	void tooManyVersionsAreRefusedRatherThanCompared() {
 		List<Found<String>> copies = new ArrayList<>();
 		for (int i = 0; i < 2000; i++) copies.add(found("a", "[" + i + ",)", Integer.toString(i), i + ".jar"));
-		Selection<String> selection = NestedJars.select(copies);
+		Selection<String> selection = NestedJars.select(copies, new VersionMemory());
 		assertEquals(List.of(), selection.chosen());
 		assertEquals(2000, selection.unmet().size());
 	}
@@ -120,10 +121,10 @@ class NestedJarsTest {
 	void theSelectionDoesNotDependOnTheOrderOfTheCopies() {
 		List<Found<String>> copies = new ArrayList<>(List.of(found("a", "[1,)", "2.0", "b.jar"), found("a", "[1,)", "2.0", "a.jar"),
 				found("a", "[1,2)", "1.0", "c.jar"), found("c", "", "1", "a.jar")));
-		Selection<String> expected = NestedJars.select(copies);
+		Selection<String> expected = NestedJars.select(copies, new VersionMemory());
 		for (long seed = 0; seed < 20; seed++) {
 			Collections.shuffle(copies, new Random(seed));
-			assertEquals(expected, NestedJars.select(copies));
+			assertEquals(expected, NestedJars.select(copies, new VersionMemory()));
 		}
 	}
 
@@ -136,7 +137,7 @@ class NestedJarsTest {
 	void aJarCountsOnceForARangeHoweverOftenItListsIt() {
 		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5")));
 		for (int i = 0; i < 5; i++) copies.add(from("evil", i, "[0,1)", "0.4"));
-		Selection<String> selection = NestedJars.select(copies);
+		Selection<String> selection = NestedJars.select(copies, new VersionMemory());
 		assertEquals(List.of("good"), selection.chosen().stream().map(Found::handle).toList());
 		assertEquals(Set.of("evil"), selection.unmet().stream().map(unmet -> unmet.request().handle()).collect(Collectors.toSet()));
 	}
@@ -145,7 +146,7 @@ class NestedJarsTest {
 	void aJarHasOneVoteHoweverManyRangesItAsksFor() {
 		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5"), from("other", 0, "[1.5,2)", "1.5")));
 		for (int i = 0; i < 16; i++) copies.add(from("evil", i, "[0.4,0." + (50 + i) + ")", "0.4"));
-		Selection<String> selection = NestedJars.select(copies);
+		Selection<String> selection = NestedJars.select(copies, new VersionMemory());
 		assertEquals("1.5", selection.chosen().get(0).jar().version());
 		assertEquals(Set.of("evil"), selection.unmet().stream().map(unmet -> unmet.request().handle()).collect(Collectors.toSet()));
 	}
@@ -153,7 +154,7 @@ class NestedJarsTest {
 	/** Two mods in one jar can want different versions, of which one can be had. */
 	@Test
 	void aJarOfTwoRangesThatDontOverlapGetsOneOfThem() {
-		Selection<String> selection = NestedJars.select(List.of(from("bundle", 0, "[1,2)", "1.5"), from("bundle", 1, "[2,3)", "2.5")));
+		Selection<String> selection = NestedJars.select(List.of(from("bundle", 0, "[1,2)", "1.5"), from("bundle", 1, "[2,3)", "2.5")), new VersionMemory());
 		assertEquals("2.5", selection.chosen().get(0).jar().version());
 		assertEquals(List.of("[1,2)"), selection.unmet().stream().map(unmet -> unmet.request().jar().range()).toList());
 	}
@@ -162,7 +163,7 @@ class NestedJarsTest {
 	void onlyTheJarThatListsALibraryInTooManyVersionsIsRefused() {
 		List<Found<String>> copies = new ArrayList<>(List.of(from("good", 0, "[1.5,2)", "1.5"), from("other", 0, "[1,2)", "1.6")));
 		for (int i = 0; i < 400; i++) copies.add(from("evil", i, "[0," + (i + 1) + ")", "0." + i));
-		Selection<String> selection = NestedJars.select(copies);
+		Selection<String> selection = NestedJars.select(copies, new VersionMemory());
 		assertEquals(List.of("other"), selection.chosen().stream().map(Found::handle).toList());
 		assertEquals(400, selection.unmet().size());
 		assertTrue(selection.unmet().stream().allMatch(unmet -> unmet.reason().equals("evil bundles too many different versions of g:a")));

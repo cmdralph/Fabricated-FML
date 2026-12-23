@@ -21,6 +21,7 @@ import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -39,25 +40,38 @@ class SettlingLanguagesTest extends SettlingCase {
 	}
 
 	private static TestJars languageExtending(String superName, String version, byte[]... classes) {
-		String loader = "lang/Loader";
-		TestJars jar = TestJars.create()
-				.text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\nImplementation-Version: " + version + "\r\n\r\n")
-				.text("META-INF/services/api.Language", "lang.Loader")
-				.bytes(loader + ".class", TranslationFixture.type(loader, superName, null, writer -> {
-					constructor(writer, superName);
-					MethodVisitor name = writer.visitMethod(Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
-					name.visitCode();
-					name.visitLdcInsn("kotlin");
-					name.visitInsn(Opcodes.ARETURN);
-					name.visitMaxs(0, 0);
-					MethodVisitor own = writer.visitMethod(Opcodes.ACC_PUBLIC, "version", "()Ljava/lang/String;", null, null);
-					own.visitCode();
-					own.visitLdcInsn(version);
-					own.visitInsn(Opcodes.ARETURN);
-					own.visitMaxs(0, 0);
-				}));
+		TestJars jar = library(version).text("META-INF/services/api.Language", "lang.Loader")
+				.bytes("lang/Loader.class", loader("lang/Loader", superName, "kotlin", version));
 		for (byte[] one : classes) jar.bytes(new ClassReader(one).getClassName() + ".class", one);
 		return jar;
+	}
+
+	/** A library with a language of each name. */
+	private static TestJars languages(String version, String... names) {
+		TestJars jar = library(version).text("META-INF/services/api.Language", String.join("\n", names).replaceAll("(?m)^", "lang."));
+		for (String name : names) jar.bytes("lang/" + name + ".class", loader("lang/" + name, "api/Base", name, version));
+		return jar;
+	}
+
+	private static TestJars library(String version) {
+		return TestJars.create().text("META-INF/MANIFEST.MF",
+				"Manifest-Version: 1.0\r\nFMLModType: LIBRARY\r\nImplementation-Version: " + version + "\r\n\r\n");
+	}
+
+	private static byte[] loader(String type, String superName, String name, String version) {
+		return TranslationFixture.type(type, superName, null, writer -> {
+			constructor(writer, superName);
+			text(writer, "name", name);
+			text(writer, "version", version);
+		});
+	}
+
+	private static void text(ClassWriter writer, String name, String text) {
+		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, name, "()Ljava/lang/String;", null, null);
+		method.visitCode();
+		method.visitLdcInsn(text);
+		method.visitInsn(Opcodes.ARETURN);
+		method.visitMaxs(0, 0);
 	}
 
 	@Test
@@ -82,6 +96,10 @@ class SettlingLanguagesTest extends SettlingCase {
 	private static String entry(String artifact, String version, String range, String path) {
 		return "{\"identifier\": {\"group\": \"lib\", \"artifact\": \"" + artifact + "\"}, \"version\": {\"range\": \"" + range
 				+ "\", \"artifactVersion\": \"" + version + "\"}, \"path\": \"" + path + "\"}";
+	}
+
+	private static TestJars listing(TestJars jar, List<String> entries) {
+		return jar.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}");
 	}
 
 	private static TestJars container() {
@@ -269,7 +287,7 @@ class SettlingLanguagesTest extends SettlingCase {
 			throw new OutOfMemoryError();
 		}, false, "build 1");
 		assertEquals(Map.of("kotlin", "large.jar brings it, but it can't be used: checking it takes too much memory"),
-				discovery.missing(discovery.mods().stream().map(ModJar::candidate).toList()));
+				discovery.loaders(discovery.mods().stream().map(ModJar::candidate).toList()).missing());
 		assertEquals(List.of(), discovery.languages(List.of()));
 	}
 
@@ -321,6 +339,19 @@ class SettlingLanguagesTest extends SettlingCase {
 		assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
 	}
 
+	/** Neither on the classes of a mod's own jar: that mod may be turned off or lack something. */
+	@Test
+	void aLanguageCantCountOnWhatAModsJarHolds() throws Exception {
+		byte[] base = TranslationFixture.withInterfaces(TranslationFixture.type("lib/Base", null, writer -> constructor(writer, "java/lang/Object")), "api/Language");
+		add("other", TranslationFixture.mod("other", "[[dependencies.other]]\nmodId = \"gone\"\n", base));
+		add("slim", languageExtending("lib/Base", "3"));
+		add("good", language("2"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("user"), loaded(outcome));
+		assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
+	}
+
 	private static byte[] thing() {
 		return TranslationFixture.type("shared/Thing", null, writer -> constructor(writer, "java/lang/Object"));
 	}
@@ -339,19 +370,6 @@ class SettlingLanguagesTest extends SettlingCase {
 
 	@Test
 	void aCopyWhoseLanguageCantBeUsedGivesWayToOneWithout() throws Exception {
-	/** Neither on the classes of a mod's own jar: that mod may be turned off or lack something. */
-	@Test
-	void aLanguageCantCountOnWhatAModsJarHolds() throws Exception {
-		byte[] base = TranslationFixture.withInterfaces(TranslationFixture.type("lib/Base", null, writer -> constructor(writer, "java/lang/Object")), "api/Language");
-		add("other", TranslationFixture.mod("other", "[[dependencies.other]]\nmodId = \"gone\"\n", base));
-		add("slim", languageExtending("lib/Base", "3"));
-		add("good", language("2"));
-		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
-		Settling.Outcome outcome = settle();
-		assertEquals(List.of("user"), loaded(outcome));
-		assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
-	}
-
 		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", stdlib("1")));
 		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[1,)", languageExtending("gone/Base", "2")));
 		Settling.Outcome outcome = settle();
@@ -393,6 +411,76 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("crafted", crafted.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
 		add("fine", TranslationFixture.mod("fine", ""));
 		assertEquals(List.of("fine"), loaded(assertTimeoutPreemptively(Duration.ofSeconds(5), () -> settle())));
+	}
+
+	/** The reasons why copies don't fit are long, and there are as many as copies for each mod that is left out. */
+	@Test
+	void whyCopiesDontFitIsNotKeptForEachMod() throws Exception {
+		String name = "\u0144".repeat(500);
+		List<String> entries = new ArrayList<>(List.of(entry("k", "1", "[1,1]", "lang.jar")));
+		for (int copy = 0; copy < 500; copy++) entries.add(entry("k", "1", "[1,1]", name + ".jar"));
+		TestJars deep = listing(container().bytes("lang.jar", language("1").toBytes()).bytes(name + ".jar", stdlib("1").toBytes()), entries);
+		for (int depth = 0; depth < 6; depth++) {
+			deep = listing(container().bytes(name + ".jar", deep.toBytes()), List.of(entry("c" + depth, "1", "[1,)", name + ".jar")));
+		}
+		TestJars crafted = container().bytes("deep.jar", deep.toBytes());
+		entries = new ArrayList<>(List.of(entry("c", "1", "[1,)", "deep.jar")));
+		for (int i = 0; i < 250; i++) {
+			TestJars mod = TranslationFixture.mod("m" + i, "[[dependencies.m" + i + "]]\nmodId = \"gone\"\n");
+			entries.add(entry("m" + i, "1", "[1,)", "m" + i + ".jar"));
+			crafted.bytes("m" + i + ".jar", bundling(mod, "k", "2", "[2,2]", stdlib("2")).toBytes());
+		}
+		add("crafted", listing(crafted, entries));
+		add("fine", TranslationFixture.mod("fine", ""));
+		assertEquals(List.of("fine"), loaded(settle()));
+	}
+
+	/** Each brings a copy of its own, so that others are there with each. */
+	@Test
+	void manyLeftOutModsWithCopiesOfTheirOwnAreSoonDealtWith() throws Exception {
+		for (int jar = 0; jar < 3; jar++) {
+			String lengthy = "1." + jar + ".1".repeat(110) + ".";
+			TestJars crafted = container().bytes("lang.jar", language("1").toBytes()).bytes("other.jar", stdlib("1").toBytes());
+			List<String> entries = new ArrayList<>();
+			for (int copy = 0; copy < 16; copy++) entries.add(entry("k", lengthy + copy, "[" + lengthy + copy + ",)", copy == 0 ? "lang.jar" : "other.jar"));
+			for (int i = 0; i < 500; i++) {
+				String id = "m" + jar + "x" + i;
+				String version = lengthy + i % 16;
+				entries.add(entry(id, "1", "[1,)", id + ".jar"));
+				crafted.bytes(id + ".jar", bundling(TranslationFixture.mod(id, "[[dependencies." + id + "]]\nmodId = \"gone\"\n"),
+						"k", version, "[" + version + ",)", stdlib("1")).toBytes());
+			}
+			add("crafted" + jar, listing(crafted, entries));
+		}
+		add("fine", TranslationFixture.mod("fine", ""));
+		assertEquals(List.of("fine"), loaded(assertTimeoutPreemptively(Duration.ofSeconds(8), () -> settle())));
+	}
+
+	/** Jars of which each has the newest of one language and an older of another are given up one after the other. */
+	@Test
+	void languagesThatAreGivenUpOneByOneAreSoonDealtWith() throws Exception {
+		String lengthy = "1" + ".1".repeat(50) + ".";
+		int number = 1000;
+		for (int jar = 0; jar < 2; jar++) {
+			TestJars crafted = container();
+			List<String> entries = new ArrayList<>();
+			if (jar == 0) {
+				entries.add(entry("top", "1", "[1,)", "top.jar"));
+				crafted.bytes("top.jar", languages("9", "first").toBytes());
+			}
+			for (int i = 0; i < 31; i++) {
+				entries.add(entry("l" + number, "1", "[1,)", i + ".jar"));
+				crafted.bytes(i + ".jar", languages(lengthy + number++, "first", "second").toBytes());
+			}
+			for (int i = 0; i < 900; i++) {
+				String id = "m" + jar + "x" + i;
+				entries.add(entry(id, "1", "[1,)", id + ".jar"));
+				crafted.bytes(id + ".jar", TranslationFixture.mod(id, "[[dependencies." + id + "]]\nmodId = \"gone\"\n").toBytes());
+			}
+			add("crafted" + jar, listing(crafted, entries));
+		}
+		add("fine", TranslationFixture.mod("fine", ""));
+		assertEquals(List.of("fine"), loaded(assertTimeoutPreemptively(Duration.ofSeconds(8), () -> settle())));
 	}
 
 	/** The language goes with the mod that brings it, so what is written in it goes too. */

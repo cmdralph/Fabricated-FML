@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.VersionMemory;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 
 /** Jar-in-jar: reads a jar's list of bundled jars and picks one copy of each library. */
@@ -74,8 +75,10 @@ public final class NestedJars {
 	/**
 	 * Of all found copies of each {@code group:artifact}, the one to use: the highest version inside every range, or, when
 	 * the ranges don't overlap, the version most of them hold. As in FML, the range of a single copy isn't checked.
+	 *
+	 * @param memory of earlier choices among the same copies
 	 */
-	public static <T> Selection<T> select(List<Found<T>> found) {
+	public static <T> Selection<T> select(List<Found<T>> found, VersionMemory memory) {
 		Map<String, List<Found<T>>> libraries = new TreeMap<>();
 		for (Found<T> one : found) {
 			libraries.computeIfAbsent(one.jar().library(), name -> new ArrayList<>()).add(one);
@@ -87,12 +90,12 @@ public final class NestedJars {
 					.thenComparing(c -> c.jar().path())
 					.thenComparing(c -> c.jar().range()));
 			if (copies.size() == 1) chosen.add(copies.get(0));
-			else choose(name, copies, chosen, unmet);
+			else choose(name, copies, memory, chosen, unmet);
 		});
 		return new Selection<>(chosen, unmet);
 	}
 
-	private static <T> void choose(String name, List<Found<T>> all, List<Found<T>> chosen, List<Unmet<T>> unmet) {
+	private static <T> void choose(String name, List<Found<T>> all, VersionMemory memory, List<Found<T>> chosen, List<Unmet<T>> unmet) {
 		Map<String, Long> wishes = all.stream().map(c -> List.of(c.owner(), c.jar().version(), c.jar().range())).distinct()
 				.collect(Collectors.groupingBy(wish -> wish.get(0), Collectors.counting()));
 		List<Found<T>> copies = new ArrayList<>();
@@ -115,10 +118,10 @@ public final class NestedJars {
 		for (String version : versions) {
 			long held = 0;
 			for (Map.Entry<String, Long> range : ranges.entrySet()) {
-				if (holds(range.getKey(), version)) held += range.getValue();
+				if (memory.holds(range.getKey(), version)) held += range.getValue();
 			}
 			// Maven's comparison is no order for odd versions, so they can't be sorted by it first.
-			if (held > most || held == most && best != null && Versions.compare(version, best) > 0) {
+			if (held > most || held == most && best != null && memory.isNewer(version, best)) {
 				best = version;
 				most = held;
 			}
@@ -130,18 +133,10 @@ public final class NestedJars {
 			}
 		}
 		for (Found<T> copy : copies) {
-			if (best != null && holds(copy.jar().range(), best)) continue;
+			if (best != null && memory.holds(copy.jar().range(), best)) continue;
 			String wanted = copy.source() + " asks for " + name + " " + describe(copy.jar().range());
 			unmet.add(new Unmet<>(copy, best == null ? wanted + ", and no bundled copy fits"
 					: wanted + ", but other mods need version " + best));
-		}
-	}
-
-	private static boolean holds(String range, String version) {
-		try {
-			return Versions.matches(range, version);
-		} catch (MetadataException e) {
-			return false;
 		}
 	}
 

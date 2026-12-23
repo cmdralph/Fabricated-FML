@@ -32,7 +32,7 @@ import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
-import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
+import io.github.cmdralph.fabricatedfml.core.metadata.VersionMemory;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
@@ -292,8 +292,9 @@ final class ModLanguages {
 	 *
 	 * @param offers  those of jars in the mods folder and of the copies of bundled libraries that are used
 	 * @param builtIn the names the platform has itself, which no jar replaces
+	 * @param memory  of earlier choices among the same offers
 	 */
-	static Choice choose(List<Offer> offers, Set<String> builtIn) {
+	static Choice choose(List<Offer> offers, Set<String> builtIn, VersionMemory memory) {
 		List<String> warnings = new ArrayList<>();
 		List<Discovery.Language> left = new ArrayList<>(offers.stream()
 				.sorted(Comparator.<Offer, Boolean>comparing(offer -> offer.bundled() != null).thenComparing(offer -> offer.language().source())
@@ -305,7 +306,7 @@ final class ModLanguages {
 		left.removeIf(one -> builtIn.contains(one.name()));
 		Map<String, String> missing = new TreeMap<>();
 		while (true) {
-			Map<String, Discovery.Language> best = newest(left);
+			Map<String, Discovery.Language> best = newest(left, memory);
 			// By jar: of each that is used for one name and replaced for another, one that is replaced.
 			Set<Path> winning = best.values().stream().map(Discovery.Language::jar).collect(Collectors.toSet());
 			Map<Path, Discovery.Language> partly = new LinkedHashMap<>();
@@ -333,10 +334,10 @@ final class ModLanguages {
 	}
 
 	/** The newest of each name; of equals, the first. */
-	private static Map<String, Discovery.Language> newest(List<Discovery.Language> offered) {
+	private static Map<String, Discovery.Language> newest(List<Discovery.Language> offered, VersionMemory memory) {
 		Map<String, Discovery.Language> newest = new TreeMap<>();
 		for (Discovery.Language one : offered) {
-			newest.merge(one.name(), one, (first, other) -> Versions.compare(other.version(), first.version()) > 0 ? other : first);
+			newest.merge(one.name(), one, (first, other) -> memory.isNewer(other.version(), first.version()) ? other : first);
 		}
 		return newest;
 	}

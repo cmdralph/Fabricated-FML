@@ -39,6 +39,7 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
+import io.github.cmdralph.fabricatedfml.core.metadata.VersionMemory;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 
@@ -83,7 +84,8 @@ public final class Discovery {
 	private final List<ModJar> mods = new ArrayList<>();
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
-	private final BundledLibraries bundled = new BundledLibraries();
+	private final VersionMemory versions = new VersionMemory();
+	private final BundledLibraries bundled = new BundledLibraries(versions);
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
 	private final List<Path> carriers = new ArrayList<>();
@@ -376,21 +378,26 @@ public final class Discovery {
 
 	/** The mod languages that are there beside these mods, one of each name: what mods that don't load bring doesn't count. */
 	public List<Language> languages(Collection<Candidate> loaded) {
-		return choice(loaded).languages();
+		return choice(loaded, copies(loaded)).languages();
 	}
 
-	/** The versions of the platform's language loaders by name beside these mods: its own and those the jars bring. */
-	Map<String, String> loaders(Collection<Candidate> there) {
-		Map<String, String> loaders = new HashMap<>(platform.loaders());
-		languages(there).forEach(language -> loaders.put(language.name(), language.version()));
-		return loaders;
+	/**
+	 * The language loaders by name.
+	 *
+	 * @param versions of those that are there: the platform's own and those the jars bring
+	 * @param missing why any other that a jar brings isn't there
+	 */
+	record Loaders(Map<String, String> versions, Map<String, String> missing) {
 	}
 
-	/** Why a language that a jar brings isn't there beside these mods, by its name. */
-	Map<String, String> missing(Collection<Candidate> there) {
-		Set<Candidate> mods = Set.copyOf(there);
+	/** The language loaders beside these mods. They are asked for with very many choices of mods, so the copies are looked through once. */
+	Loaders loaders(Collection<Candidate> there) {
 		Set<Path> copies = copies(there);
-		Map<String, String> missing = new TreeMap<>(choice(there).missing());
+		ModLanguages.Choice choice = choice(there, copies);
+		Map<String, String> versions = new HashMap<>(platform.loaders());
+		choice.languages().forEach(language -> versions.put(language.name(), language.version()));
+		Set<Candidate> mods = Set.copyOf(there);
+		Map<String, String> missing = new TreeMap<>(choice.missing());
 		languages.stream().sorted(Comparator.comparing(offer -> offer.language().source())).forEach(offer -> {
 			String problem = unlinkable.get(Part.of(offer));
 			String why = problem != null ? "it can't be used: " + problem
@@ -398,7 +405,7 @@ public final class Discovery {
 					: offer.bundled() != null && !copies.contains(offer.language().jar()) ? "another copy of its library is used" : null;
 			if (why != null) missing.putIfAbsent(offer.language().name(), offer.language().source() + " brings it, but " + why);
 		});
-		return missing;
+		return new Loaders(versions, missing);
 	}
 
 	/** What there is to say about languages and libraries that several jars bring, beside these mods. */
@@ -409,7 +416,7 @@ public final class Discovery {
 				.sorted();
 		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
 		Stream<String> unmet = bundled.choose(Set.copyOf(loaded)).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
-		return Stream.of(unused, choice(loaded).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
+		return Stream.of(unused, choice(loaded, copies(loaded)).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
 	}
 
 	/** The languages that are offered beside these mods. */
@@ -418,10 +425,9 @@ public final class Discovery {
 		return languages.stream().filter(offer -> offer.parent() == null || mods.contains(offer.parent()));
 	}
 
-	private ModLanguages.Choice choice(Collection<Candidate> loaded) {
-		Set<Path> copies = copies(loaded);
+	private ModLanguages.Choice choice(Collection<Candidate> loaded, Set<Path> copies) {
 		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(Part.of(offer)))
-				.filter(offer -> offer.bundled() == null || copies.contains(offer.language().jar())).toList(), platform.loaders().keySet());
+				.filter(offer -> offer.bundled() == null || copies.contains(offer.language().jar())).toList(), platform.loaders().keySet(), versions);
 	}
 
 	/** The jars that are used beside these mods, of the bundled libraries of which some copy brings a language. */

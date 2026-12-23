@@ -180,7 +180,7 @@ class ModLanguagesTest {
 		add("kotlin.jar", library("kotlin", "2.5").text("is/language", ""));
 		assertEquals(List.of(), reasons());
 		assertEquals(List.of("kotlin 2.5 from kotlin.jar"), languages());
-		assertEquals(Map.of("javafml", "3", "kotlin", "2.5"), discovery.loaders(all()));
+		assertEquals(Map.of("javafml", "3", "kotlin", "2.5"), discovery.loaders(all()).versions());
 		Discovery.Language language = discovery.languages(all()).get(0);
 		assertEquals("lang.Loader", language.provider());
 		assertEquals("2.5", language.packageVersion());
@@ -440,7 +440,7 @@ class ModLanguagesTest {
 			assertEquals(List.of("kotlin 2 from new.jar"), languages(), order.toString());
 			assertEquals(List.of("new"), classPath(List.of(), new HashMap<>()), order.toString());
 			assertEquals(Map.of("alpha", "old.jar brings it, but also an older or other kotlin than new.jar, which is used"),
-					discovery.missing(List.of()), order.toString());
+					discovery.loaders(List.of()).missing(), order.toString());
 			assertEquals(List.of("old.jar isn't used: of the mod languages it brings, new.jar replaces kotlin, and it can't be used for the others alone"),
 					discovery.warnings(List.of()), order.toString());
 		}
@@ -451,7 +451,7 @@ class ModLanguagesTest {
 		add("java.jar", library("javafml", "99").text("is/java", ""));
 		assertEquals(List.of(), reasons());
 		assertEquals(List.of(), languages());
-		assertEquals(Map.of("javafml", "3"), discovery.loaders(all()));
+		assertEquals(Map.of("javafml", "3"), discovery.loaders(all()).versions());
 		assertEquals(List.of(), classPath(List.of(), new HashMap<>()));
 		assertEquals(List.of("java.jar brings the mod language javafml, which the platform has itself: that one is used"), discovery.warnings(all()));
 	}
