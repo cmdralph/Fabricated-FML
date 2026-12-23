@@ -83,6 +83,11 @@
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
       "shouldTriggerClientSideContainerClosingOnOpen()Z"
+    ]},
+    {"id": "enchanting", "configs": ["fabricated-fml.enchanting.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/AnvilUpdateEvent",
+      "supportsEnchantment(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z",
+      "createResultInternal()V"
     ]}
   ]
 }

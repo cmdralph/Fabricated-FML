@@ -21,7 +21,8 @@ NeoForge (LGPL-2.1-only), https://github.com/neoforged/NeoForge
   redirected there: what neoforge/runtime.rules says. Members that NeoForge's source patches add to Minecraft are compiled
   into mixins and constructor files there; whatever repeats Minecraft's own code is left out. The mixins in
   neoforge/src/runtime*/java/io/github/cmdralph/fabricatedfml/neoforge/mixin/extensions and the constructors in written/
-  beside it do what those patches do and are adapted from them where they aren't rewritten.
+  beside it do what those patches do and are adapted from them where they aren't rewritten. So do the mixins for one
+  feature each in the folders beside extensions (such as mixin/chunk and mixin/sleeping) and what they call.
 FancyModLoader (LGPL-2.1-only), https://github.com/neoforged/FancyModLoader
   The loader jar of each version, in the same place and way. neoforge/src/runtime/java/net/neoforged/fml/loading/FMLLoader
   and BuiltInLanguageLoader replace the classes of the same name and are adapted from them.
