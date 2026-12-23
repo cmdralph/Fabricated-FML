@@ -12,7 +12,6 @@ import net.minecraft.world.level.block.PoweredRailBlock;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.event.IModBusEvent;
-import net.neoforged.neoforge.common.extensions.ICommonPacketListener;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 
 /**
@@ -88,9 +87,5 @@ public final class HookedCalls {
 
 	/** Fabric API's registry sync restores the numbers itself. */
 	public static void revertToFrozen() {
-	}
-
-	/** No channels were agreed with the other side, so NeoForge would only log an error. */
-	public static void onConfigurationFinished(ICommonPacketListener listener) {
 	}
 }

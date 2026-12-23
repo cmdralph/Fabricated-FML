@@ -148,28 +148,27 @@ game [26.3-26.4] net/minecraft/data/loot/EntityLootSubProvider#run()V
 game [26.1-26.1] net/minecraft/data/tags/TagAppender$2#addOptional(Ljava/lang/Object;)Lnet/minecraft/data/tags/TagAppender;
 game [26.1-26.2] net/minecraft/data/tags/TagsProvider#run(Lnet/minecraft/data/CachedOutput;)Ljava/util/concurrent/CompletableFuture;
 
-# Connections stay the game's and Fabric's: a Fabric client or server has no NeoForge handshake. NeoForge's
-# versions would refuse every payload that was not agreed on with NeoForge, Fabric mods' too, start configuration
-# tasks that disconnect such a connection, and read fields that the game's anonymous codec does not have.
-# Fabric API also injects into the payload codecs and the configuration phase.
+# NeoForge's handshake runs beside Fabric's, in our network mixins. The methods below stay the game's: the
+# payload codecs are Fabric's, its configuration handshake starts the configuration phase, and it answers play
+# payloads ahead of NeoForge. NeoForge's finish of the configuration phase is replayed by a mixin.
 game net/minecraft/network/protocol/common/ClientboundCustomPayloadPacket#<clinit>()V
 game net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket#<clinit>()V
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#startConfiguration()V
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleConfigurationFinished(Lnet/minecraft/network/protocol/configuration/ServerboundFinishConfigurationPacket;)V
-game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V
-game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#handlePong(Lnet/minecraft/network/protocol/common/ServerboundPongPacket;)V
+# NeoForge's version posts RegisterConfigurationTasksEvent, which its own tasks come from too. As a hook it would only
+# be applied where a mod listens to that, so a mixin posts it.
 game net/minecraft/server/network/ServerConfigurationPacketListenerImpl#addOptionalTasks()V
-game net/minecraft/client/multiplayer/ClientConfigurationPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V
-game net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ClientboundCustomPayloadPacket;)V
-game net/minecraft/client/multiplayer/ClientCommonPacketListenerImpl#send(Lnet/minecraft/network/protocol/Packet;)V
-game net/minecraft/server/network/ServerCommonPacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V
-game net/minecraft/server/network/ServerCommonPacketListenerImpl#send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;)V
+# NeoForge's would leave a Fabric client's payload that nothing receives to disconnect it. From 26.4 on NeoForge
+# only takes the move to the server thread out, which is no hook.
+game [26.1-26.3] net/minecraft/server/network/ServerGamePacketListenerImpl#handleCustomPayload(Lnet/minecraft/network/protocol/common/ServerboundCustomPayloadPacket;)V
+# NeoForge's drops payloads without a NeoForge channel from bundles, Fabric mods' too.
+game net/minecraft/network/PacketBundleUnpacker#encode(Lio/netty/channel/ChannelHandlerContext;Lnet/minecraft/network/protocol/Packet;Ljava/util/List;)V
 
 # It reads a codec that NeoForge's <clinit> of ServerboundCustomPayloadPacket makes, which is not applied.
 game net/minecraft/network/protocol/configuration/ConfigurationProtocols#<clinit>()V
 
 # NeoForge's filter for connections without NeoForge would strip what mods add from packets, Fabric mods'
-# additions included.
+# additions included. A mixin of ours puts the filters back behind the game's new handlers.
 game net/minecraft/network/Connection#setupOutboundProtocol(Lnet/minecraft/network/ProtocolInfo;)V
 
 # Fabric API injects here.
@@ -367,8 +366,10 @@ redirect [26.4-26.4] net/neoforged/neoforge/registries/RegistryManager.assertIsS
 # Fabric API's registry sync restores the numbers itself.
 redirect net/neoforged/neoforge/registries/RegistryManager.revertToFrozen()V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.revertToFrozen
 
-# Without a NeoForge handshake, NeoForge would disconnect as soon as a mod requires a payload.
-redirect net/neoforged/neoforge/client/network/registration/ClientNetworkRegistry.initializeOtherConnection(Lnet/minecraft/network/protocol/configuration/ClientConfigurationPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/HookedClientCalls.initializeOtherConnection
+# A Fabric mod's payload has no NeoForge channel: NeoForge's handler and its check before sending leave it alone.
+redirect net/neoforged/neoforge/network/registration/NetworkRegistry.isModdedPayload(Lnet/minecraft/network/protocol/common/custom/CustomPacketPayload;)Z io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.isNeoForges
+redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/protocol/common/ServerCommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.checkNeoForgesPacket
+redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/protocol/common/ClientCommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.checkNeoForgesPacket
 
-# The same where the configuration phase ends.
-redirect net/neoforged/neoforge/network/registration/NetworkRegistry.onConfigurationFinished(Lnet/neoforged/neoforge/common/extensions/ICommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.onConfigurationFinished
+# NeoForge's configuration tasks are a task of Fabric API's, which has to hear when the last of them has run.
+redirect net/minecraft/server/network/ServerConfigurationPacketListenerImpl.runConfiguration()V io/github/cmdralph/fabricatedfml/neoforge/network/Negotiation.negotiated

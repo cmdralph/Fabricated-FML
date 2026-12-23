@@ -17,7 +17,10 @@ import smoke  # noqa: E402
 # A client that prints a line and then runs until it is stopped.
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
 SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "tags", "slide")
-CLIENT_CHECKS = SERVER_CHECKS[:-1] + ("pixel", "keys")
+CLIENT_CHECKS = SERVER_CHECKS[:-1] + ("pixel", "keys", "payload", "channel", "config", "large", "bundle", "menu", "spawn",
+                                      "attachment")
+# What the server can only check once a client is there.
+JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
 
 
 class LaunchTest(unittest.TestCase):
@@ -137,6 +140,7 @@ class TestModChecksTest(unittest.TestCase):
         run = next(r for r in check_log.table("runs.tsv") if r["run"] == name)
         lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in SERVER_CHECKS]
         if run["side"] == "client":
+            lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
         lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"']
@@ -166,6 +170,11 @@ class TestModChecksTest(unittest.TestCase):
         def drop(files):
             files["out"] = [line for line in files["out"] if not line.endswith("PASS event CLIENT")]
         self.assertEqual(["ffml-event-client", "ffml-again-client"], self.check("testmod-client", drop))
+
+    def test_a_payload_that_never_reached_the_server_fails(self):
+        def drop(files):
+            files["out"] = [line for line in files["out"] if not line.endswith("PASS payload SERVER")]
+        self.assertEqual(["ffml-payload-server", "ffml-again-server-joined"], self.check("testmod-client", drop))
 
     def test_a_wrong_result_fails(self):
         def add(files):

@@ -1,6 +1,5 @@
 package io.github.cmdralph.fabricatedfml.neoforge;
 
-import net.minecraft.network.protocol.configuration.ClientConfigurationPacketListener;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.PackRepository;
 
@@ -15,9 +14,5 @@ public final class HookedClientCalls {
 
 	public static void addModPackFinders(PackRepository repository) {
 		HookedCalls.addModPackFinders(repository, PackType.CLIENT_RESOURCES, false);
-	}
-
-	/** Without NeoForge's handshake it would disconnect as soon as a mod requires a payload. */
-	public static void initializeOtherConnection(ClientConfigurationPacketListener listener) {
 	}
 }

@@ -65,10 +65,6 @@
     {"id": "menu", "configs": ["fabricated-fml.menu.mixins.json"], "triggers": [
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
-      "net/neoforged/neoforge/common/extensions/IMenuTypeExtension",
-      "net/neoforged/neoforge/network/IContainerFactory",
-      "writeClientSideData(Lnet/minecraft/world/inventory/AbstractContainerMenu;Lnet/minecraft/network/RegistryFriendlyByteBuf;)V",
-      "writeClientSideData(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/inventory/AbstractContainerMenu;Lnet/minecraft/network/RegistryFriendlyByteBuf;)V",
       "shouldTriggerClientSideContainerClosingOnOpen()Z"
     ]}
   ]

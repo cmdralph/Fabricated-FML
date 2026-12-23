@@ -4,8 +4,7 @@
   "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.menu",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ServerPlayerMixin",
-    "SimpleMenuProviderAccess"
+    "ServerPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

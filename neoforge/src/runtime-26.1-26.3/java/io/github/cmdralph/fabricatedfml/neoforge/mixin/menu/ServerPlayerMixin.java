@@ -1,43 +1,36 @@
 package io.github.cmdralph.fabricatedfml.neoforge.mixin.menu;
 
 import java.util.OptionalInt;
-import java.util.function.Consumer;
 
-import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
-import net.fabricmc.fabric.api.menu.v1.FabricMenuProvider;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
-import net.minecraft.world.SimpleMenuProvider;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * NeoForge's way of opening a menu, which sends the data a provider writes for the client and posts the event. Fabric
- * API's extended providers keep the game's way, which sends their data.
+ * What NeoForge adds to opening a menu besides the menu's data, in the game's method that Fabric API builds on: the event,
+ * and that a provider may leave the screen before it open, as Fabric API's may.
  */
 @Mixin(ServerPlayer.class)
 abstract class ServerPlayerMixin {
-	@WrapMethod(method = "openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;")
-	private OptionalInt ffml$openMenu(MenuProvider provider, Operation<OptionalInt> original) {
+	private static final String OPEN = "openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;";
+
+	@WrapOperation(method = OPEN, at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;closeContainer()V"))
+	private void ffml$close(ServerPlayer player, Operation<Void> original, @Local(argsOnly = true) MenuProvider provider) {
+		if (provider.shouldTriggerClientSideContainerClosingOnOpen()) original.call(player);
+		else player.doCloseContainer();
+	}
+
+	@ModifyReturnValue(method = OPEN, at = @At("RETURN"))
+	private OptionalInt ffml$opened(OptionalInt opened) {
 		ServerPlayer player = (ServerPlayer) (Object) this;
-		boolean extended = provider instanceof ExtendedMenuProvider
-				|| provider instanceof SimpleMenuProvider simple && ((SimpleMenuProviderAccess) (Object) simple).ffml$menuConstructor() instanceof ExtendedMenuProvider;
-
-		// A provider that keeps the open screen is Fabric API's to handle too.
-		if (provider != null && !extended && ((FabricMenuProvider) provider).shouldCloseCurrentScreen()) {
-			return player.openMenu(provider, (Consumer<RegistryFriendlyByteBuf>) null);
-		}
-
-		OptionalInt opened = original.call(provider);
-
-		if (opened.isPresent()) {
-			NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Open(player, player.containerMenu));
-		}
-
+		if (opened.isPresent()) NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Open(player, player.containerMenu));
 		return opened;
 	}
 }

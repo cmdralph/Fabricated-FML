@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.network",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ConnectionMixin",
+    "NetworkRegistryMixin",
+    "RegistryBufferAccess",
+    "ServerConfigurationAccess",
+    "ServerConfigurationMixin",
+    "ServerPayloadMixin",
+    "ServerSendMixin",
+    "VanillaFilterMixin"
+  ],
+  "client": ["client.ClientSendMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
