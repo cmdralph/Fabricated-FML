@@ -94,7 +94,9 @@ def zip_entries(path):
 
 
 def lines_of(directory, name):
-    """The lines a check reads from a run's folder."""
+    """The lines a check reads from a run's folder; host:<file> is that file of the server the run joined."""
+    if name.startswith("host:"):
+        directory, name = os.path.join(directory, "host"), name[len("host:"):]
     name, _, launch = name.partition("#")
     suffix = "-" + launch if launch else "-1"
     if name == "crash":

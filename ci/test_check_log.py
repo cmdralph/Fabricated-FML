@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 import zlib
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_log  # noqa: E402
@@ -75,6 +76,19 @@ class CheckLogTest(unittest.TestCase):
         self.write("out-2.txt", "second\n")
         self.assertEqual([], self.failed(row(file="out#2", pattern="second")))
 
+    def test_a_hosts_files_are_read_from_its_own_folder(self):
+        for name, text in (("out-1.txt", "served\n"), ("out-2.txt", "again\n"), ("status-1.txt", "exit 0\n"),
+                           ("report-1.txt", "Translated: 0\n")):
+            self.write("host/" + name, text)
+        for file, pattern in (("out", "served"), ("out#2", "again"), ("status", "^exit 0$"), ("report", "Translated")):
+            self.assertEqual([], self.failed(row(file="host:" + file, pattern=pattern)), file)
+            self.assertEqual(["x"], self.failed(row(file=file, pattern=pattern)), file)
+        self.assertEqual(["x"], self.failed(row(file="host:out", pattern="no crash here")))
+        self.assertEqual([], self.failed(row(file="host:crash", pattern="!.")))
+        self.write("host/crash-reports/crash.txt", "boom\n")
+        self.assertEqual(["x"], self.failed(row(file="host:crash", pattern="!.")))
+        self.assertEqual([], self.failed(row(file="crash", pattern="!.")))
+
     def test_a_crash_report_fails(self):
         self.assertEqual([], self.failed(row(file="crash", pattern="!.")))
         self.write("crash-reports/crash.txt", "boom\n")
@@ -123,6 +137,27 @@ class CheckLogTest(unittest.TestCase):
                 if check_log.names(run["versions"], version):
                     self.assertTrue(any(check_log.applies(c, version, run) for c in checks), run["run"])
 
+    def test_the_hosts_are_consistent(self):
+        runs, checks = check_log.table("runs.tsv"), check_log.table("checks.tsv")
+        by_name = {r["run"]: r for r in runs}
+        hosted = [r for r in runs if r["host"]]
+        self.assertTrue(hosted)
+        for run in hosted:
+            host = by_name[run["host"]]
+            self.assertEqual(("client", ""), (run["side"], run["world"]), run["run"])
+            self.assertEqual("server", host["side"], run["run"])
+            for version in game.VERSIONS["versions"]:
+                if check_log.names(run["versions"], version):
+                    self.assertTrue(check_log.names(host["versions"], version), run["run"])
+                    # Whatever else a hosted run shows, it has to show that its server ran to the end and well.
+                    applying = {c["file"] for c in checks if check_log.applies(c, version, run)}
+                    self.assertLessEqual({"host:status", "host:out", "host:crash"}, applying, run["run"])
+        for check in checks:
+            if check["file"].startswith("host:"):
+                for run in runs:
+                    if any(check_log.applies(check, v, run) for v in game.VERSIONS["versions"]):
+                        self.assertTrue(run["host"], check["id"] + " reads a host that " + run["run"] + " lacks")
+
 
 class GameTest(unittest.TestCase):
     def test_the_loaders_library_wins(self):
@@ -133,6 +168,25 @@ class GameTest(unittest.TestCase):
     def test_maven_paths(self):
         self.assertEqual("a/b/c/1/c-1.jar", game.maven_path("a.b:c:1"))
         self.assertEqual("a/b/c/1/c-1-x.zip", game.maven_path("a.b:c:1:x@zip"))
+
+    def arguments(self, **where):
+        """The game arguments of a client's command, from rules as Mojang's version file has them."""
+        rules = [{"rules": [{"action": "allow", "features": {"is_quick_play_" + kind: True}}],
+                  "value": ["--quickPlay" + kind.title(), "${quickPlay%s}" % kind.title()]}
+                 for kind in ("singleplayer", "multiplayer")]
+        version = {"libraries": [], "assetIndex": {"id": "1"}, "arguments": {"game": rules}}
+        patches = {"vanilla": lambda m: version, "fetch_all": lambda items: None, "install_assets": lambda g: None,
+                   "game_jar": lambda m, side: "client.jar", "java": lambda v: "java"}
+        with mock.patch.multiple(game, **patches):
+            command = game.client_command("26.3", {"id": "p", "libraries": [], "mainClass": "Main"}, "root", "dir", [],
+                                          **where)
+        return command[command.index("Main") + 1:]
+
+    def test_a_client_plays_a_world_or_joins_a_server(self):
+        self.assertEqual(["--quickPlaySingleplayer", "world"], self.arguments(world="world"))
+        self.assertEqual(["--quickPlayMultiplayer", "127.0.0.1:25000"],
+                         self.arguments(world=None, server="127.0.0.1:25000"))
+        self.assertEqual([], self.arguments(world=None))
 
     def test_rules(self):
         self.assertTrue(game.allowed(None))

@@ -3,13 +3,14 @@
 # runs: * for every run of the side, or run ids separated by spaces; !<run> leaves one out. side: server, client or *.
 # file: out (the console), report (logs/fabricated-fml-report.txt), crash (crash reports), status (how the process
 #   ended), shot (the screenshot's facts), zips (the files in each intact
-#   backup archive), or a file a mod writes by its path, config/...; #2 after it reads the second launch's.
+#   backup archive), or a file a mod writes by its path, config/...; #2 after it reads the second launch's. host:<file>
+#   reads it from the server the run joined (runs.tsv's host).
 # pattern: a regular expression a line must match; !<pattern> one no line may match; #<n> <pattern> exactly n lines.
 id	versions	side	runs	file	pattern	description
 started	*	server	* !guard	out	Done \([0-9.,]+s\)! For help	the server finished starting
 stopped	*	server	*	status	^exit 0$	the server stopped cleanly when told to
 fabric	*	*	* !reference !reference-client !testmod-reference !testmod-reference-client !published-reference !language-reference	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
-joined	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS joined a world	the client joined a singleplayer world
+joined	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS joined a world	the client joined a world
 stayed	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
 client-exit	*	client	*	status	^exit 0$	the client quit cleanly
 drawn	*	client	* !reference-client !testmod-reference-client !guard-client	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
@@ -34,36 +35,36 @@ ffml-drown-server	*	*	testmod testmod-client every-hook every-hook-client broken
 ffml-worldgen-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS worldgen SERVER\b	data files of the mod change a biome and a structure, with NeoForge's modifiers and sets and with its own (server)
 ffml-push-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
 ffml-underfoot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
-ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
-ffml-section-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
-ffml-hud-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS hud CLIENT\b	mods hear of every layer of the HUD once a frame, and their own, wrapped and cancelled ones do as they should (client)
-ffml-tint-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
-ffml-registry-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
-ffml-mixin-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
-ffml-access-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
-ffml-event-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
-ffml-friction-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
-ffml-added-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS added CLIENT\b	members NeoForge adds to the game's classes give what they should (client)
-ffml-members-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS members CLIENT\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (client)
-ffml-enums-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS enums CLIENT\b	the constants a mod adds to the game's enums are there and do what the game's own do (client)
-ffml-builders-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS builders CLIENT\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (client)
-ffml-tags-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS tags CLIENT\b	a tag file takes entries out of the tag again (client)
-ffml-keys-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS keys CLIENT\b	key mappings of the mod are pressed by context and modifier, and the modifier is saved
-ffml-button-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS button CLIENT\b	a button of a mod's own class is as its builder was told
-ffml-pixel-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method NeoForge adds reads what the game keeps private
+ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
+ffml-section-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
+ffml-hud-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS hud CLIENT\b	mods hear of every layer of the HUD once a frame, and their own, wrapped and cancelled ones do as they should (client)
+ffml-tint-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
+ffml-registry-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
+ffml-mixin-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
+ffml-access-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
+ffml-event-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
+ffml-friction-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
+ffml-added-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS added CLIENT\b	members NeoForge adds to the game's classes give what they should (client)
+ffml-members-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS members CLIENT\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (client)
+ffml-enums-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS enums CLIENT\b	the constants a mod adds to the game's enums are there and do what the game's own do (client)
+ffml-builders-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS builders CLIENT\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (client)
+ffml-tags-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tags CLIENT\b	a tag file takes entries out of the tag again (client)
+ffml-keys-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS keys CLIENT\b	key mappings of the mod are pressed by context and modifier, and the modifier is saved
+ffml-button-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS button CLIENT\b	a button of a mod's own class is as its builder was told
+ffml-pixel-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method NeoForge adds reads what the game keeps private
 ffml-payload-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (server)
 ffml-channel-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes
 ffml-config-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (server)
 ffml-large-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (server)
-ffml-payload-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload CLIENT\b	the reply to the ping arrives, and its work runs on the client thread (client)
-ffml-channel-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel CLIENT\b	the client knows which payloads the server takes
-ffml-config-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS config CLIENT\b	a payload sent in a configuration task arrives (client)
-ffml-large-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS large CLIENT\b	a payload of 10 MB arrives whole (client)
-ffml-bundle-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS bundle CLIENT\b	two payloads sent together arrive in order
-ffml-menu-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS menu CLIENT\b	a menu gets the data its mod sends with it, both ways of opening it
-ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS spawn CLIENT\b	an entity gets the data its mod sends with its spawn
-ffml-attachment-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
-ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
+ffml-payload-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS payload CLIENT\b	the reply to the ping arrives, and its work runs on the client thread (client)
+ffml-channel-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS channel CLIENT\b	the client knows which payloads the server takes
+ffml-config-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS config CLIENT\b	a payload sent in a configuration task arrives (client)
+ffml-large-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS large CLIENT\b	a payload of 10 MB arrives whole (client)
+ffml-bundle-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS bundle CLIENT\b	two payloads sent together arrive in order
+ffml-menu-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS menu CLIENT\b	a menu gets the data its mod sends with it, both ways of opening it
+ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS spawn CLIENT\b	an entity gets the data its mod sends with its spawn
+ffml-attachment-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
+ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
 ffml-again-server	*	*	testmod	out#2	#18 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-joined	*	client	testmod-client	out#2	#22 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
@@ -105,3 +106,14 @@ guard-asked-again	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS pres
 guard-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS done after \d+ ticks in the world	the world opens when the player says so
 guard-settled	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	!MissingModsScreen	after that nothing is asked
 guard-settled-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	HARNESS done after \d+ ticks in the world	and the world opens
+host-stopped	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:status	^exit 0$	the server stayed up until it was told to stop, then stopped cleanly
+host-no-crash	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:crash	!.	the server wrote no crash report
+host-no-exception	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard on the server
+net-tag	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS tag arrived	the client has the tag of a Fabric mod's synced dynamic registry
+net-large-client	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS large arrived \(client\)	a large configuration payload of a Fabric mod arrives whole (client)
+net-large-server	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
+ffml-host-payload	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (dedicated server)
+ffml-host-channel	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes (dedicated server)
+ffml-host-config	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (dedicated server)
+ffml-host-large	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (dedicated server)
+ffml-host-no-fail	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result on the server

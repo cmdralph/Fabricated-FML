@@ -200,8 +200,11 @@ def fabric_server(minecraft, loader, directory, jvm):
                "-cp", os.pathsep.join(path for _, path in entries), profile["mainClass"], "nogui"])
 
 
-def client_command(minecraft, profile, root, directory, jvm, world):
-    """The command of a client whose profile inherits from Mojang's, offline and as a player named Harness."""
+def client_command(minecraft, profile, root, directory, jvm, world, server=None):
+    """The command of a client whose profile inherits from Mojang's, offline and as a player named Harness.
+
+    It opens the world, or joins the server at host:port, or with neither stays in the menus.
+    """
     game = vanilla(minecraft)
     first, downloads = libraries(profile, root)
     second, more = libraries(game, root)
@@ -217,11 +220,13 @@ def client_command(minecraft, profile, root, directory, jvm, world):
         "auth_uuid": "00000000000000000000000000000001", "auth_access_token": "0", "clientid": "0", "auth_xuid": "0",
         "user_type": "legacy", "version_type": "release", "resolution_width": "854", "resolution_height": "480",
         "quickPlayPath": os.path.join(directory, "quickplay.json"), "quickPlaySingleplayer": world or "",
+        "quickPlayMultiplayer": server or "",
         "natives_directory": os.path.join(directory, "natives"), "launcher_name": "fabricated-fml-ci",
         "launcher_version": "1", "classpath": os.pathsep.join(class_path), "library_directory": root,
         "classpath_separator": os.pathsep, "user_properties": "{}",
     }
     features = {"has_custom_resolution"} | ({"is_quick_play_singleplayer"} if world else set())
+    features |= {"is_quick_play_multiplayer"} if server else set()
 
     def fill(text):
         return re.sub(r"\$\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), text)
@@ -233,9 +238,9 @@ def client_command(minecraft, profile, root, directory, jvm, world):
             + gather("game"))
 
 
-def fabric_client(minecraft, loader, directory, jvm, world=None):
+def fabric_client(minecraft, loader, directory, jvm, world=None, server=None):
     profile = fabric_profile(minecraft, loader, "profile")
-    return client_command(minecraft, profile, os.path.join(CACHE, "libraries"), directory, jvm, world)
+    return client_command(minecraft, profile, os.path.join(CACHE, "libraries"), directory, jvm, world, server)
 
 
 def platform_install(minecraft, side):
@@ -275,14 +280,14 @@ def platform_server(minecraft, directory, jvm):
     return [java(VERSIONS["versions"][minecraft]["java"])] + jvm + args + ["nogui"]
 
 
-def platform_client(minecraft, directory, jvm, world=None):
+def platform_client(minecraft, directory, jvm, world=None, server=None):
     folder = platform_install(minecraft, "client")
     vanilla_id = {minecraft}
     for name in os.listdir(os.path.join(folder, "versions")):
         path = os.path.join(folder, "versions", name, name + ".json")
         if name not in vanilla_id and os.path.isfile(path):
             profile = json.load(open(path))
-            return client_command(minecraft, profile, os.path.join(folder, "libraries"), directory, jvm, world)
+            return client_command(minecraft, profile, os.path.join(folder, "libraries"), directory, jvm, world, server)
     raise GameError("The installer left no client profile")
 
 

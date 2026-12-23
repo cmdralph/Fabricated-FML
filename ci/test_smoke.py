@@ -1,5 +1,6 @@
-"""Tests of the smoke runner's launches, and of what the test mod's runs have to show."""
+"""Tests of the smoke runner's launches and host servers, and of what the test mod's and the network runs must show."""
 import argparse
+import contextlib
 import hashlib
 import io
 import json
@@ -69,6 +70,14 @@ class HarnessTest(unittest.TestCase):
         self.assertEqual(1, run.call_count)
         self.assertIn(":harness:26.3:build", run.call_args[0][0])
 
+    def test_the_network_mod_is_the_harness_projects_second_jar(self):
+        with mock.patch.object(smoke.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, \
+                mock.patch.object(smoke.glob, "glob", side_effect=lambda pattern: [pattern]):
+            jars = smoke.resolve_mods("26.3", "harness harness-net", None)
+        self.assertEqual(1, run.call_count)
+        folders = [os.path.relpath(os.path.dirname(jar), smoke.game.ROOT) for jar in jars]
+        self.assertEqual([os.path.join("harness", "26.3", "build", name) for name in ("libs", "net-libs")], folders)
+
     def test_an_old_harness_is_not_used_when_the_new_one_does_not_build(self):
         with mock.patch.object(smoke.subprocess, "run", return_value=mock.Mock(returncode=1)):
             self.assertRaises(smoke.game.GameError, smoke.resolve_mods, "26.3", "harness", None)
@@ -135,14 +144,155 @@ class ServerLaunchTest(unittest.TestCase):
         self.assertNotIn("told stop", lines)
 
 
+# A host server: notes what happens to it in a file shared with the client, and is as ill-behaved as it is told to be.
+HOST = """
+import os, re, sys, time
+port = re.search(r"server-port=(\\d+)", open("server.properties").read()).group(1)
+open(%(pid)r, "w").write(str(os.getpid()))
+def note(text):
+    with open(%(events)r, "a") as f:
+        f.write(text + "\\n")
+behaviour = %(behaviour)r
+if behaviour == "dies early":
+    raise SystemExit(3)
+if behaviour == "never ready":
+    time.sleep(60)
+note("host ready on " + port)
+print('Done (1.0s)! For help, type "help"', flush=True)
+if behaviour == "dies later":
+    time.sleep(0.5)
+    raise SystemExit(0)
+for line in sys.stdin:
+    note("host told " + line.strip())
+    if line.strip() == "stop" and behaviour != "ignores stop":
+        break
+else:
+    time.sleep(60)
+"""
+# A client that notes the address it was given.
+CLIENT = """
+import time
+time.sleep(%(stays)r)
+with open(%(events)r, "a") as f:
+    f.write("client joins %(address)s\\n")
+"""
+
+
+class HostTest(unittest.TestCase):
+    """A client run with a host, with small scripts for both games."""
+    ROWS = [{"run": "host", "side": "server", "on": "fabric", "launches": "1", "mods": "", "world": "made",
+             "commands": "say not for a host", "config": "{}", "until": "", "host": ""},
+            {"run": "joiner", "side": "client", "on": "fabric", "launches": "1", "mods": "", "world": "",
+             "commands": "", "config": "", "until": "", "host": "host"}]
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = folder.name
+        self.events, self.pid = os.path.join(self.root, "events"), os.path.join(self.root, "pid")
+        world = os.path.join(self.root, "run", "26.3", "made", "world")
+        os.makedirs(world)
+        open(os.path.join(world, "level.dat"), "w").close()
+        self.behaviour, self.stays, self.client = "", 0, None
+        for target, name, value in ((smoke.game, "ROOT", self.root), (smoke, "command", self.command)):
+            patched = mock.patch.object(target, name, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def command(self, minecraft, run, directory, options, server=None):
+        if run["side"] == "server":
+            script = HOST % {"pid": self.pid, "events": self.events, "behaviour": self.behaviour}
+        elif self.client:
+            return self.client
+        else:
+            script = CLIENT % {"events": self.events, "stays": self.stays, "address": server}
+        return [sys.executable, "-c", script]
+
+    def play(self, timeout=20):
+        options = argparse.Namespace(timeout=timeout, until=None, settle=0, fabric_api=None)
+        self.printed = io.StringIO()
+        with contextlib.redirect_stdout(self.printed):
+            self.directory = smoke.play("26.3", self.ROWS[1], self.ROWS, options)
+
+    def read(self, *path):
+        with open(os.path.join(self.root, "run", "26.3", "joiner", *path)) as f:
+            return f.read().strip()
+
+    def noted(self):
+        with open(self.events) as f:
+            return f.read().split("\n")[:-1]
+
+    def assert_host_gone(self):
+        with open(self.pid) as f:
+            self.assertRaises(ProcessLookupError, os.kill, int(f.read()), 0)
+
+    def test_the_host_is_ready_before_the_client_and_told_to_stop_after_it(self):
+        self.play()
+        events = self.noted()
+        port = events[0].rpartition(" ")[2]
+        self.assertEqual(["host ready on " + port, "client joins 127.0.0.1:" + port, "host told stop"], events)
+        self.assertEqual("exit 0", self.read("status-1.txt"))
+        self.assertEqual("exit 0", self.read("host", "status-1.txt"))
+        self.assertIn("Done (1.0s)", self.read("host", "out-1.txt"))
+        self.assertEqual("{}", self.read("host", "config", "fabricated-fml.json"))
+        self.assertTrue(os.path.isfile(os.path.join(self.directory, "host", "world", "level.dat")))
+        self.assert_host_gone()
+
+    def test_a_host_that_ends_before_it_is_ready_fails_the_run_without_a_client(self):
+        self.behaviour = "dies early"
+        with self.assertRaisesRegex(smoke.game.GameError, r"ended before it was ready \(exit 3\)"):
+            self.play()
+        self.assertEqual("exit 3", self.read("host", "status-1.txt"))
+        self.assertFalse(os.path.exists(self.events))
+
+    def test_a_host_that_is_never_ready_is_killed_and_fails_the_run(self):
+        self.behaviour = "never ready"
+        with self.assertRaisesRegex(smoke.game.GameError, "was not ready after 1 s"):
+            self.play(timeout=1)
+        self.assertEqual("not ready after 1 s", self.read("host", "status-1.txt"))
+        self.assert_host_gone()
+
+    def test_a_host_that_ends_while_the_client_plays_does_not_pass_even_with_status_0(self):
+        self.behaviour, self.stays = "dies later", 1.5
+        self.play()
+        self.assertEqual("exit 0 before it was told to stop", self.read("host", "status-1.txt"))
+        self.assertIn("the host server ended while the client played", self.printed.getvalue())
+        self.assertIn("host-stopped", self.failed_checks())
+
+    def failed_checks(self):
+        checks = [c for c in check_log.table("checks.tsv") if c["id"] == "host-stopped"]
+        with contextlib.redirect_stdout(io.StringIO()):
+            return check_log.check("26.3", {"run": "joined", "side": "client"}, self.directory, checks)
+
+    def test_a_host_that_does_not_stop_is_killed(self):
+        self.behaviour = "ignores stop"
+        with mock.patch.object(smoke, "STOP_SECONDS", 1):
+            self.play()
+        self.assertEqual("did not stop within 1 s", self.read("host", "status-1.txt"))
+        self.assert_host_gone()
+
+    def test_the_host_is_not_left_running_when_the_client_cannot_start(self):
+        self.client = [os.path.join(self.root, "no-such-java")]
+        with self.assertRaises(FileNotFoundError):
+            self.play()
+        self.assertEqual("interrupted", self.read("host", "status-1.txt"))
+        self.assert_host_gone()
+
+
 class TestModChecksTest(unittest.TestCase):
     """The rows of ci/checks.tsv for the test mod, on logs made as a good run would write them."""
 
     def check(self, name, change=lambda files: None):
         run = next(r for r in check_log.table("runs.tsv") if r["run"] == name)
         lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in SERVER_CHECKS]
+        host = []
+        if run["host"]:
+            host = lines + ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
+            host += ["[x] (ffml-harness-net) HARNESS large arrived (server)"]
+            lines = ["[x] (ffml-harness-net) HARNESS large arrived (client)", "[x] (ffml-harness-net) HARNESS tag arrived"]
         if run["side"] == "client":
-            lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
+            if not run["host"]:
+                lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
         lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"']
@@ -150,8 +300,11 @@ class TestModChecksTest(unittest.TestCase):
             "Translated: 0", "[DISABLED] ffmlbroken_link: calls net.minecraft.SharedConstants.ffmlMissingMethod()",
             "[DISABLED] ffmlbroken_mixin: ffmlNoSuchMethod is not in MinecraftServer",
             "[DISABLED] ffmlbroken_dep: needs notinstalled [2,)"]}
+        if run["host"]:
+            files.update({"host/out": host, "host/status": ["exit 0"]})
         change(files)
         with tempfile.TemporaryDirectory() as folder:
+            os.mkdir(os.path.join(folder, "host"))
             for file, content in files.items():
                 for number in (1, 2):
                     with open(os.path.join(folder, "%s-%d.txt" % (file, number)), "w") as f:
@@ -160,8 +313,37 @@ class TestModChecksTest(unittest.TestCase):
             return check_log.check("26.3", run, folder, checks)
 
     def test_a_good_run_of_each_kind_passes(self):
-        for name in ("testmod", "testmod-client", "every-hook", "every-hook-client", "broken", "testmod-reference", "testmod-reference-client"):
+        for name in ("testmod", "testmod-client", "every-hook", "every-hook-client", "broken", "testmod-reference",
+                     "testmod-reference-client", "joined", "joined-plain"):
             self.assertEqual([], self.check(name), name)
+
+    def without(self, name, file, ending):
+        def drop(files):
+            files[file] = [line for line in files[file] if not line.endswith(ending)]
+        return self.check(name, drop)
+
+    def test_a_tag_that_did_not_reach_the_joining_client_fails(self):
+        for name in ("joined", "joined-plain"):
+            def missing(files):
+                files["out"] = [line.replace("tag arrived", "tag is missing") for line in files["out"]]
+            self.assertEqual(["net-tag"], self.check(name, missing), name)
+
+    def test_a_large_payload_that_did_not_arrive_on_either_side_fails(self):
+        for name in ("joined", "joined-plain"):
+            self.assertEqual(["net-large-client"], self.without(name, "out", "large arrived (client)"), name)
+            self.assertEqual(["net-large-server"], self.without(name, "host/out", "large arrived (server)"), name)
+
+    def test_what_the_server_has_to_show_is_read_from_the_host(self):
+        self.assertEqual(["ffml-host-payload"], self.without("joined", "host/out", "PASS payload SERVER"))
+
+        def fail(files):
+            files["host/out"].append("[ffmltest] FAIL large: it was cut short (SERVER)")
+            files["host/status"] = ["exit 1"]
+        self.assertEqual(["host-stopped", "ffml-host-no-fail"], self.check("joined", fail))
+
+    def test_every_client_check_of_the_test_mod_counts_when_joining_too(self):
+        for check in CLIENT_CHECKS:
+            self.assertEqual(["ffml-%s-client" % check], self.without("joined", "out", "PASS %s CLIENT" % check), check)
 
     def test_a_missing_pass_line_fails(self):
         def drop(files):
