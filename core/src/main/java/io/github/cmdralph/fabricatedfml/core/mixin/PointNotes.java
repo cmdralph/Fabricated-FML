@@ -170,15 +170,18 @@ final class PointNotes {
 		for (int i = 0; i < wants.size(); i++) {
 			LocalWant want = wants.get(i);
 			List<List<Variable>> taken = new ArrayList<>();
+			boolean guessed = false;
 			for (AbstractInsnNode node : nodes) {
 				Variable[] variables = there.at(node);
 				budget.spend(1L + variables.length);
-				taken.add(want.of(there, variables));
+				List<Variable> found = want.of(there, variables);
+				guessed |= found.isEmpty() && MixinLocals.hasMadeUp(variables);
+				taken.add(found);
 			}
 			// Each parameter at each point has a number of its own, apart from those of the points and of the handler.
 			Key own = new Key(key.mixin(), key.handler(), key.method(), (key.index() + 1) * 1000 + i);
 			budget.spend(1L + places.size());
-			points.put(own, new Point(want.isNamed() ? Kind.NAMED : Kind.LOCAL, places, taken));
+			points.put(own, new Point(want.isNamed() ? Kind.NAMED : Kind.LOCAL, places, taken, guessed));
 		}
 	}
 
@@ -264,6 +267,6 @@ final class PointNotes {
 
 	private void put(Key key, Kind kind, List<Integer> found) {
 		budget.spend(1L + found.size());
-		points.put(key, new Point(kind, found, List.of()));
+		points.put(key, new Point(kind, found, List.of(), false));
 	}
 }

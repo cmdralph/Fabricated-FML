@@ -90,6 +90,15 @@ final class HookNeeds {
 		return lost;
 	}
 
+	/** The hooks that another relies on, as {@code class#name(args)ret}. */
+	static Set<String> members(GamePatches patches) throws IOException {
+		byte[] file = patches.needs();
+		if (file == null) return Set.of();
+		Set<String> members = new TreeSet<>();
+		read(file).values().forEach(groups -> groups.forEach(members::addAll));
+		return members;
+	}
+
 	/** Why a hook stays the game's for one that it relies on. */
 	static String reason(String on) {
 		return "it relies on " + on.replace('/', '.').replaceFirst("\\(.*", "") + ", which stays the game's";

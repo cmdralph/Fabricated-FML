@@ -283,10 +283,11 @@ class HookClashesTest {
 		Installed mod = mod("m", inject("\"tick\"", "@At(value = \"INVOKE\", " + STEP + ")"), "@Overwrite public void save() { }");
 		for (long work : new long[] {0, 10, 100, 300, 1000, 3000}) {
 			Set<String> kept = assertTimeoutPreemptively(Duration.ofSeconds(30),
-					() -> HookClashes.kept(HookClashes.find(List.of(mod), game(), patches(), true, work)).getOrDefault(WORLD, Set.of()), "work " + work);
+					() -> HookClashes.kept(HookClashes.find(List.of(mod), game(), ClassBytesSource.EMPTY, patches(), true, work))
+							.getOrDefault(WORLD, Set.of()), "work " + work);
 			assertTrue(kept.contains("save()V"), work + ": " + kept);
 		}
-		assertEquals(Set.copyOf(HOOKED), HookClashes.kept(HookClashes.find(List.of(mod), game(), patches(), true, 10)).get(WORLD));
+		assertEquals(Set.copyOf(HOOKED), HookClashes.kept(HookClashes.find(List.of(mod), game(), ClassBytesSource.EMPTY, patches(), true, 10)).get(WORLD));
 	}
 
 	@Test
@@ -377,9 +378,10 @@ class HookClashesTest {
 		Installed invokes = asking(mod("invoker", "@Invoker(\"allows\") public abstract boolean allows(int key);"));
 		Installed plain = mod("plain", "public void added() { }");
 
-		assertEquals(Map.of(WORLD, Set.of("added()V")), HookClashes.brought(List.of(asks), game(), patches, true));
-		assertEquals(Map.of(WORLD, Set.of("allows(I)Z")), HookClashes.brought(List.of(invokes), game(), patches, true));
-		assertEquals(Map.of(), HookClashes.brought(List.of(plain), game(), patches, true), "Mixin puts its method in the place of the platform's");
+		assertEquals(Map.of(WORLD, Set.of("added()V")), HookClashes.brought(List.of(asks), game(), ClassBytesSource.EMPTY, patches, true));
+		assertEquals(Map.of(WORLD, Set.of("allows(I)Z")), HookClashes.brought(List.of(invokes), game(), ClassBytesSource.EMPTY, patches, true));
+		assertEquals(Map.of(), HookClashes.brought(List.of(plain), game(), ClassBytesSource.EMPTY, patches, true),
+				"Mixin puts its method in the place of the platform's");
 
 		TranslationCache cache = new TranslationCache(folder, true, true);
 		FabricEffects effects = FabricEffects.of(cache, "fabric-mods-brought", List.of(asks), game(), ClassBytesSource.EMPTY, patches, true, () -> { });
@@ -405,6 +407,45 @@ class HookClashesTest {
 				"the config's plugin may skip the mixin, and the platform's is left out all the same")), effects.clashes());
 	}
 
+	/** Where an interface is takes the mods' classes to tell: a mixin whose interface isn't there is left out. */
+	@Test
+	void whatAMixinWithAnInterfaceOfItsModWritesIsNotAddedToo() throws IOException {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		Installed own = asking(implementing("own", OWN, "", "public void own$added() { }"));
+		FabricEffects effects = FabricEffects.of(cache, "fabric-mods-own", List.of(own), game(), own(own), added(), true, () -> { });
+		assertEquals(Map.of(WORLD, Set.of("added()V")), effects.brought());
+	}
+
+	@Test
+	void theInjectorsOfAMixinWithAnInterfaceOfItsModAreLookedAt() throws IOException {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		String counting = inject("\"tick\"", "@At(value = \"INVOKE\", " + STEP + ", ordinal = 1)");
+		Installed plain = implementing("sodium", "", "implements own.Own", counting);
+		Installed soft = implementing("sodium", OWN, "", counting);
+		List<HookClashes.Clash> expected = List.of(new HookClashes.Clash(WORLD, "tick()V", "sodium", "mod/M0",
+				"it would pick other instructions of tick()V"));
+		assertEquals(expected, FabricEffects.of(cache, "fabric-mods-plain", List.of(plain), game(), own(plain), patches(), true, () -> { }).clashes());
+		assertEquals(expected, FabricEffects.of(cache, "fabric-mods-soft", List.of(soft), game(), own(soft), patches(), true, () -> { }).clashes());
+	}
+
+	private static final String OWN = "@Implements(@Interface(iface = own.Own.class, prefix = \"own$\"))";
+
+	/** A mod with the interface {@code own.Own}, which its mixin gives the world in one of the two ways. */
+	private static Installed implementing(String name, String annotation, String implemented, String body) {
+		Map<String, byte[]> files = new HashMap<>();
+		MixinFixture.classes(MixinFixture.source("@Mixin(World.class)\n" + annotation + "\nabstract class M0 " + implemented + " {\n" + body + "\n}\n"),
+				"package game; public class World { public void step(String what) { } }", "package own; public interface Own { void added(); }")
+				.forEach((type, data) -> files.put(type + ".class", data));
+		files.put(name + ".json", "{\"required\": true, \"package\": \"mod\", \"mixins\": [\"M0\"], \"injectors\": {\"defaultRequire\": 1}}"
+				.getBytes(StandardCharsets.UTF_8));
+		return new Installed(name, List.of(name + ".json"), null, files::get);
+	}
+
+	/** The classes of such a mod that the game doesn't have. */
+	private static ClassBytesSource own(Installed mod) {
+		return name -> name.startsWith("own/") ? mod.files().apply(name + ".class") : null;
+	}
+
 	/** Mixin leaves a mixin out whose superclass its target doesn't have. */
 	@Test
 	void whatAMixinThatIsLeftOutWritesStaysThePlatforms() throws IOException {
@@ -413,7 +454,7 @@ class HookClashesTest {
 				+ "public void added() { }\n}\n"), "package game; public class World { }", "package game; public class Other { }").get("mod/M0");
 		Installed stranger = new Installed(asks.name(), asks.mixinConfigs(), null,
 				name -> name.equals("mod/M0.class") ? extending : asks.files().apply(name));
-		assertEquals(Map.of(), HookClashes.brought(List.of(stranger), game(), added(), true));
+		assertEquals(Map.of(), HookClashes.brought(List.of(stranger), game(), ClassBytesSource.EMPTY, added(), true));
 	}
 
 	/** A library that adds the method {@code added} to the world. */
