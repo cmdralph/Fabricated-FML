@@ -334,7 +334,7 @@ public final class Translator {
 		for (int i = 0; i < jobs.size(); i++) jobs.set(i, looked.get(i));
 
 		List<Map<String, List<String>>> found = fenced(jobs.stream().filter(job -> job.additions() == null).toList(), Job::mod,
-				() -> verifier(world, world.tweaks(), world.additions()), (verifier, job) -> verifier.additions(job.jar(), job.configs()),
+				() -> verifier(world, world.tweaks(), world.additions()), (verifier, job) -> verifier.additions(job.jar(), job.libraries(), job.configs()),
 				Translator::size, refused);
 		if (!refused.isEmpty()) return without(mods, refused);
 		Iterator<Map<String, List<String>>> next = found.iterator();

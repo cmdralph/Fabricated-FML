@@ -57,15 +57,20 @@ final class Verifier {
 		this.client = client;
 	}
 
-	/** What the mod's mixins add to other classes. */
-	Map<String, List<String>> additions(SafeArchive jar, List<MixinConfig> configs) {
-		MixinChecker mixins = new MixinChecker(world, name -> read(jar, name + ".class"), packages, client);
+	/** What the mixins of the mod and of the libraries it brings add to other classes. */
+	Map<String, List<String>> additions(SafeArchive jar, List<SafeArchive> libraries, List<MixinConfig> configs) {
 		Map<String, List<String>> additions = new HashMap<>();
+		additions(jar, configs, additions);
+		for (SafeArchive library : libraries) additions(library, MixinConfigs.ofLibrary(library), additions);
+		return additions;
+	}
+
+	private void additions(SafeArchive jar, List<MixinConfig> configs, Map<String, List<String>> additions) {
+		MixinChecker mixins = new MixinChecker(world, name -> read(jar, name + ".class"), packages, client);
 		for (MixinConfig config : configs) {
 			mixins.additions(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name))
 					.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 		}
-		return additions;
 	}
 
 	/**
@@ -91,15 +96,9 @@ final class Verifier {
 		new EnumChecks(enums, index).check(constants, problem -> note(broken, problem));
 		// The hooks that read what the platform added to an enum serve the constants a mod adds to it.
 		constants.forEach(constant -> seams.extended(constant.target(), triggers));
-		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
-		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
-		for (MixinConfig config : configs) {
-			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
-			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
-					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
-			for (MixinProblem problem : result.problems()) note(problem.broken() ? broken : unproven, describe(problem));
-			// As Mixin resolves them, a refmap included.
-			result.targets().forEach(target -> seams.mixedInto(target, triggers));
+		mixins(jar, configs, index, "", broken, unproven, triggers);
+		for (SafeArchive library : libraries) {
+			mixins(library, MixinConfigs.ofLibrary(library), index, "a library it bundles: ", broken, unproven, triggers);
 		}
 
 		LinkChecker links = new LinkChecker(index);
@@ -129,6 +128,21 @@ final class Verifier {
 		libraries.forEach(library -> files.collect(library, triggers));
 		unproven.removeAll(broken);
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
+	}
+
+	/** Notes what is wrong with a jar's mixins, and what they need. */
+	private void mixins(SafeArchive jar, List<MixinConfig> configs, ClassIndex index, String whose, Set<String> broken, Set<String> unproven,
+			Set<String> triggers) {
+		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
+		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
+		for (MixinConfig config : configs) {
+			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
+			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
+					Versions.compare(behaviour, MixinChecker.TARGETS_MUST_EXIST) >= 0);
+			for (MixinProblem problem : result.problems()) note(problem.broken() ? broken : unproven, whose + describe(problem));
+			// As Mixin resolves them, a refmap included.
+			result.targets().forEach(target -> seams.mixedInto(target, triggers));
+		}
 	}
 
 	/** A class too broken to look at must not stop the launch: the game may never load it. */

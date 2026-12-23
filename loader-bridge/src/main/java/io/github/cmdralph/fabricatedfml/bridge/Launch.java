@@ -32,6 +32,7 @@ import io.github.cmdralph.fabricatedfml.core.patch.HookClashes;
 import io.github.cmdralph.fabricatedfml.core.patch.PatchedGame;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
@@ -41,6 +42,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
 import io.github.cmdralph.fabricatedfml.core.translate.KeyParts;
+import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Platform;
@@ -259,7 +261,8 @@ final class Launch {
 				loader::definePackages);
 		if (!languages.classPath().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
-					"name", "Libraries of " + platform.name() + " mods"), true), languages.classPath()));
+					"name", "Libraries of " + platform.name() + " mods", "depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())),
+					"mixins", libraryMixins(place, outcome)), true), languages.classPath()));
 		}
 		for (Translated mod : outcome.mods()) {
 			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
@@ -275,6 +278,18 @@ final class Launch {
 				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), languages.languages(), library.enumPlan()));
 		loader.add(additions);
 		patchGame(place, triggers);
+	}
+
+	/** The mixin configs that libraries bring. The platform passes over a name that is there already, and Fabric Loader stops at it. */
+	private List<String> libraryMixins(Workplace place, Outcome outcome) throws IOException, JsonException {
+		Set<String> names = new HashSet<>(loader.mixinConfigs().keySet());
+		names.addAll(ourConfigs());
+		for (Translated mod : outcome.mods()) {
+			MixinConfigs.applied(mod.mod().file(), outcome.ids()).forEach(config -> names.add(config.config()));
+		}
+		OpenJars jars = place.open(outcome.libraries().stream().map(Library::path).toList());
+		return outcome.libraries().stream().flatMap(library -> MixinConfigs.ofLibrary(jars.get(library.path())).stream()).map(MixinConfig::config)
+				.filter(names::add).toList();
 	}
 
 	private void patchGame(Workplace place, Set<String> triggers) throws IOException, ReflectiveOperationException {

@@ -106,6 +106,8 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   (`LanguageOverlay`, the `redirects` in `platform.json`). The redirects name methods of the JDK only, and apply to every
   language.
 - Its packages get the version in its manifest, which Knot leaves out.
+- The mixin configs that the manifest of a library names (`MixinConfigs`), a language's jar or not, are registered with
+  Fabric Loader. Those of a bundled library are checked with the mod that brings it.
 - FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists. It catches
   nothing a jar's loader throws, so its calls of `loadMod` and `validate` go through ours, and a loader that can't be made, or
   isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the report and the world

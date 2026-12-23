@@ -29,6 +29,7 @@ public final class InLanguage {
 			report("constructed", own ? null : "the mod list doesn't have the container its language made");
 			String item = String.valueOf(BuiltInRegistries.ITEM.getKey(TOKEN.get()));
 			report("item", item.equals(ID + ":token") ? null : "its item is registered as " + item);
+			report("library-mixin", System.getProperty("ffmllang.mixin") != null ? null : "the mixin of the library with its language isn't in the game");
 			LOGGER.info("[{}] DONE", ID);
 		});
 	}

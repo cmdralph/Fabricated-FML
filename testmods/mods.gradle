@@ -59,7 +59,7 @@ otherMods.each { setName, id ->
 
 // A library and no mod, which is what makes the platform look for a language in it.
 tasks.named('languageJar', Jar) {
-	manifest { attributes('FMLModType': 'LIBRARY', 'Implementation-Version': '1') }
+	manifest { attributes('FMLModType': 'LIBRARY', 'Implementation-Version': '1', 'MixinConfigs': 'ffmllang.mixins.json') }
 }
 sourceSets.inLanguage.compileClasspath = sourceSets.language.output + sourceSets.inLanguage.compileClasspath
 

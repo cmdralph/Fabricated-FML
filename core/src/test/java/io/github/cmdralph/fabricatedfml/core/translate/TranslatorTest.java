@@ -268,6 +268,32 @@ class TranslatorTest {
 		assertTrue(verdict.unproven().get(0).startsWith("a library it bundles: ") && verdict.unproven().get(0).contains("gone"), verdict.unproven().get(0));
 	}
 
+	/** A library has no metadata: its manifest names its mixins. */
+	@Test
+	void aBundledLibrarysMixinsCountForItsMod() throws IOException {
+		assertEquals(List.of(), translate(bringing(adds("LevelMixin", "game/Level", "added"))).get(0).verdict().broken());
+		byte[] shadowing = TranslationFixture.mixin("adder/Shadowing", List.of("game/Level"),
+				writer -> writer.visitField(Opcodes.ACC_PRIVATE, "gone", "I", null, null).visitAnnotation("Lorg/spongepowered/asm/mixin/Shadow;", true).visitEnd());
+		List<String> broken = translate(bringing(shadowing)).get(0).verdict().broken();
+		assertEquals(1, broken.size());
+		assertTrue(broken.get(0).startsWith("a library it bundles: mixin adder.json"), broken.get(0));
+	}
+
+	@Test
+	void whatABundledLibrarysMixinsAddIsThereForEveryMod() throws IOException {
+		Path user = mod("user", null, type("user/Main", "Lapi/Mod;", writer -> uses(writer, "look", "game/Level", "added")));
+		assertEquals(1, translate(user, bringing(adds("LevelMixin", "game/Level", "other"))).get(0).verdict().unproven().size());
+		assertEquals(List.of(), translate(user, bringing(adds("LevelMixin", "game/Level", "added"))).get(0).verdict().unproven());
+	}
+
+	private Path bringing(byte[] mixin) throws IOException {
+		String name = new ClassReader(mixin).getClassName();
+		byte[] library = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMixinConfigs: adder.json\n").bytes(name + ".class", mixin)
+				.text("adder.json", "{\"required\": true, \"package\": \"adder\", \"mixins\": [\"" + name.substring("adder/".length()) + "\"]}").toBytes();
+		return TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("outer", "")).text("META-INF/jarjar/metadata.json", bundle("x.jar"))
+				.bytes("x.jar", library).write(folder.resolve("outer.jar"));
+	}
+
 	@Test
 	void aBrokenModLeavesTheOthersInTheCache() throws IOException {
 		Path user = callerOfAdded();

@@ -2,16 +2,22 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 class MixinConfigsTest {
 	private static ModJar mod(String id, String config, String more) throws MetadataException {
@@ -53,5 +59,19 @@ class MixinConfigsTest {
 	void aMixinLevelThePlatformDroppedMakesTheModUnfit() throws MetadataException {
 		ModJar old = mod("old", "a.json", "behaviorVersion = \"0.16.0\"\n");
 		assertEquals(Set.of(old.candidate()), unfit(old).keySet());
+	}
+
+	@Test
+	void aLibrarysManifestNamesItsConfigs(@TempDir Path folder) throws IOException {
+		assertEquals(List.of("a.json", "b.json"), named(folder, "MixinConfigs: a.json, b.json,absent.json,a.json\n"));
+		assertEquals(List.of(), named(folder, "FMLModType: GAMELIBRARY\n"));
+	}
+
+	private static List<String> named(Path folder, String attribute) throws IOException {
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + attribute).text("a.json", "{}").text("b.json", "{}")
+				.write(folder.resolve("library.jar"));
+		try (SafeArchive library = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+			return MixinConfigs.ofLibrary(library).stream().map(ModFile.MixinConfig::config).toList();
+		}
 	}
 }
