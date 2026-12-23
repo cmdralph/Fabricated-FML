@@ -10,53 +10,79 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 
+import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
 import io.github.cmdralph.fabricatedfml.tools.CanonicalCode;
+import io.github.cmdralph.fabricatedfml.tools.CopiedCode;
 
 /** The recipes that make one of the game's classes the platform's. */
 final class ClassPatch {
+	/** The share of its instructions a method the game lacks has from one of the game's to take that one as its source. */
 	private static final double ALIKE = 0.3;
+	/** The shortest runs copied from other methods: long ones at first, any when too much of the game's code would be written. */
+	private static final int[] RUNS = {4, 1};
 
-	final ClassNode game;
-	final ClassNode platform;
+	/** @param kind what the method is to the game, or null for a lambda, which goes with the method that makes it */
+	record Draft(MethodNode recipe, Selection.Kind kind) {
+	}
+
+	private final ClassNode game;
+	private final ClassNode platform;
+	private final CopiedCode copied;
+	private final HookRules rules;
 	/** The recipes by the name and descriptor their method has in the game's class. */
-	final Map<String, RecipeWriter.Written> recipes = new LinkedHashMap<>();
-	final Map<String, String> failures = new LinkedHashMap<>();
-	/** What the platform's lambdas are called in the patched class, by name and descriptor. */
+	private final Map<String, Draft> drafts = new LinkedHashMap<>();
+	private final Map<String, LeftOut> failures = new LinkedHashMap<>();
+	private final Set<String> failedLambdas = new HashSet<>();
+	/** What the platform's lambdas are called in the game's class, by their name and descriptor in the patched one. */
 	private final Map<String, String> names = new HashMap<>();
-	private final Map<String, MethodNode> before = new LinkedHashMap<>();
-	private final Map<String, MethodNode> after = new LinkedHashMap<>();
+	/** The game's lambdas a platform's lambda stands for. */
+	private final Set<String> claimed = new HashSet<>();
+	private final Map<String, MethodNode> originals = new LinkedHashMap<>();
 	private final Set<String> taken = new HashSet<>();
 	private final Deque<Runnable> waiting = new ArrayDeque<>();
 
-	ClassPatch(ClassNode game, ClassNode platform) {
+	ClassPatch(ClassNode game, ClassNode platform, CopiedCode copied, HookRules rules) {
 		this.game = game;
 		this.platform = platform;
-		game.methods.forEach(method -> before.put(method.name + method.desc, method));
-		platform.methods.forEach(method -> after.put(method.name + method.desc, method));
+		this.copied = copied;
+		this.rules = rules;
+		game.methods.forEach(method -> originals.put(method.name + method.desc, method));
 		game.methods.forEach(method -> taken.add(method.name));
 	}
 
-	void run() {
-		for (MethodNode method : platform.methods) {
-			boolean lambda = method.name.startsWith("lambda$") && (method.access & Opcodes.ACC_SYNTHETIC) != 0;
-			if (lambda || (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) continue;
-			MethodNode original = before.get(method.name + method.desc);
-			if (original != null && (original.access & Opcodes.ACC_ABSTRACT) == 0) {
-				if (!CanonicalCode.of(game, original).equals(CanonicalCode.of(platform, method))) write(method.name, original, method);
-			} else if ((method.access & Opcodes.ACC_BRIDGE) == 0) {
-				write(method.name, null, method);
+	Map<String, Draft> drafts() {
+		return drafts;
+	}
+
+	/** The recipes that couldn't be written, by the key they would have had. */
+	Map<String, LeftOut> failures() {
+		return failures;
+	}
+
+	/** The lambdas among the failures: what makes one of them can't stay, as it would make the game's. */
+	Set<String> failedLambdas() {
+		return failedLambdas;
+	}
+
+	/** Writes a recipe for each picked method and for the lambdas that need one. */
+	void write(List<Selection.Picked> picked) {
+		// Methods the game has go first, so that those it lacks know which of the game's lambdas change.
+		for (boolean changed : new boolean[] {true, false}) {
+			for (Selection.Picked one : picked) {
+				if (changed != (one.kind() == Selection.Kind.CHANGED)) continue;
+				write(one.method().name, one.original(), one.method(), one.kind());
+				while (!waiting.isEmpty()) waiting.poll().run();
 			}
-			while (!waiting.isEmpty()) waiting.poll().run();
 		}
 	}
 
@@ -68,71 +94,152 @@ final class ClassPatch {
 		return Alignment.of(original, handle -> read(handle, game), method, handle -> read(handle, platform));
 	}
 
-	private void write(String name, MethodNode original, MethodNode method) {
-		Alignment alignment = original == null ? null : align(original, method);
-		if (original == null) {
-			for (MethodNode candidate : game.methods) {
-				if (candidate.instructions.size() == 0) continue;
-				Alignment other = align(candidate, method);
-				if (other.share() > ALIKE && (alignment == null || other.matched > alignment.matched)) {
-					original = candidate;
-					alignment = other;
-				}
+	/** The game's method most of a method it lacks is from, or null. */
+	private MethodNode likeliest(MethodNode method) {
+		MethodNode likeliest = null;
+		int matched = 0;
+		for (MethodNode candidate : game.methods) {
+			if (candidate.instructions.size() == 0) continue;
+			Alignment other = align(candidate, method);
+			if (other.share() > ALIKE && other.matched > matched) {
+				likeliest = candidate;
+				matched = other.matched;
 			}
 		}
-		if (original == null) {
-			original = new MethodNode(method.access, "none", method.desc, null, null);
-			original.maxLocals = Type.getArgumentsAndReturnSizes(method.desc) >> 2;
-			alignment = align(original, method);
+		return likeliest;
+	}
+
+	/**
+	 * @param original the game's method the code is from, when it is known
+	 * @param kind     null for a lambda
+	 */
+	private void write(String name, MethodNode original, MethodNode method, Selection.Kind kind) {
+		String key = name + method.desc;
+		if (kind == null) failedLambdas.add(key);
+		MethodNode own = originals.get(key);
+		if (original == null) original = likeliest(method);
+		Alignment alignment = original == null ? null : align(original, method);
+		pair(method, original, alignment, own != null && own == original);
+		List<MethodNode> sources = new ArrayList<>();
+		if (original != null) sources.add(original);
+		for (MethodNode other : game.methods) {
+			if (other != original && other.instructions.size() > 0) sources.add(other);
 		}
-		pair(original, method, alignment);
 		try {
-			MethodNode as = new MethodNode(method.access, name, method.desc, method.signature, method.exceptions.toArray(String[]::new));
-			RecipeWriter.Written written = new RecipeWriter(game.name, original, method, alignment, this::renamed).write();
-			as.instructions = written.recipe().instructions;
-			as.tryCatchBlocks = written.recipe().tryCatchBlocks;
-			as.localVariables = written.recipe().localVariables;
-			as.maxLocals = written.recipe().maxLocals;
-			as.maxStack = written.recipe().maxStack;
-			recipes.put(name + method.desc, new RecipeWriter.Written(as, written.copied(), written.size()));
+			RecipeWriter.Written written = written(name, own, sources, alignment, method);
+			String run = copied(method, written);
+			if (run != null) {
+				failures.put(key, new LeftOut(game.name + "#" + key, LeftOut.Reason.VANILLA_CODE, run));
+				return;
+			}
+			MethodNode recipe = written.recipe();
+			// Nothing compiled against the platform overrides an added method, and a subclass of the game's with it must still load.
+			if (own == null && kind != null) recipe.access &= ~Opcodes.ACC_FINAL;
+			drafts.put(key, new Draft(recipe, kind));
+			failedLambdas.remove(key);
 		} catch (AnalyzerException | RuntimeException e) {
-			failures.put(name + method.desc, e.toString());
+			failures.put(key, new LeftOut(game.name + "#" + key, LeftOut.Reason.CANNOT_BE_WRITTEN, e.getMessage()));
 		}
 	}
 
-	/** Names the lambdas a method makes: as the game does where it makes the same one there. */
-	private void pair(MethodNode original, MethodNode method, Alignment alignment) {
-		List<AbstractInsnNode> now = io.github.cmdralph.fabricatedfml.core.patch.Recipe.code(method);
-		List<AbstractInsnNode> then = io.github.cmdralph.fabricatedfml.core.patch.Recipe.code(original);
-		boolean itself = before.get(method.name + method.desc) == original || names.containsKey(method.name + method.desc);
+	/** The first recipe without a long run of the game's code, or else the last one tried. */
+	private RecipeWriter.Written written(String name, MethodNode own, List<MethodNode> sources, Alignment alignment, MethodNode method)
+			throws AnalyzerException {
+		MethodNode as = new MethodNode(method.access, name, method.desc, method.signature, method.exceptions.toArray(String[]::new));
+		as.instructions = method.instructions;
+		as.tryCatchBlocks = method.tryCatchBlocks;
+		as.localVariables = method.localVariables;
+		as.maxLocals = method.maxLocals;
+		as.maxStack = method.maxStack;
+		// A call site that names a lambda of the class is written, so that the lambda's recipe is found from it.
+		Predicate<AbstractInsnNode> never = insn -> insn instanceof InvokeDynamicInsnNode dynamic && namesLambda(dynamic);
+		Function<Handle, String> before = handle -> read(handle, game);
+		Function<Handle, String> after = handle -> read(handle, platform);
+		RecipeWriter.Written written = null;
+		for (int atLeast : RUNS) {
+			for (boolean inOrder : new boolean[] {false, true}) {
+				Matching matching = Matching.of(sources, alignment, as, before, after, never, atLeast, inOrder);
+				written = new RecipeWriter(game.name, own, sources, as, matching, this::renamed, rules::redirect).write();
+				if (!written.torn()) break;
+			}
+			if (copied(method, written) == null) return written;
+		}
+		return written;
+	}
+
+	/** The run of a vanilla method's code that the recipe writes, or null. */
+	private String copied(MethodNode method, RecipeWriter.Written written) {
+		return copied.find(CanonicalCode.written(platform, method, insn -> !written.written().contains(insn)));
+	}
+
+	private boolean namesLambda(InvokeDynamicInsnNode insn) {
+		for (Object argument : insn.bsmArgs) {
+			if (argument instanceof Handle handle && CanonicalCode.lambda(platform, handle) != null) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Names the lambdas a method makes. In a method the game has, each stands for one of the game's lambdas there, an equal
+	 * one first, so that what others inject into those still runs. Elsewhere only an equal one that doesn't change is used.
+	 */
+	private void pair(MethodNode method, MethodNode original, Alignment alignment, boolean itself) {
+		List<AbstractInsnNode> now = Recipe.code(method);
+		List<AbstractInsnNode> then = original == null ? List.of() : Recipe.code(original);
+		List<MethodNode> theirs = original == null ? List.of() : Selection.withLambdas(game, original).stream().skip(1).toList();
 		for (int i = 0; i < now.size(); i++) {
 			if (!(now.get(i) instanceof InvokeDynamicInsnNode dynamic)) continue;
 			for (int a = 0; a < dynamic.bsmArgs.length; a++) {
 				if (!(dynamic.bsmArgs[a] instanceof Handle handle)) continue;
 				MethodNode body = CanonicalCode.lambda(platform, handle);
 				if (body == null || names.containsKey(body.name + body.desc)) continue;
-				MethodNode counterpart = alignment.original[i] < 0 ? null
-						: CanonicalCode.lambda(game, (Handle) ((InvokeDynamicInsnNode) then.get(alignment.original[i])).bsmArgs[a]);
-				if (counterpart != null && (itself || CanonicalCode.of(game, counterpart).equals(CanonicalCode.of(platform, body)))) {
+				MethodNode aligned = alignment == null || alignment.original[i] < 0 ? null
+						: lambda((InvokeDynamicInsnNode) then.get(alignment.original[i]), a);
+				MethodNode counterpart = itself ? own(body, aligned, theirs) : reused(body, aligned);
+				if (counterpart != null) {
+					claimed.add(counterpart.name + counterpart.desc);
 					names.put(body.name + body.desc, counterpart.name);
-					if (!CanonicalCode.of(game, counterpart).equals(CanonicalCode.of(platform, body))) waiting.add(() -> write(counterpart.name, counterpart, body));
+					if (!alike(counterpart, body)) waiting.add(() -> write(counterpart.name, counterpart, body, null));
 				} else {
 					String name = body.name;
 					while (!taken.add(name)) name += "$";
 					names.put(body.name + body.desc, name);
-					String own = name;
-					waiting.add(() -> write(own, null, body));
+					String fresh = name;
+					waiting.add(() -> write(fresh, aligned, body, null));
 				}
 			}
 		}
 	}
 
+	private MethodNode lambda(InvokeDynamicInsnNode insn, int argument) {
+		return argument < insn.bsmArgs.length && insn.bsmArgs[argument] instanceof Handle handle ? CanonicalCode.lambda(game, handle) : null;
+	}
+
+	/** The lambda of the same method of the game's that a platform's one takes the place of, or null. */
+	private MethodNode own(MethodNode body, MethodNode aligned, List<MethodNode> theirs) {
+		List<MethodNode> free = theirs.stream().filter(other -> fits(other, body)).toList();
+		List<MethodNode> equal = free.stream().filter(other -> alike(other, body)).toList();
+		if (!equal.isEmpty()) return equal.contains(aligned) ? aligned : equal.get(0);
+		if (free.contains(aligned)) return aligned;
+		return free.isEmpty() ? null : free.get(0);
+	}
+
+	/** The game's lambda that a method the game lacks can share, or null. */
+	private MethodNode reused(MethodNode body, MethodNode aligned) {
+		return aligned != null && fits(aligned, body) && !drafts.containsKey(aligned.name + aligned.desc) && alike(aligned, body) ? aligned : null;
+	}
+
+	private boolean fits(MethodNode theirs, MethodNode body) {
+		return theirs.desc.equals(body.desc) && (theirs.access & Opcodes.ACC_STATIC) == (body.access & Opcodes.ACC_STATIC)
+				&& !claimed.contains(theirs.name + theirs.desc);
+	}
+
+	private boolean alike(MethodNode theirs, MethodNode body) {
+		return CanonicalCode.of(game, theirs).equals(CanonicalCode.of(platform, body));
+	}
+
 	private Handle renamed(Handle handle) {
 		String name = handle.getOwner().equals(platform.name) ? names.get(handle.getName() + handle.getDesc()) : null;
 		return name == null ? handle : new Handle(handle.getTag(), handle.getOwner(), name, handle.getDesc(), handle.isInterface());
-	}
-
-	List<String> lambdas() {
-		return new ArrayList<>(names.values());
 	}
 }
