@@ -50,7 +50,8 @@ class HookseamsTest {
 				"slide(Lnet/minecraft/Block;)V", "slideFar(Lnet/minecraft/Block;)V", "shear(Ljava/lang/Object;)V",
 				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V", "make()V",
 				"makeOther()V", "use()V", "climate(Lnet/minecraft/world/level/biome/Biome;)V",
-				"climateTold(Lnet/minecraft/world/level/biome/Biome;)V", "climateAndMore(Lnet/minecraft/world/level/biome/Biome;)V")) {
+				"climateTold(Lnet/minecraft/world/level/biome/Biome;)V", "climateAndMore(Lnet/minecraft/world/level/biome/Biome;)V", "dispatch()V",
+				"layers()V")) {
 			methods.put(method, "changed");
 		}
 		methods.put("extra()V", "added");
@@ -169,6 +170,14 @@ class HookseamsTest {
 		assertTrue(added(event("Climate")).contains("climateTold"), added(event("Climate")).toString());
 		// What else it does can't be told, so it stays.
 		assertTrue(loaded().contains("climateAndMore"), loaded().toString());
+	}
+
+	/** A class that only posts events in many places manages nothing: a call to it asks for nothing a mod registers. */
+	@Test
+	void aClassThatPostsOtherEventsAsWellIsNoManagerUnlessItKeepsWhatIsRegistered() {
+		assertTrue(loaded().contains("dispatch"), loaded().toString());
+		assertEquals(Set.of(), triggersLoading("dispatch"));
+		assertEquals(Set.of(event("RegisterLayers")), triggersLoading("layers"));
 	}
 
 	@Test

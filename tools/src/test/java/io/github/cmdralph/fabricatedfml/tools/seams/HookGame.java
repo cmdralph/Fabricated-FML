@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.tools.seams;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -77,6 +78,29 @@ final class HookGame {
 					static void unused() {}
 					public static void keep(String thing) { THINGS.put(thing, thing); }
 					public static String find(String name) { return THINGS.get(name); }
+				}
+				""");
+		for (String event : List.of("Tabs", "Layers")) {
+			sources.put(EVENTS + "Register" + event + "Event", """
+					package net.neoforged.neoforge.event;
+					public class Register%sEvent extends net.neoforged.bus.api.Event implements net.neoforged.fml.event.IModBusEvent {}
+					""".formatted(event));
+		}
+		sources.put("net/neoforged/neoforge/common/Posting", """
+				package net.neoforged.neoforge.common;
+				public class Posting {
+					public static void tabs() { NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.RegisterTabsEvent()); }
+					public static void other() { NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.WriteEvent()); }
+					public static String plain() { return "x"; }
+				}
+				""");
+		sources.put("net/neoforged/neoforge/common/Layers", """
+				package net.neoforged.neoforge.common;
+				public class Layers {
+					private static final java.util.List<String> LAYERS = new java.util.ArrayList<>();
+					public static void init() { NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.RegisterLayersEvent()); }
+					public static void draw() { NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.WriteEvent()); }
+					public static int size() { return LAYERS.size(); }
 				}
 				""");
 		sources.put("net/neoforged/neoforge/common/Manager", """
@@ -434,6 +458,14 @@ final class HookGame {
 
 					public void loot() {
 				+		net.neoforged.neoforge.common.Hooks.loot();
+					}
+
+					public void dispatch() {
+				+		net.neoforged.neoforge.common.Posting.plain();
+					}
+
+					public void layers() {
+				+		net.neoforged.neoforge.common.Layers.size();
 					}
 
 					public void climate(net.minecraft.world.level.biome.Biome biome) {

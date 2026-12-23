@@ -219,13 +219,32 @@ final class Facts {
 		if (isCollection(ref.desc()) && isPublic(declarer)) registering(declarer, ref, triggers);
 	}
 
-	/** A class that posts one registration event is the manager of what it registers: a call to it asks what mods put in. */
+	/**
+	 * A class that posts one registration event is the manager of what it registers: a call to it asks what mods put in. One
+	 * that posts other events as well is only where events are posted, unless it keeps what is registered.
+	 */
 	private void managed(String declarer, List<Trigger> triggers) {
 		if (!declarer.startsWith(API) || isEvent(declarer)) return;
 		List<String> events = registrations.computeIfAbsent(declarer, this::posted);
-		if (events.size() == 1) {
+		if (events.size() == 1 && (keeps(declarer) || postsOnly(declarer, events.getFirst()))) {
 			triggers.add(Trigger.of(Trigger.Type.REGISTRATION, events.getFirst(), event(events.getFirst()).family()));
 		}
+	}
+
+	private boolean keeps(String type) {
+		return game.node(type).fields.stream().anyMatch(field -> isCollection(field.desc));
+	}
+
+	private boolean postsOnly(String type, String event) {
+		for (MethodNode method : game.node(type).methods) {
+			for (AbstractInsnNode insn : method.instructions) {
+				if (insn instanceof TypeInsnNode created && created.getOpcode() == Opcodes.NEW && isEvent(created.desc)
+						&& !created.desc.equals(event)) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/** The events made by the methods of a class that set or fill a field. */
