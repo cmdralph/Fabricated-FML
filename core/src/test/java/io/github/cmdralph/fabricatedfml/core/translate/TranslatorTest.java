@@ -24,6 +24,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -228,6 +229,26 @@ class TranslatorTest {
 		Translator.Translated again = translate(jar).get(0);
 		assertTrue(again.fromCache());
 		assertEquals(one.overlay(), again.overlay());
+	}
+
+	/** Java loads the copy for its version where a jar has several, and that one doesn't ask here. */
+	@Test
+	void aClassWithACopyForANewerJavaKeepsItsQuestion() throws IOException {
+		byte[] asks = asks("both/Main", Opcodes.INSTANCEOF);
+		Path jar = TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("both", "")).bytes("both/Main.class", asks)
+				.bytes("META-INF/versions/21/both/Main.class", type("both/Main", null, writer -> { })).write(folder.resolve("both.jar"));
+		assertNull(translate(jar).get(0).overlay());
+	}
+
+	/** Such a class can't be loaded by its name anyway, and beside the file it would make that a folder. */
+	@Test
+	void aClassBelowTheNameOfOurOwnFileIsNotCopied() throws IOException {
+		Translator.Translated one = translate(mod("clash", null, asks("fabricated-fml/clash.classtweaker/X", Opcodes.INSTANCEOF),
+				asks("clash/Main", Opcodes.INSTANCEOF))).get(0);
+		try (ZipFile overlay = new ZipFile(one.overlay().toFile())) {
+			assertEquals("fabricated-fml/clash.classtweaker", one.tweaker());
+			assertEquals(List.of("clash/Main.class", one.tweaker()), overlay.stream().filter(entry -> !entry.isDirectory()).map(ZipEntry::getName).sorted().toList());
+		}
 	}
 
 	/** What says yes may be another object than the platform's, which would fail at the cast. */

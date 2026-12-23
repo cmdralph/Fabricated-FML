@@ -70,6 +70,8 @@ public final class Translator {
 	/** The most of them for one class; real jars reach 9. */
 	private static final int MAX_INTERFACES_EACH = 256;
 	private static final String OVERLAY = "overlay.jar";
+	/** Where the overlay has our own file. */
+	static final String FOLDER = "fabricated-fml/";
 	private static final String TWEAKS = "mod.classtweaker";
 	private static final String REPLACED = "its jar changed while the game was starting; start the game again";
 	static final String TOO_MANY_INTERFACES = "its mixins give classes more interfaces than can be kept track of";
@@ -649,7 +651,7 @@ public final class Translator {
 	}
 
 	private static String tweakerPath(ModJar mod) {
-		return "fabricated-fml/" + FabricMetadata.fabricId(mod.file().first().id()) + ".classtweaker";
+		return FOLDER + FabricMetadata.fabricId(mod.file().first().id()) + ".classtweaker";
 	}
 
 	private static Translated result(Job job, TranslationCache.Entry entry, boolean fromCache) {
