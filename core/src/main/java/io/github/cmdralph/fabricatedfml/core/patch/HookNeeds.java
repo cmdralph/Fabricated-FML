@@ -47,29 +47,52 @@ final class HookNeeds {
 	 *         of the one that was the last of a group to go
 	 */
 	static List<HookClashes.Clash> extend(List<HookClashes.Clash> clashes, GamePatches patches) throws IOException {
-		// Only a launch that leaves something out has to read what relies on what.
-		byte[] file = clashes.isEmpty() ? null : patches.needs();
-		if (file == null) return clashes;
-		Map<String, List<Group>> groups = byMember(read(file));
-		Set<String> gone = new HashSet<>();
-		Deque<HookClashes.Clash> queue = new ArrayDeque<>();
-		for (HookClashes.Clash clash : clashes) {
-			if (gone.add(at(clash))) queue.add(clash);
-		}
+		Map<String, HookClashes.Clash> byHook = new LinkedHashMap<>();
+		clashes.forEach(clash -> byHook.putIfAbsent(at(clash), clash));
+		Map<String, String> lost = lost(byHook.keySet(), patches);
+		if (lost.isEmpty()) return clashes;
 		List<HookClashes.Clash> all = new ArrayList<>(clashes);
-		while (!queue.isEmpty()) {
-			HookClashes.Clash clash = queue.poll();
-			for (Group group : groups.getOrDefault(at(clash), List.of())) {
-				if (--group.left > 0 || !gone.add(group.hook)) continue;
-				int split = group.hook.indexOf('#');
-				HookClashes.Clash next = new HookClashes.Clash(group.hook.substring(0, split), group.hook.substring(split + 1), clash.mod(),
-						clash.mixin(), "it relies on " + at(clash).replace('/', '.').replaceFirst("\\(.*", "") + ", which stays the game's");
-				all.add(next);
-				queue.add(next);
-			}
-		}
+		lost.forEach((hook, on) -> {
+			HookClashes.Clash cause = byHook.get(on);
+			int split = hook.indexOf('#');
+			HookClashes.Clash next = new HookClashes.Clash(hook.substring(0, split), hook.substring(split + 1), cause.mod(), cause.mixin(),
+					reason(on));
+			all.add(next);
+			byHook.put(hook, next);
+		});
 		all.sort(HookClashes.ORDER);
 		return List.copyOf(all);
+	}
+
+	/**
+	 * A hook goes where all members of one of its groups are gone.
+	 *
+	 * @param gone hooks that stay the game's for themselves, as {@code class#name(args)ret}
+	 * @return the others that rely on them, and so on, each with the one that was the last of a group to go; in the order in
+	 *         which they go
+	 */
+	static Map<String, String> lost(Collection<String> gone, GamePatches patches) throws IOException {
+		// Only a launch that leaves something out has to read what relies on what.
+		byte[] file = gone.isEmpty() ? null : patches.needs();
+		if (file == null) return Map.of();
+		Map<String, List<Group>> groups = byMember(read(file));
+		Set<String> seen = new HashSet<>(gone);
+		Deque<String> queue = new ArrayDeque<>(gone);
+		Map<String, String> lost = new LinkedHashMap<>();
+		while (!queue.isEmpty()) {
+			String on = queue.poll();
+			for (Group group : groups.getOrDefault(on, List.of())) {
+				if (--group.left > 0 || !seen.add(group.hook)) continue;
+				lost.put(group.hook, on);
+				queue.add(group.hook);
+			}
+		}
+		return lost;
+	}
+
+	/** Why a hook stays the game's for one that it relies on. */
+	static String reason(String on) {
+		return "it relies on " + on.replace('/', '.').replaceFirst("\\(.*", "") + ", which stays the game's";
 	}
 
 	/**
