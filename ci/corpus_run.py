@@ -3,6 +3,7 @@
 
 A server first, then a client in the world it left. ci/corpus-checks.tsv says what has to be seen of a mod's own work.
 A side that Modrinth lists a mod as unsupported on passes without a check, as long as all else holds.
+--part N/M runs the Nth of M shares of the mods, for runs that may not take long.
 Results go to ci/corpus/results/<minecraft>.json, or with --on platform, where the real NeoForge runs the same servers, to
 <minecraft>-platform.json. Folders: run/<minecraft>/corpus/<slug>[-platform]-<side>. Use it through scripts/heavy.sh.
 
@@ -313,6 +314,15 @@ def store(minecraft, on, slug, result):
     os.replace(path + ".new", path)
 
 
+def part(text):
+    """N/M as (N, M): the Nth of M parts."""
+    found = re.match(r"(\d+)/(\d+)$", text)
+    number, count = map(int, found.groups()) if found else (0, 0)
+    if not 1 <= number <= count:
+        raise argparse.ArgumentTypeError("%r is no part; 1/2 is the first of two" % text)
+    return number, count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("minecraft")
@@ -321,6 +331,7 @@ def main():
     parser.add_argument("--side", choices=("server", "client"), action="append", help="only this side; a client needs the server's world")
     parser.add_argument("--probe", action="store_true", help="compare what the probe finds with the platform's")
     parser.add_argument("--timeout", type=int, default=240, help="seconds one launch may take")
+    parser.add_argument("--part", type=part, default=(1, 1), metavar="N/M", help="only the Nth of M equal shares of the mods")
     options = parser.parse_args()
     if options.on == "platform" and "client" in (options.side or ()) and not options.probe:
         parser.error("a client needs the harness, which is a Fabric mod, or --probe")
@@ -339,9 +350,9 @@ def main():
     with open(os.path.join(corpus.PINS, options.minecraft + ".json")) as f:
         mods = json.load(f)["mods"]
     failed = 0
-    for item in mods:
-        if options.slugs and item["slug"] not in options.slugs:
-            continue
+    number, count = options.part
+    # Every Mth mod, so that the parts are equally long and each holds some of every kind.
+    for item in [item for item in mods if not options.slugs or item["slug"] in options.slugs][number - 1::count]:
         result = {}
         sides = ("server",) if options.on == "platform" and not options.probe else ("server", "client")
         for side in options.side or sides:

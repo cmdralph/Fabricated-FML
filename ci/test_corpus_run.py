@@ -383,19 +383,40 @@ class ProbeRunTest(unittest.TestCase):
         result = corpus_run.outcome("26.3", ITEM, dict(run, on="fabric"), self.folder, [])
         self.assertEqual("joined, stayed, drawn", result["why"])
 
-    def sides(self, *arguments):
+    def main(self, arguments, mods=(ITEM,), rows=()):
+        """The mods and sides a command line runs."""
         ran = []
         with mock.patch.object(sys, "argv", ["corpus_run.py", "26.3"] + list(arguments)), \
                 mock.patch.object(corpus_run.corpus, "PINS", self.folder), \
-                mock.patch.object(corpus_run.corpus, "pins", lambda _: [ITEM]), \
-                mock.patch.object(corpus_run.check_log, "table", lambda _: []), \
-                mock.patch.object(corpus_run, "run_side", lambda *a: ran.append(a[3]) or {"result": "unchecked"}), \
+                mock.patch.object(corpus_run.corpus, "pins", lambda _: list(mods)), \
+                mock.patch.object(corpus_run.check_log, "table", lambda _: list(rows)), \
+                mock.patch.object(corpus_run, "run_side",
+                                  lambda *a: ran.append((a[1]["slug"], a[3])) or {"result": "unchecked"}), \
                 mock.patch.object(corpus_run, "store", lambda *_: None), mock.patch("builtins.print"), \
                 mock.patch("sys.stderr"):
             with open(os.path.join(self.folder, "26.3.json"), "w") as f:
-                json.dump({"mods": [ITEM]}, f)
+                json.dump({"mods": list(mods)}, f)
             corpus_run.main()
         return ran
+
+    def sides(self, *arguments):
+        return [side for _, side in self.main(arguments)]
+
+    def test_the_parts_share_the_mods_evenly_and_in_their_order(self):
+        mods = [dict(ITEM, slug="mod%d" % n) for n in range(7)]
+
+        def slugs(*arguments):
+            return [slug for slug, side in self.main(arguments, mods) if side == "server"]
+
+        parts = [slugs("--part", "%d/3" % n) for n in (1, 2, 3)]
+        self.assertEqual([["mod0", "mod3", "mod6"], ["mod1", "mod4"], ["mod2", "mod5"]], parts)
+        self.assertEqual(slugs(), slugs("--part", "1/1"))
+        self.assertEqual(["mod4"], slugs("mod1", "mod4", "mod5", "--part", "2/2"), "the parts are of the mods asked for")
+
+    def test_a_part_that_there_is_none_of_is_refused(self):
+        for text in ("0/2", "3/2", "1", "1/0", "a/b", "1/2/3"):
+            with self.assertRaises(SystemExit, msg=text):
+                self.main(["--part", text])
 
     def test_the_platform_runs_a_client_only_with_the_probe(self):
         self.assertEqual(["server"], self.sides("--on", "platform"))
