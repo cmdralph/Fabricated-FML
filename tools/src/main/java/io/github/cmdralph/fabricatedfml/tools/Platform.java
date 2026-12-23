@@ -21,20 +21,20 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
 /** Everything taking the platform's members reads: the two games, the platform's jar and its patches. */
-final class Platform {
+public final class Platform {
 	/** The game's files, client and server together. */
-	final Map<String, byte[]> vanilla;
+	public final Map<String, byte[]> vanilla;
 	/** The patched game's files, anonymous classes under their vanilla names. */
-	final Map<String, byte[]> patched;
+	public final Map<String, byte[]> patched;
 	/** The classes the platform adds to the game that are neither anonymous nor local. */
 	final Set<String> addedClasses = new TreeSet<>();
 	/** The game at runtime for what both sides run, and for what only the client runs. */
 	final Verification server;
 	final Verification client;
 	/** The game with the platform's access transformers applied. */
-	final ClassIndex tweaked;
+	public final ClassIndex tweaked;
 	/** The patched game with the platform's classes: what declares what there, and how widely. */
-	final ClassIndex patchedGame;
+	public final ClassIndex patchedGame;
 
 	/** What {@link #client} and {@link #server} are built from. */
 	private final ClassBytesSource clientClasses;
@@ -52,7 +52,7 @@ final class Platform {
 	 * @param neoforge    the platform jar's files
 	 * @param patches     the platform's patch folder
 	 */
-	Platform(Map<String, byte[]> vanilla, Set<String> serverPaths, Map<String, byte[]> patched, Map<String, byte[]> neoforge, Path patches)
+	public Platform(Map<String, byte[]> vanilla, Set<String> serverPaths, Map<String, byte[]> patched, Map<String, byte[]> neoforge, Path patches)
 			throws IOException, MetadataException {
 		this.vanilla = vanilla;
 		this.serverPaths = serverPaths;
@@ -101,8 +101,15 @@ final class Platform {
 		return new ClassIndex(classes, tweaks, members);
 	}
 
+	/** The class tweaks the platform brings: its access transformers and injected interfaces. */
+	public ClassTweaks tweaks() {
+		ClassTweaks copy = new ClassTweaks();
+		copy.addAll(tweaks);
+		return copy;
+	}
+
 	/** Whether the dedicated server has this class, or the class it is nested in. */
-	boolean onServer(String name) {
+	public boolean onServer(String name) {
 		return serverPaths.contains(name + ".class") || serverPaths.contains(NestedClasses.outer(name) + ".class");
 	}
 
@@ -112,7 +119,7 @@ final class Platform {
 	}
 
 	/** A class's interfaces at runtime: vanilla's and the injected ones. */
-	List<String> interfaces(ClassNode vanillaClass) {
+	public List<String> interfaces(ClassNode vanillaClass) {
 		List<String> interfaces = new ArrayList<>(vanillaClass.interfaces);
 		for (String type : injected.getOrDefault(vanillaClass.name, List.of())) {
 			interfaces.add(type.contains("<") ? type.substring(0, type.indexOf('<')) : type);
@@ -133,7 +140,7 @@ final class Platform {
 	}
 
 	/** A vanilla class and the classes nested in the same source file. */
-	List<ClassNode> nest(String name) {
+	public List<ClassNode> nest(String name) {
 		String outer = NestedClasses.outer(name);
 		Map<String, ClassNode> nest = new LinkedHashMap<>();
 		vanilla.forEach((path, bytes) -> {

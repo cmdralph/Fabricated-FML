@@ -48,7 +48,7 @@ public final class NestedClasses {
 	}
 
 	/** The name of the class a nested class's source file is named after. */
-	static String outer(String name) {
+	public static String outer(String name) {
 		int dollar = name.indexOf('$');
 		return dollar < 0 ? name : name.substring(0, dollar);
 	}

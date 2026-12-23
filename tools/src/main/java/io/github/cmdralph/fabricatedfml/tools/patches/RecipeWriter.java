@@ -24,6 +24,7 @@ import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.LookupSwitchInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TableSwitchInsnNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
@@ -37,48 +38,93 @@ import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
  * new ones slots behind those, so that what others inject there finds the variables where it expects them.
  */
 final class RecipeWriter {
-	/** @param copied how many of the platform's instructions come from the game */
-	record Written(MethodNode recipe, int copied, int size) {
+	/**
+	 * @param written the platform's instructions that the recipe writes; the others are copied from the game
+	 * @param torn    whether a variable of the game's would end before it starts, as its code was copied in another order
+	 */
+	record Written(MethodNode recipe, Set<AbstractInsnNode> written, boolean torn) {
+	}
+
+	/** Where a call that the platform adds goes, as {@code class.name}, or null to leave it. */
+	@FunctionalInterface
+	interface Calls {
+		String redirect(String owner, String name, String desc);
 	}
 
 	private final String owner;
-	private final MethodNode game;
+	/** The game's method of the same name and descriptor, or null. */
+	private final MethodNode own;
+	/** The game's methods to copy from. */
+	private final List<MethodNode> sources;
 	private final MethodNode platform;
 	private final UnaryOperator<Handle> handles;
-	private final Alignment alignment;
+	private final Calls calls;
+	private final Matching matching;
 	private final List<AbstractInsnNode> code;
-	private final List<AbstractInsnNode> gameCode;
+	private final List<List<AbstractInsnNode>> sourceCode = new ArrayList<>();
 	private final Map<LabelNode, Integer> positions = new IdentityHashMap<>();
-	private final Map<LabelNode, Integer> gamePositions = new IdentityHashMap<>();
-	/** The platform's place for each of the game's instructions. */
-	private final Map<Integer, Integer> placed = new HashMap<>();
+	private final Map<LabelNode, Integer> sourcePositions = new IdentityHashMap<>();
+	/** For each source, the platform's place for each of its instructions. */
+	private final List<Map<Integer, Integer>> placed = new ArrayList<>();
 	private final Definitions definitions;
+	private final Liveness liveness;
+	/** The {@code new} instructions that a frame names: a recipe can only be read back when it writes those itself. */
+	private final Set<AbstractInsnNode> named = new HashSet<>();
 	/** Stores and loads that belong together: one variable, whatever others share its slot. */
 	private final Map<Integer, Integer> parent = new HashMap<>();
 	private final Map<Integer, Integer> slots = new HashMap<>();
 	private final Map<Integer, Integer> votes = new HashMap<>();
 	private final Set<Integer> moved = new HashSet<>();
 	private int nextSlot;
+	/** What the last proof made of the recipe. */
+	private MethodNode cooked;
 
 	/**
-	 * @param game    the game's method most of the code is from
-	 * @param handles what a handle of the platform's class is called in the game's
+	 * @param own      the game's method of the same name and descriptor, one of the sources, or null
+	 * @param matching which instructions of the sources the platform's could be copied from
+	 * @param handles  what a handle of the platform's class is called in the game's
+	 * @param calls    applied to the calls that are written, not to copied ones
 	 */
-	RecipeWriter(String owner, MethodNode game, MethodNode platform, Alignment alignment, UnaryOperator<Handle> handles) throws AnalyzerException {
+	RecipeWriter(String owner, MethodNode own, List<MethodNode> sources, MethodNode platform, Matching matching, UnaryOperator<Handle> handles,
+			Calls calls) throws AnalyzerException {
 		this.owner = owner;
-		this.game = game;
+		this.own = own;
+		this.sources = sources;
 		this.platform = platform;
-		this.alignment = alignment;
+		this.matching = matching;
 		this.handles = handles;
+		this.calls = calls;
 		code = Recipe.code(platform);
-		gameCode = Recipe.code(game);
 		positions(platform, positions);
-		positions(game, gamePositions);
-		for (int i = 0; i < alignment.original.length; i++) {
-			if (alignment.original[i] >= 0) placed.put(alignment.original[i], i);
+		for (MethodNode source : sources) {
+			sourceCode.add(Recipe.code(source));
+			positions(source, sourcePositions);
+			placed.add(new HashMap<>());
+		}
+		for (int i = 0; i < code.size(); i++) {
+			if (matching.source()[i] >= 0) placed.get(matching.source()[i]).put(matching.index()[i], i);
 		}
 		definitions = new Definitions(owner, platform);
+		liveness = new Liveness(platform);
+		named();
 		variables();
+	}
+
+	/** The source's instruction an instruction of the platform's is matched with, or null. */
+	private AbstractInsnNode original(int at) {
+		return matching.source()[at] < 0 ? null : sourceCode.get(matching.source()[at]).get(matching.index()[at]);
+	}
+
+	private void named() {
+		for (AbstractInsnNode insn : platform.instructions) {
+			if (!(insn instanceof FrameNode frame)) continue;
+			for (List<Object> values : Arrays.asList(frame.local, frame.stack)) {
+				if (values == null) continue;
+				for (Object value : values) {
+					if (value instanceof LabelNode label) named.add(code.get(positions.get(label)));
+				}
+			}
+		}
 	}
 
 	private static void positions(MethodNode method, Map<LabelNode, Integer> positions) {
@@ -95,15 +141,22 @@ final class RecipeWriter {
 			MethodNode recipe = recipe();
 			Integer clash = clash(recipe);
 			if (clash == null) {
-				int copied = 0;
-				for (int i = 0; i < code.size(); i++) if (copies(i)) copied++;
-				return new Written(recipe, copied, code.size());
+				Set<AbstractInsnNode> written = new HashSet<>();
+				for (int i = 0; i < code.size(); i++) {
+					if (!copies(i)) written.add(code.get(i));
+				}
+				return new Written(recipe, written, torn(cooked));
 			}
 			if (!moved.add(clash)) throw new IllegalStateException("A variable has no place");
 			slots.put(clash, nextSlot);
 			nextSlot += 2;
 		}
 		throw new IllegalStateException("The variables don't settle");
+	}
+
+	private static boolean torn(MethodNode method) {
+		return method.localVariables.stream()
+				.anyMatch(variable -> method.instructions.indexOf(variable.end) < method.instructions.indexOf(variable.start));
 	}
 
 	// Variables
@@ -145,24 +198,36 @@ final class RecipeWriter {
 
 	private void variables() {
 		int parameters = parameters(platform);
-		nextSlot = Math.max(game.maxLocals, parameters);
+		nextSlot = Math.max(own == null ? 0 : own.maxLocals, parameters);
+		for (int i = 0; i < code.size(); i++) {
+			if (matching.source()[i] >= 0) nextSlot = Math.max(nextSlot, sources.get(matching.source()[i]).maxLocals);
+		}
 		for (AbstractInsnNode insn : code) {
 			if (slot(insn) >= 0) join(stores(insn));
 		}
 		Map<Integer, Map<Integer, Integer>> wishes = new TreeMap<>();
+		// What the first source says about a variable's slot counts before what the others say.
+		Map<Integer, Map<Integer, Integer>> others = new TreeMap<>();
 		for (int i = 0; i < code.size(); i++) {
 			AbstractInsnNode insn = code.get(i);
 			if (slot(insn) < 0 || stores(insn).isEmpty()) continue;
 			int variable = find(stores(insn).iterator().next());
-			Map<Integer, Integer> wish = wishes.computeIfAbsent(variable, key -> new TreeMap<>());
-			if (alignment.original[i] >= 0) wish.merge(slot(gameCode.get(alignment.original[i])), 1, Integer::sum);
+			wishes.computeIfAbsent(variable, key -> new TreeMap<>());
+			AbstractInsnNode original = original(i);
+			if (original != null) {
+				(matching.source()[i] == 0 ? wishes : others).computeIfAbsent(variable, key -> new TreeMap<>()).merge(slot(original), 1, Integer::sum);
+			}
 		}
+		others.forEach((variable, wish) -> {
+			if (wishes.get(variable).isEmpty()) wishes.put(variable, wish);
+		});
 		for (int slot = 0; slot < parameters; slot++) slots.put(find(-1 - slot), slot);
 		wishes.forEach((variable, wish) -> {
 			if (slots.containsKey(variable)) return;
 			int slot = -1;
 			for (Map.Entry<Integer, Integer> entry : wish.entrySet()) {
-				if (slot < 0 || entry.getValue() > wish.get(slot)) slot = entry.getKey();
+				// A parameter's slot is taken all along; the platform may have more parameters than the game.
+				if (entry.getKey() >= parameters && (slot < 0 || entry.getValue() > wish.get(slot))) slot = entry.getKey();
 			}
 			if (slot < 0) {
 				moved.add(variable);
@@ -190,28 +255,32 @@ final class RecipeWriter {
 	// The recipe
 
 	private boolean copies(int at) {
-		int from = alignment.original[at];
-		if (from < 0) return false;
+		AbstractInsnNode original = original(at);
+		if (original == null || named.contains(code.get(at))) return false;
 		AbstractInsnNode insn = code.get(at);
-		AbstractInsnNode original = gameCode.get(from);
+		int source = matching.source()[at];
 		if (slot(insn) >= 0) return slotOf(insn) == slot(original);
-		if (insn instanceof JumpInsnNode jump) return leadsAlike(jump.label, ((JumpInsnNode) original).label);
-		if (insn instanceof TableSwitchInsnNode table) return leadAlike(table.dflt, table.labels, ((TableSwitchInsnNode) original).dflt, ((TableSwitchInsnNode) original).labels);
-		if (insn instanceof LookupSwitchInsnNode lookup) return leadAlike(lookup.dflt, lookup.labels, ((LookupSwitchInsnNode) original).dflt, ((LookupSwitchInsnNode) original).labels);
-		return true;
-	}
-
-	private boolean leadAlike(LabelNode fallback, List<LabelNode> labels, LabelNode originalFallback, List<LabelNode> originals) {
-		if (labels.size() != originals.size() || !leadsAlike(fallback, originalFallback)) return false;
-		for (int i = 0; i < labels.size(); i++) {
-			if (!leadsAlike(labels.get(i), originals.get(i))) return false;
+		if (insn instanceof JumpInsnNode jump) return leadsAlike(source, jump.label, ((JumpInsnNode) original).label);
+		if (insn instanceof TableSwitchInsnNode table) {
+			return leadAlike(source, table.dflt, table.labels, ((TableSwitchInsnNode) original).dflt, ((TableSwitchInsnNode) original).labels);
+		}
+		if (insn instanceof LookupSwitchInsnNode lookup) {
+			return leadAlike(source, lookup.dflt, lookup.labels, ((LookupSwitchInsnNode) original).dflt, ((LookupSwitchInsnNode) original).labels);
 		}
 		return true;
 	}
 
-	private boolean leadsAlike(LabelNode label, LabelNode original) {
+	private boolean leadAlike(int source, LabelNode fallback, List<LabelNode> labels, LabelNode originalFallback, List<LabelNode> originals) {
+		if (labels.size() != originals.size() || !leadsAlike(source, fallback, originalFallback)) return false;
+		for (int i = 0; i < labels.size(); i++) {
+			if (!leadsAlike(source, labels.get(i), originals.get(i))) return false;
+		}
+		return true;
+	}
+
+	private boolean leadsAlike(int source, LabelNode label, LabelNode original) {
 		int target = positions.get(label);
-		Integer there = placed.get(gamePositions.get(original));
+		Integer there = placed.get(source).get(sourcePositions.get(original));
 		// The label goes before the copy of what it led to, so that has to be a copy.
 		return there != null && there == target && !(code.get(target) instanceof JumpInsnNode) && copiesPlain(target);
 	}
@@ -229,13 +298,14 @@ final class RecipeWriter {
 		Function<LabelNode, LabelNode> label = old -> labels.computeIfAbsent(old, key -> new LabelNode());
 		Set<LabelNode> needed = needed();
 		int at = 0;
+		int source = -1;
 		int from = -1;
 		int to = -1;
 		for (AbstractInsnNode insn : platform.instructions) {
 			boolean copy = insn.getOpcode() >= 0 && copies(at);
 			boolean splits = insn instanceof LabelNode one && needed.contains(one) || insn instanceof FrameNode || insn.getOpcode() >= 0;
-			if (from >= 0 && splits && !(copy && alignment.original[at] == to)) {
-				recipe.instructions.add(Recipe.copy(game.name + game.desc, from, to));
+			if (from >= 0 && splits && !(copy && matching.source()[at] == source && matching.index()[at] == to)) {
+				recipe.instructions.add(copy(source, from, to));
 				from = -1;
 			}
 			if (insn instanceof LabelNode one) {
@@ -244,15 +314,18 @@ final class RecipeWriter {
 				recipe.instructions.add(frame(frame, label));
 			} else if (insn.getOpcode() >= 0) {
 				if (copy) {
-					if (from < 0) from = alignment.original[at];
-					to = alignment.original[at] + 1;
+					if (from < 0) {
+						source = matching.source()[at];
+						from = matching.index()[at];
+					}
+					to = matching.index()[at] + 1;
 				} else {
-					recipe.instructions.add(written(insn, label));
+					recipe.instructions.add(redirected(written(insn, label)));
 				}
 				at++;
 			}
 		}
-		if (from >= 0) recipe.instructions.add(Recipe.copy(game.name + game.desc, from, to));
+		if (from >= 0) recipe.instructions.add(copy(source, from, to));
 		for (TryCatchBlockNode block : platform.tryCatchBlocks) {
 			recipe.tryCatchBlocks.add(new TryCatchBlockNode(label.apply(block.start), label.apply(block.end), label.apply(block.handler), block.type));
 		}
@@ -264,6 +337,21 @@ final class RecipeWriter {
 		recipe.maxStack = Math.max(platform.maxStack, 1);
 		recipe.maxLocals = Math.max(nextSlot, platform.maxLocals);
 		return recipe;
+	}
+
+	private AbstractInsnNode copy(int source, int from, int to) {
+		MethodNode method = sources.get(source);
+		return Recipe.copy(method.name + method.desc, from, to);
+	}
+
+	/** A written call, to where the rules send it. */
+	private AbstractInsnNode redirected(AbstractInsnNode insn) {
+		if (!(insn instanceof MethodInsnNode call) || call.getOpcode() == Opcodes.INVOKESPECIAL) return insn;
+		String target = calls.redirect(call.owner, call.name, call.desc);
+		if (target == null) return insn;
+		int dot = target.lastIndexOf('.');
+		String desc = call.getOpcode() == Opcodes.INVOKESTATIC ? call.desc : "(L" + call.owner + ";" + call.desc.substring(1);
+		return new MethodInsnNode(Opcodes.INVOKESTATIC, target.substring(0, dot), target.substring(dot + 1), desc, false);
 	}
 
 	/** The labels something other than a copied jump leads to. */
@@ -298,15 +386,15 @@ final class RecipeWriter {
 		return stores.isEmpty() ? null : find(stores.iterator().next());
 	}
 
-	/** The platform's variables the game doesn't have. */
+	/** The platform's variables the game doesn't have: all of them for a method the game lacks. */
 	private List<LocalVariableNode> ownVariables() {
-		List<LocalVariableNode> own = new ArrayList<>();
-		if (platform.localVariables == null) return own;
+		List<LocalVariableNode> named = new ArrayList<>();
+		if (platform.localVariables == null) return named;
 		for (LocalVariableNode variable : platform.localVariables) {
 			Integer known = variableAt(variable);
-			if (known != null && moved.contains(known)) own.add(variable);
+			if (known != null && (this.own == null || moved.contains(known))) named.add(variable);
 		}
-		return own;
+		return named;
 	}
 
 	private AbstractInsnNode written(AbstractInsnNode insn, Function<LabelNode, LabelNode> label) {
@@ -341,7 +429,8 @@ final class RecipeWriter {
 		int last = 0;
 		for (Object value : frame.local) {
 			boolean wide = value == Opcodes.LONG || value == Opcodes.DOUBLE;
-			if (value != Opcodes.TOP) {
+			// A constructor's frames have to say that the object isn't made yet, read or not.
+			if (value != Opcodes.TOP && (liveness.isRead(at, slot) || value == Opcodes.UNINITIALIZED_THIS)) {
 				Set<Integer> stores = definitions.before(at, slot);
 				Set<Integer> variables = new HashSet<>();
 				stores.forEach(store -> variables.add(find(store)));
@@ -374,8 +463,8 @@ final class RecipeWriter {
 	 * @return a variable that shares its slot with another at the wrong time, or null when all is the same
 	 */
 	private Integer clash(MethodNode recipe) throws AnalyzerException {
-		MethodNode cooked = new MethodNode(recipe.access, recipe.name, recipe.desc, null, null);
-		Recipe.cook(recipe, cooked, key -> key.equals(game.name + game.desc) ? game : null);
+		cooked = new MethodNode(recipe.access, recipe.name, recipe.desc, null, null);
+		Recipe.cook(recipe, cooked, this::source);
 		List<AbstractInsnNode> made = Recipe.code(cooked);
 		if (made.size() != code.size()) throw new IllegalStateException("The recipe makes " + made.size() + " instructions, not " + code.size());
 		Map<LabelNode, Integer> madePositions = new IdentityHashMap<>();
@@ -383,8 +472,9 @@ final class RecipeWriter {
 		Function<Handle, String> plain = handle -> handle.toString();
 		for (int i = 0; i < made.size(); i++) {
 			AbstractInsnNode wanted = written(code.get(i), label -> label);
+			if (!copies(i)) wanted = redirected(wanted);
 			if (!Alignment.operands(wanted, plain).equals(Alignment.operands(made.get(i), plain))) {
-				if (!(wanted instanceof InvokeDynamicInsnNode && copies(i))) throw new IllegalStateException("Instruction " + i + " differs");
+				throw new IllegalStateException("Instruction " + i + " differs");
 			}
 			if (!targets(code.get(i), positions).equals(targets(made.get(i), madePositions))) throw new IllegalStateException("Jump " + i + " leads elsewhere");
 		}
@@ -408,6 +498,14 @@ final class RecipeWriter {
 			if (best < 0 && !canMove) throw new IllegalStateException("A variable's stores differ and none can move");
 			if (best < 0 || canMove && votes.getOrDefault(own, 0) < votes.getOrDefault(best, 0)) return own;
 			return best;
+		}
+		return null;
+	}
+
+	private MethodNode source(String key) {
+		if (own != null && key.equals(own.name + own.desc)) return own;
+		for (MethodNode source : sources) {
+			if (key.equals(source.name + source.desc)) return source;
 		}
 		return null;
 	}

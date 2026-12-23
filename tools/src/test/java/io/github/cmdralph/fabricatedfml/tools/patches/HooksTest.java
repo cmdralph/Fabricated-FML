@@ -1,0 +1,619 @@
+package io.github.cmdralph.fabricatedfml.tools.patches;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
+
+/** Which methods get a recipe, and that the game cooked with them does what the platform's does. */
+class HooksTest {
+	private static final String HOOK = """
+			package net.neoforged;
+			public class Hook {
+				public static int calls;
+				public static int twice(int a) { return a * 2; }
+				public static int larger(int a, int b) { return 100; }
+				public static void seen() { calls++; }
+			}
+			""";
+	@TempDir
+	Path folder;
+
+	private static Built built() {
+		return new Built().add("net/neoforged/Hook", HOOK);
+	}
+
+	/** The instructions of a method that a recipe file writes or copies. */
+	private static List<AbstractInsnNode> recipe(Built built, String type, String method) {
+		MethodNode found = built.recipe(type).methods.stream().filter(one -> (one.name + one.desc).equals(method)).findFirst().orElseThrow();
+		List<AbstractInsnNode> code = new ArrayList<>();
+		found.instructions.forEach(insn -> {
+			if (insn.getOpcode() >= 0) code.add(insn);
+		});
+		return code;
+	}
+
+	private static List<String> calls(List<AbstractInsnNode> code) {
+		return code.stream().filter(MethodInsnNode.class::isInstance).map(MethodInsnNode.class::cast).map(call -> call.owner + "." + call.name).toList();
+	}
+
+	private static List<String> copiedFrom(List<AbstractInsnNode> code) {
+		return code.stream().filter(InvokeDynamicInsnNode.class::isInstance).map(InvokeDynamicInsnNode.class::cast).filter(Recipe::isCopy)
+				.map(copy -> (String) copy.bsmArgs[0]).distinct().toList();
+	}
+
+	@Test
+	void methodsArePickedByThePatchAndByNeed() throws Exception {
+		Built built = built().add("net/minecraft/Patched", """
+				package net.minecraft;
+				public class Patched {
+					public static int touched(int a) {
+				-		return a + 1;
+				+		return a + 2;
+					}
+					public static int deleted(int a) {
+				-		a += 1;
+						return a;
+					}
+					public static int plain() {
+						return 3;
+					}
+				}
+				""").add("net/minecraft/Rebuilt", """
+				package net.minecraft;
+				public class Rebuilt {
+					public static int noise(int a) {
+				-		return a + 1;
+				+		return 1 + a;
+					}
+					public static int needs(int a) {
+				-		return a;
+				+		return net.neoforged.Hook.twice(a);
+					}
+				}
+				""").unpatched("net/minecraft/Rebuilt").generate(folder);
+
+		assertEquals(List.of("deleted(I)I changed", "touched(I)I changed"), built.listed("net/minecraft/Patched"));
+		assertEquals(List.of("needs(I)I changed"), built.listed("net/minecraft/Rebuilt"));
+		assertEquals(List.of(), built.leftOut());
+		assertEquals(3, built.call("net/minecraft/Patched", "touched", 1));
+		assertEquals(1, built.call("net/minecraft/Patched", "deleted", 1));
+		assertEquals(8, built.call("net/minecraft/Rebuilt", "needs", 4));
+	}
+
+	@Test
+	void aLambdaBelongsToItsMakerAndKeepsTheGamesName() throws Exception {
+		Built built = built().add("net/minecraft/Lambdas", """
+				package net.minecraft;
+				public class Lambdas {
+					public static int run(int a) {
+						java.util.function.IntSupplier supplier = () -> {
+				-			return a + 1;
+				+			return a + 10;
+						};
+						return supplier.getAsInt();
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of("run(I)I changed"), built.listed("net/minecraft/Lambdas"));
+		assertEquals(List.of("lambda$run$0(I)I"), built.cooked("net/minecraft/Lambdas").methods.stream()
+				.filter(method -> method.name.startsWith("lambda$")).map(method -> method.name + method.desc).toList());
+		assertEquals(11, built.call("net/minecraft/Lambdas", "run", 1));
+	}
+
+	@Test
+	void methodsOnlyThePlatformHasAreAddedUnlessTheMembersBringThem() throws Exception {
+		Built built = built().add("net/minecraft/Base", """
+				package net.minecraft;
+				public class Base {
+					public int size() { return 1; }
+				-	public final int fixed() { return 1; }
+				+	public int fixed() { return 1; }
+				}
+				""").add("net/minecraft/Child", """
+				package net.minecraft;
+				public class Child extends Base {
+				+	public int size() { return 2; }
+				+	public int fixed() { return 3; }
+				+	public static int extra() { return 5; }
+				+	public static int member() { return 6; }
+				+	public static int ours() { return 7; }
+				}
+				""").member("net/minecraft/Child", "member()I").byHand("net/minecraft/Child", "ours()I").generate(folder);
+
+		assertEquals(List.of("extra()I added", "size()I overrides"), built.listed("net/minecraft/Child"));
+		assertEquals(List.of("net/minecraft/Child#fixed()I final-in-superclass"), built.leftOut());
+		assertEquals(5, built.call("net/minecraft/Child", "extra"));
+		Object child = built.make("net/minecraft/Child");
+		assertEquals(2, Built.invoke(child.getClass(), child, "size"));
+	}
+
+	@Test
+	void constructorsThatOnlySetAddedFieldsAreTheMembersToDo() throws Exception {
+		Built built = built().add("net/minecraft/Fields", """
+				package net.minecraft;
+				public class Fields {
+					public int base = 1;
+				+	public int added = 5;
+				+	public static int extra = net.neoforged.Hook.twice(2);
+				}
+				""").add("net/minecraft/More", """
+				package net.minecraft;
+				public class More {
+					public int base = 1;
+				+	public int added = 5;
+					public More() {
+				+		net.neoforged.Hook.seen();
+					}
+				+	static {
+				+		net.neoforged.Hook.seen();
+				+	}
+				}
+				""").member("net/minecraft/Fields", "added:I").member("net/minecraft/Fields", "extra:I").member("net/minecraft/More", "added:I")
+				.generate(folder);
+
+		assertEquals(List.of(), built.listed("net/minecraft/Fields"));
+		assertFalse(built.result.recipes().containsKey("net/minecraft/Fields"));
+		assertEquals(List.of("<clinit>()V added", "<init>()V changed"), built.listed("net/minecraft/More"));
+		Object more = built.make("net/minecraft/More");
+		assertEquals(5, more.getClass().getField("added").get(more));
+		Class<?> hook = more.getClass().getClassLoader().loadClass("net.neoforged.Hook");
+		assertEquals(2, hook.getField("calls").get(null));
+	}
+
+	@Test
+	void superConstructorsAreThoseOfTheGamesSuperclass() throws Exception {
+		Built built = built().add("net/minecraft/Root", """
+				package net.minecraft;
+				public class Root {
+					public final int size;
+					public Root(int size) { this.size = size; }
+				}
+				""").add("net/neoforged/Middle", """
+				package net.neoforged;
+				public class Middle extends net.minecraft.Root {
+					public Middle(int size) { super(size); }
+					public int middle() { return 9; }
+				}
+				""").add("net/neoforged/Other", """
+				package net.neoforged;
+				public class Other extends net.minecraft.Root {
+					public Other() { super(1); }
+				}
+				""").add("net/minecraft/Leaf", """
+				package net.minecraft;
+				-public class Leaf extends Root {
+				+public class Leaf extends net.neoforged.Middle {
+					public Leaf() {
+				-		super(3);
+				+		super(net.neoforged.Hook.twice(3));
+					}
+				}
+				""").add("net/minecraft/Odd", """
+				package net.minecraft;
+				-public class Odd extends Root {
+				+public class Odd extends net.neoforged.Other {
+					public Odd() {
+				-		super(1);
+				+		super();
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of("<init>()V changed"), built.listed("net/minecraft/Leaf"));
+		Object leaf = built.make("net/minecraft/Leaf");
+		assertEquals(6, leaf.getClass().getField("size").get(leaf));
+		assertEquals(9, leaf.getClass().getMethod("middle").invoke(leaf));
+		// The platform's Odd can't get its superclass, so its constructor names one that the game's doesn't have.
+		assertEquals(List.of("net/minecraft/Odd#<init>()V unresolved"), built.leftOut());
+		assertTrue(built.detail("net/minecraft/Odd#<init>()V").endsWith("net/minecraft/Root.<init>()V"));
+	}
+
+	private static final String BODY = """
+					int sum = 0;
+					for (int value : values) {
+						sum += value * 3 + value / 2 + (value ^ 5) - (value & 7);
+					}
+					return sum;
+			""";
+
+	/** The body as lines of the platform's. */
+	private static String addedBody() {
+		return BODY.lines().map(line -> "+" + line).reduce("", (all, line) -> all + line + "\n");
+	}
+
+	@Test
+	void codeThatMovedIsCopiedAndNeverWritten() throws Exception {
+		Built built = built().add("net/minecraft/Moves", """
+				package net.minecraft;
+				public class Moves {
+					public static int total(int[] values) {
+				""" + BODY.lines().map(line -> "-" + line + "\n").reduce("", String::concat) + """
+				+		return sum(values, 1);
+					}
+				+	public static int sum(int[] values, int factor) {
+				""" + addedBody().replace("return sum;", "return sum * factor;") + """
+				+	}
+					public static class Inner {
+				+		public static int sum(int[] values) {
+				""" + addedBody() + """
+				+		}
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of("sum([II)I added", "total([I)I changed"), built.listed("net/minecraft/Moves"));
+		assertEquals(List.of("total([I)I"), copiedFrom(recipe(built, "net/minecraft/Moves", "sum([II)I")));
+		// The nested class has no code of its own to copy it from.
+		assertEquals(List.of("net/minecraft/Moves$Inner#sum([I)I vanilla-code"), built.leftOut());
+		assertFalse(built.result.recipes().containsKey("net/minecraft/Moves$Inner"));
+		assertEquals(built.call("net/minecraft/Moves", "sum", new int[] {4, 9}, 1), built.call("net/minecraft/Moves", "total", new int[] {4, 9}));
+	}
+
+	@Test
+	void anonymousClassesOfThePlatformAreHelpers() throws Exception {
+		Built built = built().add("net/minecraft/Anonymous", """
+				package net.minecraft;
+				public class Anonymous {
+					public static String name() {
+				-		return "none";
+				+		Object named = new Object() {
+				+			@Override
+				+			public String toString() { return "helper"; }
+				+		};
+				+		return named.toString();
+					}
+					public static int sum(int[] values) {
+				""" + BODY + """
+					}
+					public static Object adder() {
+				-		return null;
+				+		return new Object() {
+				+			int add(int[] values) {
+				""" + addedBody() + """
+				+			}
+				+		};
+					}
+				}
+				""").generate(folder);
+
+		assertEquals("helper", built.call("net/minecraft/Anonymous", "name"));
+		assertEquals(Map.of("net/minecraft/Anonymous", List.of("net/minecraft/Anonymous$ffmlhook$1")), built.result.listing().get("helpers"));
+		assertEquals(List.of("net/minecraft/Anonymous$ffmlhook$1"), List.copyOf(built.result.helpers().keySet()));
+		assertEquals(List.of("net/minecraft/Anonymous#adder()Ljava/lang/Object; vanilla-code"), built.leftOut());
+	}
+
+	@Test
+	void aSwitchReadsTheGamesTableWhereThatFits() throws Exception {
+		String side = """
+				package net.minecraft;
+				public enum Side { A, B, C }
+				""";
+		Built built = built().add("net/minecraft/Side", side).add("net/minecraft/Same", """
+				package net.minecraft;
+				public class Same {
+					public static int of(Side side) {
+						switch (side) {
+				-			case A: return 1;
+				-			case B: return 2;
+				+			case A: return 10;
+				+			case B: return 20;
+							default: return 0;
+						}
+					}
+				}
+				""").add("net/minecraft/Wider", """
+				package net.minecraft;
+				public class Wider {
+					public static int of(Side side) {
+						switch (side) {
+							case A: return 1;
+							case B: return 2;
+				+			case C: return 3;
+							default: return 0;
+						}
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals(List.of("net/minecraft/Wider$ffmlhook$1"), List.copyOf(built.result.helpers().keySet()));
+		assertEquals(20, built.call("net/minecraft/Same", "of", side(built, "B")));
+		assertEquals(3, built.call("net/minecraft/Wider", "of", side(built, "C")));
+	}
+
+	/** A constant of the cooked enum. */
+	private static Object side(Built built, String name) throws Exception {
+		return built.shared().loadClass("net.minecraft.Side").getField(name).get(null);
+	}
+
+	@Test
+	void whatCannotBeGivenIsLeftOutWithAReason() throws Exception {
+		Built built = built().add("net/minecraft/Missing", """
+				package net.minecraft;
+				public class Missing {
+				+	public static int field;
+					public static int read() {
+				-		return 0;
+				+		return field;
+					}
+				}
+				""").add("net/minecraft/Shape", """
+				package net.minecraft;
+				public abstract class Shape {
+				-	public abstract int sides();
+				+	public int sides() { return 0; }
+				}
+				""").generate(folder);
+
+		assertEquals(List.of("net/minecraft/Missing#read()I unresolved", "net/minecraft/Shape#sides()I abstract-in-game"), built.leftOut());
+		assertTrue(built.result.recipes().isEmpty());
+	}
+
+	@Test
+	void rulesKeepMethodsAndSendCallsElsewhere() throws Exception {
+		String source = """
+				package net.minecraft;
+				public class Ruled {
+					public static int kept(int a) {
+				-		return a + 1;
+				+		return a + 2;
+					}
+					public static int sent(int a) {
+				-		return a;
+				+		return Math.max(a, 3);
+					}
+				}
+				""";
+		Built built = built().add("net/minecraft/Ruled", source).rules("""
+				# what stays
+				game net/minecraft/Ruled#kept(I)I
+				redirect [26.1-26.9] java/lang/Math.max(II)I net/neoforged/Hook.larger
+				game [1.0-2.0] net/minecraft/Ruled#gone()V
+				""").generate(folder);
+
+		assertEquals(List.of("sent(I)I changed"), built.listed("net/minecraft/Ruled"));
+		assertEquals(List.of("net/minecraft/Ruled#kept(I)I game-rule"), built.leftOut());
+		assertEquals(100, built.call("net/minecraft/Ruled", "sent", 1));
+		assertEquals(2, built.call("net/minecraft/Ruled", "kept", 1));
+
+		IllegalStateException stale = assertThrows(IllegalStateException.class,
+				() -> built().add("net/minecraft/Ruled", source).rules("game net/minecraft/Ruled#gone()V").generate(folder.resolve("stale")));
+		assertTrue(stale.getMessage().contains("gone()V"));
+	}
+
+	@Test
+	void numberedAccessorsAreTheGamesOrWhatTheyDo() throws Exception {
+		Built built = built().add("net/minecraft/Outer", """
+				package net.minecraft;
+				public class Outer {
+					int value = 7;
+				-	static int access$000(Outer outer) { return outer.value; }
+				+	static int access$100(Outer outer) { return outer.value; }
+				+	static int access$200(Outer outer) { return outer.value * 3; }
+					public static class Inner {
+						public static int same(Outer outer) {
+				-			return access$000(outer);
+				+			return access$100(outer) + 1;
+						}
+						public static int other(Outer outer) {
+				-			return 0;
+				+			return access$200(outer);
+						}
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of("net/minecraft/Outer.access$000"), accessors(built, "same(Lnet/minecraft/Outer;)I"));
+		// The game has no method with the other one's code, so its caller does it itself.
+		assertEquals(List.of(), accessors(built, "other(Lnet/minecraft/Outer;)I"));
+	}
+
+	/** The accessors a method of the cooked nested class calls. */
+	private static List<String> accessors(Built built, String method) {
+		MethodNode cooked = built.cooked("net/minecraft/Outer$Inner").methods.stream().filter(one -> (one.name + one.desc).equals(method))
+				.findFirst().orElseThrow();
+		return calls(Recipe.code(cooked)).stream().filter(call -> call.contains("access")).toList();
+	}
+
+	@Test
+	void librariesAreTakenToBeWhatTheCodeNeedsOfThem() throws Exception {
+		// The verifier's message names the method first and the types last, however long that makes it.
+		String name = "run" + "WithANameThatGoesOn".repeat(20);
+		Built built = new Built().library("lib/Boom", """
+				package lib;
+				public class Boom extends Exception {
+				}
+				""").add("net/neoforged/Hook", """
+				package net.neoforged;
+				public class Hook {
+					public static void risky() throws lib.Boom { throw new lib.Boom(); }
+					public static int report(Exception e) { return 3; }
+				}
+				""").add("net/minecraft/Guarded", """
+				package net.minecraft;
+				public class Guarded {
+					public static int %s() {
+				-		return 1;
+				+		try {
+				+			net.neoforged.Hook.risky();
+				+			return 2;
+				+		} catch (lib.Boom e) {
+				+			return net.neoforged.Hook.report(e);
+				+		}
+					}
+				}
+				""".formatted(name)).generate(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals(3, built.call("net/minecraft/Guarded", name));
+	}
+
+	@Test
+	void whatANestedClassNewlyCapturesBecomesItsField() throws Exception {
+		Built built = built().add("net/minecraft/Captures", """
+				package net.minecraft;
+				public class Captures {
+					public static Object of(String first, String second) {
+						return new Object() {
+							@Override
+							public String toString() {
+				-				return first;
+				+				return first + second;
+							}
+						};
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals("ab", built.call("net/minecraft/Captures", "of", "a", "b").toString());
+	}
+
+	@Test
+	void whatThePlatformMadeWiderGetsTweaks() throws Exception {
+		Built built = built().add("net/minecraft/Secret", """
+				package net.minecraft;
+				public class Secret {
+				-	private static int hidden() { return 4; }
+				+	public static int hidden() { return 4; }
+				}
+				""").add("net/minecraft/Reader", """
+				package net.minecraft;
+				public class Reader {
+					public static int read() {
+				-		return 0;
+				+		return Secret.hidden();
+					}
+				}
+				""").clientOnly("net/minecraft/Reader").generate(folder);
+
+		List<?> tweaks = (List<?>) built.result.listing().get("tweaks");
+		assertTrue(tweaks.stream().anyMatch(line -> line.toString().contains("hidden")), tweaks.toString());
+		Map<?, ?> entry = (Map<?, ?>) ((List<?>) built.result.listing().get("classes")).get(0);
+		assertEquals("net/minecraft/Reader", entry.get("class"));
+		assertEquals("client", entry.get("side"));
+	}
+
+	@Test
+	void variablesStayClearOfTheParametersOfAWiderMethod() throws Exception {
+		Built built = built().add("net/minecraft/Sums", """
+				package net.minecraft;
+				public class Sums {
+					public static int sum(int[] values) {
+						long total = 0;
+						for (int value : values) {
+							total += value * 3 + value / 2 + (value ^ 5) - (value & 7);
+						}
+						return (int) total;
+					}
+				+	public static int wider(Object first, Object second, Object third, int[] values) {
+				+		long total = 0;
+				+		for (int value : values) {
+				+			total += value * 3 + value / 2 + (value ^ 5) - (value & 7);
+				+		}
+				+		return (int) total + third.hashCode() * 0 + 1;
+				+	}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals((int) built.call("net/minecraft/Sums", "sum", new int[] {4, 9}) + 1,
+				built.call("net/minecraft/Sums", "wider", null, null, "", new int[] {4, 9}));
+	}
+
+	@Test
+	void codeCopiedInAnotherOrderLeavesTheVariablesWhole() throws Exception {
+		Built built = built().add("net/minecraft/Order", """
+				package net.minecraft;
+				public class Order {
+					public static final java.util.List<Object> SEEN = new java.util.ArrayList<>();
+					static void number(int value) { SEEN.add(value); }
+					public static void run(int a) {
+						if (a > 0) {
+							int twice = a * 2;
+				-			number(twice * 3 + 7 - (twice & 1));
+				+			SEEN.add("text");
+				+			SEEN.size();
+							number(5);
+				-			SEEN.add("text");
+				-			SEEN.size();
+				+			number(twice * 3 + 7 - (twice & 1));
+						}
+						number(99);
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		built.call("net/minecraft/Order", "run", 2);
+		assertEquals(List.of("text", 5, 19, 99), built.shared().loadClass("net.minecraft.Order").getField("SEEN").get(null));
+	}
+
+	@Test
+	void theHandlersOfABlockAreNoCode() throws Exception {
+		StringBuilder returns = new StringBuilder();
+		for (int i = 1; i <= 9; i++) returns.append("			if (a == ").append(i).append(") return ").append(i * 11).append(";\n");
+		Built built = built().add("net/minecraft/Leaves", """
+				package net.minecraft;
+				public class Leaves {
+					public static int left;
+					public static int of(int a) {
+						try {
+				""" + returns + """
+				+			net.neoforged.Hook.seen();
+							return 0;
+						} finally {
+							left++;
+						}
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of(), built.leftOut());
+		assertEquals(33, built.call("net/minecraft/Leaves", "of", 3));
+	}
+
+	@Test
+	void theSameGameGivesTheSameFilesAndOldOnesGo() throws Exception {
+		String source = """
+				package net.minecraft;
+				public class Twice {
+					public static int of(int a) {
+				-		return a;
+				+		return net.neoforged.Hook.twice(a);
+					}
+				}
+				""";
+		Built first = built().add("net/minecraft/Twice", source).generate(folder.resolve("first"));
+		Built second = built().add("net/minecraft/Twice", source).generate(folder.resolve("second"));
+		assertArrayEquals(first.result.recipes().get("net/minecraft/Twice"), second.result.recipes().get("net/minecraft/Twice"));
+		assertEquals(first.result.listing().toString(), second.result.listing().toString());
+
+		Path out = folder.resolve("out");
+		Path stale = out.resolve("recipes/net/minecraft/Stale.recipe");
+		Files.createDirectories(stale.getParent());
+		Files.write(stale, new byte[1]);
+		Hooks.write(out, first.result);
+		assertFalse(Files.exists(stale));
+		assertArrayEquals(first.result.recipes().get("net/minecraft/Twice"), Files.readAllBytes(out.resolve("recipes/net/minecraft/Twice.recipe")));
+		assertTrue(Files.readString(out.resolve(Hooks.LISTING)).contains("\"of(I)I\""));
+	}
+}

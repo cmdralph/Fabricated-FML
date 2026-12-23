@@ -24,26 +24,26 @@ import javax.tools.ToolProvider;
  * A small game before and after its patches, written once: a line starting with {@code +} is one the platform adds, one
  * starting with {@code -} is one it removes. Classes are compiled with the JDK's compiler, as both real builds are.
  */
-final class Fixtures {
+public final class Fixtures {
 	private final Map<String, String> sources = new LinkedHashMap<>();
 
 	/** @param name a class's internal name */
-	Fixtures add(String name, String marked) {
+	public Fixtures add(String name, String marked) {
 		sources.put(name, marked);
 		return this;
 	}
 
-	Map<String, byte[]> vanilla() {
+	public Map<String, byte[]> vanilla() {
 		return compile(side('-'), Map.of());
 	}
 
 	/** The patched game, and the platform's own classes under {@code net/neoforged/}. */
-	Map<String, byte[]> patched() {
+	public Map<String, byte[]> patched() {
 		return compile(side('+'), Map.of());
 	}
 
 	/** Writes a patch file for each source that changes. */
-	Path patches(Path folder) throws IOException {
+	public Path patches(Path folder) throws IOException {
 		for (Map.Entry<String, String> source : sources.entrySet()) {
 			String patch = patch(source.getValue());
 			if (patch == null || source.getKey().startsWith("net/neoforged/")) continue;
@@ -114,7 +114,7 @@ final class Fixtures {
 	}
 
 	/** The files of a platform jar that declares these access transformers and injected interfaces. */
-	static Map<String, byte[]> platformJar(Map<String, byte[]> classes, String accessTransformer, String interfaces) {
+	public static Map<String, byte[]> platformJar(Map<String, byte[]> classes, String accessTransformer, String interfaces) {
 		Map<String, byte[]> files = new TreeMap<>();
 		classes.forEach((path, bytes) -> {
 			if (path.startsWith("net/neoforged/")) files.put(path, bytes);

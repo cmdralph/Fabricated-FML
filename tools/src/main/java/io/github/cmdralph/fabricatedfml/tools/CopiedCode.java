@@ -12,14 +12,14 @@ import org.objectweb.asm.tree.MethodNode;
  * Finds vanilla code inside a method the platform added: a vanilla method renamed, moved or split. Such a method is
  * Mojang's code however the patch writes it, so it is never taken.
  */
-final class CopiedCode {
+public final class CopiedCode {
 	/** The longest run of instructions two methods may share by chance. */
-	static final int LIMIT = 12;
+	public static final int LIMIT = 12;
 
 	private final Map<String, List<String>> vanilla = new LinkedHashMap<>();
 
 	/** @param classes a vanilla class and those nested in the same source file */
-	CopiedCode(List<ClassNode> classes) {
+	public CopiedCode(List<ClassNode> classes) {
 		for (ClassNode node : classes) {
 			for (MethodNode method : node.methods) {
 				// A lambda's code is read where the lambda is made.
@@ -31,8 +31,12 @@ final class CopiedCode {
 	}
 
 	/** The vanilla method a method shares more than {@link #LIMIT} instructions in a row with, and how many; else null. */
-	String find(ClassNode owner, MethodNode method) {
-		List<String> code = CanonicalCode.withoutLocals(owner, method);
+	public String find(ClassNode owner, MethodNode method) {
+		return find(CanonicalCode.withoutLocals(owner, method));
+	}
+
+	/** The same for tokens of {@link CanonicalCode}. */
+	public String find(List<String> code) {
 		if (code.size() <= LIMIT) return null;
 		for (Map.Entry<String, List<String>> other : vanilla.entrySet()) {
 			int run = longestRun(code, other.getValue());

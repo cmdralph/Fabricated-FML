@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.tools.patches;
 
+import java.util.List;
 import java.util.function.Function;
 
 import org.objectweb.asm.Handle;
@@ -36,7 +37,8 @@ public final class MethodRecipes {
 	 */
 	public static MethodNode write(String owner, MethodNode game, MethodNode method) throws AnalyzerException {
 		Alignment alignment = Alignment.of(game, Handle::toString, method, Handle::toString);
-		return new RecipeWriter(owner, game, method, alignment, handle -> handle).write().recipe();
+		Matching matching = Matching.of(List.of(game), alignment, method, Handle::toString, Handle::toString, insn -> false, Integer.MAX_VALUE, true);
+		return new RecipeWriter(owner, game, List.of(game), method, matching, handle -> handle, (to, name, desc) -> null).write().recipe();
 	}
 
 	/** A lambda reads as its descriptor: the two builds number them differently. */
