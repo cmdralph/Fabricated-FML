@@ -9,6 +9,7 @@ import java.util.function.Function;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnList;
@@ -30,9 +31,15 @@ import org.objectweb.asm.tree.VarInsnNode;
  * <p>A copy is an {@code invokedynamic} named {@value #COPY} with the first instruction, the one after the last, and the
  * game's method, counting only real instructions. Jumps inside the copied code lead to wherever the instruction they
  * lead to was copied. Everything else (labels, handlers, frames, sizes) is the recipe's own.
+ *
+ * <p>So is the table of local variables, which says what the platform's says. Where one is the game's, its name there is a
+ * reference to the game's table ({@link #gameName}), as no name of the game's is written down. What the platform renamed has
+ * the game's name, over the copied code.
  */
 public final class Recipe {
 	public static final String COPY = "copy";
+	/** What a reference starts with: no name in a class file can. */
+	private static final char GAMES = ';';
 	private static final Handle NOBODY = new Handle(Opcodes.H_INVOKESTATIC, "io/github/cmdralph/fabricatedfml/core/patch/Recipe", COPY, "()V", false);
 
 	private final MethodNode recipe;
@@ -50,6 +57,16 @@ public final class Recipe {
 	/** The instruction that stands for a copy. */
 	public static InvokeDynamicInsnNode copy(String method, int from, int to) {
 		return new InvokeDynamicInsnNode(COPY, "()V", NOBODY, method, from, to);
+	}
+
+	/**
+	 * A name for a recipe's table that is read from the game's class.
+	 *
+	 * @param method the method the recipe copies from whose table has it, or null for the one the recipe is for
+	 * @param index  of the entry there
+	 */
+	public static String gameName(String method, int index) {
+		return GAMES + Integer.toString(index) + (method == null ? "" : " " + method);
 	}
 
 	/** The real instructions of a method, in order: what a copy counts. */
@@ -121,14 +138,16 @@ public final class Recipe {
 			handlers.add(new TryCatchBlockNode(labels.get(block.start), labels.get(block.end), labels.get(block.handler), block.type));
 		}
 		List<LocalVariableNode> variables = new ArrayList<>();
-		Source own = sources.get(key);
-		if (own != null) own.variables(variables);
 		if (recipe.localVariables != null) {
 			for (LocalVariableNode variable : recipe.localVariables) {
-				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, labels.get(variable.start),
+				String name = name(variable.name, key);
+				if (name == null) continue;
+				variables.add(new LocalVariableNode(name, variable.desc, variable.signature, labels.get(variable.start),
 						labels.get(variable.end), variable.index));
 			}
 		}
+		Source own = sources.get(key);
+		if (own != null) own.variables(variables);
 		target.instructions = out;
 		target.tryCatchBlocks = handlers;
 		target.localVariables = variables;
@@ -141,6 +160,15 @@ public final class Recipe {
 
 	public static boolean isCopy(InvokeDynamicInsnNode dynamic) {
 		return dynamic.name.equals(COPY) && dynamic.bsm.equals(NOBODY);
+	}
+
+	/** What a name of the recipe's table stands for; null where the game's class has no table that says. */
+	private String name(String written, String target) {
+		if (written.isEmpty() || written.charAt(0) != GAMES) return written;
+		int space = written.indexOf(' ');
+		int index = Integer.parseInt(written.substring(1, space < 0 ? written.length() : space));
+		List<LocalVariableNode> table = source(space < 0 ? target : written.substring(space + 1)).method.localVariables;
+		return table == null || index < 0 || index >= table.size() ? null : table.get(index).name;
 	}
 
 	private Source source(String method) {
@@ -237,9 +265,13 @@ public final class Recipe {
 			}
 		}
 
-		/** The game's variables that copied code still uses, over the copies of what they cover. */
+		/**
+		 * The game's variables that copied code still uses, over the copies of what they cover, where the recipe's table
+		 * says nothing of their slots.
+		 */
 		void variables(List<LocalVariableNode> variables) {
 			if (method.localVariables == null) return;
+			List<LocalVariableNode> written = List.copyOf(variables);
 			for (LocalVariableNode variable : method.localVariables) {
 				List<Integer> copied = new ArrayList<>();
 				boolean used = false;
@@ -253,7 +285,7 @@ public final class Recipe {
 				}
 				boolean stored = first > 0 && before.containsKey(first - 1) && uses(code.get(first - 1), variable.index);
 				used |= first == 0 || stored;
-				if (used) stretches(variable, copied, first == 0 ? head : stored ? after.get(first - 1) : null, variables);
+				if (used) stretches(variable, copied, first == 0 ? head : stored ? after.get(first - 1) : null, written, variables);
 			}
 		}
 
@@ -264,17 +296,45 @@ public final class Recipe {
 		 * @param known from where on the variable has its value, or null. What the platform puts between there and the first copy
 		 *              belongs to the first stretch: Mixin asks for a variable's name where it was last loaded, stored or in a frame.
 		 */
-		private void stretches(LocalVariableNode variable, List<Integer> copied, LabelNode known, List<LocalVariableNode> variables) {
+		private void stretches(LocalVariableNode variable, List<Integer> copied, LabelNode known, List<LocalVariableNode> written,
+				List<LocalVariableNode> variables) {
 			copied.sort(Comparator.comparingInt(i -> out.indexOf(before.get(i))));
 			int from = 0;
 			for (int next = 1; next <= copied.size(); next++) {
 				if (next < copied.size() && copied.get(next) > copied.get(next - 1)) continue;
 				LabelNode start = before.get(copied.get(from));
 				if (from == 0 && known != null && out.indexOf(known) < out.indexOf(start)) start = known;
-				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, start, after.get(copied.get(next - 1)),
-						variable.index));
+				unwritten(variable, start, after.get(copied.get(next - 1)), written, variables);
 				from = next;
 			}
+		}
+
+		/** A stretch of a variable but for where the recipe's table has something in its slot. */
+		private void unwritten(LocalVariableNode variable, LabelNode start, LabelNode end, List<LocalVariableNode> written,
+				List<LocalVariableNode> variables) {
+			List<LocalVariableNode> there = new ArrayList<>(written);
+			there.removeIf(one -> one.index >= variable.index + size(variable) || variable.index >= one.index + size(one));
+			there.sort(Comparator.comparingInt(one -> out.indexOf(one.start)));
+			LabelNode from = start;
+			for (LocalVariableNode one : there) {
+				if (out.indexOf(one.start) >= out.indexOf(end)) break;
+				stretch(variable, from, one.start, variables);
+				if (out.indexOf(one.end) > out.indexOf(from)) from = one.end;
+			}
+			stretch(variable, from, end, variables);
+		}
+
+		/** An entry of a variable, where there is any code between the two. */
+		private void stretch(LocalVariableNode variable, LabelNode start, LabelNode end, List<LocalVariableNode> variables) {
+			for (AbstractInsnNode insn = start; out.indexOf(insn) < out.indexOf(end); insn = insn.getNext()) {
+				if (insn.getOpcode() < 0) continue;
+				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, start, end, variable.index));
+				return;
+			}
+		}
+
+		private static int size(LocalVariableNode variable) {
+			return Type.getType(variable.desc).getSize();
 		}
 
 		private static boolean uses(AbstractInsnNode insn, int slot) {

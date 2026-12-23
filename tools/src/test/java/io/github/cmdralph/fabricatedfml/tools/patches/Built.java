@@ -174,6 +174,11 @@ final class Built {
 		return Games.node(result.recipes().get(type), 0);
 	}
 
+	/** The class as the platform has it. */
+	ClassNode platforms(String type) {
+		return Games.node(patched.get(type + ".class"), 0);
+	}
+
 	/** The game's class as it is at run time: hooks, then members, then the new superclass. */
 	ClassNode cooked(String type) {
 		ClassNode node = Games.node(vanilla.get(type + ".class"), 0);

@@ -383,6 +383,24 @@ class ClassRecipesTest {
 		}
 	}
 
+	/** A name of the recipe's table is read from the game's, and a variable is left out where no entry there says it. */
+	@Test
+	void namesAreReadFromTheGamesTable() throws ReflectiveOperationException {
+		List<LocalVariableNode> table = method(game, TWICE).localVariables;
+		int y = table.stream().map(variable -> variable.name).toList().indexOf("y");
+		LabelNode start = new LabelNode();
+		LabelNode end = new LabelNode();
+		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", start,
+				Recipe.copy(TWICE, 0, Recipe.code(method(game, TWICE)).size()), end);
+		more.localVariables = List.of(new LocalVariableNode(Recipe.gameName(TWICE, y), "I", null, start, end, 1),
+				new LocalVariableNode(Recipe.gameName(TWICE, table.size()), "I", null, start, end, 2),
+				new LocalVariableNode("own", "I", null, start, end, 3));
+
+		assertEquals(Map.of(), apply(game, more));
+		assertEquals(List.of("y", "own"), method(game, "more(I)I").localVariables.stream().map(variable -> variable.name).toList());
+		assertEquals(6, run(game, "more", 3));
+	}
+
 	@Test
 	void theFirstRecipeOfAMethodCountsAndEachStartsFromTheGames() throws ReflectiveOperationException {
 		ClassRecipes hooks = ClassRecipes.read(ClassRecipes.write(game, List.of(saying("hook", 0)), List.of()));

@@ -2,11 +2,14 @@ package io.github.cmdralph.fabricatedfml.tools.patches;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -75,6 +78,8 @@ final class RecipeWriter {
 	private final Map<Integer, Integer> votes = new HashMap<>();
 	private final Set<Integer> moved = new HashSet<>();
 	private int nextSlot;
+	/** The platform's entries of the game's variables that the game's table alone gets wrong, so the recipe refers to it. */
+	private final Set<LocalVariableNode> referred = Collections.newSetFromMap(new IdentityHashMap<>());
 	/** What the last proof made of the recipe. */
 	private MethodNode cooked;
 
@@ -139,6 +144,7 @@ final class RecipeWriter {
 			MethodNode recipe = recipe();
 			Integer clash = clash(recipe);
 			if (clash == null) {
+				if (refer()) continue;
 				Set<AbstractInsnNode> written = new HashSet<>();
 				for (int i = 0; i < code.size(); i++) {
 					if (!copies(i)) written.add(code.get(i));
@@ -339,9 +345,9 @@ final class RecipeWriter {
 			recipe.tryCatchBlocks.add(new TryCatchBlockNode(label.apply(block.start), label.apply(block.end), label.apply(block.handler), block.type));
 		}
 		recipe.localVariables = new ArrayList<>();
-		for (LocalVariableNode variable : ownVariables()) {
+		for (LocalVariableNode variable : table()) {
 			recipe.localVariables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, label.apply(variable.start),
-					label.apply(variable.end), slots.get(variableAt(variable))));
+					label.apply(variable.end), variable.index));
 		}
 		recipe.maxStack = Math.max(platform.maxStack, 1);
 		recipe.maxLocals = Math.max(nextSlot, platform.maxLocals);
@@ -386,7 +392,7 @@ final class RecipeWriter {
 			}
 		}
 		for (TryCatchBlockNode block : platform.tryCatchBlocks) needed.addAll(List.of(block.start, block.end, block.handler));
-		for (LocalVariableNode variable : ownVariables()) needed.addAll(List.of(variable.start, variable.end));
+		for (LocalVariableNode variable : table()) needed.addAll(List.of(variable.start, variable.end));
 		return needed;
 	}
 
@@ -395,15 +401,86 @@ final class RecipeWriter {
 		return stores.isEmpty() ? null : find(stores.iterator().next());
 	}
 
-	/** The platform's variables the game doesn't have: all of them for a method the game lacks. */
-	private List<LocalVariableNode> ownVariables() {
-		List<LocalVariableNode> named = new ArrayList<>();
-		if (platform.localVariables == null) return named;
+	/**
+	 * The entries of the platform's table that the recipe's gets, at the slots it uses. Of the game's variables, those that
+	 * are {@link #referred} to, with a reference for a name; of the platform's own, the moved ones, or all of a method the game
+	 * lacks. What the platform only renamed is left to the game's table.
+	 */
+	private List<LocalVariableNode> table() {
+		List<LocalVariableNode> table = new ArrayList<>();
+		if (platform.localVariables == null) return table;
+		Set<MethodNode> referable = referable();
 		for (LocalVariableNode variable : platform.localVariables) {
 			Integer known = variableAt(variable);
-			if (known != null && (this.own == null || moved.contains(known))) named.add(variable);
+			if (known == null) continue;
+			String name = gameName(variable.name, referable);
+			if (name == null ? own != null && !moved.contains(known) : !referred.contains(variable)) continue;
+			table.add(new LocalVariableNode(name == null ? variable.name : name, variable.desc, variable.signature, variable.start,
+					variable.end, slots.get(known)));
 		}
-		return named;
+		return table;
+	}
+
+	/** Refers to the game's table wherever the last proof's table was wrong without it; true when that added any. */
+	private boolean refer() {
+		if (platform.localVariables == null) return false;
+		List<AbstractInsnNode> points = points(platform);
+		List<AbstractInsnNode> made = points(cooked);
+		Set<MethodNode> referable = referable();
+		boolean added = false;
+		for (LocalVariableNode variable : platform.localVariables) {
+			Integer known = variableAt(variable);
+			if (known == null || referred.contains(variable) || gameName(variable.name, referable) == null) continue;
+			if (!given(variable, slots.get(known), points, made)) added |= referred.add(variable);
+		}
+		return added;
+	}
+
+	/** Where Mixin asks for a variable's name: at the instructions and the frames. */
+	private static List<AbstractInsnNode> points(MethodNode method) {
+		return Arrays.stream(method.instructions.toArray()).filter(insn -> insn.getOpcode() >= 0 || insn instanceof FrameNode).toList();
+	}
+
+	/** Whether the cooked table says at the slot what one of the platform's entries does, wherever that holds. */
+	private boolean given(LocalVariableNode variable, int slot, List<AbstractInsnNode> points, List<AbstractInsnNode> made) {
+		int start = platform.instructions.indexOf(variable.start);
+		int end = platform.instructions.indexOf(variable.end);
+		for (int i = 0; i < points.size(); i++) {
+			int at = platform.instructions.indexOf(points.get(i));
+			if (at < start || at >= end) continue;
+			int there = cooked.instructions.indexOf(made.get(i));
+			boolean found = false;
+			for (LocalVariableNode other : cooked.localVariables) {
+				if (other.index != slot || cooked.instructions.indexOf(other.start) > there || cooked.instructions.indexOf(other.end) < there) continue;
+				if (!other.name.equals(variable.name) || !other.desc.equals(variable.desc) || !Objects.equals(other.signature, variable.signature)) {
+					return false;
+				}
+				found = true;
+			}
+			if (!found) return false;
+		}
+		return true;
+	}
+
+	/** The game's methods whose tables a recipe can refer to: its own, and those it copies from. */
+	private Set<MethodNode> referable() {
+		Set<MethodNode> referable = new LinkedHashSet<>();
+		if (own != null) referable.add(own);
+		for (int i = 0; i < code.size(); i++) {
+			if (copies(i)) referable.add(sources.get(matching.source()[i]));
+		}
+		return referable;
+	}
+
+	/** A reference to an entry of one of these methods' tables that has a name, or null where none has. */
+	private String gameName(String name, Set<MethodNode> referable) {
+		for (MethodNode method : referable) {
+			if (method.localVariables == null) continue;
+			for (int i = 0; i < method.localVariables.size(); i++) {
+				if (method.localVariables.get(i).name.equals(name)) return Recipe.gameName(method == own ? null : method.name + method.desc, i);
+			}
+		}
+		return null;
 	}
 
 	private AbstractInsnNode written(AbstractInsnNode insn, Function<LabelNode, LabelNode> label) {
