@@ -15,7 +15,12 @@ stops a mod from loading is told to the player in the report; the rest of this l
   says (tweakerge).
 
 ## NeoForge's code inside the game's methods
-- A generated hook is left out where a mixin of an installed Fabric mod would no longer apply. The report names the method.
+- A generated hook is left out where a mixin of an installed Fabric mod would no longer apply. The report says so for each mod, and
+  the game's log names the methods.
+- A Fabric mod that accepts a Fabric Loader older than 0.12 keeps every change out of a method whose local variables it takes.
+- A method that NeoForge adds is left out where a Fabric mod's mixin writes one of its name and asks for `@Overwrite`. It is missing
+  if the config's plugin then skips the mixin, which is reported, or if Mixin drops the mixin of a config that isn't required for a
+  reason other than its superclass or `@Implements`, which isn't.
 - Hooks load for what a mod's code, files and mixins name. Not seen: NeoForge-only keys in a data pack that the player adds, and
   reflection. The setting `allHooks` loads every hook.
 - The game's own code doesn't ask an entity or block entity that overrides `getType()` (26.3, 26.4).
