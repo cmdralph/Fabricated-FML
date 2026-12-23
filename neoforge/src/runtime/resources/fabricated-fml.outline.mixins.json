@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.outline",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BlockOutlineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

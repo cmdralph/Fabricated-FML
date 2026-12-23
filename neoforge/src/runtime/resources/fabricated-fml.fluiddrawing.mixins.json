@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.fluiddrawing",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "FluidRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

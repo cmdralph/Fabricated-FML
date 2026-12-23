@@ -46,7 +46,8 @@
       "net/neoforged/neoforge/client/event/ModelEvent$RegisterStandalone",
       "net/neoforged/neoforge/client/model/standalone/StandaloneModelKey",
       "net/minecraft/client/resources/model/ModelManager.getStandaloneModel",
-      "net/minecraft/client/resources/model/ModelManager.getModelBakery"
+      "net/minecraft/client/resources/model/ModelManager.getModelBakery",
+      "net/neoforged/neoforge/client/event/ModelEvent$BakingCompleted.getModelBakery"
     ]},
     {"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/RenderGuiEvent$Pre",
@@ -158,6 +159,40 @@
     ]},
     {"id": "picking", "configs": ["fabricated-fml.picking.mixins.json"], "triggers": [
       "getCloneItemStack(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;ZLnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/item/ItemStack;"
-    ]}
+    ]},
+    {"id": "outline", "configs": ["fabricated-fml.outline.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/ExtractBlockOutlineRenderStateEvent"
+    ]},
+    {"id": "screen-effects", "configs": ["fabricated-fml.screeneffect.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/RenderBlockScreenEffectEvent",
+      "net/neoforged/neoforge/client/event/ExtractBlockScreenEffectEvent",
+      "getRenderOverlayTexture(Lnet/minecraft/client/Minecraft;)Lnet/minecraft/resources/Identifier;",
+      "renderOverlay(Lnet/minecraft/client/Minecraft;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
+      "extractOverlay(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/core/BlockPos;F)V"
+    ], "methods": {
+      "net/minecraft/client/renderer/ScreenEffectRenderer": [
+        "submit(FLnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/CameraRenderState;Z)V"
+      ],
+      "net/minecraft/client/renderer/state/level/PlayerRenderState": ["reset()V"]
+    }},
+    {"id": "fluid-drawing", "configs": ["fabricated-fml.fluiddrawing.mixins.json"], "triggers": [
+      "shouldHideAdjacentFluidFace(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/material/FluidState;)Z",
+      "shouldDisplayFluidOverlay(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockAndLightGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/FluidState;)Z"
+    ]},
+    {"id": "sprite-metadata", "configs": ["fabricated-fml.sprites.mixins.json"], "triggers": [
+      "run(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/client/renderer/texture/atlas/SpriteSource$Output;Ljava/util/Set;)V"
+    ]},
+    {"id": "main-target", "configs": [], "triggers": [
+      "net/neoforged/neoforge/client/event/ConfigureMainRenderTargetEvent"
+    ], "methods": {
+      "com/mojang/blaze3d/opengl/DirectStateAccess": ["bindFrameBufferTextures(IIIII)V"],
+      "com/mojang/blaze3d/opengl/GlCommandEncoder": ["clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V", "copyTextureToTexture(Lcom/mojang/blaze3d/textures/GpuTexture;Lcom/mojang/blaze3d/textures/GpuTexture;IIIIIII)V"],
+      "com/mojang/blaze3d/opengl/FrameBufferCache": ["createFbo(Lcom/mojang/blaze3d/opengl/FrameBufferCache$CacheKey;Lcom/mojang/blaze3d/opengl/DirectStateAccess;Ljava/util/List;Lcom/mojang/blaze3d/opengl/FrameBufferAttachment;)I"],
+      "com/mojang/blaze3d/opengl/FrameBufferCache$CacheKey": ["<init>(Ljava/util/List;Lcom/mojang/blaze3d/opengl/FrameBufferAttachment;)V"],
+      "com/mojang/renderpearl/backend/opengl/GlCommandEncoder": ["copyTextureToTexture(Lcom/mojang/renderpearl/api/textures/GpuTexture;Lcom/mojang/renderpearl/api/textures/GpuTexture;IIIIIII)V"],
+      "com/mojang/renderpearl/backend/opengl/FrameBufferCache": ["createFbo(Lcom/mojang/renderpearl/backend/opengl/FrameBufferCache$CacheKey;Lcom/mojang/renderpearl/backend/opengl/DirectStateAccess;Ljava/util/List;Lcom/mojang/renderpearl/backend/opengl/FrameBufferAttachment;I)I"],
+      "com/mojang/renderpearl/backend/opengl/FrameBufferCache$CacheKey": ["<init>(Ljava/util/List;Lcom/mojang/renderpearl/backend/opengl/FrameBufferAttachment;I)V"],
+      "com/mojang/blaze3d/resource/RenderTargetDescriptor": ["prepare(Lcom/mojang/blaze3d/pipeline/RenderTarget;)V"]
+    }}
   ]
 }

@@ -22,4 +22,10 @@ interface BlockStateModelDefaultsMixin extends FabricBlockStateModel {
 	default Material.Baked particleMaterial(BlockAndTintGetter level, BlockPos pos, BlockState state) {
 		return FabricBlockStateModel.super.particleMaterial(level, pos, state);
 	}
+
+	/** Fabric API's renderer asks this one for a block where it is, and NeoForge's models answer the other. */
+	@Override
+	default int materialFlags(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random) {
+		return ((BlockStateModel) this).materialFlags(level, pos, state);
+	}
 }
