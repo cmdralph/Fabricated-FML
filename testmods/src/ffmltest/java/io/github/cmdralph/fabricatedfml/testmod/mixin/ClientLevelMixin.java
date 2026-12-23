@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.testmod.mixin;
 
 import io.github.cmdralph.fabricatedfml.testmod.Builders;
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
+import io.github.cmdralph.fabricatedfml.testmod.ButtonCheck;
 import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
 import io.github.cmdralph.fabricatedfml.testmod.PayloadCheckClient;
 import io.github.cmdralph.fabricatedfml.testmod.SectionCheck;
@@ -43,6 +44,7 @@ abstract class ClientLevelMixin {
 			Builders.check(level);
 			Checks.tags(level);
 			KeyCheck.check(level);
+			ButtonCheck.check(level);
 			SpriteCheck.pixel(level);
 			StandaloneCheck.check(level);
 			TintCheck.check(level);
