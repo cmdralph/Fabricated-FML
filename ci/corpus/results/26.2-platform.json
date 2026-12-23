@@ -1,0 +1,667 @@
+{
+ "ae2": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2.1-alpha"
+ },
+ "ageing-spawners": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "12.0.0"
+ },
+ "ai-improvements": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "0.5.4"
+ },
+ "applied-energistics-2-wireless-terminals": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2.0-beta"
+ },
+ "aquaculture": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "2.10.2"
+ },
+ "bagus-lib": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-27.7.0"
+ },
+ "better-modlist": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2.3"
+ },
+ "beyond_storage_addon": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "1.4.0-26.2.0-neoforge"
+ },
+ "c2me-neoforge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.4.2-alpha.0.101+26.2"
+ },
+ "cold-sweat": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "2.4.5-a2"
+ },
+ "connector": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.1.0-beta.4+26.2"
+ },
+ "connector-extras": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.1.1+26.2"
+ },
+ "coroutil": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-1.3.8"
+ },
+ "corpse": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "neoforge-1.1.22+26.2"
+ },
+ "corpse-x-curios-api-compat": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "4.2.1"
+ },
+ "curios": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "16.0.1+26.2"
+ },
+ "easy-villagers": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "neoforge-1.1.49+26.2"
+ },
+ "fallingleavesforge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.2-3.1.0-beta"
+ },
+ "fantasy-furniture": {
+  "client": {
+   "result": "failed",
+   "why": "client-exit"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2.7"
+ },
+ "forgematica": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run forgematica-platform-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.5.0+mc26.2"
+ },
+ "forgified-fabric-api": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "0.161.0+26.2+4.0.2"
+ },
+ "friends-and-foes-forge": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "neoforge-5.0.9+mc26.2"
+ },
+ "gravestone-mod": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "neoforge-1.0.40+26.2"
+ },
+ "guard-villagers": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "4.0.5"
+ },
+ "guideme": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2.2-alpha"
+ },
+ "iron-chests": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-neoforge-16.8.3"
+ },
+ "kotlin-for-forge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "6.6.0"
+ },
+ "kotlin-lang-forge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "2.21.0-k2.5.0-3.1+neoforge"
+ },
+ "krypton-fnp": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "26.3.2-26.2"
+ },
+ "ldlib": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "mc26.2-26.2.2.51-neoforge"
+ },
+ "libx": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-8.0.3"
+ },
+ "mafglib": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "failed",
+   "why": "no-crash, no-exception"
+  },
+  "version": "0.5.3+mc26.2"
+ },
+ "paragliders": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2.3"
+ },
+ "photon-editor": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run photon-editor-platform-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "mc26.2-26.2.2.13-neoforge"
+ },
+ "playerrevive": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "2.1.2"
+ },
+ "powah": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "8.0.1-alpha-neoforge"
+ },
+ "raided": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "0.1.7"
+ },
+ "repurposed-structures-forge": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "7.7.6+26.2-neoforge"
+ },
+ "revampedwolf": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2.0-26.0.0"
+ },
+ "seasonhud": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-2.0.12"
+ },
+ "security-craft": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "v1.10.2.1"
+ },
+ "silent-lib": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "12.0.0"
+ },
+ "sophisticated-backpacks": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-3.26.28.2301"
+ },
+ "sophisticated-core": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-1.5.51.2546"
+ },
+ "sophisticated-storage": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-1.5.146.2287"
+ },
+ "stardew-fishing": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "3.8"
+ },
+ "tweakerge": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run tweakerge-platform-server has left no world: make it first"
+  },
+  "server": {
+   "result": "failed",
+   "why": "started, stopped"
+  },
+  "version": "0.5.1+mc26.2"
+ },
+ "valhelsia-core": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "1.1.7"
+ },
+ "visuality-forge": {
+  "client": {
+   "result": "unchecked"
+  },
+  "server": {
+   "result": "unchecked"
+  },
+  "version": "3.0.0"
+ },
+ "what-are-they-up-to": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "server": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
+  "version": "26.2-1.2.8"
+ }
+}
