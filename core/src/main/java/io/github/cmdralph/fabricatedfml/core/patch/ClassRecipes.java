@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Predicate;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -20,6 +19,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -29,22 +29,27 @@ import org.objectweb.asm.tree.MethodNode;
  * class's name and only the methods that change, which isn't code that could run. With them goes the fingerprint of each of
  * the game's methods they copy from.
  *
- * <p>Lambdas and other synthetic methods have recipes of their own, which go with the methods that use them.
+ * <p>Lambdas and other synthetic methods have recipes of their own, which go with the methods that use them. The fields the
+ * platform adds are in such a file as they are.
  */
 public final class ClassRecipes {
-	/** Where the files are, each by the name of its class. */
-	public static final String FOLDER = "fabricated-fml/hooks/";
+	/** Where the files are with what the platform adds to classes, each by the name of its class. */
+	public static final String MEMBERS = "fabricated-fml/members/";
+	/** Where the files are with the methods it changes. */
+	public static final String HOOKS = "fabricated-fml/hooks/";
 	public static final String SUFFIX = ".recipe";
 	private static final String PRINTS = "Lio/github/cmdralph/fabricatedfml/core/patch/Fingerprints;";
 
 	private final String name;
-	private final Map<String, MethodNode> recipes = new LinkedHashMap<>();
+	final Map<String, MethodNode> recipes = new LinkedHashMap<>();
+	final List<FieldNode> fields;
 	private final Map<String, String> prints = new HashMap<>();
 	/** The methods with a recipe that no other recipe brings along. */
 	private final Set<String> methods = new TreeSet<>();
 
 	private ClassRecipes(ClassNode node) {
 		name = node.name;
+		fields = node.fields;
 		node.methods.forEach(recipe -> recipes.put(key(recipe), recipe));
 		if (node.invisibleAnnotations != null) {
 			for (AnnotationNode annotation : node.invisibleAnnotations) {
@@ -60,10 +65,11 @@ public final class ClassRecipes {
 	/**
 	 * The file for a class.
 	 *
-	 * @param recipes with frames of the kind {@code F_NEW}
 	 * @param game    the class as it is before any change
+	 * @param recipes with frames of the kind {@code F_NEW}
+	 * @param fields  those to add
 	 */
-	public static byte[] write(ClassNode game, List<MethodNode> recipes) {
+	public static byte[] write(ClassNode game, List<MethodNode> recipes, List<FieldNode> fields) {
 		ClassWriter writer = new ClassWriter(0);
 		writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, game.name, null, "java/lang/Object", null);
 		Map<String, String> prints = new TreeMap<>();
@@ -82,6 +88,7 @@ public final class ClassRecipes {
 		annotation.values = new ArrayList<>();
 		prints.forEach((source, print) -> annotation.values.addAll(List.of(source, print)));
 		annotation.accept(writer.visitAnnotation(PRINTS, false));
+		fields.stream().sorted((a, b) -> (a.name + a.desc).compareTo(b.name + b.desc)).forEach(field -> field.accept(writer));
 		recipes.stream().sorted((a, b) -> key(a).compareTo(key(b))).forEach(recipe -> recipe.accept(writer));
 		writer.visitEnd();
 		return writer.toByteArray();
@@ -103,57 +110,13 @@ public final class ClassRecipes {
 		return methods;
 	}
 
-	/**
-	 * Makes methods the platform's, each with the synthetic ones it brings along, or leaves it as it is.
-	 *
-	 * @param target the game's class, before any mixin
-	 * @param wanted which of {@link #methods}
-	 * @return those of the wanted ones that stayed as they were, with why: the game's code isn't what it was at build time
-	 */
-	public Map<String, String> apply(ClassNode target, Predicate<String> wanted) {
-		if (!target.name.equals(name)) throw new IllegalArgumentException("The recipes of " + name + " aren't for " + target.name);
-		Map<String, MethodNode> present = new HashMap<>();
-		Map<String, MethodNode> before = new HashMap<>();
-		for (MethodNode method : target.methods) {
-			present.put(key(method), method);
-			before.put(key(method), copy(method));
-		}
-		Map<String, Original> originals = new HashMap<>();
-		Map<String, MethodNode> cooked = new LinkedHashMap<>();
-		Map<String, String> refused = new TreeMap<>();
-		for (String method : methods) {
-			if (!wanted.test(method)) continue;
-			try {
-				Map<String, MethodNode> done = new LinkedHashMap<>();
-				for (String part : parts(method)) {
-					if (cooked.containsKey(part)) continue;
-					MethodNode recipe = recipes.get(part);
-					MethodNode result = new MethodNode(recipe.access, recipe.name, recipe.desc, recipe.signature, recipe.exceptions.toArray(String[]::new));
-					if (before.containsKey(part)) result.maxStack = before.get(part).maxStack;
-					Recipe.cookFound(recipe, result, source -> before.containsKey(source) ? originals.computeIfAbsent(source, key -> find(key, before.get(key))) : null);
-					done.put(part, result);
-				}
-				cooked.putAll(done);
-			} catch (IllegalArgumentException e) {
-				refused.put(method, e.getMessage());
-			}
-		}
-		cooked.forEach((key, result) -> {
-			MethodNode there = present.get(key);
-			if (there == null) target.methods.add(result);
-			else take(result, there);
-		});
-		return refused;
-	}
-
-	private Original find(String key, MethodNode method) {
-		Original found = prints.containsKey(key) ? Original.find(method, prints.get(key)) : null;
-		if (found == null) throw new IllegalArgumentException("Something else has changed " + key + " of " + name);
-		return found;
+	/** The fingerprint of one of the game's methods that a recipe copies from or replaces. */
+	String fingerprint(String method) {
+		return prints.get(method);
 	}
 
 	/** A method with its synthetic ones that have a recipe, and theirs. */
-	private Set<String> parts(String method) {
+	Set<String> parts(String method) {
 		Set<String> parts = new LinkedHashSet<>();
 		Deque<String> waiting = new ArrayDeque<>(List.of(method));
 		while (!waiting.isEmpty()) {
@@ -180,24 +143,7 @@ public final class ClassRecipes {
 		return (method.access & (Opcodes.ACC_SYNTHETIC | Opcodes.ACC_BRIDGE)) == Opcodes.ACC_SYNTHETIC;
 	}
 
-	private static MethodNode copy(MethodNode method) {
-		MethodNode copy = new MethodNode(method.access, method.name, method.desc, null, null);
-		take(method, copy);
-		return copy;
-	}
-
-	/** Gives a method another's code; both are the same method, so their labels may be shared. */
-	private static void take(MethodNode from, MethodNode to) {
-		to.instructions = from.instructions;
-		to.tryCatchBlocks = from.tryCatchBlocks;
-		to.localVariables = from.localVariables;
-		to.visibleLocalVariableAnnotations = from.visibleLocalVariableAnnotations;
-		to.invisibleLocalVariableAnnotations = from.invisibleLocalVariableAnnotations;
-		to.maxStack = from.maxStack;
-		to.maxLocals = from.maxLocals;
-	}
-
-	private static String key(MethodNode method) {
+	static String key(MethodNode method) {
 		return method.name + method.desc;
 	}
 }

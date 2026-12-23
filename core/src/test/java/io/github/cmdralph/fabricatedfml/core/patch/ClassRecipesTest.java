@@ -23,6 +23,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
@@ -106,7 +107,7 @@ class ClassRecipesTest {
 	}
 
 	private Map<String, String> apply(ClassNode target, MethodNode... recipes) {
-		return ClassRecipes.read(ClassRecipes.write(game, List.of(recipes))).apply(target, method -> true);
+		return new ClassPatcher(target).apply(ClassRecipes.read(ClassRecipes.write(game, List.of(recipes), List.of())), method -> true);
 	}
 
 	private static int run(ClassNode node, String name, int argument) throws ReflectiveOperationException {
@@ -138,16 +139,16 @@ class ClassRecipesTest {
 
 	@Test
 	void theFileHoldsNoneOfTheGamesCode() {
-		String file = new String(ClassRecipes.write(game, List.of(saying("first", 0))), StandardCharsets.ISO_8859_1);
+		String file = new String(ClassRecipes.write(game, List.of(saying("first", 0)), List.of()), StandardCharsets.ISO_8859_1);
 		assertTrue(file.contains("first"));
 		assertFalse(file.contains("much"));
 	}
 
 	@Test
 	void onlyWhatIsWantedChanges() throws ReflectiveOperationException {
-		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(game, List.of(saying("first", 0))));
+		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(game, List.of(saying("first", 0)), List.of()));
 		assertEquals(Set.of(TWICE), recipes.methods());
-		assertEquals(Map.of(), recipes.apply(game, method -> false));
+		assertEquals(Map.of(), new ClassPatcher(game).apply(recipes, method -> false));
 		run(game, "twice", 3);
 		assertEquals(List.of(), Log.SAID);
 	}
@@ -189,18 +190,18 @@ class ClassRecipesTest {
 		// One more instruction at the front is what a loader could have added; two changes aren't.
 		changes.get(0).andThen(changes.get(1)).accept(method(game, TWICE));
 		ClassNode fresh = read();
-		Map<String, String> refused = ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)))).apply(game, method -> true);
+		Map<String, String> refused = new ClassPatcher(game).apply(ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)), List.of())), method -> true);
 		assertEquals(Map.of(TWICE, "Something else has changed " + TWICE + " of " + GAME), refused);
 		assertEquals(10, run(game, "twice", 3), "three times (3 + 1), no more than 10");
 		assertEquals(List.of("much"), Log.SAID);
 		for (Consumer<MethodNode> change : List.of(changes.get(0), changes.get(2))) {
 			ClassNode target = read();
 			change.accept(method(target, TWICE));
-			assertEquals(1, ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)))).apply(target, method -> true).size());
+			assertEquals(1, new ClassPatcher(target).apply(ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)), List.of())), method -> true).size());
 		}
 		ClassNode target = read();
 		changes.get(1).andThen(changes.get(3)).accept(method(target, TWICE));
-		assertEquals(1, ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)))).apply(target, method -> true).size(),
+		assertEquals(1, new ClassPatcher(target).apply(ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)), List.of())), method -> true).size(),
 				"code that needs a variable more may take one the recipe uses");
 	}
 
@@ -241,14 +242,14 @@ class ClassRecipesTest {
 		int size = Recipe.code(method(game, lambda.getName() + lambda.getDesc())).size();
 		MethodNode body = recipe(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, own, lambda.getDesc(), say[0], say[1],
 				Recipe.copy(lambda.getName() + lambda.getDesc(), 0, size));
-		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(game, List.of(host, body)));
+		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(game, List.of(host, body), List.of()));
 		assertEquals(Set.of("made(I)I"), recipes.methods());
 
 		ClassNode without = read();
-		recipes.apply(without, method -> false);
+		new ClassPatcher(without).apply(recipes, method -> false);
 		assertEquals(read().methods.size(), without.methods.size());
 
-		assertEquals(Map.of(), recipes.apply(game, method -> true));
+		assertEquals(Map.of(), new ClassPatcher(game).apply(recipes, method -> true));
 		assertEquals(5, run(game, "made", 4));
 		assertEquals(List.of("asked"), Log.SAID);
 	}
@@ -260,5 +261,27 @@ class ClassRecipesTest {
 		assertEquals(Map.of(), apply(game, more));
 		assertEquals(8, run(game, "more", 3));
 		assertEquals(6, run(game, "twice", 3));
+	}
+
+	@Test
+	void theFirstRecipeOfAMethodCountsAndEachStartsFromTheGames() throws ReflectiveOperationException {
+		ClassRecipes hooks = ClassRecipes.read(ClassRecipes.write(game, List.of(saying("hook", 0)), List.of()));
+		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I",
+				Recipe.copy(TWICE, 0, Recipe.code(method(game, TWICE)).size()));
+		ClassRecipes members = ClassRecipes.read(ClassRecipes.write(game, List.of(saying("member", 0), more),
+				List.of(new FieldNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "added", "I", null, 7))));
+
+		ClassPatcher both = new ClassPatcher(game);
+		assertEquals(Map.of(), both.apply(hooks, method -> true));
+		assertEquals(Map.of(), both.apply(members, method -> true));
+		assertEquals(1, game.fields.size());
+		run(game, "twice", 3);
+		run(game, "more", 3);
+		assertEquals(List.of("hook"), Log.SAID);
+
+		ClassNode without = read();
+		new ClassPatcher(without).apply(members, method -> true);
+		run(without, "twice", 3);
+		assertEquals(List.of("hook", "member"), Log.SAID);
 	}
 }
