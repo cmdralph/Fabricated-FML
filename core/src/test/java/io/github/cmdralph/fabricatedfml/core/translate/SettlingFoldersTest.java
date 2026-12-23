@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -395,22 +396,22 @@ class SettlingFoldersTest {
 
 	/** It was slow only beside the broken one, and is not to blame for what ends the first settling. */
 	@ParameterizedTest
-	@ValueSource(booleans = { true, false })
-	void aModThatWorkedAtTheSecondTryIsNotLostWithAnother(boolean isSlow) throws Exception {
+	@CsvSource({ "bbb.jar, true", "zzz.jar, true", "zzz.jar, false" })
+	void aModThatWorksWithoutTheBrokenOneIsNotLostWithAnother(String other, boolean isSlow) throws Exception {
 		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
 		beforeRead = type -> {
 			while (type.equals("game/First") && there.contains("aaa.jar") || type.equals("game/Last") && isSlow) Fence.check();
 		};
 		beforeLook = look -> {
-			if (!isSlow && !there.contains("aaa.jar") && there.contains("good.jar") && there.contains("zzz.jar")) replace("zzz.jar");
+			if (!isSlow && !there.contains("aaa.jar") && there.contains("good.jar") && there.contains(other)) replace(other);
 		};
 		// What it opens changes for the others too, so nothing known of them from beside it holds without it.
 		add("aaa.jar", broken(mod("aaa", "1", ""), "aaa").text("META-INF/accesstransformer.cfg", "public game.Level secret\n"));
 		add("good.jar", TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/First", "open"))));
-		add("zzz.jar", TranslationFixture.mod("zzz", "", TranslationFixture.type("zzz/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Last", "open"))));
+		add(other, TranslationFixture.mod("other", "", TranslationFixture.type("other/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Last", "open"))));
 		assertEquals(List.of("good.jar"), settle(), () -> reason("good.jar"));
 		assertTrue(reason("aaa.jar").contains("gone/Type"), reason("aaa.jar"));
-		assertTrue(reason("zzz.jar").contains(isSlow ? Fence.TOO_LONG : "changed while"), reason("zzz.jar"));
+		assertTrue(reason(other).contains(isSlow ? Fence.TOO_LONG : "changed while"), reason(other));
 	}
 
 	/** The second broken one is only looked at once the jar it can't be used with is gone, and makes the same mod slow. */
