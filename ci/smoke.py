@@ -121,7 +121,7 @@ def prepare(directory, minecraft, run, options):
             f.write("eula=true\n")
         port = free_port()
         with open(os.path.join(directory, "server.properties"), "w") as f:
-            # Since 26.4 a server lets nobody in who isn't on its list, unless it is told otherwise.
+            # Since 26.3 a server lets nobody in who isn't on its list, unless it is told otherwise.
             f.write("server-ip=127.0.0.1\nserver-port=%d\nonline-mode=false\nwhite-list=false\nlevel-seed=fabricated\nview-distance=4\n"
                     "simulation-distance=4\nspawn-protection=0\nsync-chunk-writes=false\ngamemode=creative\n"
                     "difficulty=peaceful\n" % port)
