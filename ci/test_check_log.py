@@ -100,6 +100,11 @@ class CheckLogTest(unittest.TestCase):
             self.write("screenshots/harness.png", png(drawn, method))
             self.assertEqual(["colours 256"], check_log.lines_of(self.folder.name, "shot"))
 
+    def test_a_file_of_the_config_folder_is_read_by_its_path(self):
+        self.assertEqual([], check_log.lines_of(self.folder.name, "config/one/General.toml"))
+        self.write("config/one/General.toml", "[general]\n\tsize = 1\n")
+        self.assertEqual(["[general]", "\tsize = 1"], check_log.lines_of(self.folder.name, "config/one/General.toml"))
+
     def test_the_manifests_are_consistent(self):
         runs, checks = check_log.table("runs.tsv"), check_log.table("checks.tsv")
         known = {r["run"] for r in runs}
