@@ -266,7 +266,7 @@ public final class Discovery {
 	/** Why a language that a jar brings isn't there beside these mods, by its name. */
 	Map<String, String> missing(Collection<Candidate> there) {
 		Set<Candidate> mods = Set.copyOf(there);
-		Map<String, String> missing = new TreeMap<>();
+		Map<String, String> missing = new TreeMap<>(choice(there).missing());
 		languages.stream().filter(offer -> offer.parent() != null && !mods.contains(offer.parent())).map(ModLanguages.Offer::language)
 				.sorted(Comparator.comparing(Language::source))
 				.forEach(language -> missing.putIfAbsent(language.name(), language.source() + " brings it, but only with a mod that isn't loaded"));

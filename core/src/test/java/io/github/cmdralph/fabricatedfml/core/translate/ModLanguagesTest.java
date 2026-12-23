@@ -368,6 +368,25 @@ class ModLanguagesTest {
 		assertEquals(List.of("own"), classPath(all(), new HashMap<>()));
 	}
 
+	/** Its older class would be on the class path for the one language, and might be taken for the other. */
+	@Test
+	void aJarOfWhichOnlyOneLanguageIsReplacedIsNotUsed() throws IOException {
+		for (List<String> order : List.of(List.of("old", "new"), List.of("new", "old"))) {
+			discovery = new Discovery(TestPlatform.PLATFORM, cache);
+			for (String name : order) {
+				if (name.equals("new")) add("new.jar", library("kotlin", "2").text("is/new", ""));
+				else add("old.jar", library("kotlin", "1").text(SERVICE, "lang.Loader\nlang.Alpha")
+						.bytes("lang/Alpha.class", type("lang/Alpha", "alpha", null)).text("is/old", ""));
+			}
+			assertEquals(List.of("kotlin 2 from new.jar"), languages(), order.toString());
+			assertEquals(List.of("new"), classPath(List.of(), new HashMap<>()), order.toString());
+			assertEquals(Map.of("alpha", "old.jar brings it, but also an older or other kotlin than new.jar, which is used"),
+					discovery.missing(List.of()), order.toString());
+			assertEquals(List.of("old.jar isn't used: of the mod languages it brings, new.jar replaces kotlin, and it can't be used for the others alone"),
+					discovery.warnings(List.of()), order.toString());
+		}
+	}
+
 	@Test
 	void thePlatformsOwnLanguagesAreNotReplaced() throws IOException {
 		add("java.jar", library("javafml", "99").text("is/java", ""));

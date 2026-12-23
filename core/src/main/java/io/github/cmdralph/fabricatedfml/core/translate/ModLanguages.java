@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -65,8 +66,12 @@ final class ModLanguages {
 		}
 	}
 
-	/** One language of each name, and what there is to say about the others. */
-	record Choice(List<Discovery.Language> languages, List<String> warnings) {
+	/**
+	 * One language of each name, and what there is to say about the others.
+	 *
+	 * @param missing why a name that a jar brings has none, by the name
+	 */
+	record Choice(List<Discovery.Language> languages, List<String> warnings, Map<String, String> missing) {
 	}
 
 	private ModLanguages() {
@@ -240,6 +245,9 @@ final class ModLanguages {
 	 * Of the offers of each name, the newest; of equally new ones, one in the mods folder. Of the copies of one library that
 	 * jars bundle, only the one that would be on the class path counts.
 	 *
+	 * <p>A jar is on the class path as a whole. So one of which a language is replaced by another jar's isn't used at all:
+	 * its class might be the one that runs, though the other's was checked.
+	 *
 	 * @param builtIn the names the platform has itself, which no jar replaces
 	 */
 	static Choice choose(List<Offer> offers, Set<String> builtIn) {
@@ -247,29 +255,50 @@ final class ModLanguages {
 		NestedJars.Selection<Discovery.Library> copies = NestedJars.select(offers.stream().map(Offer::bundled).filter(one -> one != null).distinct().toList());
 		copies.unmet().forEach(unmet -> warnings.add(unmet.reason()));
 		Set<Path> used = copies.chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
-		Map<String, List<Discovery.Language>> byName = offers.stream()
+		List<Discovery.Language> left = new ArrayList<>(offers.stream()
 				.filter(offer -> offer.bundled() == null || used.contains(offer.language().jar()))
 				.sorted(Comparator.<Offer, Boolean>comparing(offer -> offer.bundled() != null).thenComparing(offer -> offer.language().source())
 						.thenComparing(offer -> offer.language().jar()))
 				.map(Offer::language)
-				.collect(Collectors.groupingBy(Discovery.Language::name, TreeMap::new, Collectors.toList()));
-		List<Discovery.Language> chosen = new ArrayList<>();
-		byName.forEach((name, all) -> {
-			if (builtIn.contains(name)) {
-				warnings.add(all.get(0).source() + " brings the mod language " + name + ", which the platform has itself: that one is used");
-				return;
+				.toList());
+		left.stream().filter(one -> builtIn.contains(one.name())).forEach(one -> warnings.add(one.source() + " brings the mod language " + one.name()
+				+ ", which the platform has itself: that one is used"));
+		left.removeIf(one -> builtIn.contains(one.name()));
+		Map<String, String> missing = new TreeMap<>();
+		while (true) {
+			Map<String, Discovery.Language> best = newest(left);
+			// By jar: of each that is used for one name and replaced for another, one that is replaced.
+			Set<Path> winning = best.values().stream().map(Discovery.Language::jar).collect(Collectors.toSet());
+			Map<Path, Discovery.Language> partly = new LinkedHashMap<>();
+			left.stream().filter(one -> winning.contains(one.jar()) && !best.get(one.name()).jar().equals(one.jar()))
+					.forEach(one -> partly.putIfAbsent(one.jar(), one));
+			if (partly.isEmpty()) {
+				best.keySet().forEach(missing::remove);
+				for (Discovery.Language one : left) {
+					Discovery.Language winner = best.get(one.name());
+					if (one.jar().equals(winner.jar())) continue;
+					warnings.add("The mod language " + one.name() + " is in " + winner.source() + " (" + winner.version() + ", which is used) and in "
+							+ one.source() + " (" + one.version() + ")");
+				}
+				return new Choice(List.copyOf(best.values()), warnings.stream().distinct().toList(), missing);
 			}
-			Discovery.Language best = all.get(0);
-			for (Discovery.Language one : all) {
-				if (Versions.compare(one.version(), best.version()) > 0) best = one;
-			}
-			chosen.add(best);
-			for (Discovery.Language one : all) {
-				if (one.jar().equals(best.jar())) continue;
-				warnings.add("The mod language " + name + " is in " + best.source() + " (" + best.version() + ", which is used) and in "
-						+ one.source() + " (" + one.version() + ")");
-			}
-		});
-		return new Choice(chosen, warnings.stream().distinct().toList());
+			partly.forEach((jar, replaced) -> {
+				String winner = best.get(replaced.name()).source();
+				warnings.add(replaced.source() + " isn't used: of the mod languages it brings, " + winner + " replaces " + replaced.name()
+						+ ", and it can't be used for the others alone");
+				left.stream().filter(one -> one.jar().equals(jar)).forEach(one -> missing.putIfAbsent(one.name(),
+						one.source() + " brings it, but also an older or other " + replaced.name() + " than " + winner + ", which is used"));
+			});
+			left.removeIf(one -> partly.containsKey(one.jar()));
+		}
+	}
+
+	/** The newest of each name; of equals, the first. */
+	private static Map<String, Discovery.Language> newest(List<Discovery.Language> offered) {
+		Map<String, Discovery.Language> newest = new TreeMap<>();
+		for (Discovery.Language one : offered) {
+			newest.merge(one.name(), one, (first, other) -> Versions.compare(other.version(), first.version()) > 0 ? other : first);
+		}
+		return newest;
 	}
 }
