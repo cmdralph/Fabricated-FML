@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.patch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -248,6 +249,23 @@ class HookClashesTest {
 	}
 
 	@Test
+	void whatReliesOnAHookThatStaysAwayStaysAwayTooAlsoInWhatIsKept() throws IOException {
+		byte[] file = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), HOOKED);
+		byte[] needs = "{\"game/World#tick()V\": [[\"game/World#save()V\"]]}".getBytes(StandardCharsets.UTF_8);
+		String path = ClassRecipes.HOOKS + WORLD + ClassRecipes.SUFFIX;
+		GamePatches patches = new GamePatches(List.of(path, GamePatches.NEEDS),
+				name -> name.equals(path) ? file : name.equals(GamePatches.NEEDS) ? needs : null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		List<Installed> mods = List.of(mod("m", "@Overwrite public void save() { }"));
+
+		FabricEffects found = FabricEffects.of(cache, "fabric-mods-needs", mods, game(), ClassBytesSource.EMPTY, patches, true, () -> { });
+		assertEquals(Map.of(WORLD, Set.of("save()V", "tick()V")), found.kept());
+		assertEquals("it relies on game.World#save, which stays the game's", found.clashes().get(1).reason());
+		assertEquals(found, FabricEffects.of(cache, "fabric-mods-needs", mods, game(), ClassBytesSource.EMPTY, patches, true, () -> { }));
+	}
+
+	@Test
 	void whatTheFabricModsDoIsOnlyFoundAnewUnderAnotherName() throws IOException {
 		TranslationCache cache = new TranslationCache(folder, true, true);
 		List<Installed> mods = List.of(mod("m", "@Overwrite public void save() { }", "public void more() { }"));
@@ -276,5 +294,41 @@ class HookClashesTest {
 			assertEquals("the disk failed", e.getMessage());
 		}
 		assertTrue(cache.lookup("fabric-mods-3").isEmpty());
+	}
+
+	/**
+	 * Fabric API's configs ask for {@code @Overwrite}, so a class to which NeoForge and one of its mixins both add a method
+	 * failed to load.
+	 */
+	@Test
+	void whatAModsMixinBringsIsNotAddedToo() throws IOException {
+		String path = ClassRecipes.MEMBERS + WORLD + ClassRecipes.SUFFIX;
+		byte[] file = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), List.of("added()V", "allows(I)Z"));
+		GamePatches patches = new GamePatches(List.of(path), name -> name.equals(path) ? file : null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		Installed asks = asking(mod("fabric-api", "public void added() { } @Unique private boolean allows(int key) { return true; }"));
+		Installed invokes = asking(mod("invoker", "@Invoker(\"allows\") public abstract boolean allows(int key);"));
+		Installed plain = mod("plain", "public void added() { }");
+
+		assertEquals(Map.of(WORLD, Set.of("added()V")), HookClashes.brought(List.of(asks), game(), patches, true));
+		assertEquals(Map.of(WORLD, Set.of("allows(I)Z")), HookClashes.brought(List.of(invokes), game(), patches, true));
+		assertEquals(Map.of(), HookClashes.brought(List.of(plain), game(), patches, true), "Mixin puts its method in the place of the platform's");
+
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		FabricEffects effects = FabricEffects.of(cache, "fabric-mods-brought", List.of(asks), game(), ClassBytesSource.EMPTY, patches, true, () -> { });
+		assertEquals(effects, FabricEffects.of(cache, "fabric-mods-brought", List.of(asks), game(), ClassBytesSource.EMPTY, patches, true, () -> { }));
+		assertEquals(List.of(), effects.clashes(), "nothing is lost by it");
+		GamePatches left = patches.without(effects.brought());
+		byte[] world = left.patch(WORLD, GAME.get(WORLD), method -> true).bytes();
+		Set<String> methods = TestRecipes.node(world).methods.stream().map(method -> method.name).collect(Collectors.toSet());
+		assertTrue(methods.contains("allows"), methods.toString());
+		assertFalse(methods.contains("added"), methods.toString());
+	}
+
+	/** The mod with a config as Fabric API's. */
+	private static Installed asking(Installed mod) {
+		String config = mod.mixinConfigs().get(0);
+		String text = new String(mod.files().apply(config), StandardCharsets.UTF_8).replaceFirst("\\{", "{\"overwrites\": {\"requireAnnotations\": true}, ");
+		return new Installed(mod.name(), mod.mixinConfigs(), null, name -> name.equals(config) ? text.getBytes(StandardCharsets.UTF_8) : mod.files().apply(name));
 	}
 }

@@ -12,28 +12,41 @@ import java.util.TreeMap;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
+import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 
-/** Writes {@code hooks.json}: which of the generated hooks load together, and what in a mod makes them load. */
+/**
+ * Writes {@code hooks.json}: which of the generated hooks load together, and what in a mod makes them load; and
+ * {@code needs.json}: what each relies on, so that it isn't there without it.
+ */
 public final class HookseamsCommand {
 	private HookseamsCommand() {
 	}
 
 	/**
 	 * @param options {@code vanilla}, {@code patched} and {@code platform} jars; {@code listing}, the build's list of the
-	 *                hooked methods; {@code out}; to measure instead of only build, {@code mods}, the jars measured,
+	 *                hooked methods; {@code out}, for {@code hooks.json}; {@code needs}, for {@code needs.json}; to measure instead of only build, {@code mods}, the jars measured,
 	 *                {@code report}, the page written, and {@code config}, our platform.json, for what they can't use
 	 */
 	public static void run(Options options) throws IOException {
 		if (options.has("mods") != options.has("report")) throw new IllegalArgumentException("--mods and --report go together");
 		Listing listing = listing(options.path("listing"));
-		Game game = new Game(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("patched"))),
-				Jars.read(options.paths("platform")));
+		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform).files(), platform);
 		HookSeams.Result result = HookSeams.of(game, listing);
 		String file = HooksFile.write(result.seams());
 		write(options.path("out"), file);
 		System.out.println("Hook seams: " + result.totals() + ", " + file.getBytes(StandardCharsets.UTF_8).length + " bytes");
+		if (options.has("needs")) writeNeeds(options.path("needs"), result.needs());
 		if (options.has("mods")) measure(game, result, options);
+	}
+
+	private static void writeNeeds(Path file, Map<String, List<List<String>>> needs) throws IOException {
+		String text = Json.write(needs, false);
+		write(file, text);
+		System.out.println("Hook needs: " + needs.size() + " hooks, " + needs.values().stream().mapToInt(List::size).sum() + " groups, "
+				+ text.getBytes(StandardCharsets.UTF_8).length + " bytes");
 	}
 
 	static Listing listing(Path file) throws IOException {

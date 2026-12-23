@@ -39,17 +39,33 @@ public final class GamePatches {
 	 */
 	public static final String MOVED = "fabricated-fml/moved.json";
 
+	/**
+	 * What each hook relies on, as {@code class#name(args)ret}: groups of hooks in the same form, of each of which one has
+	 * to be there.
+	 */
+	public static final String NEEDS = "fabricated-fml/needs.json";
+
+	private final Collection<String> names;
 	private final Files files;
 	private final boolean moves;
+	private final boolean needs;
 	private final ClassShapes shapes;
 	private final Set<String> hooked = new TreeSet<>();
 	private final Set<String> membered = new TreeSet<>();
+	private final Map<String, Set<String>> brought;
 
 	/** @param names the paths of the library's files */
 	public GamePatches(Collection<String> names, Files files, ClassShapes shapes) {
+		this(names, files, shapes, Map.of());
+	}
+
+	private GamePatches(Collection<String> names, Files files, ClassShapes shapes, Map<String, Set<String>> brought) {
+		this.names = names;
 		this.files = files;
 		this.shapes = shapes;
+		this.brought = brought;
 		moves = names.contains(MOVED);
+		needs = names.contains(NEEDS);
 		for (String name : names) {
 			if (!name.endsWith(ClassRecipes.SUFFIX)) continue;
 			String path = name.substring(0, name.length() - ClassRecipes.SUFFIX.length());
@@ -68,6 +84,31 @@ public final class GamePatches {
 
 	/** A patched class with what its methods were made from. */
 	record Form(Patched patched, ClassPatcher patcher) {
+	}
+
+	/**
+	 * The same without some of what the platform adds, because a mixin of a Fabric mod brings it.
+	 *
+	 * @param brought the added methods to leave out, by class
+	 */
+	public GamePatches without(Map<String, Set<String>> brought) {
+		return new GamePatches(names, files, shapes, brought);
+	}
+
+	/** The added methods that are left out, by class. */
+	Map<String, Set<String>> brought() {
+		return brought;
+	}
+
+	/** The classes that methods or fields are added to. */
+	Set<String> membered() {
+		return membered;
+	}
+
+	/** The methods that are added to a class. */
+	Set<String> members(String type) throws IOException {
+		ClassRecipes recipes = membered.contains(type) ? recipes(ClassRecipes.MEMBERS, type) : null;
+		return recipes == null ? Set.of() : recipes.methods();
 	}
 
 	/** The classes that have hooks. */
@@ -92,6 +133,11 @@ public final class GamePatches {
 			throw new IOException("Can't read " + MOVED, e);
 		}
 		return moved;
+	}
+
+	/** The file that {@link #NEEDS} names, or null where there is none. */
+	byte[] needs() throws IOException {
+		return needs ? files.read(NEEDS) : null;
 	}
 
 	/** The classes to patch when these have hooks that are wanted: those, and all that get additions or another shape. */
@@ -130,7 +176,8 @@ public final class GamePatches {
 				if (recipes.methods().stream().anyMatch(wanted)) refused = patcher.apply(recipes, wanted);
 			}
 			if (members != null) {
-				Map<String, String> missing = patcher.apply(ClassRecipes.read(members), method -> true);
+				Set<String> left = brought.getOrDefault(type, Set.of());
+				Map<String, String> missing = patcher.apply(ClassRecipes.read(members), method -> !left.contains(method));
 				if (!missing.isEmpty()) return asTheGames(game, String.join("; ", new TreeMap<>(missing).values()));
 			}
 			boolean shaped = shapes.apply(node);

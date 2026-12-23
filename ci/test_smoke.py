@@ -160,7 +160,7 @@ class TestModChecksTest(unittest.TestCase):
             return check_log.check("26.3", run, folder, checks)
 
     def test_a_good_run_of_each_kind_passes(self):
-        for name in ("testmod", "testmod-client", "broken", "testmod-reference", "testmod-reference-client"):
+        for name in ("testmod", "testmod-client", "every-hook", "every-hook-client", "broken", "testmod-reference", "testmod-reference-client"):
             self.assertEqual([], self.check(name), name)
 
     def test_a_missing_pass_line_fails(self):

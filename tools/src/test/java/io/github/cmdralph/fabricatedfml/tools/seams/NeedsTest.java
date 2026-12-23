@@ -1,0 +1,290 @@
+package io.github.cmdralph.fabricatedfml.tools.seams;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+/** What {@code needs.json} says each hook relies on, for each rule of it. */
+class NeedsTest {
+	private static final String WORLD = "net/minecraft/World";
+	private static final String CONSTRUCTOR = "<init>()V";
+	private static final String OTHER_CONSTRUCTOR = "<init>(I)V";
+	private static final String DELEGATING = "<init>(J)V";
+	private static final String ADDED_CONSTRUCTOR = "<init>(Ljava/lang/String;)V";
+
+	/** A line starting with {@code +} is one the platform adds, one starting with {@code -} one it removes. */
+	private static final String SOURCE = """
+			package net.minecraft;
+			public class World {
+			+	public java.util.ArrayDeque<String> stack;
+			+	public String twice;
+			+	public String viaAdded;
+			+	public String outside;
+			+	public String lazy;
+			+	public int depth;
+			+	public boolean capturing;
+			+	public String label;
+			+	public String holder;
+
+			+	public World(int size, String holder) {
+			+		this.holder = holder;
+			+	}
+
+				public void start() {
+			+		new World(0, "held");
+				}
+
+				public String holder() {
+			-		return null;
+			+		return holder;
+				}
+
+				public World(long seed) {
+			+		this("seeded");
+				}
+
+			+	public World(String label) {
+			+		this.label = label;
+			+	}
+
+				public void rename() {
+			+		label = "renamed";
+				}
+
+				public void copy() {
+			+		new World("copied");
+				}
+
+				public String label() {
+			-		return null;
+			+		return label;
+				}
+
+				public World() {
+			+		stack = new java.util.ArrayDeque<>();
+				}
+
+				public World(int size) {
+			+		stack = new java.util.ArrayDeque<>(size);
+				}
+
+				public void push() {
+			+		stack.push("a");
+				}
+
+				public void pop() {
+			+		stack.pop();
+				}
+
+				public void writeOne() {
+			+		twice = "1";
+				}
+
+				public void writeTwo() {
+			+		twice = "2";
+				}
+
+				public String readTwice() {
+			-		return null;
+			+		return twice;
+				}
+
+			+	public String toString() {
+			+		return twice;
+			+	}
+
+				public void put() {
+			+		fill();
+				}
+
+			+	private void fill() {
+			+		deeper();
+			+	}
+
+			+	private void deeper() {
+			+		viaAdded = "v";
+			+	}
+
+				public String take() {
+			-		return null;
+			+		return look();
+				}
+
+			+	private String look() {
+			+		return viaAdded;
+			+	}
+
+				public void load() {
+			+		outside = "loaded";
+				}
+
+			+	public void set(String value) {
+			+		outside = value;
+			+	}
+
+				public String show() {
+			-		return null;
+			+		return outside;
+				}
+
+				public void useOne() {
+			+		lookup();
+				}
+
+				public void useTwo() {
+			+		lookup();
+				}
+
+			+	private String lookup() {
+			+		if (lazy == null) lazy = "l";
+			+		return lazy;
+			+	}
+
+				public void deepenOne() {
+			+		depth++;
+			+		depth--;
+				}
+
+				public void deepenTwo() {
+			+		depth++;
+			+		depth--;
+				}
+
+				public void capture() {
+			+		capturing = true;
+			+		change();
+			+		capturing = false;
+				}
+
+				public void change() {
+			+		if (capturing) return;
+				}
+			}
+			""";
+
+	private static final List<String> CHANGED = List.of(CONSTRUCTOR, OTHER_CONSTRUCTOR, "push()V", "pop()V", "writeOne()V", "writeTwo()V",
+			"readTwice()Ljava/lang/String;", "put()V", "take()Ljava/lang/String;", "load()V", "show()Ljava/lang/String;", "useOne()V", "useTwo()V",
+			"deepenOne()V", "deepenTwo()V", "capture()V", "change()V", DELEGATING, "copy()V", "rename()V",
+			"label()Ljava/lang/String;", "start()V", "holder()Ljava/lang/String;");
+	private static final List<String> ADDED = List.of("fill()V", "deeper()V", "look()Ljava/lang/String;", "set(Ljava/lang/String;)V",
+			"lookup()Ljava/lang/String;", ADDED_CONSTRUCTOR,
+			"<init>(ILjava/lang/String;)V");
+
+	private static Map<String, List<List<String>>> needs;
+
+	private static String side(char kept) {
+		return Arrays.stream(SOURCE.split("\n"))
+				.filter(line -> !line.startsWith("+") && !line.startsWith("-") || line.charAt(0) == kept)
+				.map(line -> line.startsWith("+") || line.startsWith("-") ? line.substring(1) : line)
+				.collect(Collectors.joining("\n"));
+	}
+
+	private static List<Listing.Method> listing() {
+		List<Listing.Method> methods = new ArrayList<>();
+		// The build calls a constructor required where it sets the value itself.
+		CHANGED.forEach(method -> methods.add(new Listing.Method(WORLD, method, Listing.Kind.CHANGED,
+				method.equals(CONSTRUCTOR) || method.equals(OTHER_CONSTRUCTOR))));
+		ADDED.forEach(method -> methods.add(new Listing.Method(WORLD, method, Listing.Kind.ADDED, false)));
+		methods.add(new Listing.Method(WORLD, "toString()Ljava/lang/String;", Listing.Kind.OVERRIDES, false));
+		return methods;
+	}
+
+	private static Map<String, List<List<String>>> needs(List<Listing.Method> methods) throws IOException {
+		Game game = new Game(Compiled.compile(Map.of(WORLD, side('-')), Map.of()), Compiled.compile(Map.of(WORLD, side('+')), Map.of()),
+				Map.of());
+		return HookSeams.of(game, new Listing(methods)).needs();
+	}
+
+	@BeforeAll
+	static void run() throws IOException {
+		needs = needs(listing());
+	}
+
+	/** The groups of a method of the world, by the methods' names. */
+	private static List<List<String>> groups(String method) {
+		List<List<String>> groups = needs.get(WORLD + "#" + method);
+		return groups == null ? null
+				: groups.stream().map(group -> group.stream().map(one -> one.substring(WORLD.length() + 1)).toList()).toList();
+	}
+
+	@Test
+	void whatIsPutOnAStackAndTakenOffRelyOnEachOtherAndOnWhatMakesIt() {
+		assertEquals(List.of(List.of(CONSTRUCTOR), List.of(OTHER_CONSTRUCTOR), List.of("push()V")), groups("pop()V"));
+		assertEquals(List.of(List.of(CONSTRUCTOR), List.of(OTHER_CONSTRUCTOR), List.of("pop()V")), groups("push()V"));
+	}
+
+	@Test
+	void oneOfAFieldsWritersIsEnoughAndAnOverrideReliesAsWell() {
+		assertEquals(List.of(List.of("writeOne()V", "writeTwo()V")), groups("readTwice()Ljava/lang/String;"));
+		assertEquals(List.of(List.of("writeOne()V", "writeTwo()V")), groups("toString()Ljava/lang/String;"));
+		assertNull(groups("writeOne()V"));
+	}
+
+	@Test
+	void whatAnAddedMethodTouchesCountsForTheHooksThatCallIt() {
+		assertEquals(List.of(List.of("look()Ljava/lang/String;"), List.of("put()V")), groups("take()Ljava/lang/String;"));
+		for (String added : ADDED) assertNull(groups(added), added);
+	}
+
+	@Test
+	void aPrivateHelperIsLoadedWithEachHookThatRunsItAlsoThroughAnother() {
+		assertEquals(List.of(List.of("deeper()V"), List.of("fill()V")), groups("put()V"));
+		assertEquals(List.of(List.of("lookup()Ljava/lang/String;")), groups("useTwo()V"));
+	}
+
+	/**
+	 * What the game's constructor makes lacks the value without it, so it is needed by itself, though the listing doesn't
+	 * say it is required where it only hands on to the added one.
+	 *
+	 * <p>Who makes an object with an added constructor gives that one its values: the objects made without it have them from
+	 * the game's own constructors.
+	 */
+	@Test
+	void makingAnObjectWithAnAddedConstructorIsNoWritingForOthers() {
+		assertEquals(List.of(List.of(DELEGATING), List.of("rename()V")), groups("label()Ljava/lang/String;"));
+	}
+
+	@Test
+	void whereNoConstructorSetsTheFieldWhoMakesTheObjectIsWhatItsReadersRelyOn() {
+		assertEquals(List.of(List.of("start()V")), groups("holder()Ljava/lang/String;"));
+	}
+
+	/** An added method that no hook calls is not a writer that keeps the others away. */
+	@Test
+	void aWriterThatNoHookCallsIsInNoGroup() {
+		assertEquals(List.of(List.of("load()V")), groups("show()Ljava/lang/String;"));
+	}
+
+	@Test
+	void aCacheOrACounterIsNothingToRelyOn() {
+		// Each only needs the helper it calls, not the other user of it.
+		assertEquals(List.of(List.of("lookup()Ljava/lang/String;")), groups("useOne()V"));
+		assertNull(groups("deepenOne()V"));
+		assertNull(groups("deepenTwo()V"));
+	}
+
+	@Test
+	void whoTurnsAFlagOnAlsoReliesOnWhoReadsIt() {
+		assertEquals(List.of(List.of("capture()V")), groups("change()V"));
+		assertEquals(List.of(List.of("change()V")), groups("capture()V"));
+	}
+
+	@Test
+	void noGroupHoldsItsOwnHookAndTheOrderOfTheListingDoesntMatter() throws IOException {
+		needs.forEach((hook, groups) -> groups.forEach(group -> assertEquals(false, group.contains(hook), hook)));
+		assertEquals(new ArrayList<>(needs.keySet()), needs.keySet().stream().sorted().toList());
+		List<Listing.Method> shuffled = listing();
+		Collections.reverse(shuffled);
+		assertEquals(needs, needs(shuffled));
+	}
+}

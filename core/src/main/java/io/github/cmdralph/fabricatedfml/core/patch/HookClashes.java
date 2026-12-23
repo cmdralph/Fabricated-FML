@@ -66,6 +66,8 @@ public final class HookClashes {
 		}
 	}
 
+	static final Comparator<Clash> ORDER = Comparator.comparing(Clash::type).thenComparing(Clash::method).thenComparing(Clash::mod);
+
 	private final GamePatches patches;
 	/** The game with all that isn't a hook. */
 	private final ClassBytesSource others;
@@ -85,7 +87,8 @@ public final class HookClashes {
 	/**
 	 * @param mods the mods with their mixins
 	 * @param game the game's classes before any change of ours
-	 * @return each method once for each mod that keeps it the game's, in a fixed order
+	 * @return each method once for each mod that keeps it the game's, and once each that stays for relying on one of those
+	 *         ({@link HookNeeds}), in a fixed order
 	 */
 	public static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
 		return find(mods, game, patches, client, MixinProbe.WORK);
@@ -97,16 +100,36 @@ public final class HookClashes {
 		ClassBytesSource others = patches.over(classes, (type, method) -> false).memoised();
 		try {
 			// Each mod is looked at for itself, and there may be many.
-			return mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
+			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
 				try {
 					return of(mod, others, patches, new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work), classes).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
-			}).sorted(Comparator.comparing(Clash::type).thenComparing(Clash::method).thenComparing(Clash::mod)).toList();
+			}).sorted(ORDER).toList();
+			return HookNeeds.extend(clashes, patches);
 		} catch (UncheckedIOException e) {
 			throw new IOException(e.getCause().getMessage(), e.getCause());
 		}
+	}
+
+	/**
+	 * What the platform adds to classes and a mod's mixin writes into them too, by class. Mixin refuses to load such a class for
+	 * a config that asks for {@code @Overwrite}, and puts the mod's in the place of the platform's for any other.
+	 */
+	static Map<String, Set<String>> brought(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
+		Map<String, Set<String>> brought = new TreeMap<>();
+		for (Installed mod : mods) {
+			if (mod.mixinConfigs().isEmpty()) continue;
+			MixinProbe probe = new MixinProbe(game, mod.mixinConfigs(), mod.files(), client, MixinProbe.WORK);
+			for (String type : probe.targets()) {
+				if (!patches.membered().contains(type)) continue;
+				Set<String> both = new TreeSet<>(probe.writes(type));
+				both.retainAll(patches.members(type));
+				if (!both.isEmpty()) brought.computeIfAbsent(type, key -> new TreeSet<>()).addAll(both);
+			}
+		}
+		return brought;
 	}
 
 	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes)

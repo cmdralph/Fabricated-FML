@@ -17,9 +17,9 @@ import org.objectweb.asm.tree.MethodNode;
 
 /**
  * Sorts the methods the build has recipes for into seams. A feature is loaded with its methods and what they need to
- * work; a method of several features loads with any of them, and brings no other feature along. A seam is the methods that
- * the same triggers load, with what those need, so that the file names each method about once. A method that must always be
- * there is in the seam without triggers and in no other.
+ * work, among it every hook that fills what one of them reads; a method of several features loads with any of them, and
+ * brings no other feature along. A seam is the methods that the same triggers load, with what those need, so that the file
+ * names each method about once. A method that must always be there is in the seam without triggers and in no other.
  */
 final class HookSeams {
 	static final String ALWAYS = "always";
@@ -35,8 +35,9 @@ final class HookSeams {
 	 * @param seams  sorted by id
 	 * @param silent the methods in which nothing tells what a mod would do about them, with what they use
 	 * @param totals counts for the build's log
+	 * @param needs  as {@link Needs#groups}
 	 */
-	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals) {
+	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals, Map<String, List<List<String>>> needs) {
 	}
 
 	private final Game game;
@@ -74,6 +75,8 @@ final class HookSeams {
 		Set<Listing.Method> owned = owned();
 		listing.methods().stream().filter(part -> part.kind() == Listing.Kind.ADDED && !owned.contains(part)).forEach(added::add);
 		Map<Listing.Method, Set<Listing.Method>> all = needs.all();
+		Map<String, List<List<String>>> groups = needs.groups(owned);
+		Map<Listing.Method, Set<Listing.Method>> together = needs.together(all, groups);
 
 		Map<String, Set<String>> triggers = new TreeMap<>();
 		Map<String, Set<Listing.Method>> members = new TreeMap<>();
@@ -87,25 +90,27 @@ final class HookSeams {
 		Set<Listing.Method> kept = new TreeSet<>(flagged);
 		kept.addAll(lone);
 		listing.methods().stream().filter(Listing.Method::required).forEach(kept::add);
-		always.addAll(closure(kept, all));
+		// The hooks an added method calls are loaded too, so what they rely on has to be.
+		always.stream().filter(part -> part.kind() != Listing.Kind.ADDED).forEach(kept::add);
+		always.addAll(closure(kept, together));
 
-		List<Seam> seams = seams(all, always, triggers, members);
+		List<Seam> seams = seams(together, always, triggers, members);
 		if (!always.isEmpty()) seams.add(new Seam(ALWAYS, Set.of(), byClass(always)));
 		seams.sort((a, b) -> a.id().compareTo(b.id()));
-		return new Result(seams, silent, totals(seams, always, lone, owned));
+		return new Result(seams, silent, totals(seams, always, lone, owned), groups);
 	}
 
 	/**
 	 * The seams of the features: methods by the triggers of every feature they are of, each with what they need, since a
 	 * mixin into a class loads only the seams that list it.
 	 */
-	private static List<Seam> seams(Map<Listing.Method, Set<Listing.Method>> all, Set<Listing.Method> always,
+	private static List<Seam> seams(Map<Listing.Method, Set<Listing.Method>> together, Set<Listing.Method> always,
 			Map<String, Set<String>> triggers, Map<String, Set<Listing.Method>> members) {
 		Map<Listing.Method, Set<String>> loadedBy = new TreeMap<>();
 		Map<Listing.Method, Set<String>> features = new TreeMap<>();
 		Map<String, Integer> sizes = new TreeMap<>();
 		members.forEach((family, seeds) -> {
-			Set<Listing.Method> methods = closure(seeds, all);
+			Set<Listing.Method> methods = closure(seeds, together);
 			methods.removeAll(always);
 			sizes.put(family, methods.size());
 			for (Listing.Method method : methods) {
@@ -123,7 +128,7 @@ final class HookSeams {
 		List<Seam> seams = new ArrayList<>();
 		Map<String, Integer> named = new TreeMap<>();
 		alike.forEach((key, group) -> {
-			Set<Listing.Method> methods = closure(group, all);
+			Set<Listing.Method> methods = closure(group, together);
 			methods.removeAll(always);
 			// Named after the narrowest feature they are all of, or else of one of them.
 			String family = features.get(group.iterator().next()).stream()

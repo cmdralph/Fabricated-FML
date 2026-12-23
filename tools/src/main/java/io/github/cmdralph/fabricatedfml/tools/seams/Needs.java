@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools.seams;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -11,6 +12,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.objectweb.asm.Opcodes;
@@ -200,6 +203,120 @@ final class Needs {
 			}
 		});
 		return all;
+	}
+
+	/**
+	 * What has to be loaded with each listed method: what {@link #all} says, and every hook of each group it relies on, as
+	 * which of them runs isn't known. Unlike {@link #all}, that follows what an added method writes back to the hooks that
+	 * call it, which without it give an added field no value.
+	 *
+	 * @param groups as {@link #groups} gives them
+	 */
+	Map<Listing.Method, Set<Listing.Method>> together(Map<Listing.Method, Set<Listing.Method>> all, Map<String, List<List<String>>> groups) {
+		Map<Listing.Method, Set<Listing.Method>> together = new TreeMap<>();
+		all.forEach((part, some) -> together.put(part, new TreeSet<>(some)));
+		groups.forEach((hook, some) -> {
+			Set<Listing.Method> with = together.computeIfAbsent(listed.get(hook), key -> new TreeSet<>());
+			some.forEach(group -> group.forEach(member -> with.add(listed.get(member))));
+		});
+		return together;
+	}
+
+	/**
+	 * What each hook relies on, for when one is left out of a launch or loaded by itself: groups of methods, of each of which
+	 * one has to be there. A method the platform adds that isn't always there, as only listed ones call it, is a group of its
+	 * own for each hook that runs it. The other groups are for state, of hooks only. Who reads a field needs one of those that write it, but each writer that is required or a
+	 * constructor of the field's class by itself, as what it makes would lack the value; who turns a flag on for a while
+	 * also needs one of those that read it. Only a hook can be left out: what an added method reads and writes counts for
+	 * the hooks that call it, and for no one else.
+	 *
+	 * @param owned the added methods that are only loaded with what calls them
+	 * @return by hook, as {@code class#name(args)ret}, its groups; all sorted
+	 */
+	Map<String, List<List<String>>> groups(Set<Listing.Method> owned) {
+		Map<Listing.Method, Set<Listing.Method>> runBy = runBy();
+		Map<String, Set<List<String>>> groups = new TreeMap<>();
+		owned.forEach(part -> runBy.getOrDefault(part, Set.of()).forEach(hook -> rely(groups, hook, List.of(part))));
+		states.forEach((field, state) -> {
+			if (isCounter(field, state)) return;
+			Map<Listing.Method, Set<String>> readers = byHook(state.reads, runBy, (access, hook) -> true);
+			boolean isStatic = (game.field(field.owner(), field.name(), field.desc()).access & Opcodes.ACC_STATIC) != 0;
+			Predicate<Listing.Method> constructor = method -> !isStatic && method.owner().equals(field.owner())
+					&& method.method().startsWith("<init>");
+			// Where a constructor of the class sets the field, what is made without a hook that makes such objects has its
+			// value from there. Where none does, that hook is the only one to set it.
+			BiPredicate<Access, Listing.Method> notOfAMadeObject = (access, hook) -> !isOfAMadeObject(field, access.part(), hook);
+			boolean filled = byHook(state.writes, runBy, notOfAMadeObject).keySet().stream().anyMatch(constructor);
+			BiPredicate<Access, Listing.Method> forOthers = filled ? notOfAMadeObject : (access, hook) -> true;
+			Map<Listing.Method, Set<String>> writers = byHook(state.writes, runBy, forOthers);
+			Map<Listing.Method, Set<String>> togglers = byHook(state.writes.stream().filter(Access::toggles).toList(), runBy, forOthers);
+			// Who gives the value to what it makes: an object made by one of these would lack it. Not all the build requires
+			// are among them: a constructor of the game's may only hand on to an added one.
+			Predicate<Listing.Method> fills = writer -> writer.required() || constructor.test(writer);
+			readers.forEach((reader, through) -> {
+				List<Listing.Method> others = others(writers, reader, through);
+				others.stream().filter(fills).forEach(writer -> rely(groups, reader, List.of(writer)));
+				rely(groups, reader, others.stream().filter(fills.negate()).toList());
+			});
+			togglers.forEach((toggler, through) -> rely(groups, toggler, others(readers, toggler, through)));
+		});
+		Map<String, List<List<String>>> sorted = new TreeMap<>();
+		groups.forEach((hook, some) -> sorted.put(hook, some.stream().sorted(Comparator.comparing(group -> String.join(" ", group))).toList()));
+		return sorted;
+	}
+
+	/** By listed method, the hooks that run it: a hook itself, and those that call an added method, also through others. */
+	private Map<Listing.Method, Set<Listing.Method>> runBy() {
+		Map<Listing.Method, Set<Listing.Method>> runBy = new HashMap<>();
+		for (Listing.Method hook : listed.values()) {
+			if (hook.kind() == Listing.Kind.ADDED) continue;
+			Deque<Listing.Method> queue = new ArrayDeque<>(List.of(hook));
+			while (!queue.isEmpty()) {
+				Listing.Method part = queue.poll();
+				if (!runBy.computeIfAbsent(part, key -> new TreeSet<>()).add(hook)) continue;
+				calls.getOrDefault(part, Set.of()).stream().filter(called -> called.kind() == Listing.Kind.ADDED).forEach(queue::add);
+			}
+		}
+		return runBy;
+	}
+
+	/**
+	 * Whether an added constructor's write is to an object a hook makes with it, not one of its own class that hands on to
+	 * it. The objects made without that hook have their values from the game's constructors.
+	 */
+	private static boolean isOfAMadeObject(Field field, Listing.Method part, Listing.Method hook) {
+		return part.kind() == Listing.Kind.ADDED && part.method().startsWith("<init>") && part.owner().equals(field.owner())
+				&& !(hook.method().startsWith("<init>") && hook.owner().equals(part.owner()));
+	}
+
+	/**
+	 * By hook, the methods through which it gets at the field.
+	 *
+	 * @param counts whether an access counts for a hook that runs it
+	 */
+	private static Map<Listing.Method, Set<String>> byHook(List<Access> accesses, Map<Listing.Method, Set<Listing.Method>> runBy,
+			BiPredicate<Access, Listing.Method> counts) {
+		Map<Listing.Method, Set<String>> byHook = new TreeMap<>();
+		for (Access access : accesses) {
+			for (Listing.Method hook : runBy.getOrDefault(access.part(), Set.of())) {
+				if (counts.test(access, hook)) byHook.computeIfAbsent(hook, key -> new HashSet<>()).add(access.through());
+			}
+		}
+		return byHook;
+	}
+
+	/** The other hooks that don't get at the field through the one method this one does, which would serve each by itself. */
+	private static List<Listing.Method> others(Map<Listing.Method, Set<String>> hooks, Listing.Method hook, Set<String> through) {
+		return hooks.entrySet().stream()
+				.filter(other -> !other.getKey().equals(hook))
+				.filter(other -> through.size() != 1 || !other.getValue().equals(through))
+				.map(Map.Entry::getKey)
+				.toList();
+	}
+
+	private static void rely(Map<String, Set<List<String>>> groups, Listing.Method hook, List<Listing.Method> group) {
+		if (group.isEmpty()) return;
+		groups.computeIfAbsent(hook.at(), key -> new HashSet<>()).add(group.stream().map(Listing.Method::at).toList());
 	}
 
 	/**

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
@@ -22,8 +23,9 @@ import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
  *
  * @param additions as {@link InstalledMods#additions}
  * @param clashes   as {@link HookClashes#find}
+ * @param brought   as {@link GamePatches#without} takes it
  */
-public record FabricEffects(Map<String, List<String>> additions, List<HookClashes.Clash> clashes) {
+public record FabricEffects(Map<String, List<String>> additions, List<HookClashes.Clash> clashes, Map<String, Set<String>> brought) {
 	/** Throws where something that was read could not be, so that what follows from it isn't kept. */
 	@FunctionalInterface
 	public interface Reads {
@@ -44,13 +46,17 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 			GamePatches patches, boolean client, Reads reads) throws IOException {
 		TranslationCache.Entry known = name == null ? null : cache.lookup(name).orElse(null);
 		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> additions
-				&& known.metadata().get("clashes") instanceof List<?> clashes) {
-			return new FabricEffects(additions(additions), clashes(clashes));
+				&& known.metadata().get("clashes") instanceof List<?> clashes && known.metadata().get("brought") instanceof Map<?, ?> brought) {
+			Map<String, Set<String>> left = new TreeMap<>();
+			additions(brought).forEach((type, methods) -> left.put(type, new TreeSet<>(methods)));
+			return new FabricEffects(additions(additions), clashes(clashes), left);
 		}
 		WatchedSource classes = new WatchedSource(game);
 		WatchedSource rest = new WatchedSource(others);
-		List<HookClashes.Clash> clashes = HookClashes.find(mods, classes, patches, client);
-		ClassBytesSource patched = patches.over(classes, HookClashes.kept(clashes));
+		Map<String, Set<String>> brought = HookClashes.brought(mods, classes, patches, client);
+		GamePatches ours = patches.without(brought);
+		List<HookClashes.Clash> clashes = HookClashes.find(mods, classes, ours, client);
+		ClassBytesSource patched = ours.over(classes, HookClashes.kept(clashes));
 		Map<String, List<String>> additions = InstalledMods.additions(mods, new ClassIndex(patched.or(rest)), client);
 		classes.check();
 		rest.check();
@@ -60,9 +66,12 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 			metadata.put("additions", new TreeMap<>(additions));
 			metadata.put("clashes", clashes.stream()
 					.map(clash -> List.of(clash.type(), clash.method(), clash.mod(), clash.mixin(), clash.reason())).toList());
+			Map<String, Object> left = new TreeMap<>();
+			brought.forEach((type, methods) -> left.put(type, List.copyOf(methods)));
+			metadata.put("brought", left);
 			cache.store(name, Map.of(), metadata);
 		}
-		return new FabricEffects(additions, clashes);
+		return new FabricEffects(additions, clashes, brought);
 	}
 
 	private static Map<String, List<String>> additions(Map<?, ?> json) {

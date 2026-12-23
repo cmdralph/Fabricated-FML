@@ -16,48 +16,48 @@ drawn	*	client	* !reference-client !testmod-reference-client !guard-client	shot	
 no-crash	*	*	*	crash	!.	no crash report was written
 no-exception	*	*	*	out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard
 self-test	*	server	self-test	out	this line is never logged, so the run has to fail	a failing check fails the run
-ffml-registry-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS registry SERVER\b	the block and the items are in the registries under their ids, filled in the game's order (server)
-ffml-mixin-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS mixin SERVER\b	the mixin ran and read its shadowed field, and its plugin found the config folder (server)
-ffml-access-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS access SERVER\b	the access transformer opened a private field and method (server)
-ffml-event-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS event SERVER\b	EntityJoinLevelEvent came for the item of the mod (server)
-ffml-friction-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS friction SERVER\b	Minecraft asked the block for its friction (server)
-ffml-slide-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS slide SERVER\b	the friction changed how far an item slid (server)
-ffml-added-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS added SERVER\b	members NeoForge adds to the game's classes give what they should (server)
-ffml-members-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS members SERVER\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (server)
-ffml-enums-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS enums SERVER\b	the constants a mod adds to the game's enums are there and do what the game's own do, a raid wave among them (server)
-ffml-builders-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS builders SERVER\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (server)
-ffml-tags-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS tags SERVER\b	a tag file takes entries out of the tag again
-ffml-loot-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS loot SERVER\b	loot tables are read as NeoForge reads them: conditions, their ids, and the event that can drop one (server)
-ffml-push-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
-ffml-underfoot-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
-ffml-standalone-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
-ffml-section-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
-ffml-tint-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
-ffml-registry-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
-ffml-mixin-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
-ffml-access-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
-ffml-event-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
-ffml-friction-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
-ffml-added-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS added CLIENT\b	members NeoForge adds to the game's classes give what they should (client)
-ffml-members-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS members CLIENT\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (client)
-ffml-enums-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS enums CLIENT\b	the constants a mod adds to the game's enums are there and do what the game's own do (client)
-ffml-builders-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS builders CLIENT\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (client)
-ffml-tags-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS tags CLIENT\b	a tag file takes entries out of the tag again (client)
-ffml-keys-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS keys CLIENT\b	key mappings of the mod are pressed by context and modifier, and the modifier is saved
-ffml-pixel-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method NeoForge adds reads what the game keeps private
-ffml-payload-server	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (server)
-ffml-channel-server	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes
-ffml-config-server	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (server)
-ffml-large-server	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (server)
-ffml-payload-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload CLIENT\b	the reply to the ping arrives, and its work runs on the client thread (client)
-ffml-channel-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel CLIENT\b	the client knows which payloads the server takes
-ffml-config-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS config CLIENT\b	a payload sent in a configuration task arrives (client)
-ffml-large-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS large CLIENT\b	a payload of 10 MB arrives whole (client)
-ffml-bundle-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS bundle CLIENT\b	two payloads sent together arrive in order
-ffml-menu-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS menu CLIENT\b	a menu gets the data its mod sends with it, both ways of opening it
-ffml-spawn-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS spawn CLIENT\b	an entity gets the data its mod sends with its spawn
-ffml-attachment-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
-ffml-no-fail	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
+ffml-registry-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS registry SERVER\b	the block and the items are in the registries under their ids, filled in the game's order (server)
+ffml-mixin-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS mixin SERVER\b	the mixin ran and read its shadowed field, and its plugin found the config folder (server)
+ffml-access-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS access SERVER\b	the access transformer opened a private field and method (server)
+ffml-event-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS event SERVER\b	EntityJoinLevelEvent came for the item of the mod (server)
+ffml-friction-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS friction SERVER\b	Minecraft asked the block for its friction (server)
+ffml-slide-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS slide SERVER\b	the friction changed how far an item slid (server)
+ffml-added-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS added SERVER\b	members NeoForge adds to the game's classes give what they should (server)
+ffml-members-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS members SERVER\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (server)
+ffml-enums-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS enums SERVER\b	the constants a mod adds to the game's enums are there and do what the game's own do, a raid wave among them (server)
+ffml-builders-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS builders SERVER\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (server)
+ffml-tags-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS tags SERVER\b	a tag file takes entries out of the tag again
+ffml-loot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS loot SERVER\b	loot tables are read as NeoForge reads them: conditions, their ids, and the event that can drop one (server)
+ffml-push-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
+ffml-underfoot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
+ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
+ffml-section-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
+ffml-tint-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
+ffml-registry-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
+ffml-mixin-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
+ffml-access-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
+ffml-event-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
+ffml-friction-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
+ffml-added-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS added CLIENT\b	members NeoForge adds to the game's classes give what they should (client)
+ffml-members-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS members CLIENT\b	a mixin shadows a field and a method NeoForge adds to the game's entity and injects into another (client)
+ffml-enums-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS enums CLIENT\b	the constants a mod adds to the game's enums are there and do what the game's own do (client)
+ffml-builders-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS builders CLIENT\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (client)
+ffml-tags-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS tags CLIENT\b	a tag file takes entries out of the tag again (client)
+ffml-keys-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS keys CLIENT\b	key mappings of the mod are pressed by context and modifier, and the modifier is saved
+ffml-pixel-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method NeoForge adds reads what the game keeps private
+ffml-payload-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (server)
+ffml-channel-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes
+ffml-config-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (server)
+ffml-large-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (server)
+ffml-payload-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload CLIENT\b	the reply to the ping arrives, and its work runs on the client thread (client)
+ffml-channel-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel CLIENT\b	the client knows which payloads the server takes
+ffml-config-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS config CLIENT\b	a payload sent in a configuration task arrives (client)
+ffml-large-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS large CLIENT\b	a payload of 10 MB arrives whole (client)
+ffml-bundle-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS bundle CLIENT\b	two payloads sent together arrive in order
+ffml-menu-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS menu CLIENT\b	a menu gets the data its mod sends with it, both ways of opening it
+ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS spawn CLIENT\b	an entity gets the data its mod sends with its spawn
+ffml-attachment-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
+ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
 ffml-again-server	*	*	testmod	out#2	#14 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-joined	*	client	testmod-client	out#2	#18 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too

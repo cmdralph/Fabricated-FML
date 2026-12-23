@@ -81,6 +81,14 @@ public final class Additions {
 		return (method.access & Opcodes.ACC_FINAL) == 0 && Annotations.mixin(method, "Overwrite") != null;
 	}
 
+	/** Whether the target gets the method under its name, whatever it has of that name; Mixin gives a private unique one another. */
+	static boolean isWritten(MethodNode method) {
+		boolean isAbstract = (method.access & Opcodes.ACC_ABSTRACT) != 0 && !MixinClass.isAccessor(method);
+		boolean isRenamed = (method.access & Opcodes.ACC_PRIVATE) != 0 && Annotations.mixin(method, "Unique") != null;
+		return isAdded(method) && !isAbstract && !isRenamed && (method.access & Opcodes.ACC_SYNTHETIC) == 0
+				&& Annotations.mixin(method, "Intrinsic") == null;
+	}
+
 	/** Whether the target gets the method as it is. */
 	static boolean isAdded(MethodNode method) {
 		return !isCompilers(method.access) && !method.name.startsWith("<") && InjectorType.annotation(method) == null
