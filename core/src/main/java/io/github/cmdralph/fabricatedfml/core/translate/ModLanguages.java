@@ -337,7 +337,7 @@ final class ModLanguages {
 	private static Map<String, Discovery.Language> newest(List<Discovery.Language> offered, VersionMemory memory) {
 		Map<String, Discovery.Language> newest = new TreeMap<>();
 		for (Discovery.Language one : offered) {
-			newest.merge(one.name(), one, (first, other) -> memory.isNewer(other.version(), first.version()) ? other : first);
+			newest.merge(one.name(), one, (first, other) -> memory.of(one.name()).isNewer(other.version(), first.version()) ? other : first);
 		}
 		return newest;
 	}
