@@ -57,12 +57,21 @@ A jar may bring a language loader of its own, as Kotlin for Forge does: a librar
 neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks nowhere else, so neither does Fabricated-FML.
 - `ModLanguages` reads each one's name from its class and its version from the class or the manifest, without running it. A jar
   where that can't be done is refused. Of each name the newest is taken, where FML takes whichever it happens to read last, and
-  the platform's own are not replaced. The resolver checks `modLoader` and `loaderVersion` against these.
-- The language's jar, and what its jar in `mods/` bundles, are on the class path whichever mods load.
-- Before it goes a jar of the classes that call module layers, redirected as the runtime library's are (`LanguageOverlay`, the
-  `redirects` in `platform.json`).
+  the platform's own are not replaced. A jar of which one language is replaced is not used for its others either, as its older
+  class might be the one that runs. The resolver checks `modLoader` and `loaderVersion` against these.
+- Before mods are settled, each language class is linked against all it will run with (`LanguageCheck`). One that can't be
+  loaded, or is no `IModLanguageLoader`, is left out with a reason, so that only mods written in it are.
+- Which languages there are depends on the mods that load, and is settled with them: what a mod bundles goes with it, so a
+  mod that is turned off or left out has no say in a language's or a library's version. What a jar that is no mod bundles is
+  always there.
+- Before the language's jar goes a jar of the classes that call module layers, redirected as the runtime library's are
+  (`LanguageOverlay`, the `redirects` in `platform.json`). The redirects name methods of the JDK only, and apply to every
+  language.
 - Its packages get the version in its manifest, which Knot leaves out.
-- FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists.
+- FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists. It catches
+  nothing a jar's loader throws, so its calls of `loadMod` and `validate` go through ours, and a loader that can't be made, or
+  isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the world guard counts as
+  missing.
 
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added
@@ -87,7 +96,9 @@ When a broken mod is found, the rest is translated again without it (`Settling`)
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.
 - `SafeArchive` and `Discovery` limit what a jar and all it bundles may unpack to, list and describe. `ClassLimits` refuses a class
-  file whose names or lengths no real one has, before it is parsed.
+  file whose names or lengths no real one has, before it is parsed. Telling mod languages apart reads classes for their names,
+  and no more than 16 MB of them and 64 languages for one jar in `mods/`.
+- Looking into a jar and checking its mod languages run behind the same `Fence` as the checks of mods.
 - `Fence` runs all work on a jar in the mods folder within 15 seconds of processor time and 64 MB of results, which the members of its
   classes count into. The slowest real mod takes about one second, three on a busy computer, and the largest gives 13 MB. When memory
   runs out, the checks that are left run again one by one, and the jar that fills it alone is refused.
