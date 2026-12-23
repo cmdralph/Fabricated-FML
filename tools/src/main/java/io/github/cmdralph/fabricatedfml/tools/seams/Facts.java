@@ -28,12 +28,17 @@ final class Facts {
 	private static final String MOD_BUS_EVENT = "net/neoforged/fml/event/IModBusEvent";
 	/** References to something else, which mods name for whatever they hold. */
 	private static final List<String> HOLDERS = List.of("net/minecraft/core/Holder", "java/util/function/Supplier");
+	/** What the type of a configuration's specification, and of each value in it, starts with. */
+	private static final String CONFIG_SPEC = "Lnet/neoforged/neoforge/common/ModConfigSpec";
 	private static final Pattern CLASS_IN_SIGNATURE = Pattern.compile("L([^;<>:.]+)");
 
 	private final Game game;
 	private final Names names;
 	private final Map<Ref, List<Trigger>> known = new HashMap<>();
 	private final Map<String, List<String>> registrations = new HashMap<>();
+	private final Map<String, Boolean> configs = new HashMap<>();
+	/** The static fields filled by events' code; made when first asked. */
+	private Map<String, Set<String>> filled;
 
 	Facts(Game game, Names names) {
 		this.game = game;
@@ -71,7 +76,11 @@ final class Facts {
 	}
 
 	private void method(Ref ref, String declarer, List<Trigger> triggers) {
-		if (ref.isConstructor() || ref.opcode() == Opcodes.INVOKESTATIC) return;
+		if (ref.isConstructor()) return;
+		if (ref.opcode() == Opcodes.INVOKESTATIC) {
+			managed(declarer, triggers);
+			return;
+		}
 		String extension = extensionDeclaring(declarer, ref.name() + ref.desc());
 		if (extension != null) {
 			if (overridable(extension, ref)) triggers.add(override(Trigger.Type.EXTENSION, extension, ref, extensionFamily(extension, ref)));
@@ -154,8 +163,17 @@ final class Facts {
 		} else if (declarer.startsWith(API)) {
 			registry(declarer, ref, triggers);
 			FieldNode field = game.field(declarer, ref.name(), ref.desc());
-			if (field != null && isPublicApi(field, declarer)) constant(declarer, field, triggers);
+			// The platform's own settings, and the values they hold, are no mod's need.
+			if (field != null && isPublicApi(field, declarer) && !isConfig(declarer)) constant(declarer, field, triggers);
 		}
+	}
+
+	/** Whether a class keeps settings: it holds a configuration specification or values of one. */
+	boolean isConfig(String declarer) {
+		return configs.computeIfAbsent(declarer, name -> {
+			ClassNode node = game.node(name);
+			return node != null && node.fields.stream().anyMatch(field -> field.desc.startsWith(CONFIG_SPEC));
+		});
 	}
 
 	private boolean isPublicApi(FieldNode field, String declarer) {
@@ -189,11 +207,86 @@ final class Facts {
 		return held;
 	}
 
-	/** What a class keeps in a collection of its own comes from the registration events it posts. */
+	/**
+	 * What a class keeps in a collection of its own comes from the registration events it posts; what it keeps in any field
+	 * also from the events made where the field is set, and from those whose own code fills it.
+	 */
 	private void registry(String declarer, Ref ref, List<Trigger> triggers) {
-		if (!isCollection(ref.desc())) return;
-		for (String event : registrations.computeIfAbsent(declarer, this::posted)) {
-			triggers.add(Trigger.of(Trigger.Type.REGISTRATION, event, event(event).family()));
+		Set<String> events = new TreeSet<>(filledBy().getOrDefault(declarer + "." + ref.name() + ":" + ref.desc(), Set.of()));
+		events.addAll(setting(declarer, ref));
+		if (isCollection(ref.desc())) events.addAll(registrations.computeIfAbsent(declarer, this::posted));
+		for (String event : events) triggers.add(Trigger.of(Trigger.Type.REGISTRATION, event, event(event).family()));
+		if (isCollection(ref.desc()) && isPublic(declarer)) registering(declarer, ref, triggers);
+	}
+
+	/** A class that posts one registration event is the manager of what it registers: a call to it asks what mods put in. */
+	private void managed(String declarer, List<Trigger> triggers) {
+		if (!declarer.startsWith(API) || isEvent(declarer)) return;
+		List<String> events = registrations.computeIfAbsent(declarer, this::posted);
+		if (events.size() == 1) {
+			triggers.add(Trigger.of(Trigger.Type.REGISTRATION, events.getFirst(), event(events.getFirst()).family()));
+		}
+	}
+
+	/** The events made by the methods of a class that set or fill a field. */
+	private Set<String> setting(String declarer, Ref ref) {
+		Set<String> events = new TreeSet<>();
+		for (MethodNode method : game.node(declarer).methods) {
+			Set<String> made = new TreeSet<>();
+			boolean sets = false;
+			for (AbstractInsnNode insn : method.instructions) {
+				if (insn instanceof TypeInsnNode created && created.getOpcode() == Opcodes.NEW && isEvent(created.desc)) {
+					made.add(created.desc);
+				} else if (insn instanceof FieldInsnNode put && put.getOpcode() == Opcodes.PUTSTATIC && put.owner.equals(declarer)
+						&& put.name.equals(ref.name()) && !method.name.equals("<clinit>")) {
+					sets = true;
+				}
+			}
+			if (!made.isEmpty() && (sets || changes(declarer, method, declarer, ref))) events.addAll(made);
+		}
+		return events;
+	}
+
+	private boolean changes(String owner, MethodNode method, String declarer, Ref ref) {
+		return Mutations.of(owner, method, game::isMutable, this::isEvent).contains(declarer + "." + ref.name() + ":" + ref.desc());
+	}
+
+	/** The static fields that the code of an event, or what it calls, fills, each with the events. */
+	private Map<String, Set<String>> filledBy() {
+		if (filled != null) return filled;
+		filled = new HashMap<>();
+		for (String type : game.platformClasses()) {
+			if (!isEvent(type)) continue;
+			ClassNode node = game.node(type);
+			for (MethodNode method : node.methods) {
+				fill(type, type, method);
+				for (Ref call : Refs.of(node, method, game::addedAnonymous)) {
+					String declarer = call.isMethod() && call.owner().startsWith(Game.PLATFORM) ? game.declarer(call) : null;
+					if (declarer == null || declarer.startsWith(BUS) || isEvent(declarer)) continue;
+					MethodNode called = game.method(declarer, call.name(), call.desc());
+					if (called != null) fill(type, declarer, called);
+				}
+			}
+		}
+		return filled;
+	}
+
+	private void fill(String event, String owner, MethodNode method) {
+		for (String field : Mutations.of(owner, method, game::isMutable, one -> false)) {
+			filled.computeIfAbsent(field, key -> new TreeSet<>()).add(event);
+		}
+	}
+
+	/** A public method that changes the collection is how a mod puts its own there, without an event. */
+	private void registering(String declarer, Ref ref, List<Trigger> triggers) {
+		ClassNode node = game.node(declarer);
+		for (MethodNode method : node.methods) {
+			if ((method.access & Opcodes.ACC_PUBLIC) == 0 || (method.access & Opcodes.ACC_SYNTHETIC) != 0 || method.name.startsWith("<")) {
+				continue;
+			}
+			if (changes(declarer, method, declarer, ref)) {
+				triggers.add(Trigger.of(Trigger.Type.MEMBER, declarer + "." + method.name + method.desc, names.api(declarer, null)));
+			}
 		}
 	}
 
@@ -225,12 +318,18 @@ final class Facts {
 		return held.isEmpty() ? "member:" + names.readable(declarer) + "." + ref.name() : names.api(held.iterator().next(), null);
 	}
 
-	/** A field the patches add to a game class: a mod reaches it through the methods added with it. */
+	/** A field the patches add to a game class: a mod reaches it directly, or through the methods added with it. */
 	private void state(String declarer, Ref ref, List<Trigger> triggers) {
 		ClassNode node = game.node(declarer);
 		String family = stateFamily(declarer, ref);
+		int visible = Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED;
+		FieldNode field = game.field(declarer, ref.name(), ref.desc());
+		// A vanilla field the patches only retyped or widened isn't one a mod has to name for a hook.
+		if (field != null && (field.access & visible) != 0 && game.isAdded(ref)) {
+			triggers.add(Trigger.of(Trigger.Type.STATE, declarer + "." + field.name, family));
+		}
 		for (MethodNode method : node.methods) {
-			if ((method.access & Opcodes.ACC_PUBLIC) == 0 || (method.access & Opcodes.ACC_SYNTHETIC) != 0 || method.name.startsWith("<")
+			if ((method.access & visible) == 0 || (method.access & Opcodes.ACC_SYNTHETIC) != 0 || method.name.startsWith("<")
 					|| game.vanillaHasMethod(declarer, method.name + method.desc)) {
 				continue;
 			}
@@ -253,7 +352,7 @@ final class Facts {
 		return HOLDERS.stream().anyMatch(holder -> game.isBelow(type, holder));
 	}
 
-	private boolean isPublic(String type) {
+	boolean isPublic(String type) {
 		ClassIndex.ClassInfo info = game.after.get(type);
 		return info != null && (info.access() & Opcodes.ACC_PUBLIC) != 0 && !type.contains("/internal/");
 	}

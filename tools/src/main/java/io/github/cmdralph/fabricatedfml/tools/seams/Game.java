@@ -38,6 +38,8 @@ final class Game {
 	private final Map<String, ClassNode> nodes = new HashMap<>();
 	/** The platform's extension interfaces the patches put on vanilla classes, and those classes. */
 	private final Map<String, Set<String>> extensions = new TreeMap<>();
+	/** The game classes with an added method, by its {@code name(args)ret}; filled when first asked. */
+	private Map<String, Set<String>> overriding;
 
 	Game(Map<String, byte[]> vanilla, Map<String, byte[]> patched, Map<String, byte[]> platform) {
 		this.vanilla = vanilla;
@@ -175,6 +177,40 @@ final class Game {
 		if (!seen.add(type)) return false;
 		List<String> supertypes = after.supertypes(type);
 		return supertypes != null && supertypes.stream().anyMatch(one -> isBelow(one, above, seen));
+	}
+
+	/** Whether an object of the class can be changed by calling it: a collection, or a holder of one value. */
+	boolean isMutable(String type) {
+		return type.startsWith("it/unimi/dsi/fastutil/") || type.startsWith("com/google/common/collect/")
+				|| type.startsWith("java/util/concurrent/atomic/") || isBelow(type, "java/util/Collection")
+				|| isBelow(type, "java/util/Map") || isBelow(type, "java/lang/ThreadLocal");
+	}
+
+	/**
+	 * The game classes that have their own of a method the patches add, below one of those an interface is put on: a mod's
+	 * subclass of one behaves as it does.
+	 */
+	Set<String> overriders(String method, List<String> targets) {
+		if (overriding == null) {
+			overriding = new HashMap<>();
+			for (String path : patched.keySet()) {
+				if (!path.endsWith(".class")) continue;
+				String name = path.substring(0, path.length() - 6);
+				ClassIndex.ClassInfo info = after.get(name);
+				if (info == null || NestedClasses.isNumbered(name)) continue;
+				info.methods().forEach((signature, access) -> {
+					if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_SYNTHETIC | Opcodes.ACC_ABSTRACT)) == 0
+							&& !signature.startsWith("<") && !vanillaHasMethod(name, signature)) {
+						overriding.computeIfAbsent(signature, key -> new TreeSet<>()).add(name);
+					}
+				});
+			}
+		}
+		Set<String> below = new TreeSet<>();
+		for (String type : overriding.getOrDefault(method, Set.of())) {
+			if (!targets.contains(type) && targets.stream().anyMatch(target -> isBelow(type, target))) below.add(type);
+		}
+		return below;
 	}
 
 	/** The vanilla classes the patches put an extension interface on; empty for any other class. */

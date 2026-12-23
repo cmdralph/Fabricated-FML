@@ -1,0 +1,80 @@
+package io.github.cmdralph.fabricatedfml.tools.seams;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.tools.Jars;
+import io.github.cmdralph.fabricatedfml.tools.Options;
+
+/** Writes {@code hooks.json}: which of the generated hooks load together, and what in a mod makes them load. */
+public final class HookseamsCommand {
+	private HookseamsCommand() {
+	}
+
+	/**
+	 * @param options {@code vanilla}, {@code patched} and {@code platform} jars; {@code listing}, the build's list of the
+	 *                hooked methods; {@code out}; to measure instead of only build, {@code mods}, the jars measured,
+	 *                {@code report}, the page written, and {@code config}, our platform.json, for what they can't use
+	 */
+	public static void run(Options options) throws IOException {
+		if (options.has("mods") != options.has("report")) throw new IllegalArgumentException("--mods and --report go together");
+		Listing listing = listing(options.path("listing"));
+		Game game = new Game(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("patched"))),
+				Jars.read(options.paths("platform")));
+		HookSeams.Result result = HookSeams.of(game, listing);
+		String file = HooksFile.write(result.seams());
+		write(options.path("out"), file);
+		System.out.println("Hook seams: " + result.totals() + ", " + file.getBytes(StandardCharsets.UTF_8).length + " bytes");
+		if (options.has("mods")) measure(game, result, options);
+	}
+
+	static Listing listing(Path file) throws IOException {
+		try {
+			return Listing.parse(Files.readString(file));
+		} catch (JsonException e) {
+			throw new IOException(file + " is broken: " + e.getMessage(), e);
+		}
+	}
+
+	private static void measure(Game game, HookSeams.Result result, Options options) throws IOException {
+		ModScan scan = new ModScan(options.has("config") ? unsupported(options.path("config")) : Map.of());
+		List<ModFacts> mods = new ArrayList<>();
+		for (Path jar : options.paths("mods")) mods.add(scan.scan(jar));
+		Reach reach = new Reach(game, new Facts(game, new Names(game.platformClasses())), mods);
+		StringBuilder page = new StringBuilder(new HookReport(result.seams(), reach).page(mods));
+		mods.stream().filter(mod -> !mod.unsupported().isEmpty())
+				.forEach(mod -> page.append("not translated: ").append(mod.name()).append(": ").append(String.join("; ", mod.unsupported())).append('\n'));
+		scan.skippedJars.forEach(skipped -> page.append("not read: ").append(skipped.jar()).append(": ").append(skipped.reason()).append('\n'));
+		page.append("\nmethods in which nothing tells what a mod would do, with what they use:\n");
+		result.silent().forEach((method, uses) -> page.append(method.at()).append(' ').append(uses).append('\n'));
+		page.append("\nseams (methods, triggers):\n");
+		result.seams().forEach(seam -> page.append(seam.size()).append('\t').append(seam.triggers().size()).append('\t').append(seam.id())
+				.append('\n'));
+		write(options.path("report"), page.toString());
+	}
+
+	private static Map<String, String> unsupported(Path config) throws IOException {
+		try {
+			Map<String, String> unsupported = new TreeMap<>();
+			if (Json.parseObject(Files.readString(config)).get("unsupported") instanceof Map<?, ?> map) {
+				map.forEach((file, reason) -> unsupported.put(String.valueOf(file), String.valueOf(reason)));
+			}
+			return unsupported;
+		} catch (JsonException e) {
+			throw new IOException(config + " is broken: " + e.getMessage(), e);
+		}
+	}
+
+	private static void write(Path file, String text) throws IOException {
+		if (file.toAbsolutePath().getParent() != null) Files.createDirectories(file.toAbsolutePath().getParent());
+		Files.writeString(file, text);
+	}
+}

@@ -13,7 +13,7 @@ import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
-/** Which hooks the mixins of our runtime library already call, by the class they target. */
+/** Which hooks our runtime library already calls: in its mixins, by the class they target, or in a generated method. */
 final class OurMixins {
 	private static final String OURS = "io/github/cmdralph/fabricatedfml/";
 	private static final String BY_HAND = OURS + "neoforge/mixin/";
@@ -34,15 +34,21 @@ final class OurMixins {
 	private final Map<String, Set<String>> byHand = new HashMap<>();
 	/** Hooks of a generated mixin, by its target and the method they are part of; {@code <init>} for every initialiser. */
 	private final Map<String, Set<String>> generated = new HashMap<>();
+	/** The methods the build makes the platform's whole, as {@code class#name(args)ret}. */
+	private final Set<String> recipes = new HashSet<>();
 
 	private OurMixins(Game game, Map<String, byte[]> runtime) {
 		this.game = game;
 		this.runtime = runtime;
 	}
 
-	/** @param runtime our runtime library's files; empty when there is none, which leaves every hook open */
-	static OurMixins read(Game game, Map<String, byte[]> runtime) {
+	/**
+	 * @param runtime our runtime library's files; empty when there is none
+	 * @param listing the methods with generated hooks; with neither, every hook is open
+	 */
+	static OurMixins read(Game game, Map<String, byte[]> runtime, Listing listing) {
 		OurMixins mixins = new OurMixins(game, runtime);
+		listing.methods().forEach(method -> mixins.recipes.add(method.at()));
 		runtime.forEach((path, bytes) -> {
 			if (path.endsWith(".class") && (path.startsWith(BY_HAND) || path.startsWith(MEMBERS))) mixins.add(node(bytes));
 		});
@@ -52,6 +58,7 @@ final class OurMixins {
 	Status status(HookPoint point) {
 		String hook = point.hook().toString();
 		if (byHand.getOrDefault(point.owner(), Set.of()).contains(hook)) return Status.DONE;
+		if (recipes.contains(point.at())) return Status.GENERATED;
 		String method = point.method().startsWith("<") ? point.owner() + "#<init>" : point.owner() + "#" + point.method();
 		return generated.getOrDefault(method, Set.of()).contains(hook) ? Status.GENERATED : Status.OPEN;
 	}

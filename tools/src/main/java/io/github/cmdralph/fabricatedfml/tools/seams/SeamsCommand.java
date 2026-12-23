@@ -27,7 +27,7 @@ public final class SeamsCommand {
 	/**
 	 * @param options {@code vanilla}, {@code patched} and {@code platform} jars; {@code ours}, our runtime library;
 	 *                {@code mods}, those ranked, and {@code dependencies}, those they build on; {@code config}, our
-	 *                platform.json; {@code out} and {@code markdown}
+	 *                platform.json; {@code listing}, the methods the build generates hooks for; {@code out} and {@code markdown}
 	 */
 	public static void run(Options options) throws IOException {
 		Path config = options.has("config") ? options.path("config") : CONFIG;
@@ -40,6 +40,7 @@ public final class SeamsCommand {
 		Game game = new Game(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("patched"))),
 				Jars.read(options.paths("platform")));
 		SeamsReport report = analyse(game, options.has("ours") ? Jars.read(List.of(options.path("ours"))) : Map.of(),
+				options.has("listing") ? HookseamsCommand.listing(options.path("listing")) : new Listing(List.of()),
 				options.has("mods") ? options.paths("mods") : List.of(),
 				options.has("dependencies") ? options.paths("dependencies") : List.of(), platform);
 		write(options.path("out"), Json.write(report.json(), true));
@@ -47,12 +48,12 @@ public final class SeamsCommand {
 		System.out.println("Seams: " + report.json().get("totals"));
 	}
 
-	static SeamsReport analyse(Game game, Map<String, byte[]> ours, List<Path> mods, List<Path> dependencies, Map<?, ?> platform)
+	static SeamsReport analyse(Game game, Map<String, byte[]> ours, Listing listing, List<Path> mods, List<Path> dependencies, Map<?, ?> platform)
 			throws IOException {
 		Names names = new Names(game.platformClasses());
 		Facts facts = new Facts(game, names);
 		List<List<HookPoint>> methods = HookPoints.find(game, new Walk(game, facts));
-		OurMixins mixins = OurMixins.read(game, ours);
+		OurMixins mixins = OurMixins.read(game, ours, listing);
 
 		ModScan scan = new ModScan(strings(platform.get("unsupported")));
 		List<ModFacts> ranked = new ArrayList<>();
