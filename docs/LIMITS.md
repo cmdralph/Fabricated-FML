@@ -52,7 +52,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 
 ## Elsewhere
 - NeoForge's console (JLine) is not used on servers.
-- The text of the watchdog's message, conditions in the `neoforge:value` wrapper form.
+- The text of the watchdog's message, which shows the stacks of threads as the game prints them.
 - The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
 
 ## Damaged and crafted jars

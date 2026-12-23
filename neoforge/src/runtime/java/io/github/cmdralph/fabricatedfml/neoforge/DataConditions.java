@@ -18,4 +18,10 @@ public final class DataConditions {
 		return file instanceof JsonObject object && object.has(ConditionalOps.DEFAULT_CONDITIONS_KEY)
 				&& !ICondition.conditionsMatched(ops, object);
 	}
+
+	/** The part of a file to read: NeoForge lets one with conditions hold its content apart, as {@code neoforge:value}. */
+	public static Object content(Object file) {
+		return file instanceof JsonObject object && object.has(ConditionalOps.DEFAULT_CONDITIONS_KEY)
+				&& object.has(ConditionalOps.CONDITIONAL_VALUE_KEY) ? object.get(ConditionalOps.CONDITIONAL_VALUE_KEY) : file;
+	}
 }

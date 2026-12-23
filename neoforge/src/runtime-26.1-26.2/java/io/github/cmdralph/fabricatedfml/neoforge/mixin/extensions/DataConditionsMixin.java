@@ -22,7 +22,7 @@ abstract class DataConditionsMixin {
 	@WrapOperation(method = "scanDirectory(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;)V",
 			at = @At(value = "INVOKE", target = "Lcom/mojang/serialization/Codec;parse(Lcom/mojang/serialization/DynamicOps;Ljava/lang/Object;)Lcom/mojang/serialization/DataResult;"))
 	private static DataResult<?> ffml$conditions(Codec<?> codec, DynamicOps<JsonElement> ops, Object file, Operation<DataResult<?>> original) {
-		return DataConditions.leftOut(ops, file) ? DataResult.success(DataConditions.SKIPPED) : original.call(codec, ops, file);
+		return DataConditions.leftOut(ops, file) ? DataResult.success(DataConditions.SKIPPED) : original.call(codec, ops, DataConditions.content(file));
 	}
 
 	@Inject(method = "lambda$scanDirectory$0", at = @At("HEAD"), cancellable = true)
