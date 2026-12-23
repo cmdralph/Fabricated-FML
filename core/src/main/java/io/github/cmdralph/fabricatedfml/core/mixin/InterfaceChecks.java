@@ -30,7 +30,7 @@ final class InterfaceChecks {
 		String first = mixin.kind() == MixinClass.Kind.ACCESSOR ? mixin.name() : target;
 		Set<String> seen = new HashSet<>();
 		Deque<Link> open = new ArrayDeque<>();
-		for (String name : mixin.interfaces()) open.add(new Link(first, name));
+		for (String name : mixin.interfaces(target)) open.add(new Link(first, name));
 		while (!open.isEmpty()) {
 			Link link = open.poll();
 			context.budget().spend(1);
@@ -65,31 +65,48 @@ final class InterfaceChecks {
 		return name.substring(0, name.lastIndexOf('/') + 1);
 	}
 
+	/** @param isLeftOut whether Mixin only logs it and goes on without the mixin; it is an {@code InvalidMixinException} for each target otherwise */
+	record SoftProblem(boolean isLeftOut, String text) {
+	}
+
 	/**
-	 * Why Mixin leaves out a mixin for what it has by {@code @Implements}, or null. It goes through these interfaces for each of
-	 * the mixin's methods, and takes the prefix off those that an interface has. Lists all it looks at, since what the mixin
-	 * adds depends on them.
+	 * What is wrong with what a mixin has by {@code @Implements}, or null. Mixin goes through these interfaces for each of the
+	 * mixin's methods, and takes the prefix off those that an interface has: off handlers only when it applies the mixin. Lists
+	 * all it looks at, since what the mixin adds depends on them.
 	 */
-	static String softProblem(CheckContext context, MixinClass mixin) {
-		if (mixin.node().methods.isEmpty()) return null;
+	static SoftProblem softProblem(CheckContext context, MixinClass mixin) {
 		List<MixinClass.SoftInterface> all = mixin.softInterfaces();
+		for (MixinClass.SoftInterface soft : all) {
+			String prefix = soft.prefix();
+			if (prefix.length() < 2 || !prefix.endsWith("$")) return new SoftProblem(true, "the prefix \"" + prefix + "\" for " + soft.name() + " has to be a name with $ at its end");
+		}
+		if (mixin.node().methods.isEmpty()) return null;
 		List<Set<String>> methods = new ArrayList<>();
 		for (MixinClass.SoftInterface soft : all) {
 			Set<String> found = new HashSet<>();
 			String missing = collect(context, mixin, soft.name(), found);
-			if (missing != null) return missing + " isn't there";
+			if (missing != null) return new SoftProblem(true, missing + " isn't there");
 			methods.add(found);
 		}
+		String handler = null;
 		for (MethodNode method : mixin.node().methods) {
 			context.budget().spend(1L + all.size());
-			String name = method.name;
-			for (int i = 0; i < all.size(); i++) {
-				String prefix = all.get(i).prefix();
-				if (prefix.isEmpty() || !name.startsWith(prefix) || methods.get(i).contains(UNKNOWN)) continue;
-				name = name.substring(prefix.length());
-				if (!methods.get(i).contains(name + method.desc)) return all.get(i).name() + " has no method " + name + method.desc;
-				if ((method.access & Opcodes.ACC_PUBLIC) == 0) return "its method " + method.name + " isn't public";
-			}
+			String problem = misnamed(method, all, methods);
+			if (problem == null) continue;
+			if (InjectorType.annotation(method) == null) return new SoftProblem(true, problem);
+			if (handler == null) handler = problem;
+		}
+		return handler == null ? null : new SoftProblem(false, handler);
+	}
+
+	private static String misnamed(MethodNode method, List<MixinClass.SoftInterface> all, List<Set<String>> methods) {
+		String name = method.name;
+		for (int i = 0; i < all.size(); i++) {
+			String prefix = all.get(i).prefix();
+			if (!name.startsWith(prefix) || methods.get(i).contains(UNKNOWN)) continue;
+			name = name.substring(prefix.length());
+			if (!methods.get(i).contains(name + method.desc)) return all.get(i).name() + " has no method " + name + method.desc;
+			if ((method.access & Opcodes.ACC_PUBLIC) == 0) return "its method " + method.name + " isn't public";
 		}
 		return null;
 	}

@@ -204,15 +204,15 @@ class MixinCheckerTest {
 	}
 
 	@Test
-	void aMixinsSuperclassMustBeAboveItsTarget() {
+	void aMixinWhoseSuperclassIsNotAboveItsTargetIsLeftOut() {
 		MixinFixture fixture = MixinFixture.of(source("@Mixin(Thing.class)\nabstract class M extends Base {}"),
 				source("@Mixin(Thing.class)\nabstract class Wrong extends Unrelated {}"),
 				source("@Mixin(Thing.class)\nabstract class Itself extends Thing {}"),
 				source("@Mixin(Base.class)\nclass BaseMixin {}"),
 				source("@Mixin(Thing.class)\nabstract class OverMixin extends BaseMixin {}"));
 		assertClean(fixture.check(config("M")));
-		assertBroken(fixture.check(config("Wrong")), "superclass game/Unrelated");
-		assertBroken(fixture.check(config("Itself")), "superclass game/Thing");
+		assertWarning(fixture.check(config("Wrong")), "leaves it out: its superclass game/Unrelated");
+		assertWarning(fixture.check(config("Itself")), "leaves it out: its superclass game/Thing");
 		assertClean(fixture.check(config("BaseMixin", "OverMixin")));
 	}
 
@@ -256,7 +256,7 @@ class MixinCheckerTest {
 		assertClean(result);
 		List<String> added = result.additions().get(THING);
 		assertEquals(Set.of("other/Extra", "java/lang/Runnable", "added:I", "next:Lgame/Thing;", "extra()V", "soft()I", "run()V",
-				"of(Lgame/Thing;)Lgame/Thing;", "mod/Getter", "getCount()I", "callHelper(I)V"), Set.copyOf(added), added.toString());
+				"of(Lgame/Thing;)Lgame/Thing;", "=size()I", "mod/Getter", "getCount()I", "callHelper(I)V"), Set.copyOf(added), added.toString());
 	}
 
 	private static final String GONE = "package gone;\npublic interface Gone { void go(); }\n";
@@ -352,7 +352,7 @@ class MixinCheckerTest {
 		byte[] back = TestJars.emptyClass("game/Loop2", "game/Loop");
 		ClassIndex world = new ClassIndex(name -> name.equals("game/Loop") ? loop : name.equals("game/Loop2") ? back : null);
 		MixinChecker checker = new MixinChecker(world, name -> fixture.bytes(name), name -> false, true);
-		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertBroken(
+		assertTimeoutPreemptively(Duration.ofSeconds(10), () -> assertWarning(
 				checker.check("mod.mixins.json", config("M").getBytes(StandardCharsets.UTF_8), name -> null), "superclass"));
 	}
 

@@ -94,7 +94,7 @@ final class MemberChecks {
 
 	private void overwrite(MethodNode method, AnnotationNode overwrite) {
 		if (Annotations.mixin(method, "Intrinsic") != null) {
-			report(Failure.MIXIN, "the method " + method.name + " is both @Overwrite and @Intrinsic", isDynamic(method), null);
+			report(Failure.APPLYING, "the method " + method.name + " is both @Overwrite and @Intrinsic", isDynamic(method), null);
 		}
 		declared(method, names(method.name, overwrite), "@Overwrite");
 	}
@@ -119,7 +119,7 @@ final class MemberChecks {
 	private void merged(MethodNode method) {
 		boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
 		if (isStatic && (method.access & Opcodes.ACC_PRIVATE) == 0) {
-			report(Failure.MIXIN, "the static method " + method.name + " is not private", isDynamic(method), null);
+			report(Failure.APPLYING, "the static method " + method.name + " is not private", isDynamic(method), null);
 		}
 		boolean declaredAsSuch = (method.access & Opcodes.ACC_ABSTRACT) != 0 || Annotations.mixin(method, "Unique") != null
 				|| Annotations.mixin(method, "Intrinsic") != null;
@@ -127,7 +127,7 @@ final class MemberChecks {
 		// One that only a mixin adds, this one perhaps in an earlier look at the game, is not the target's own.
 		if (config.overwritesNeedAnnotations() && !declaredAsSuch && target.info().methods().containsKey(entry)
 				&& !target.isAddition(entry)) {
-			report(Failure.MIXIN, "the method " + method.name + " overwrites the target's without @Overwrite, which the config requires",
+			report(Failure.APPLYING, "the method " + method.name + " overwrites the target's without @Overwrite, which the config requires",
 					isDynamic(method), null);
 		}
 	}

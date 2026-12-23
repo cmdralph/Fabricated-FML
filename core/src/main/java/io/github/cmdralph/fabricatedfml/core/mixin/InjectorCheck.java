@@ -61,7 +61,7 @@ final class InjectorCheck {
 		} else if (methods.isEmpty()) {
 			missing = addedMethod(selectors);
 			String message = name() + " finds no method " + String.join(", ", selectors) + " in " + target.name();
-			report(require > 0 ? Failure.MIXIN : Failure.WARNING, message, missing);
+			report(require > 0 ? Failure.APPLYING : Failure.WARNING, message, missing);
 		} else {
 			for (MethodNode targeted : methods) count(targeted, methods.size(), count);
 		}
@@ -104,7 +104,7 @@ final class InjectorCheck {
 			if (selector == null) return null;
 			List<MethodNode> matched = matching(node, selector);
 			if (matched.size() < selector.min()) {
-				report(Failure.MIXIN, name() + " needs " + selector.min() + " methods for " + written + " but finds " + matched.size(),
+				report(Failure.APPLYING, name() + " needs " + selector.min() + " methods for " + written + " but finds " + matched.size(),
 						addedMethod(selectors));
 				return null;
 			}
@@ -175,7 +175,7 @@ final class InjectorCheck {
 		}
 		if (found.isEmpty()) return;
 		if (type == InjectorType.INJECT && Annotations.flag(injector, "cancellable") && method.name.equals("<init>")) {
-			report(Failure.MIXIN, name() + " is cancellable, which Mixin refuses in a constructor", null);
+			report(Failure.APPLYING, name() + " is cancellable, which Mixin refuses in a constructor", null);
 		}
 		context.budget().spend(mixin.retypedLength(handler.desc, target.name()));
 		HandlerSignature signature = new HandlerSignature(mixin, target.name(), handler, method);
@@ -186,7 +186,7 @@ final class InjectorCheck {
 			if (problem != null) {
 				// @Inject skips a method its handler doesn't fit where it names several.
 				if (type == InjectorType.INJECT && targeted > 1) continue;
-				report(Failure.MIXIN, name() + " doesn't fit " + method.name + method.desc + ": " + problem, signatureDoubt());
+				report(Failure.APPLYING, name() + " doesn't fit " + method.name + method.desc + ": " + problem, signatureDoubt());
 			}
 			count.injections++;
 		}
@@ -209,11 +209,11 @@ final class InjectorCheck {
 		if ((handler.access & Opcodes.ACC_STATIC) != 0 || type == InjectorType.OTHER) return;
 		if ((method.access & Opcodes.ACC_STATIC) != 0) {
 			if (type != InjectorType.MODIFY_VARIABLE) {
-				report(Failure.MIXIN, name() + " is not static but " + method.name + " is", null);
+				report(Failure.APPLYING, name() + " is not static but " + method.name + " is", null);
 			}
 		} else if (insn != null && method.name.equals("<init>") && target.info().superName() != null
 				&& points.beforeDelegate(insn)) {
-			report(Failure.MIXIN, name() + " is not static but injects before this() or super() has been called", null);
+			report(Failure.APPLYING, name() + " is not static but injects before this() or super() has been called", null);
 		}
 	}
 

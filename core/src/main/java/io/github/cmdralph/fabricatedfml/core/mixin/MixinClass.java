@@ -111,10 +111,11 @@ record MixinClass(String name, ClassNode node, List<String> targets, boolean pse
 		return Type.getMethodDescriptor(retype(Type.getReturnType(desc), target), arguments.toArray(Type[]::new));
 	}
 
-	/** All it adds to a target, unless it is an accessor. */
-	List<String> interfaces() {
+	/** The interfaces it extends, but not the target itself: Mixin passes over that one, except in an accessor. */
+	List<String> interfaces(String target) {
 		List<String> interfaces = new ArrayList<>(node.interfaces);
 		softInterfaces().forEach(one -> interfaces.add(one.name()));
+		if (kind() != Kind.ACCESSOR) interfaces.removeIf(target::equals);
 		return interfaces;
 	}
 

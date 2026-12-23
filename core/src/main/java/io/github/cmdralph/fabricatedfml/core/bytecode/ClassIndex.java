@@ -36,6 +36,9 @@ import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
  * access transformer conversion.
  */
 public final class ClassIndex {
+	/** Begins an addition that only takes the place of a method of the class: what {@code @Overwrite} does. */
+	public static final String REPLACED = "=";
+
 	private static final ClassInfo MISSING = new ClassInfo(0, null, List.of(), Map.of(), Map.of(), null, List.of(), null, Set.of(), false);
 
 	/**
@@ -135,7 +138,8 @@ public final class ClassIndex {
 	 * @param tweaks    the class tweaks Fabric Loader applies
 	 * @param additions what mixins add to classes, by target class: interfaces, which take part in member resolution like
 	 *                  declared ones, and members, written {@code name:desc} for fields and {@code name(args)ret} for
-	 *                  methods (treated as public)
+	 *                  methods (treated as public); one that goes in place of a method of the class, if there is such a
+	 *                  one, has {@link #REPLACED} before it
 	 */
 	public ClassIndex(ClassBytesSource source, ClassTweaks tweaks, Map<String, List<String>> additions) {
 		// As at runtime: a java.lang class that a jar brings changes nothing, while any other goes before the JDK's own.
@@ -280,8 +284,15 @@ public final class ClassIndex {
 			for (String extra : additions.getOrDefault(internalName, List.of())) {
 				if (isInterface(extra)) {
 					if (interfaces.add(extra)) added.add(extra);
-				} else if ((extra.indexOf('(') >= 0 ? collector.methods : collector.fields).putIfAbsent(extra, Opcodes.ACC_PUBLIC) == null) {
-					added.add(extra);
+				} else if (extra.indexOf('(') < 0) {
+					if (collector.fields.putIfAbsent(extra, Opcodes.ACC_PUBLIC) == null) added.add(extra);
+				} else {
+					String method = extra.startsWith(REPLACED) ? extra.substring(REPLACED.length()) : extra;
+					// A mixin's method takes the place of one that is there, final or not.
+					boolean isThere = collector.methods.computeIfPresent(method, (name, access) -> access & ~Opcodes.ACC_FINAL) != null;
+					if (isThere || extra.startsWith(REPLACED)) continue;
+					collector.methods.put(method, Opcodes.ACC_PUBLIC);
+					added.add(method);
 				}
 			}
 			// An extendable class also stops being sealed; ClassTweaks says which are by what it makes of a final flag.

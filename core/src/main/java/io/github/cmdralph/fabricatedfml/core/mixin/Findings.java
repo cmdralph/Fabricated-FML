@@ -9,8 +9,10 @@ import java.util.Set;
 final class Findings {
 	/** What Mixin does where it finds something wrong. */
 	enum Failure {
-		/** An {@code InvalidMixinException}: fatal in a required config, logged otherwise. */
+		/** An {@code InvalidMixinException} before anything is applied: fatal in a required config, otherwise Mixin leaves the mixin out. */
 		MIXIN,
+		/** The same with a part of the mixin already in its target, where that stays. */
+		APPLYING,
 		/** An injection count that isn't met, or a target the JVM refuses then: an error whatever the config says. */
 		INJECTION,
 		/** Logged, or nothing at all. */
@@ -40,7 +42,7 @@ final class Findings {
 	/** @param doubt why this may not happen, or {@code null} where it is certain */
 	void add(Failure failure, String mixin, String target, String message, String doubt) {
 		if (failure == Failure.MIXIN && !required && doubt == null && leftOut.size() < LIMIT) leftOut.add(List.of(mixin, target));
-		boolean fatal = failure == Failure.INJECTION || failure == Failure.MIXIN && required;
+		boolean fatal = failure == Failure.INJECTION || (failure == Failure.MIXIN || failure == Failure.APPLYING) && required;
 		String reason = fatal && doubt == null && plugin ? "the config's plugin may skip the mixin" : doubt;
 		boolean broken = fatal && reason == null;
 		// A hostile jar must not fill memory with problems; the ones that matter are kept longer.

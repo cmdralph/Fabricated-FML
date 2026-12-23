@@ -9,6 +9,8 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+
 /** What a mixin puts into its target, written as {@code ClassIndex}'s additions are. */
 public final class Additions {
 	private Additions() {
@@ -41,7 +43,7 @@ public final class Additions {
 			length.spend(INTERFACE + mixin.name().length());
 			additions.add(mixin.name());
 		} else {
-			additions.addAll(mixin.interfaces());
+			additions.addAll(mixin.interfaces(target));
 			for (String type : additions) length.spend(INTERFACE + type.length());
 			for (FieldNode field : mixin.node().fields) {
 				if (isCompilers(field.access) || Annotations.mixin(field, "Shadow") != null) continue;
@@ -50,9 +52,11 @@ public final class Additions {
 			}
 		}
 		for (MethodNode method : mixin.node().methods) {
-			if (!isAdded(method)) continue;
+			boolean isAdded = isAdded(method);
+			if (!isAdded && !isOverwrite(method)) continue;
 			work.spend(1L + soft.size());
-			additions.add(entry(mixin, soft, method, target, length));
+			String entry = entry(mixin, soft, method, target, length);
+			additions.add(isAdded ? entry : ClassIndex.REPLACED + entry);
 		}
 		return additions;
 	}
@@ -62,7 +66,7 @@ public final class Additions {
 		length.spend(1L + method.name.length());
 		String name = method.name;
 		for (MixinClass.SoftInterface one : soft) {
-			if (!one.prefix().isEmpty() && name.startsWith(one.prefix())) name = name.substring(one.prefix().length());
+			if (name.startsWith(one.prefix())) name = name.substring(one.prefix().length());
 		}
 		return name + mixin.retypeMethod(method.desc, target, length);
 	}
@@ -70,6 +74,11 @@ public final class Additions {
 	/** A lambda and the like. A synthetic member that isn't private is one marked so for Mixin to take it although it is static. */
 	private static boolean isCompilers(int access) {
 		return (access & Opcodes.ACC_SYNTHETIC) != 0 && (access & Opcodes.ACC_PRIVATE) != 0;
+	}
+
+	/** Whether it goes in place of a method of the target, and leaves it open to subclasses. */
+	private static boolean isOverwrite(MethodNode method) {
+		return (method.access & Opcodes.ACC_FINAL) == 0 && Annotations.mixin(method, "Overwrite") != null;
 	}
 
 	/** Whether the target gets the method as it is. */

@@ -85,7 +85,8 @@ public final class MixinChecker {
 		if (configJson == null) return;
 		try {
 			reading.spend(configJson.length);
-			listed.add(MixinConfig.parse(configJson), client);
+			MixinConfig config = MixinConfig.parse(configJson);
+			if (!config.needsNewerMixin()) listed.add(config, client);
 		} catch (JsonException | RuntimeException | StackOverflowError e) {
 			// Its own check says so.
 		}
@@ -117,24 +118,27 @@ public final class MixinChecker {
 			findings.add(Failure.INJECTION, "", "", "the config names itself as its parent");
 			return result(findings, new CheckContext(world, findings, checking, this::mixin, listed), Set.of());
 		}
-		listed.add(config, client);
 		CheckContext context = new CheckContext(world, findings, checking, this::mixin, listed);
 		if (config.needsNewerMixin()) {
 			findings.add(Failure.MIXIN, "", "", "the config needs Mixin " + config.minVersion() + ", newer than " + MixinConfig.MIXIN_VERSION);
 			return result(findings, context, Set.of());
 		}
+		listed.add(config, client);
 		Set<String> targets = new LinkedHashSet<>();
 		List<MixinClass> mixins = new ArrayList<>();
 		for (MixinClass mixin : read(config, resources, findings)) {
 			targets.addAll(mixin.targets());
 			guard(findings, mixin.name(), "", () -> {
+				for (String target : mixin.targets()) {
+					if (!mixin.pseudo() && context.target(target) == null) missingTarget(findings, config, mixin, target, targetsMustExist);
+				}
 				if (collectAdditions(context, mixin)) mixins.add(mixin);
 			});
 		}
 		InjectorGroups groups = new InjectorGroups();
 		for (MixinClass mixin : mixins) {
 			for (String target : mixin.targets()) {
-				guard(findings, mixin.name(), target, () -> checkTarget(context, config, groups, mixin, target, targetsMustExist));
+				guard(findings, mixin.name(), target, () -> checkTarget(context, config, groups, mixin, target));
 			}
 		}
 		groups.validate(findings);
@@ -263,15 +267,23 @@ public final class MixinChecker {
 
 	/** @return whether Mixin uses the mixin at all */
 	private boolean collectAdditions(CheckContext context, MixinClass mixin) {
-		String problem = InterfaceChecks.softProblem(context, mixin);
-		if (problem != null) {
-			context.findings().add(Failure.WARNING, mixin.name(), "", "Mixin leaves it out for what it has by @Implements: " + problem);
+		// Those of Java itself are loaded before there are any mixins.
+		List<String> targets = mixin.targets().stream().filter(name -> !name.startsWith("java/")).toList();
+		boolean fits = true;
+		for (String name : targets) {
+			context.budget().spend(1);
+			TargetClass target = context.target(name);
+			if (target != null && !HierarchyCheck.fits(context, mixin, target)) fits = false;
+		}
+		if (!fits) return false;
+		InterfaceChecks.SoftProblem problem = InterfaceChecks.softProblem(context, mixin);
+		if (problem != null && problem.isLeftOut()) {
+			context.findings().add(Failure.WARNING, mixin.name(), "", "Mixin leaves it out for what it has by @Implements: " + problem.text());
 			return false;
 		}
-		for (String name : mixin.targets()) {
-			// Loaded before there are any mixins.
-			if (name.startsWith("java/")) continue;
+		for (String name : targets) {
 			TargetClass target = context.target(name);
+			if (target != null && problem != null) context.findings().add(Failure.MIXIN, mixin.name(), name, problem.text());
 			// One that isn't there is listed all the same: with it the mixin may add something.
 			context.add(name, mixin.name(), target == null ? List.of() : Additions.of(mixin, name, adding, context.budget()));
 		}
@@ -282,18 +294,14 @@ public final class MixinChecker {
 		return mixin.node().fields.size() + mixin.node().methods.size();
 	}
 
-	private void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name, boolean mustExist) {
+	private void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name) {
 		context.budget().spend(1L + members(mixin));
 		TargetClass target = context.target(name);
-		if (target == null) {
-			if (!mixin.pseudo()) missingTarget(context.findings(), config, mixin, name, mustExist);
-			return;
-		}
+		if (target == null) return;
 		if (name.startsWith("java/")) {
 			context.findings().add(Failure.MIXIN, mixin.name(), name, "Mixin can't change a class of Java itself");
 			return;
 		}
-		HierarchyCheck.check(context, mixin, target);
 		if (target.info().isPartial()) context.findings().add(Failure.WARNING, mixin.name(), name, "not checked, the class is too large to look into");
 		else checkMembers(context, config, groups, mixin, target);
 		InterfaceChecks.check(context, mixin, name);

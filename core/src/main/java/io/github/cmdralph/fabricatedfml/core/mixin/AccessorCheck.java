@@ -35,8 +35,8 @@ final class AccessorCheck {
 	static void check(CheckContext context, MixinClass mixin, TargetClass target, MethodNode method) {
 		AccessorCheck check = new AccessorCheck(context, mixin, target, method);
 		boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
-		if (isStatic && mixin.targets().size() > 1) check.report("is static in a mixin with several targets", null);
-		if (!isStatic && (method.access & Opcodes.ACC_ABSTRACT) == 0) check.report("is not abstract", null);
+		if (isStatic && mixin.targets().size() > 1) check.report(Failure.MIXIN, "is static in a mixin with several targets", null);
+		if (!isStatic && (method.access & Opcodes.ACC_ABSTRACT) == 0) check.report(Failure.MIXIN, "is not abstract", null);
 		AnnotationNode accessor = Annotations.mixin(method, "gen/Accessor");
 		if (accessor != null) {
 			check.field(accessor, isStatic);
@@ -131,8 +131,12 @@ final class AccessorCheck {
 	}
 
 	private void report(String what, String doubt) {
+		report(Failure.APPLYING, what, doubt);
+	}
+
+	private void report(Failure failure, String what, String doubt) {
 		boolean dynamic = Annotations.mixin(method, "Dynamic") != null;
-		context.findings().add(Failure.MIXIN, mixin.name(), target.name(), "the accessor " + method.name + " " + what,
+		context.findings().add(failure, mixin.name(), target.name(), "the accessor " + method.name + " " + what,
 				dynamic ? "the member is @Dynamic" : doubt);
 	}
 }

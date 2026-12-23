@@ -31,6 +31,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /** A made-up game in package {@code game} and a mod's mixins in package {@code mod}, compiled when a test runs. */
@@ -167,7 +168,11 @@ final class MixinFixture {
 
 	/** The world has the mod's classes as well, but none of package {@code gone}. */
 	MixinChecker checker(boolean client) {
-		ClassIndex world = new ClassIndex(name -> name.startsWith("gone/") ? null : classes.get(name));
+		return checker(client, Map.of());
+	}
+
+	private MixinChecker checker(boolean client, Map<String, List<String>> added) {
+		ClassIndex world = new ClassIndex(name -> name.startsWith("gone/") ? null : classes.get(name), new ClassTweaks(), added);
 		return new MixinChecker(world, name -> name.startsWith("mod/") ? classes.get(name) : null, name -> false, client);
 	}
 
@@ -180,6 +185,12 @@ final class MixinFixture {
 			String text = resources.get(name);
 			return text == null ? null : text.getBytes(StandardCharsets.UTF_8);
 		});
+	}
+
+	/** In a game to which everything is added that the mod's mixins add, as it is when mods are checked. */
+	MixinChecker.Result checkInGame(String config) {
+		byte[] json = config.getBytes(StandardCharsets.UTF_8);
+		return checker(true, checker(true).additions("mod.mixins.json", json, name -> null)).check("mod.mixins.json", json, name -> null);
 	}
 
 	static void assertClean(MixinChecker.Result result) {
