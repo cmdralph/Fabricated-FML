@@ -4,14 +4,20 @@
 A server first, then a client in the world it left. ci/corpus-checks.tsv says what has to be seen of a mod's own work.
 Results go to ci/corpus/results/<minecraft>.json, or with --on platform, where the real NeoForge runs the same servers, to
 <minecraft>-platform.json. Folders: run/<minecraft>/corpus/<slug>[-platform]-<side>. Use it through scripts/heavy.sh.
+
+With --probe both sides also get the test mod ffmlprobe (testmods/), which writes what a mod has added and what of it works
+into probe.json. --on platform, which then runs clients too, keeps that as ci/corpus/probe/<minecraft>/<slug>.platform.json,
+and a run on ours passes when it writes the same.
 """
 import argparse
+import collections
 import json
 import os
 import re
 import shutil
 import sys
 import time
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_log  # noqa: E402
@@ -20,10 +26,20 @@ import game  # noqa: E402
 import smoke  # noqa: E402
 
 RESULTS = os.path.join(corpus.PINS, "results")
+PROBES = os.path.join(corpus.PINS, "probe")
+PROBE_MOD = "file:testmods/{mc}/build/libs/ffmlprobe-*.jar"
 OURS = "file:neoforge/{mc}/build/libs/*.jar fabric-api"
 LINE = re.compile(r"\[([A-Z]+)\] (.*?) \((.*?)\)(?:: (.*))?$")
 # Checks of ci/checks.tsv that hold for every game, whatever mods are in it.
 GENERAL = ("started", "stopped", "joined", "stayed", "client-exit", "drawn", "no-crash", "no-exception")
+# Those of them that need the harness, a Fabric mod, which the platform's client goes without.
+HARNESS = ("joined", "stayed", "drawn")
+# We ask before a client opens a world whose mods are off; the harness says no, and never gets into the world.
+ASKED = r"HARNESS screen \S*MissingModsScreen"
+TOML_TABLE = re.compile(r"\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:#.*)?$")
+TOML_MOD_ID = re.compile(r"""\s*modId\s*=\s*["']([^"']+)["']""")
+# What a probe writes that doesn't show a mod to have added anything.
+NOT_CONTENT = ("side", "errors", "tried", "commands")
 
 
 def needed(item, pinned):
@@ -46,22 +62,186 @@ def reported(lines, item):
     return next(((m.group(1), m.group(4) or "") for m in sorted(found, key=lambda m: m.group(1) != "DISABLED")), None)
 
 
+def for_fabric(jar):
+    """Whether Fabric Loader takes the jar for a mod of its own."""
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            return "fabric.mod.json" in archive.namelist()
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+def namespaces(jar):
+    """The ids of the mods a jar declares itself, which what they add is named after."""
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            text = archive.read("META-INF/neoforge.mods.toml").decode("utf-8", "replace")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return set()
+    found, table = set(), ""
+    for line in text.splitlines():
+        header, mod = TOML_TABLE.match(line), TOML_MOD_ID.match(line)
+        if header:
+            table = header.group(1)
+        elif mod and table == "mods":
+            found.add(mod.group(1))
+    return found
+
+
+def texts(tree):
+    """Every name and text in a probe's findings."""
+    if isinstance(tree, dict):
+        for key, value in tree.items():
+            yield key
+            yield from texts(value)
+    elif isinstance(tree, list):
+        for value in tree:
+            yield from texts(value)
+    elif isinstance(tree, str):
+        yield tree
+
+
+def has_content(found, ids):
+    """Whether a probe found anything named after one of these mods; a library it needs doesn't count for it."""
+    if not ids:
+        return False
+    either = "|".join(map(re.escape, sorted(ids)))
+    # An id as a namespace, as part of a key mapping's name, or as the name of a config's file.
+    named = re.compile(r"(?:^|[ #])(?:%s):|(?:^|\.)(?:%s)\.|^(?:%s)-" % (either, either, either))
+    content = {key: value for key, value in found.items() if key not in NOT_CONTENT and not key.startswith("missing_")}
+    return any(map(named.search, texts(content)))
+
+
+def differences(platform, ours, path=()):
+    """Where two probes differ, as (kind, path, items): "lacks" what only the platform has, "extra" what only ours has."""
+    if isinstance(platform, dict) and isinstance(ours, dict):
+        found, lacks, extra = [], [], []
+        for key in sorted(set(platform) | set(ours)):
+            one, other = platform.get(key), ours.get(key)
+            empty = type(one if other is None else other)
+            if key in platform and key in ours:
+                found += differences(one, other, path + (key,))
+            elif (empty is list or empty is dict and not path) and (one or other):
+                # A whole part is absent: name what is in it, not only the part.
+                found += differences(empty() if one is None else one, empty() if other is None else other, path + (key,))
+            else:
+                value = other if one is None else one
+                text = "" if value in ([], {}) else "=" + (value if isinstance(value, str) else compact(value))
+                (lacks if key in platform else extra).append(key + text)
+        return found + [(kind, path, items) for kind, items in (("lacks", lacks), ("extra", extra)) if items]
+    if isinstance(platform, list) and isinstance(ours, list):
+        one, other = collections.Counter(map(str, platform)), collections.Counter(map(str, ours))
+        return [(kind, path, sorted(items.elements()))
+                for kind, items in (("lacks", one - other), ("extra", other - one)) if items]
+    return [] if platform == ours else [("differs", path, ["%s -> %s" % (compact(platform), compact(ours))])]
+
+
+def rank(difference):
+    """What ours lacks or gets wrong comes first: more errors and more missing models are things it lacks."""
+    kind, path, items = difference
+    if path and (path[0] == "errors" or path[0].startswith("missing_")):
+        kind = {"lacks": "extra", "extra": "lacks"}.get(kind, kind)
+    if any("error: " in item for item in items) and kind != "lacks":
+        return 0, path
+    return {"lacks": 0, "differs": 1, "extra": 2}[kind], path
+
+
+def described(found, limit=12):
+    """The differences in a few short lines."""
+    lines = []
+    for kind, path, items in sorted(found, key=rank)[:limit]:
+        more = " (+%d more)" % (len(items) - 3) if len(items) > 3 else ""
+        lines.append("%s %s: %s%s" % (kind, " ".join(path) or "sections", ", ".join(item[:160] for item in items[:3]), more))
+    if len(found) > limit:
+        lines.append("and %d more differences" % (len(found) - limit))
+    return lines
+
+
+def compact(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def reference_path(minecraft, slug):
+    return os.path.join(PROBES, minecraft, slug + ".platform.json")
+
+
+def references(minecraft, item):
+    """What the platform's probes of this version of a mod found, by side."""
+    try:
+        with open(reference_path(minecraft, item["slug"]), encoding="utf-8") as f:
+            kept = json.load(f)
+    except FileNotFoundError:
+        return {}
+    return kept if kept.pop("version", None) == item["version_number"] else {}
+
+
+def keep_reference(minecraft, item, side, found):
+    kept = dict(references(minecraft, item), **{side: found, "version": item["version_number"]})
+    path = reference_path(minecraft, item["slug"])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write(compact(kept) + "\n")
+    os.replace(path + ".new", path)
+
+
+def probe_of(directory, side):
+    """The probe.json a run of this side has written; None when there is none that is whole."""
+    try:
+        with open(os.path.join(directory, "probe.json"), encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return found if isinstance(found, dict) and found.get("side") == side else None
+
+
+def probed(minecraft, item, run, directory, result):
+    """A run's result, with what its probe shows: the content check passes when ours finds what the platform found."""
+    if result["result"] in ("failed", "disabled", "fabric"):
+        return result
+    side = run["side"]
+    found = probe_of(directory, side)
+    if found is None:
+        return {"result": "failed", "why": "probe: no probe.json"}
+    if run["on"] == "platform":
+        keep_reference(minecraft, item, side, found)
+    kept = references(minecraft, item)
+    if side not in kept:
+        return dict(result, why="probe: no run of the platform to compare with")
+    different = differences(kept[side], found)
+    if different:
+        lines = described(different)
+        return {"result": "failed", "why": "probe: " + lines[0], "differences": lines}
+    ids = namespaces(corpus.mod_path(item, game.CACHE))
+    # A client has little to name a mod by when all is well; what the mod added shows in the server's probe.
+    if not any(has_content(one, ids) for one in kept.values()):
+        return result
+    return {"result": "passed", "checks": result.get("checks", []) + ["probe"]}
+
+
 def outcome(minecraft, item, run, directory, rows):
     """What a side's run shows: {"result", "why" or "checks"}.
 
     disabled: we turned the mod off and the game runs. failed: the game or a check of the mod did not do as it should.
     unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there.
+    fabric: the jar is for both platforms, and Fabric Loader runs it, not we.
     """
-    general = [row for row in check_log.table("checks.tsv") if row["id"] in GENERAL and row["side"] in ("*", run["side"])]
+    lines = check_log.lines_of(directory, "report") if run["on"] == "fabric" else []
+    status = reported(lines, item)
+    if run["on"] == "fabric" and status is None and for_fabric(corpus.mod_path(item, game.CACHE)):
+        return {"result": "fabric", "why": "the jar is a Fabric mod too, so Fabric Loader runs it"}
+    off = status is not None and status[0] == "DISABLED"
+    without = HARNESS if run["on"] == "platform" else ()
+    general = [row for row in check_log.table("checks.tsv")
+               if row["id"] in GENERAL and row["id"] not in without and row["side"] in ("*", run["side"])]
     lost = [row["id"] for row in general if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"]))[0]]
+    if off and set(lost) <= set(HARNESS) and check_log.holds(ASKED, check_log.lines_of(directory, "out"))[0]:
+        lost = []
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
-    if run["on"] == "fabric":
-        status = reported(check_log.lines_of(directory, "report"), item)
-        if status is None:
-            return {"result": "failed", "why": "the report doesn't name it"}
-        if status[0] == "DISABLED":
-            return {"result": "disabled", "why": status[1][:300]}
+    if run["on"] == "fabric" and status is None:
+        return {"result": "failed", "why": "the report doesn't name it"}
+    if off:
+        return {"result": "disabled", "why": status[1][:300]}
     lost = [row["id"] for row in rows if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"]))[0]]
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
@@ -75,21 +255,31 @@ def checks_of(rows, slug, minecraft, side):
 def run_side(minecraft, item, pinned, side, rows, options):
     suffix = "-platform" if options.on == "platform" else ""
     name = item["slug"] + suffix
-    run = {"run": os.path.join("corpus", name + "-" + side), "side": side, "on": options.on, "config": "", "until": "",
-           "mods": " ".join(filter(None, [OURS if options.on == "fabric" else "", "harness" if side == "client" else ""])),
+    ours = options.on == "fabric"
+    # A server is told to stop only once the probe is through; the platform's client has nothing else that stops it.
+    first = ["wait PROBE done"] if options.probe and side == "server" else []
+    run = {"run": os.path.join("corpus", name + "-" + side), "side": side, "on": options.on, "config": "",
+           "until": "PROBE done" if options.probe and side == "client" and not ours else "",
+           "mods": " ".join(filter(None, [OURS if ours else "", "harness" if side == "client" and ours else "",
+                                          PROBE_MOD if options.probe else ""])),
            "world": os.path.join("corpus", name + "-server") if side == "client" else "",
-           "commands": " ; ".join(filter(None, (row["commands"] for row in rows)))}
+           "commands": " ; ".join(filter(None, first + [row["commands"] for row in rows]))}
     directory = os.path.join(game.ROOT, "run", minecraft, run["run"])
     # prepare looks for the world beside the run's folder.
     run["world"] = os.path.basename(run["world"])
     smoke.prepare(directory, minecraft, run, options)
+    if options.probe and side == "server":
+        # An empty server stops ticking after a minute, which a large mod's probe may take.
+        with open(os.path.join(directory, "server.properties"), "a") as f:
+            f.write("pause-when-empty-seconds=0\n")
     for entry in needed(item, pinned):
         source = corpus.mod_path(entry, game.CACHE)
         if not os.path.isfile(source):
             raise game.GameError("%s is not there: fetch it with ci/corpus.py fetch %s" % (source, minecraft))
         shutil.copy2(source, os.path.join(directory, "mods", entry["file"]))
     smoke.launch(smoke.command(minecraft, run, directory, options), run, directory, 1, options)
-    return outcome(minecraft, item, run, directory, rows)
+    result = outcome(minecraft, item, run, directory, rows)
+    return probed(minecraft, item, run, directory, result) if options.probe else result
 
 
 def store(minecraft, on, slug, result):
@@ -113,11 +303,14 @@ def main():
     parser.add_argument("slugs", nargs="*")
     parser.add_argument("--on", choices=("fabric", "platform"), default="fabric")
     parser.add_argument("--side", choices=("server", "client"), action="append", help="only this side; a client needs the server's world")
+    parser.add_argument("--probe", action="store_true", help="compare what the probe finds with the platform's")
     parser.add_argument("--timeout", type=int, default=240, help="seconds one launch may take")
     options = parser.parse_args()
-    if options.on == "platform" and "client" in (options.side or ()):
-        parser.error("a client needs the harness, which is a Fabric mod")
-    options.__dict__.update(loader=game.VERSIONS["loader"], fabric_api=None, settle=1, ticks=100, until=None, jvm=[])
+    if options.on == "platform" and "client" in (options.side or ()) and not options.probe:
+        parser.error("a client needs the harness, which is a Fabric mod, or --probe")
+    # The harness's ticks are the probe's time in a client's world.
+    options.__dict__.update(loader=game.VERSIONS["loader"], fabric_api=None, settle=1, until=None, jvm=[],
+                            ticks=300 if options.probe else 100)
     pinned = corpus.pins(options.minecraft)
     slugs = {item["slug"] for item in pinned}
     unknown = sorted(set(options.slugs) - slugs)
@@ -134,7 +327,8 @@ def main():
         if options.slugs and item["slug"] not in options.slugs:
             continue
         result = {}
-        for side in options.side or (("server",) if options.on == "platform" else ("server", "client")):
+        sides = ("server",) if options.on == "platform" and not options.probe else ("server", "client")
+        for side in options.side or sides:
             start = time.time()
             try:
                 result[side] = run_side(options.minecraft, item, pinned, side,
@@ -143,6 +337,8 @@ def main():
                 result[side] = {"result": "failed", "why": "setup: %s" % error}
             print("%-9s %s %s (%.0f s) %s" % (result[side]["result"], item["slug"], side, time.time() - start,
                                               result[side].get("why", "")[:160]), flush=True)
+            for line in result[side].get("differences", ()):
+                print("          " + line)
         failed += any(one["result"] == "failed" for one in result.values())
         store(options.minecraft, options.on, item["slug"], dict(result, version=item["version_number"]))
     return 1 if failed else 0

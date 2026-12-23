@@ -16,15 +16,15 @@ drawn	*	client	* !reference-client !testmod-reference-client !guard-client	shot	
 no-crash	*	*	*	crash	!.	no crash report was written
 no-exception	*	*	*	out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard
 self-test	*	server	self-test	out	this line is never logged, so the run has to fail	a failing check fails the run
-ffml-registry-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS registry SERVER\b	the block and the items are in the registries under their ids (server)
-ffml-mixin-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS mixin SERVER\b	the mixin ran and read its shadowed field (server)
+ffml-registry-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS registry SERVER\b	the block and the items are in the registries under their ids, filled in the game's order (server)
+ffml-mixin-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS mixin SERVER\b	the mixin ran and read its shadowed field, and its plugin found the config folder (server)
 ffml-access-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS access SERVER\b	the access transformer opened a private field and method (server)
 ffml-event-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS event SERVER\b	EntityJoinLevelEvent came for the item of the mod (server)
 ffml-friction-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS friction SERVER\b	Minecraft asked the block for its friction (server)
 ffml-slide-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS slide SERVER\b	the friction changed how far an item slid (server)
 ffml-added-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS added SERVER\b	members NeoForge adds to the game's classes give what they should (server)
-ffml-registry-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids (client)
-ffml-mixin-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field (client)
+ffml-registry-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
+ffml-mixin-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
 ffml-access-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
 ffml-event-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
 ffml-friction-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)

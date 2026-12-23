@@ -1,0 +1,19 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlprobe"
+version="1"
+displayName="FFML Probe"
+description="Writes into probe.json what the other mods add to the game and what of it works."
+
+[[dependencies.ffmlprobe]]
+modId="neoforge"
+type="required"
+versionRange="[${neoforge},)"
+
+[[dependencies.ffmlprobe]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"

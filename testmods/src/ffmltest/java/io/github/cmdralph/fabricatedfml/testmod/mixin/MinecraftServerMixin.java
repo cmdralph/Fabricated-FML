@@ -29,7 +29,7 @@ abstract class MinecraftServerMixin {
 		if (!ffmltest$checked) {
 			ffmltest$checked = true;
 			ServerLevel level = server.overworld();
-			Checks.report("mixin", level, tickCount > 0 && tickCount == server.getTickCount() ? null
+			Checks.mixin(level, tickCount > 0 && tickCount == server.getTickCount() ? null
 					: "the shadowed tick count is " + tickCount + ", the server says " + server.getTickCount());
 			Checks.registry(level);
 			Checks.access(level);
