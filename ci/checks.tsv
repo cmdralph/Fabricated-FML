@@ -10,10 +10,10 @@ id	versions	side	runs	file	pattern	description
 started	*	server	* !guard	out	Done \([0-9.,]+s\)! For help	the server finished starting
 stopped	*	server	*	status	^exit 0$	the server stopped cleanly when told to
 fabric	*	*	* !reference !reference-client !testmod-reference !testmod-reference-client !published-reference !language-reference	out	Loading Minecraft .* with Fabric Loader	Fabric Loader runs the game
-joined	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS joined a world	the client joined a world
-stayed	*	client	* !reference-client !testmod-reference-client !guard-client	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
+joined	*	client	* !reference-client !testmod-reference-client !guard-client !joined-vanilla !refused-plain	out	HARNESS joined a world	the client joined a world
+stayed	*	client	* !reference-client !testmod-reference-client !guard-client !joined-vanilla !refused-plain	out	HARNESS done after \d+ ticks in the world	the client stayed in the world
 client-exit	*	client	*	status	^exit 0$	the client quit cleanly
-drawn	*	client	* !reference-client !testmod-reference-client !guard-client	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
+drawn	*	client	* !reference-client !testmod-reference-client !guard-client !joined-vanilla !refused-plain	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
 no-crash	*	*	*	crash	!.	no crash report was written
 no-exception	*	*	*	out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard
 self-test	*	server	self-test	out	this line is never logged, so the run has to fail	a failing check fails the run
@@ -144,9 +144,9 @@ guard-asked-again	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS pres
 guard-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS done after \d+ ticks in the world	the world opens when the player says so
 guard-settled	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	!MissingModsScreen	after that nothing is asked
 guard-settled-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	HARNESS done after \d+ ticks in the world	and the world opens
-host-stopped	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:status	^exit 0$	the server stayed up until it was told to stop, then stopped cleanly
-host-no-crash	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:crash	!.	the server wrote no crash report
-host-no-exception	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard on the server
+host-stopped	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vanilla refused-plain	host:status	^exit 0$	the server stayed up until it was told to stop, then stopped cleanly
+host-no-crash	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vanilla refused-plain	host:crash	!.	the server wrote no crash report
+host-no-exception	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vanilla refused-plain	host:out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard on the server
 net-tag	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS tag arrived	the client has the tag of a Fabric mod's synced dynamic registry
 net-large-client	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS large arrived \(client\)	a large configuration payload of a Fabric mod arrives whole (client)
 net-large-server	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
@@ -155,3 +155,8 @@ ffml-host-channel	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\]
 ffml-host-config	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (dedicated server)
 ffml-host-large	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (dedicated server)
 ffml-host-no-fail	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result on the server
+plain-told	26.1.2,26.2,26.3,26.4.1	client	joined-plain joined-vanilla	host:out	#1 ffmlplain sent a joining player	a mod that adds nothing for clients sent the client without NeoForge what only NeoForge's can read
+plain-read	26.1.2,26.2,26.3,26.4.1	client	joined-plain joined-vanilla	out	\[CHAT\] ffmlplain sent everything	the client without NeoForge read all of it and stayed connected
+refused-missing	26.1.2,26.2,26.3,26.4.1	client	refused-plain	out	Registry entry \(ffmlon_fabric:\S+\) is missing from local registry	a client that lacks a mod's content is turned away and told what it lacks
+refused-not-neoforge	26.1.2,26.2,26.3,26.4.1	client	refused-plain	out	!Registry entry \(neoforge:	NeoForge's own entries are no reason to turn it away
+refused-closed	26.1.2,26.2,26.3,26.4.1	client	refused-plain	out	!HARNESS joined a world	it does not get into the world

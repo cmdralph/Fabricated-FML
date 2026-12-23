@@ -12,6 +12,7 @@
 # until: a line at which a client is stopped, as passed: for a client without the harness, which would run for ever.
 # host: for a client that joins a server over the network: the server run that is started for it, in host/ inside the
 #   client's folder, with that row's mods, config and world (not its commands), and told to stop when the client is done.
+#   A client without mods needs a host without harness-net, whose synced dynamic registry it couldn't take.
 run	versions	side	on	launches	mods	world	commands	default	until	config	host
 server	*	server	fabric	1	fabric-api			yes
 client	*	client	fabric	1	fabric-api harness	server		yes
@@ -37,5 +38,9 @@ guard-confirmed	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:neoforge/{mc}/build
 guard-client	26.1.2,26.2,26.3,26.4.1	client	fabric	3	file:neoforge/{mc}/build/libs/*.jar fabric-api harness	testmod		no
 host-testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness-net			no
 joined	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness harness-net			no			host-testmod
-host-plain	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar harness-net			no
+host-plain	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlplain-*.jar harness-net			no
 joined-plain	26.1.2,26.2,26.3,26.4.1	client	fabric	1	fabric-api harness harness-net			no			host-plain
+host-vanilla	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlplain-*.jar			no			
+joined-vanilla	26.1.2,26.2,26.3,26.4.1	client	fabric	1				no	\[CHAT\] ffmlplain sent everything		host-vanilla
+host-content	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar harness-net			no			
+refused-plain	26.1.2,26.2,26.3,26.4.1	client	fabric	1	fabric-api harness harness-net			no	Registry remapping failed		host-content

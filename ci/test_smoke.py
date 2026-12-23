@@ -26,6 +26,10 @@ CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "trans
                                  "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
                                  "screen", "pip", "pools", "sound", "input", "digging", "search", "model", "outline", "baking",
                                  "animation", "overlay", "stencil", "faces", "cracks", "sprites")
+# What a client without NeoForge and the server with the mod that adds nothing for clients show.
+PLAIN_TOLD = "[x] (ffmlplain) ffmlplain sent a joining player what only a NeoForge client can read"
+PLAIN_READ = "[x] [System] [CHAT] ffmlplain sent everything"
+MISSING = "[x] (fabric-registry-sync-v0) Registry entry (%s) is missing from local registry (minecraft:item)"
 # What the server can only check once a client is there.
 JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
 
@@ -295,12 +299,19 @@ class TestModChecksTest(unittest.TestCase):
             host = lines + ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             host += ["[x] (ffml-harness-net) HARNESS large arrived (server)"]
             lines = ["[x] (ffml-harness-net) HARNESS large arrived (client)", "[x] (ffml-harness-net) HARNESS tag arrived"]
+        if name in ("joined-plain", "joined-vanilla"):
+            host.append(PLAIN_TOLD)
+            lines.append(PLAIN_READ)
         if run["side"] == "client":
             if not run["host"]:
                 lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
         lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"']
+        if name == "refused-plain":
+            lines = [lines[-2], MISSING % "ffmlon_fabric:changeling"]
+        if name == "joined-vanilla":
+            lines = [line for line in lines if "HARNESS" not in line]
         files = {"out": lines, "status": ["exit 0"], "report": [
             "Translated: 0", "[DISABLED] ffmlbroken_link: calls net.minecraft.SharedConstants.ffmlMissingMethod()",
             "[DISABLED] ffmlbroken_mixin: ffmlNoSuchMethod is not in MinecraftServer",
@@ -319,8 +330,33 @@ class TestModChecksTest(unittest.TestCase):
 
     def test_a_good_run_of_each_kind_passes(self):
         for name in ("testmod", "testmod-client", "every-hook", "every-hook-client", "broken", "testmod-reference",
-                     "testmod-reference-client", "joined", "joined-plain"):
+                     "testmod-reference-client", "joined", "joined-plain", "joined-vanilla", "refused-plain"):
             self.assertEqual([], self.check(name), name)
+
+    def test_a_plain_client_that_did_not_get_what_it_was_sent_fails(self):
+        for name in ("joined-plain", "joined-vanilla"):
+            self.assertEqual(["plain-read"], self.without(name, "out", PLAIN_READ), name)
+            self.assertEqual(["plain-told"], self.without(name, "host/out", PLAIN_TOLD), name)
+
+    def test_a_vanilla_client_that_is_turned_away_fails(self):
+        def refused(files):
+            files["out"].remove(PLAIN_READ)
+            files["status"] = ["timeout after 900 s"]
+        self.assertEqual(["client-exit", "plain-read"], self.check("joined-vanilla", refused))
+
+    def test_a_refusal_has_to_name_the_mods_content(self):
+        self.assertEqual(["refused-missing"],
+                         self.without("refused-plain", "out", MISSING % "ffmlon_fabric:changeling"))
+
+    def test_a_refusal_over_neoforges_own_entries_fails(self):
+        def today(files):
+            files["out"].append(MISSING % "neoforge:swim_speed")
+        self.assertEqual(["refused-not-neoforge"], self.check("refused-plain", today))
+
+    def test_a_client_that_gets_in_without_the_content_fails(self):
+        def joined(files):
+            files["out"].append("HARNESS joined a world")
+        self.assertEqual(["refused-closed"], self.check("refused-plain", joined))
 
     def without(self, name, file, ending):
         def drop(files):

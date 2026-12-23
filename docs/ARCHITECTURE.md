@@ -70,6 +70,23 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, or
   a variable NeoForge dropped that a mixin names. The build stops at a clash without a rule (`HookCheck`).
 
+## Networking
+Payloads and their codecs are Fabric's. NeoForge's handshake runs beside Fabric's, as a configuration task that goes before
+Fabric API's own, so it is settled whether a client knows NeoForge before anything is sent: it does if it answers NeoForge's
+question for its channels.
+
+A client that doesn't is not sent what only NeoForge can read (`OtherClients`), and keeps all that Fabric mods add:
+- NeoForge's own entries in the registries Fabric API syncs, and a registry in which only the game's are left then. Entries
+  of mods stay, so Fabric API turns the client away for them as ever.
+- Tags of the registries that NeoForge and its mods made, and NeoForge's entries in the other tags.
+- NeoForge's entity attributes, on entities and on items; its argument types in the command tree; its slot displays in recipes,
+  which become empty slots.
+
+A client numbers what it is sent as the server says and counts its own on from there, so entries can only be left out at the end.
+`RegistryOrder` numbers NeoForge's entries after those of all mods before the registries close.
+
+A client that claims to know NeoForge and doesn't is sent what it can't read, which ends its own connection only.
+
 ## Enum constants
 Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`
 checks each entry on bytes against the enum and the mod's classes (`EnumChecks`), as a fault would stop the game when the
