@@ -347,8 +347,8 @@ public final class Discovery {
 	}
 
 	/**
-	 * A language's jar and all that may be on the class path with it, the jar first. What only other mods bundle doesn't count:
-	 * which of them load isn't known yet.
+	 * A language's jar and all that may be on the class path with it, the jar first. Other mods and what only they bundle don't
+	 * count: which of them load isn't known yet.
 	 */
 	private List<Path> classPath(Path jar) {
 		Set<Candidate> parents = languages.stream().filter(offer -> offer.language().jar().equals(jar)).map(ModLanguages.Offer::parent)
@@ -357,8 +357,7 @@ public final class Discovery {
 		return Stream.of(Stream.of(jar),
 				languages.stream().filter(offer -> beside.test(offer.parent())).map(offer -> offer.language().jar()),
 				carriers.stream(),
-				bundled.all().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path()),
-				mods.stream().map(ModJar::path)).flatMap(Function.identity()).distinct().toList();
+				bundled.all().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path())).flatMap(Function.identity()).distinct().toList();
 	}
 
 	/** What goes before a language's jar on the class path, as {@link #checkLanguages} made it; null when nothing does. */

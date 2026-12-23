@@ -339,6 +339,19 @@ class SettlingLanguagesTest extends SettlingCase {
 
 	@Test
 	void aCopyWhoseLanguageCantBeUsedGivesWayToOneWithout() throws Exception {
+	/** Neither on the classes of a mod's own jar: that mod may be turned off or lack something. */
+	@Test
+	void aLanguageCantCountOnWhatAModsJarHolds() throws Exception {
+		byte[] base = TranslationFixture.withInterfaces(TranslationFixture.type("lib/Base", null, writer -> constructor(writer, "java/lang/Object")), "api/Language");
+		add("other", TranslationFixture.mod("other", "[[dependencies.other]]\nmodId = \"gone\"\n", base));
+		add("slim", languageExtending("lib/Base", "3"));
+		add("good", language("2"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("user"), loaded(outcome));
+		assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
+	}
+
 		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", stdlib("1")));
 		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[1,)", languageExtending("gone/Base", "2")));
 		Settling.Outcome outcome = settle();
