@@ -255,6 +255,14 @@ class ClassRecipesTest {
 	}
 
 	@Test
+	void aFileThatCopiesNothingCanBeRead() throws ReflectiveOperationException {
+		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", new VarInsnNode(Opcodes.ILOAD, 0),
+				new InsnNode(Opcodes.IRETURN));
+		assertEquals(Map.of(), apply(game, more));
+		assertEquals(3, run(game, "more", 3));
+	}
+
+	@Test
 	void aMethodTheGameDoesNotHaveIsAdded() throws ReflectiveOperationException {
 		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", new IincInsnNode(0, 1),
 				Recipe.copy(TWICE, 0, Recipe.code(method(game, TWICE)).size()));

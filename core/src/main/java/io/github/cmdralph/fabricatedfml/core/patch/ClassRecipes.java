@@ -53,7 +53,8 @@ public final class ClassRecipes {
 		node.methods.forEach(recipe -> recipes.put(key(recipe), recipe));
 		if (node.invisibleAnnotations != null) {
 			for (AnnotationNode annotation : node.invisibleAnnotations) {
-				if (!annotation.desc.equals(PRINTS)) continue;
+				// A file that copies nothing has an empty list, which is read back as none.
+				if (!annotation.desc.equals(PRINTS) || annotation.values == null) continue;
 				for (int i = 0; i < annotation.values.size(); i += 2) prints.put((String) annotation.values.get(i), (String) annotation.values.get(i + 1));
 			}
 		}
