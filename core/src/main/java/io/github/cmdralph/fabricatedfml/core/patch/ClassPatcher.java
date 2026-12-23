@@ -78,6 +78,8 @@ public final class ClassPatcher {
 					MethodNode result = new MethodNode(recipe.access, recipe.name, recipe.desc, recipe.signature, recipe.exceptions.toArray(String[]::new));
 					if (before.containsKey(part)) result.maxStack = before.get(part).maxStack;
 					Recipe.cookFound(recipe, result, source -> before.containsKey(source) ? find(source, recipes) : null);
+					// A method the game has stays as it is marked; only its code changes.
+					if (!before.containsKey(part)) describe(recipe, result);
 					done.put(part, result);
 				}
 				done.forEach((part, result) -> put(part, result, recipes));
@@ -152,6 +154,20 @@ public final class ClassPatcher {
 		});
 		if (found == null) throw new IllegalArgumentException("Something else has changed " + key + " of " + target.name);
 		return found;
+	}
+
+	/** What a method is marked with and how its parameters are called. */
+	private static void describe(MethodNode from, MethodNode to) {
+		to.visibleAnnotations = from.visibleAnnotations;
+		to.invisibleAnnotations = from.invisibleAnnotations;
+		to.visibleTypeAnnotations = from.visibleTypeAnnotations;
+		to.invisibleTypeAnnotations = from.invisibleTypeAnnotations;
+		to.visibleAnnotableParameterCount = from.visibleAnnotableParameterCount;
+		to.visibleParameterAnnotations = from.visibleParameterAnnotations;
+		to.invisibleAnnotableParameterCount = from.invisibleAnnotableParameterCount;
+		to.invisibleParameterAnnotations = from.invisibleParameterAnnotations;
+		to.parameters = from.parameters;
+		to.annotationDefault = from.annotationDefault;
 	}
 
 	private static MethodNode copy(MethodNode method) {
