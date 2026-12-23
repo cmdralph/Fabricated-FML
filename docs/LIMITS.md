@@ -19,7 +19,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod's private mixin method that isn't `@Unique` and has the name of a default method of NeoForge's still hides it.
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
-- `PieceBeardifierModifier` is not asked (26.3, 26.4). Sprite sources get no additional metadata types.
+- Sprite sources get no additional metadata types.
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
 
 ## Blocks, items and entities

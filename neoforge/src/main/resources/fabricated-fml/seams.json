@@ -117,6 +117,12 @@
       "canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z",
       "canBoatInFluid(Lnet/minecraft/core/Holder;)Z",
       "net/neoforged/neoforge/fluids/ExtendedFluidProperties$Builder"
+    ]},
+    {"id": "chunk", "configs": ["fabricated-fml.chunk.mixins.json"], "triggers": [
+      "net/minecraft/world/level/block/entity/BlockEntity",
+      "net/minecraft/world/level/block/state/BlockBehaviour$Properties.air",
+      "isEmpty(Lnet/minecraft/world/level/block/state/BlockState;)Z",
+      "net/neoforged/neoforge/common/world/PieceBeardifierModifier"
     ]}
   ]
 }
