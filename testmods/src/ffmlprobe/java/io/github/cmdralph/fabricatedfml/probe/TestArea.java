@@ -28,8 +28,17 @@ final class TestArea {
 
 	private final ServerLevel level;
 
+	/**
+	 * The level saves nothing until {@link #leave}: the game saves changed chunks whenever it has the time, and a block entity
+	 * may write another thing the first time than later.
+	 */
 	TestArea(ServerLevel level) {
 		this.level = level;
+		level.noSave = true;
+	}
+
+	void leave() {
+		level.noSave = false;
 	}
 
 	ServerLevel level() {

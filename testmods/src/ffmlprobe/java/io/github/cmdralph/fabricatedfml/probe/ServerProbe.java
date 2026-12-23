@@ -87,6 +87,9 @@ final class ServerProbe {
 		if (!jobs.isEmpty()) {
 			return false;
 		}
+		if (area != null) {
+			area.leave();
+		}
 		findings.write();
 		return true;
 	}

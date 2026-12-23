@@ -50,6 +50,8 @@ final class BlockProbe implements BooleanSupplier {
 	/** One tick's work; true once every block is done. */
 	@Override
 	public boolean getAsBoolean() {
+		// What an explosion takes with it and sets on fire is the same in each run then.
+		area.level().getRandom().setSeed(SEED);
 		if (batch.isEmpty()) {
 			while (batch.size() < BATCH && remaining.hasNext()) {
 				int at = batch.size();
