@@ -22,14 +22,14 @@ The main checkout has the old code of phase 2. Don't edit or judge anything ther
 - NeoForge itself was run on the corpus on all four versions, with the probe (`ci/corpus/probe/<version>/`).
 
 ## State of the game runs
-Run on 23 December with the fixes of both reviews in:
-- 26.1.2 and 26.2: all 19 runs of `scripts/boot.sh` for our mod and for NeoForge itself pass.
+Run on 23 December with the fixes of the reviews in:
+- 26.1.2 and 26.2: all 19 runs of `scripts/boot.sh` for our mod and for NeoForge itself pass; not repeated since the hooks for a mod's own
+  `getType()`, which change nothing on these two.
 - 26.3: 12 runs pass. `joined-plain joined-vanilla refused-plain language language-reference testmod-reference
   testmod-reference-client` were last run before the fixes.
-- 26.4.1: 11 runs pass. `broken every-class every-class-client guard guard-confirmed guard-client` passed before the last fixes to the
-  library and clash checks, and `language language-reference` before those.
+- 26.4.1: all pass; `language-reference` was last run before the fixes.
 
-Unit tests of the shared code (933 core, 36 loader-bridge, 278 tools) and of `ci/` (144) pass. `HookCheck` finds no clash with Fabric API
+Unit tests of the shared code (933 core, 36 loader-bridge, 280 tools) and of `ci/` (145) pass. `HookCheck` finds no clash with Fabric API
 on any version.
 
 ## The corpus
@@ -37,17 +37,18 @@ Exit criterion: 80 % of the 50 mods pass on server and client on each version.
 
 | | 26.1.2 | 26.2 | 26.3 | 26.4.1 |
 |---|---|---|---|---|
-| Pass both sides on NeoForge itself | 31 | 38 | 39 | 36 |
-| Pass both sides on ours | not run | not run | 25 (old build) | not run |
+| Pass both sides on NeoForge itself | 31, to repeat | 38, to repeat | 44 | 36, to repeat |
+| Pass both sides on ours | not run | not run | **43** | not run |
 
-NeoForge itself is below 80 % (40 mods) on every version, so both numbers are reported: of all 50, and of those that work on NeoForge.
-The causes of the failures looked at on 26.3 are fixed in the code; the next corpus run has to prove it.
+NeoForge's numbers on the other versions are from before some mods had a check, so they are too low. On 26.3 the only mod that works on
+NeoForge and not on ours is LibX, whose class processors aren't supported. The other six fail or are off on both: ArPhEx, FastQuit, MaFgLib,
+Photon Editor, Tweakerge, Sophisticated Backpacks Create Integration.
 
 ## Next
-1. Run the corpus with `--probe` on ours on each version, in halves (`--part 1/2`); about an hour for each version.
-2. Record again on NeoForge, as the probe changed (`ci/corpus_run.py <version> <mods> --on platform --probe`): 26.1.2
-   sophisticated-storage, the-bumblezone, sophisticated-backpacks; 26.2 and 26.3 sophisticated-storage, sophisticated-backpacks; 26.4.1
-   big-brain, sophisticated-storage, enchantwithmob, sophisticated-storage-in-motion, reliquary-reincarnations, sophisticated-backpacks.
+1. Run the corpus with `--probe` on ours on 26.4.1, 26.2 and 26.1.2, in halves (`--part 1/2`); 25 minutes each half.
+2. Record again on NeoForge (`ci/corpus_run.py <version> <mods> --on platform --probe`), as the probe changed: 26.1.2 and 26.2
+   sophisticated-storage, sophisticated-backpacks, security-craft, and what `ci/corpus/results/<version>-platform.json` calls unchecked; 26.1.2
+   the-bumblezone too; 26.2 fantasy-furniture.
 3. The runs that are missing above.
 4. `scripts/api-check.sh`, `scripts/seams.sh`; measure the first and the cached launch.
 5. Merge into `dev/phase-3`, and one review of the whole.
