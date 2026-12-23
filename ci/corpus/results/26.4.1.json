@@ -1,24 +1,54 @@
 {
  "5head": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "15.0.0"
  },
  "ae2": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-alpha"
  },
  "alan-unified-ui": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "0.5.0-pre.1"
  },
  "anvilcraft": {
+  "client": {
+   "result": "disabled",
+   "why": "AnvilCraft (anvilcraft) needs AnvilLib (anvillib), which is disabled: its bundled jar anvillib-sync-processor-neoforge-26.4-2.0.1+snapshot.756-slim.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
   "server": {
    "result": "disabled",
    "why": "AnvilCraft (anvilcraft) needs AnvilLib (anvillib), which is disabled: its bundled jar anvillib-sync-processor-neoforge-26.4-2.0.1+snapshot.756-slim.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
@@ -26,66 +56,142 @@
   "version": "26.4.1-1.6.1+build.3254"
  },
  "automatic-tool-swap": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.0"
  },
  "bagus-lib": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-30.0.0"
  },
  "big-brain": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "disabled",
-   "why": "mixin bigbrain.mixins.json, tallestegg/bigbrain/mixins/RangedCrossbowAttackGoalMixin into net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal: @Shadow field mob:Lnet/minecraft/world/entity/Mob; is not in net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "4.0.0"
  },
  "c2me-neoforge": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run c2me-neoforge-server has left no world: make it first"
+   "checks": [
+    "c2me-neoforge-random"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "c2me-neoforge-command",
+    "c2me-neoforge-storage"
+   ],
+   "result": "passed"
   },
   "version": "0.4.2-alpha.0.117+26.4.1"
  },
  "camera-mod": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.12+26.4.1"
  },
  "common-capabilities": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-2.11.8-445"
  },
  "corpse": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.23+26.4.1"
  },
  "defaultworldtype": {
+  "client": {
+   "checks": [
+    "defaultworldtype-presets"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.4.0"
  },
  "disable-accessibility-screen": {
+  "client": {
+   "checks": [
+    "disable-accessibility-screen-join"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "1.2.1+26.4-neoforge"
  },
  "drippy-early-loading-module": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn"
+  },
   "server": {
    "result": "disabled",
    "why": "the jar can't be used: it runs in NeoForge's launcher, which isn't there"
@@ -93,70 +199,126 @@
   "version": "3.2.1-26.4-neoforge"
  },
  "easy-piglins": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.10+26.4.1"
  },
  "easy-villagers": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.50+26.4.1"
  },
  "enchantwithmob": {
   "client": {
-   "result": "disabled",
-   "why": "EnchantWithMob (enchantwithmob) needs Bagus Lib (bagus_lib), which is disabled: mixin bagus_lib.mixins.json, baguchi/bagus_lib/mixin/client/FirstPersonHandsAndItemsRendererMixin into net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer: @Inject renderPlayerHand needs 1 injections (require)"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, enchantwithmob:enchanter={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecra",
-    "lacks creative_tabs: minecraft:combat={\"enchantwithmob:enchanters_book\":17,\"enchantwithmob:mob_enchant_book\":17}, minecraft:spawn_eggs={\"enchantwithmob:enchanter_spawn_egg\":1}, minecraft:tools_and_utilities={\"enchantwithmob:enchanters_bottle\":1}",
-    "extra entities bagus_lib:mini_bagu: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities bagus_lib:mini_bagu capabilities: items",
-    "differs items bagus_lib:mini_bagu_spawn_egg used_on_a_block: \"Success\" -> \"error: java.lang.NullPointerException: Cannot invoke \\\"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Hold"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, enchantwithmob:enchanter={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecra"
+   "result": "passed"
   },
   "version": "26.4-38.2.0"
  },
  "evilcraft": {
   "client": {
+   "differences": [
+    "lacks key_mappings: key.evilcraft.exaltedCrafting=evilcraft:main, key.evilcraft.fart=evilcraft:main",
+    "extra key_mappings: key.evilcraft.exaltedCrafting: []=evilcraft:main, key.evilcraft.fart: []=evilcraft:main"
+   ],
    "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "why": "probe: lacks key_mappings: key.evilcraft.exaltedCrafting=evilcraft:main, key.evilcraft.fart=evilcraft:main"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-1.2.98-1281"
  },
  "fastquit-forge": {
+  "client": {
+   "result": "disabled",
+   "why": "Fastquit (fastquit) needs cloth_config 26.3.172 or later, before 26.5, which is not installed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.2+26.4.1neoforge"
  },
  "foodeffecttooltips": {
+  "client": {
+   "checks": [
+    "foodeffecttooltips-golden-apple"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "2.1.2+26.4"
  },
  "geore": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "10.0.2"
  },
  "gravestone-mod": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.0.43+26.4.1"
  },
  "guard-villagers": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run corpus/guard-villagers-server has left no world: make it first"
+  },
   "server": {
    "result": "failed",
    "why": "started"
@@ -164,40 +326,63 @@
   "version": "6.0.0"
  },
  "guideme": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.3-alpha"
  },
  "head-in-the-clouds": {
+  "client": {
+   "checks": [
+    "head-in-the-clouds-rain-client"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "head-in-the-clouds-rain-below",
+    "head-in-the-clouds-dry-above"
+   ],
+   "result": "passed"
   },
   "version": "2.3.0+26.4"
  },
  "hunters-return": {
   "client": {
-   "result": "disabled",
-   "why": "Hunters Return (hunters_return) needs Bagus Lib (bagus_lib), which is disabled: mixin bagus_lib.mixins.json, baguchi/bagus_lib/mixin/client/FirstPersonHandsAndItemsRendererMixin into net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer: @Inject renderPlayerHand needs 1 injections (require)"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, hunters_return:hunter={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"1.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraft:",
-    "lacks creative_tabs: minecraft:combat={\"hunters_return:boomerang\":1,\"hunters_return:mini_crossbow\":1}, minecraft:spawn_eggs={\"hunters_return:hunter_spawn_egg\":1}",
-    "extra entities bagus_lib:mini_bagu: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities bagus_lib:mini_bagu capabilities: items",
-    "differs items bagus_lib:mini_bagu_spawn_egg used_on_a_block: \"Success\" -> \"error: java.lang.NullPointerException: Cannot invoke \\\"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Hold",
-    "differs items hunters_return:mini_crossbow used: \"Fail\" -> \"Success\"",
-    "extra tags minecraft:worldgen/biome #hunters_return:has_structure/hunter_house_normal: minecraft:pale_garden"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, hunters_return:hunter={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"1.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraft:"
+   "result": "passed"
   },
   "version": "26.4-35.1.0"
  },
  "illagers-wear-armor": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "6.0.0"
  },
@@ -207,7 +392,14 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
+    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   ],
+   "result": "failed",
+   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
   },
   "version": "26.4.1-1.4.7-954"
  },
@@ -217,7 +409,14 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
+    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   ],
+   "result": "failed",
+   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
   },
   "version": "26.4.1-1.33.4-2611"
  },
@@ -227,7 +426,14 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
+    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   ],
+   "result": "failed",
+   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
   },
   "version": "26.4.1-1.7.0-1175"
  },
@@ -237,112 +443,230 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "extra blocks integrateddynamics:energy_battery_creative: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block",
+    "differs items integrateddynamics:energy_battery used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\"",
+    "differs items integrateddynamics:energy_battery_creative used_on_a_block: \"Success\" -> \"error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block\""
+   ],
+   "result": "failed",
+   "why": "probe: extra blocks integrateddynamics:energy_battery: place=error: java.lang.IllegalStateException: No capability is know for type net.minecraft.world.level.block.Block"
   },
   "version": "26.4.1-1.9.6-905"
  },
  "kotlin-lang-forge": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run corpus/kotlin-lang-forge-server has left no world: make it first"
+  },
   "server": {
-   "result": "disabled",
-   "why": "it brings its own mod language, which isn't supported yet"
+   "result": "failed",
+   "why": "started"
   },
   "version": "2.21.0-k2.5.0-3.1+neoforge"
  },
  "middle-key-ping": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.0.0+build.87"
  },
  "pipez": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.2.34+26.4.1"
  },
  "reap-mod": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "extra tags minecraft:block #reap:logs: minecraft:bamboo_block"
+   ],
+   "result": "failed",
+   "why": "probe: extra tags minecraft:block #reap:logs: minecraft:bamboo_block"
   },
   "version": "neoforge-1.2.1+26.4.1"
  },
  "reliquary-reincarnations": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-2.0.105.1621"
  },
  "repurposed-structures-forge": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "7.9.2+26.4-neoforge"
  },
  "revampedwolf": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4-28.0.0"
  },
  "simple-backups": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "simple-backups-done",
+    "simple-backups-archive",
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.0"
  },
  "sophisticated-backpacks": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks entities sophisticatedbackpacks:everlasting_backpack_item: saved=is not saved",
-    "extra entities sophisticatedbackpacks:everlasting_backpack_item: created=error: java.lang.NoSuchFieldError: Class net.p3pp3rf1y.sophisticatedbackpacks.upgrades.everlasting.EverlastingBackpackItemEntity does not have member fi"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks entities sophisticatedbackpacks:everlasting_backpack_item: saved=is not saved"
+   "result": "passed"
   },
   "version": "26.4.1-3.26.30.2303"
  },
  "sophisticated-core": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-1.5.50.2548"
  },
  "sophisticated-inventory-interactions": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-0.1.25.256"
  },
  "sophisticated-item-actions": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-0.4.22.463"
  },
  "sophisticated-storage": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-1.5.142.2289"
  },
  "sophisticated-storage-in-motion": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.4.1-0.10.43.425"
  },
  "starcatcher": {
   "client": {
    "result": "disabled",
-   "why": "Starcatcher (starcatcher) needs wd's Tooltips Library (libtooltips), which is disabled: mixin libtooltips.mixins.json, com/wdiscute/libtooltips/mixin/TooltipMixin into net/minecraft/client/gui/components/Tooltip: @Shadow field item:Lnet/minecraft/world/item/ItemStack; is not in net/minecraft/client/"
+   "why": "Starcatcher (starcatcher) needs wd's Selling Bin (selling_bin), which is disabled: wd's Selling Bin (selling_bin) needs minecraft 26.4, but 26.4.1 is installed"
   },
   "server": {
    "result": "disabled",
@@ -353,7 +677,7 @@
  "tofucraftreload": {
   "client": {
    "result": "failed",
-   "why": "setup: The run tofucraftreload-server has left no world: make it first"
+   "why": "setup: The run corpus/tofucraftreload-server has left no world: make it first"
   },
   "server": {
    "result": "failed",
@@ -363,25 +687,44 @@
  },
  "ultimate-car-mod": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.0.52+26.4.1"
  },
  "ultimate-plane-mod": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.5.10+26.4.1"
  },
  "visuality-forge": {
+  "client": {
+   "checks": [
+    "visuality-config"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.0"
  }
