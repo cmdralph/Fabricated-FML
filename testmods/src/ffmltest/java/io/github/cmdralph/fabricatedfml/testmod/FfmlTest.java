@@ -57,6 +57,7 @@ public final class FfmlTest {
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
 			SectionCheck.register();
+			TransitionCheck.register(modBus);
 			HudEvents.register(modBus);
 		}
 		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));

@@ -1,13 +1,19 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import java.util.Set;
+
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The slide check, run by a server's ticks: a lane of probe blocks and one of stone high over the world's spawn, an
@@ -23,9 +29,10 @@ public final class Scenario {
 	private static final int LAND_TICKS = 10;
 	private static final int SLIDE_TICKS = 10;
 	private static final int WATCH_TICKS = 40;
+	private static final int TRAVEL_TICKS = 60;
 	private static final int GIVE_UP_TICKS = 200;
 
-	private enum Step { WAIT, LOAD, LAND, SLIDE, WATCH, DONE }
+	private enum Step { WAIT, LOAD, LAND, SLIDE, WATCH, TRAVEL, DONE }
 
 	private Step step = Step.WAIT;
 	private int ticks; // in this step
@@ -34,6 +41,7 @@ public final class Scenario {
 	private ItemEntity onStone;
 	private double pushedAt;
 	private boolean shown;
+	private Vec3 left; // where the player was before the trip
 
 	public void tick(MinecraftServer server) {
 		ServerLevel level = server.overworld();
@@ -75,8 +83,22 @@ public final class Scenario {
 					cleanUp(level);
 				}
 			}
+			case TRAVEL -> {
+				if (++ticks == WATCH_TICKS) {
+					ServerPlayer player = level.players().getFirst();
+					left = player.position();
+					// Above the nether's roof.
+					travel(player, server.getLevel(Level.NETHER), left.with(Direction.Axis.Y, 200));
+				} else if (ticks == WATCH_TICKS + TRAVEL_TICKS) {
+					travel(server.getPlayerList().getPlayers().getFirst(), level, left);
+					next(Step.DONE);
+				}
+			}
 			case DONE -> {
-				if (alone && !shown && !level.players().isEmpty()) show(level);
+				if (alone && !shown && !level.players().isEmpty()) {
+					show(level);
+					next(Step.TRAVEL);
+				}
 			}
 		}
 	}
@@ -148,6 +170,10 @@ public final class Scenario {
 		drop(level, beside);
 	}
 
+	private static void travel(ServerPlayer player, ServerLevel to, Vec3 place) {
+		player.teleportTo(to, place.x, place.y, place.z, Set.of(), player.getYRot(), player.getXRot(), true);
+	}
+
 	/** Beside the player, whose client then asks the block's model for its particles. */
 	private static void breakBlock(ServerLevel level) {
 		BlockPos above = level.players().getFirst().blockPosition().above(3);
@@ -169,7 +195,7 @@ public final class Scenario {
 			onStone.discard();
 		}
 		level.setChunkForced(start.getX() >> 4, start.getZ() >> 4, false);
-		next(Step.DONE);
+		next(level.players().isEmpty() ? Step.DONE : Step.TRAVEL);
 		Checks.done(level);
 	}
 }

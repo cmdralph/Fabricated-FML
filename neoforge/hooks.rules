@@ -248,8 +248,8 @@ game [26.1-26.2] net/minecraft/client/renderer/ScreenEffectRenderer#getViewBlock
 # NeoForge gives a snippet one more part, its stencil test, which cannot be applied on these versions anyway.
 game [26.1-26.2] com/mojang/blaze3d/pipeline/RenderPipeline$Builder#buildSnippet()Lcom/mojang/blaze3d/pipeline/RenderPipeline$Snippet;
 
-# Fabric API carries the player's attachments over here. Our ClientPacketListenerMixin posts NeoForge's event;
-# its screens for a change of dimension are not shown.
+# Fabric API carries the player's attachments over here. Our ClientPacketListenerMixin posts NeoForge's event and hands
+# its screens the dimensions.
 game net/minecraft/client/multiplayer/ClientPacketListener#handleRespawn(Lnet/minecraft/network/protocol/game/ClientboundRespawnPacket;)V
 
 # Fabric API takes the level it unloads by name here. Our MinecraftServerUnloadMixin posts NeoForge's event.

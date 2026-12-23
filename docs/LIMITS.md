@@ -37,7 +37,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - `RegisterGuiLayersEvent` is posted on the first frame of the HUD.
 - `ModifyBakingResult` is missing on 26.1.2, and entity animations from data files on all versions.
 - Overlays and hidden faces of NeoForge's fluids. The overlay inside a block doesn't know the level on 26.2.
-- Screens for changing dimensions, stencil tests on pipeline snippets, FML's early loading screen.
+- Stencil tests on pipeline snippets, and FML's early loading screen.
 - Injections of other mods within `ItemStack#addAttributeTooltips` are skipped while a mod adds tooltip appenders between the game's
   lines.
 

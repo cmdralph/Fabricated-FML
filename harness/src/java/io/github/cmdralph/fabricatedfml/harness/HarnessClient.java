@@ -25,6 +25,8 @@ public final class HarnessClient {
 
 	private static String screen = "";
 	private static int ticksInWorld;
+	/** Where the player joined: a visit to another dimension doesn't count, however long its loading takes. */
+	private static Object home;
 	private static int ticksAsked;
 	private static boolean cancelled;
 	private static boolean opened;
@@ -62,6 +64,10 @@ public final class HarnessClient {
 			minecraft.stop();
 		}
 		if (minecraft.level == null || minecraft.player == null) {
+			return;
+		}
+		if (home == null) home = minecraft.level.dimension();
+		if (minecraft.level.dimension() != home) {
 			return;
 		}
 		ticksInWorld++;

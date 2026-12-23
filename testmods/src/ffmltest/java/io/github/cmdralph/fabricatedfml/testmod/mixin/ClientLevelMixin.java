@@ -13,9 +13,11 @@ import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
 import io.github.cmdralph.fabricatedfml.testmod.StandaloneCheck;
 import io.github.cmdralph.fabricatedfml.testmod.TagUpdateCheck;
 import io.github.cmdralph.fabricatedfml.testmod.TintCheck;
+import io.github.cmdralph.fabricatedfml.testmod.TransitionCheck;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -30,12 +32,15 @@ abstract class ClientLevelMixin {
 	@Final
 	private Minecraft minecraft;
 
+	/** In the overworld, which is another level after a trip to the nether. */
 	@Unique
-	private int ffmltest$ticks;
+	private static int ffmltest$ticks;
 
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void ffmltest$tick(BooleanSupplier haveTime, CallbackInfo info) {
 		ClientLevel level = (ClientLevel) (Object) this;
+		TransitionCheck.tick(level);
+		if (level.dimension() != Level.OVERWORLD) return;
 		if (ffmltest$ticks == 0) {
 			Checks.mixin(level, minecraft.level == level ? null
 					: "the shadowed client is not in the level that ticks");
