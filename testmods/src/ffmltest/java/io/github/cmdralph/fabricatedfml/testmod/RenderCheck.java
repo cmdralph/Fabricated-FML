@@ -61,6 +61,7 @@ public final class RenderCheck {
 		report("outline", level, () -> outlineOf(level));
 		report("overlay", level, () -> overlaysOf(level));
 		report("stencil", level, RenderCheck::stencil);
+		report("faces", level, () -> FluidCheck.find(level));
 	}
 
 	/** The main render target is made as a mod asks, with a stencil buffer where the version has such a format. */
@@ -223,7 +224,7 @@ public final class RenderCheck {
 		return pos;
 	}
 
-	private interface Problem {
+	interface Problem {
 		@Nullable String find() throws ReflectiveOperationException;
 	}
 

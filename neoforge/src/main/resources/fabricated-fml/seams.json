@@ -100,6 +100,10 @@
       ],
       "net/minecraft/client/renderer/state/level/PlayerRenderState": ["reset()V"]
     }},
+    {"id": "fluid-drawing", "configs": ["fabricated-fml.fluiddrawing.mixins.json"], "triggers": [
+      "shouldHideAdjacentFluidFace(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/Direction;Lnet/minecraft/world/level/material/FluidState;)Z",
+      "shouldDisplayFluidOverlay(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockAndLightGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/FluidState;)Z"
+    ]},
     {"id": "main-target", "configs": [], "triggers": [
       "net/neoforged/neoforge/client/event/ConfigureMainRenderTargetEvent"
     ], "methods": {
