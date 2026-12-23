@@ -48,11 +48,13 @@ class HookseamsTest {
 				"cacheFill()V", "cacheUse()V", "markOne()V", "markTwo()V", "enter()V", "leave()V", "set()V", "record()V", "lookup()V",
 				"count()V", "both()V", "onlyA()V", "deepen()V", "load()V", "heard()V", "marked()V", "tagged()V", "configured()V", "receive()V", "menu()V",
 				"slide(Lnet/minecraft/Block;)V", "slideFar(Lnet/minecraft/Block;)V", "shear(Ljava/lang/Object;)V",
-				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V")) {
+				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V", "make()V",
+				"makeOther()V", "use()V")) {
 			methods.put(method, "changed");
 		}
 		methods.put("extra()V", "added");
 		methods.put("open()V", "added");
+		methods.put("fillMade()V", "added");
 		return methods;
 	}
 
@@ -150,6 +152,12 @@ class HookseamsTest {
 	}
 
 	@Test
+	void loadsEveryHookThatFillsWhatAReaderReadsAlsoThroughAnAddedMethod() {
+		assertEquals(Set.of("fillMade", "make", "makeOther", "use"), added(event("Use")));
+		assertEquals(Set.of("fillMade", "make"), added(event("Make")), "who only fills it brings no reader");
+	}
+
+	@Test
 	void putsAHookThatNothingTellsAboutWithTheOneItNeeds() {
 		assertTrue(added(event("Write")).contains("follow"), added(event("Write")).toString());
 		assertFalse(loaded().contains("follow"));
@@ -218,7 +226,7 @@ class HookseamsTest {
 	@Test
 	void alwaysLoadsWhatHasToBeThereWithWhatThatNeeds() throws Exception {
 		List<Map<String, Object>> methods = METHODS.entrySet().stream().map(method -> Map.<String, Object>of("method", method.getKey(), "kind",
-				method.getValue(), "required", method.getKey().startsWith("read("))).toList();
+				method.getValue(), "required", method.getKey().startsWith("read(") || method.getKey().equals("use()V"))).toList();
 		Path listed = Files.writeString(folder.resolve("required.json"),
 				Json.write(Map.of("classes", List.of(Map.of("class", WORLD, "side", "common", "methods", methods))), false));
 		Map<String, Object> seamed = build(listed, "required");
@@ -231,6 +239,7 @@ class HookseamsTest {
 		// Only a trigger loads it otherwise, and what it reads is written by the other.
 		assertFalse(loaded().contains("read"));
 		assertTrue(always.containsAll(List.of("read", "write")), always.toString());
+		assertTrue(always.containsAll(List.of("use", "fillMade", "make", "makeOther")), "also what fills it through an added method: " + always);
 	}
 
 	@Test
@@ -362,6 +371,7 @@ class HookseamsTest {
 		Map<String, Object> read = Json.parseObject(written);
 
 		assertEquals(List.of(List.of(WORLD + "#push()V")), read.get(WORLD + "#pop()V"), written);
+		assertEquals(List.of(List.of(WORLD + "#extra()V")), read.get(WORLD + "#helper()V"), "added, but loaded only with its caller");
 		assertEquals(Json.write(read, false), written);
 	}
 
