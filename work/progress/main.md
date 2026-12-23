@@ -1,73 +1,76 @@
 # Progress: main session
 
-**Phase 2 is finished**, on branch `dev/phase-2`, local only (23 December 2026). Phase 1 is approved (`dev/phase-0`). Nothing is pushed.
-Phase 3 is under way on `dev/phase-3`.
+**Phase 3 is under way** (23 December 2026). Phases 0, 1 and 2 are finished. Everything is local; nothing is pushed.
 
-## Done
-- Phase 0: `scripts/boot.sh <version>` boots a plain Fabric server and client on all five versions; a failing check fails the run.
-- Phase 1: the test mod works on both sides on all four 26.x; a second launch translates nothing; SimpleBackups makes its backup.
-- Phase 2:
+## Where things are
 
-| Criterion | Proved by |
-|---|---|
-| Malicious jars | `HostileJarTest`, `HostileModTest`, `HostileSizeTest`, `SettlingTroubleTest`, and attacks by reviewers who didn't write it |
-| Identical bytes | `DeterminismTest` |
-| Every cache key part | `CacheKeyTest` walks the components of `KeyParts` |
-| Corpus pinned | `ci/corpus/<version>.json`: 50 mods and what they need, by SHA-512; `ci/corpus.py fetch <version>` |
-| Seams ranked | [`docs/SEAMS.md`](../../docs/SEAMS.md), made by `scripts/seams.sh` |
-| World guard | runs `guard`, `guard-confirmed`, `guard-client` |
+| Branch | Worktree | What it holds |
+|---|---|---|
+| `hooks-needs` | `hooks-needs` | the newest state; work goes on here |
+| `p3-hooks` | `wf_91e47484-d3a-1` | builds and game runs; fast-forwarded to `hooks-needs` when no job runs there |
+| `dev/phase-3` | `agent-a8bad65fdf13fe9be` | gets `p3-hooks` once every run passes |
 
-Last full check: the unit tests, the tests of `ci/`, and 100 checks in the game on each of the four versions, all passed.
+The main checkout has the old code of phase 2. Don't edit or judge anything there.
 
-## The corpus on 26.3, all mods in one server
-44 of 61 load without C2ME, which stops the game (bundled mods and refused jars count). On this Mac, busy with other work, translating
-took 24 s and the start from the cache 1.3 s; 7 s and 0.7 s when it had less to do. Phase 5 asks for 0.3 s.
+## Done in phase 3
+- NeoForge's changes inside the game's methods are generated at build time (decision 0008): `tools/patches`, `tools/seams`,
+  `core/patch`. Rules for clashes with Fabric API are in `neoforge/hooks.rules`; members written by hand in `neoforge/by-hand.txt`.
+- A hook loads only when an installed mod needs it. One that a Fabric mod's mixin can't live with stays the game's, with all that
+  relies on it, and the report says so.
+- Mods in other languages, enum constants, libraries with mixins, library checks.
+- Each corpus mod has a check of what it does (`ci/corpus-checks.tsv`), where one is possible.
+- NeoForge itself was run on the corpus on all four versions, with the probe (`ci/corpus/probe/<version>/`).
 
-## Phase 3: each corpus mod alone, compared with NeoForge
-`ci/corpus_run.py <version> --probe` puts the test mod `ffmlprobe` beside each mod and compares what it finds with
-`ci/corpus/probe/<version>/`, recorded on NeoForge with `--on platform --probe`. Recorded so far: 26.3 only.
+## State of the game runs
+All of these are from before the fixes of 23 December, and have to be repeated:
+- 26.3: all pass but the check `numbers`, which was itself wrong and is corrected.
+- 26.4.1: a mod's boat floated on water; the client crashed as a world loaded (a variable named twice in one class; 26.2 has it too).
+  Both are fixed in the code, not proved in the game.
+- 26.1.2 and 26.2: not finished.
 
-26.3, server and client: 5 mods pass on both sides, 1 runs without anything to compare, 14 are off on both, 1 is a Fabric mod too. The
-others fail on a side or are off on one. On NeoForge 45 of the 50 start on a server.
+Unit tests of the shared code (920 core, 36 loader-bridge, 278 tools) and of `ci/` (144) pass on the merged fixes.
 
-What the failures looked at so far need is nearly always NeoForge's code inside the game's own methods (attributes, creative tabs, key
-mappings, data maps, sprites of particles, targets of the mods' own mixins).
+## The corpus
+Exit criterion: 80 % of the 50 mods pass on server and client on each version.
 
-## Next command
-- Merge `p3-enums` (constants of enums) and `p3-languages` (Kotlin) once their second round of review is done; build, then
-  `scripts/boot.sh <version>` with every run, and the corpus mods that need them.
-- Record the probe on NeoForge for 26.1.2, 26.2 and 26.4.1.
+| | 26.1.2 | 26.2 | 26.3 | 26.4.1 |
+|---|---|---|---|---|
+| Pass both sides on NeoForge itself | 31 | 38 | 39 | 36 |
+| Pass both sides on ours | not run | not run | 25 (old build) | not run |
+
+NeoForge itself is below 80 % (40 mods) on every version, so both numbers are reported: of all 50, and of those that work on NeoForge.
+The causes of the failures looked at on 26.3 are fixed in the code; the next corpus run has to prove it.
+
+## Next
+1. Read the review of the merged fixes and settle what it confirms.
+2. Fast-forward `p3-hooks`; on each version run `testmod testmod-client joined every-hook every-hook-client`, then `every-class
+   every-class-client guard guard-confirmed guard-client broken on-fabric`.
+3. Record again on NeoForge, as the probe changed (`ci/corpus_run.py <version> <mods> --on platform --probe`): 26.1.2
+   sophisticated-storage, the-bumblezone, sophisticated-backpacks; 26.2 and 26.3 sophisticated-storage, sophisticated-backpacks; 26.4.1
+   big-brain, sophisticated-storage, enchantwithmob, sophisticated-storage-in-motion, reliquary-reincarnations, sophisticated-backpacks.
+4. Run the corpus with `--probe` on ours on each version, in halves (`--part 1/2`); about an hour for each version.
+5. `scripts/api-check.sh`, `scripts/seams.sh`; measure the first and the cached launch.
+6. Merge into `dev/phase-3`, and one review of the whole.
 
 ## Known gaps
-- 683 methods of the game call into NeoForge on 26.3. Five seams are written: lifecycle, entity join, friction, level tick, client tick.
-- Not wired: networking, loot tables, data maps, load conditions, reload listeners, client rendering and model hooks, datagen.
-- Not generated: 20 to 23 added methods per version that override one of the game's. They need seams.
-- Adding constants to the game's enums is not supported, nor are FML's `dependencyOverrides`.
-- FML's early loading screen is left out.
-- The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
-- A broken library is checked again beside each add-on that has an access transformer, about a second each on the first launch.
-- A refused jar that ran out of time costs its 15 seconds again at each launch, and once more for its second chance; up to four times
-  where it is slow beside some mods only.
-- The settling is no search for the best set: made-up folders of copies that need one another can lose one that would have fitted.
-- Mods of one jar may be lost on account of one another: a jar that is out is tried again only as a whole.
-- Two jars that need each other's classes without saying so, together with a clash of libraries, may both stay out.
-- Several crafted jars together may use up another mod's share of memory. Data in pack overlays isn't counted in the ranking.
-- The corpus holds loaders (Sinytra Connector, Forgified Fabric API) and mods for NeoForge's launcher. They count against the 80 %.
+What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
+- Some members of NeoForge's need code of the game's and aren't generated (`vanilla-code`); a mod that uses one is told. Constructors of
+  the bow and crossbow goals, `MobEffect` with a function, `EntityFluidInteraction` with a fluid type (26.3) are among them.
+- A library that runs out of time in its check costs 15 seconds at every launch. Not tried with a real jar.
+- A sleep that the game refused and a mod allows runs `startSleepInBed` twice.
+- The cost of the hooks that always load, and of the clash and library checks with many mods, isn't measured.
+- Phase 5 asks for 0.3 s for a cached launch with 100 mods. Last measured, on an old build: 0.7 to 1.3 s for 61 jars.
 
 ## Unverified
 - `.github/workflows/check.yml` has never run on GitHub.
-- The mixin checker was compared with Mixin 0.17.5 itself on 29 small cases outside the game, and in the game only in `broken`.
 - 1.20.1 was only link-checked, against Java 25's classes.
 - Windows, a disk that is really full, and a launcher that swaps a library.
 
 ## Traps
-- `testmod-reference-client` needs the world `testmod-reference` leaves.
+- `*-client` runs need the world that their server run leaves.
+- `scripts/heavy.sh` locks per worktree: never run heavy jobs in two worktrees at once.
+- `HostileModTest manyConfigsOfTheSameMixinsEnd` can time out when the Mac is overloaded.
 - "Method overwrite conflict" warnings in the log are expected.
-- A newer Fabric API could bring a clash of default methods that only the build's check for the pinned one would show.
-- `ci/corpus.py pin` answers from its own cache; `--fresh` asks Modrinth again. The jars are in this worktree's `.cache/mods`.
-
-## Blockers
-- Architecture point 4 waits for approval: generate NeoForge's changes inside the game's methods at build time, and write by hand only
-  where they clash with Fabric API. The prototype is on `dev/generated-hooks` (`tools/patches`, `core/patch/Recipe`): 4,452 to 5,804
-  methods per version, 2 that fail on each, 96 to 104 places where a mixin of Fabric API no longer fits, about 30 classes on 26.3 that the
-  JVM's verifier refuses. It has not run in the game.
+- A client stuck while joining means that the task `fabricated-fml:neoforge_channels` never completed.
+- `ci/corpus.py pin` answers from its own cache; `--fresh` asks Modrinth again. The jars are in `.cache/mods` of the worktrees
+  `agent-a8bad65fdf13fe9be` and `wf_91e47484-d3a-1`.
