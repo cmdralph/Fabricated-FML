@@ -48,3 +48,5 @@ net/minecraft/world/damagesource/DamageScaling#getScalingFunction()Lnet/neoforge
 net/minecraft/world/damagesource/DeathMessageType#getMessageFunction()Lnet/neoforged/neoforge/common/damagesource/IDeathMessageProvider;
 net/minecraft/network/RegistryFriendlyByteBuf#connectionType:Lnet/neoforged/neoforge/network/connection/ConnectionType;
 net/minecraft/network/RegistryFriendlyByteBuf#<init>(Lio/netty/buffer/ByteBuf;Lnet/minecraft/core/HolderGetter$Provider;Lnet/minecraft/core/registries/IdMapProvider;Lnet/neoforged/neoforge/network/connection/ConnectionType;)V
+net/minecraft/core/registries/BuiltinRegistryBuilder#registryOrder:Ljava/util/List;
+net/minecraft/core/registries/BuiltinRegistryBuilder#getRegistryOrder()Ljava/util/List;

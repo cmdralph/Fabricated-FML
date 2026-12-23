@@ -1,11 +1,15 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.damagesource.DamageScaling;
 import net.minecraft.world.damagesource.DeathMessageType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -49,7 +53,7 @@ public final class Checks {
 		LOGGER.info("[ffmltest] DONE {}", level.isClientSide() ? "CLIENT" : "SERVER");
 	}
 
-	/** The block and both items are found by their ids. */
+	/** The block and both items are found by their ids, and what a block may need was there before the blocks. */
 	public static void registry(Level level) {
 		Item blockItem = BuiltInRegistries.ITEM.getValue(id("probe"));
 		String problem = null;
@@ -59,8 +63,20 @@ public final class Checks {
 			problem = "the item ffmltest:probe is " + blockItem;
 		} else if (BuiltInRegistries.ITEM.getValue(id("token")) != FfmlTest.TOKEN.get()) {
 			problem = "the item ffmltest:token is " + BuiltInRegistries.ITEM.getValue(id("token"));
+		} else if (!inOrder(Registries.SOUND_EVENT, Registries.FLUID, Registries.BLOCK, Registries.ITEM)) {
+			problem = "the registries were filled in the order " + FfmlTest.FILLED;
 		}
 		report("registry", level, problem);
+	}
+
+	/** The mixin ran and read its shadowed field, and its config's plugin could ask where the settings are. */
+	public static void mixin(Level level, @Nullable String problem) {
+		report("mixin", level, problem == null ? EarlyPlugin.problem() : problem);
+	}
+
+	private static boolean inOrder(ResourceKey<?>... registries) {
+		List<Integer> places = Stream.of(registries).map(FfmlTest.FILLED::indexOf).toList();
+		return !places.contains(-1) && places.equals(places.stream().sorted().toList());
 	}
 
 	/** A private field and a private method that META-INF/accesstransformer.cfg opens, used as any member is. */
