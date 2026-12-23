@@ -6,3 +6,28 @@
 #   all checks of a mod are given in this order.
 # file, pattern: as in ci/checks.tsv.
 id	mod	versions	side	commands	file	pattern	description
+beyond-storage-config	beyond_storage_addon	26.2	server		config/beyondstorage.properties	^targetNetworkId=-1$	it wrote its settings, with no network chosen yet
+c2me-neoforge-command	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	server	c2me notick	out	No-tick chunk pending chunk loads: \d+	its own /c2me notick command answers with the no-tick loader's queue length
+c2me-neoforge-storage	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	server		out	Storage thread .*C2ME Storage #\d+.* stopped	its storage threads, which replace the game's chunk IO, ran and shut down
+c2me-neoforge-random	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	client		out	(Not e|E)nforcing safe world random access	the world's random was replaced by its checked one
+coroutil-command	coroutil	26.2	server	coro config common save	out	Saving all coro configs to disk	its /coro command saves its config registry and says so
+coroutil-config	coroutil	26.2	client		config/CoroUtil/General.toml	^\s*\w+ = 	it wrote its settings (client)
+flowerymooblooms-variants-server	friends-and-foes-flowery-mooblooms-forge	26.3	server		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (server)
+flowerymooblooms-variants-client	friends-and-foes-flowery-mooblooms-forge	26.3	client		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (client)
+head-in-the-clouds-rain-below	head-in-the-clouds	26.4.1	server	forceload add 0 0 ; fillbiome 0 176 0 15 255 15 minecraft:plains ; setblock 8 179 8 minecraft:stone ; setblock 2 249 2 minecraft:stone ; weather rain 6000 ; summon minecraft:armor_stand 8 180 8 {Tags:["hitc_low"],CustomName:"HitcLow",Invulnerable:1b,Fire:6000s} ; summon minecraft:armor_stand 2 250 2 {Tags:["hitc_high"],CustomName:"HitcHigh",Invulnerable:1b,Fire:6000s} ; data get entity @e[tag=hitc_low,limit=1] Fire ; data get entity @e[tag=hitc_high,limit=1] Fire	out	HitcLow has the following entity data: -?\d{1,2}s\b	control: rain puts out a burning armor stand below the clouds
+head-in-the-clouds-dry-above	head-in-the-clouds	26.4.1	server		out	HitcHigh has the following entity data: [1-9]\d{3}s\b	no rain falls above the clouds: a burning armor stand there stays alight
+jade-addons-plugin-server	jade-addons-forge	26.1.2	server		out	Start loading plugin from Jade Addons: snownee\.jadeaddons\.JadeAddonsBase	Jade found the addon's plugin and loads it (server)
+jade-addons-no-fail-server	jade-addons-forge	26.1.2	server		out	!Failed to load plugin from Jade Addons	the addon's plugin registered without an error (server)
+jade-addons-plugin-client	jade-addons-forge	26.1.2	client		out	Start loading plugin from Jade Addons: snownee\.jadeaddons\.JadeAddonsBase	Jade found the addon's plugin and loads it (client)
+jade-addons-no-fail-client	jade-addons-forge	26.1.2	client		out	!Failed to load plugin from Jade Addons	the addon's plugin registered without an error (client)
+kotlin-for-forge-mod-server	kotlin-for-forge	26.1.2,26.2,26.3	server		out	Kotlin For Forge Enabled!	its language loader constructed its own Kotlin mod, whose code ran (server)
+kotlin-for-forge-mod-client	kotlin-for-forge	26.1.2,26.2,26.3	client		out	Kotlin For Forge Enabled!	its language loader constructed its own Kotlin mod, whose code ran (client)
+krypton-fnp-natives-server	krypton-fnp	26.1.2,26.2	server	kreno config reload	out	Compression will use libdeflate .*, encryption will use native	it loaded its bundled native compression and encryption libraries (server)
+krypton-fnp-command	krypton-fnp	26.1.2,26.2	server		out	Config reloaded successfully	its /kreno command reloads its config and says so
+krypton-fnp-natives-client	krypton-fnp	26.1.2,26.2	client		out	Compression will use libdeflate .*, encryption will use native	it loaded its bundled native compression and encryption libraries (client)
+l2library-attribute	l2library	26.1.2	server	forceload add 0 0 ; summon minecraft:armor_stand 0 200 0 {Tags:["l2lib"],NoGravity:1b} ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get	out	Value of attribute .* for entity Armor Stand is 1\.0\b	an attribute of its bundled l2damagetracker is on living entities with its default
+mafglib-language	mafglib	26.2	client		out	i18nLang#load: File: '/assets/malilib/lang/en_us\.json' has been loaded successfully	MaLiLib's own language loader read its bundled file
+modernfix-load-time	modernfix	26.1.2	server		out	Dedicated server took [0-9.,]+ seconds to load	its server-started hook timed the start
+simple-backups-done	simple-backups	26.3,26.4.1	server	simplebackups backup start ; wait Backup completed in	out	Backup completed in	the mod says its backup is complete
+simple-backups-archive	simple-backups	26.3,26.4.1	server		zips	holds (.*/)?level\.dat$	its archive is intact and has the world in it
+visuality-config	visuality-forge	26.1.2,26.2,26.3,26.4.1	client		out	Saved config to .*visuality[/\\]particle_emitters[/\\]block_step\.json	its resource reload listener wrote its default particle emitters

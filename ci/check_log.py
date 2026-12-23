@@ -106,6 +106,8 @@ def lines_of(directory, name):
         return ["%s holds %s" % (os.path.relpath(path, directory), entry) for path in
                 sorted(glob.glob(os.path.join(directory, "simplebackups", "**", "*.zip"), recursive=True))
                 for entry in zip_entries(path)]
+    elif name.startswith("config/"):
+        paths = [os.path.join(directory, name)]
     else:
         paths = [os.path.join(directory, {"out": "out%s.txt", "status": "status%s.txt",
                                           "report": "report%s.txt"}[name] % suffix)]

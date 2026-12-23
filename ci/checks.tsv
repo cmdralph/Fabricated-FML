@@ -3,7 +3,7 @@
 # runs: * for every run of the side, or run ids separated by spaces; !<run> leaves one out. side: server, client or *.
 # file: out (the console), report (logs/fabricated-fml-report.txt), crash (crash reports), status (how the process
 #   ended), shot (the screenshot's facts), zips (the files in each intact
-#   backup archive); #2 after it reads the second launch's.
+#   backup archive), or a file a mod writes by its path, config/...; #2 after it reads the second launch's.
 # pattern: a regular expression a line must match; !<pattern> one no line may match; #<n> <pattern> exactly n lines.
 id	versions	side	runs	file	pattern	description
 started	*	server	* !guard	out	Done \([0-9.,]+s\)! For help	the server finished starting

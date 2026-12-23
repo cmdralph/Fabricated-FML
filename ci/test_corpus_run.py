@@ -335,6 +335,7 @@ class ProbeRunTest(unittest.TestCase):
         with mock.patch.object(sys, "argv", ["corpus_run.py", "26.3"] + list(arguments)), \
                 mock.patch.object(corpus_run.corpus, "PINS", self.folder), \
                 mock.patch.object(corpus_run.corpus, "pins", lambda _: [ITEM]), \
+                mock.patch.object(corpus_run.check_log, "table", lambda _: []), \
                 mock.patch.object(corpus_run, "run_side", lambda *a: ran.append(a[3]) or {"result": "unchecked"}), \
                 mock.patch.object(corpus_run, "store", lambda *_: None), mock.patch("builtins.print"), \
                 mock.patch("sys.stderr"):
