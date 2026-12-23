@@ -1,21 +1,5 @@
 {
   "seams": [
-    {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]},
-    {"id": "entityjoin", "configs": ["fabricated-fml.entityjoin.mixins.json"],
-      "triggers": ["net/neoforged/neoforge/event/entity/EntityJoinLevelEvent",
-        "hasCustomEntity(Lnet/minecraft/world/item/ItemStack;)Z", "net/minecraft/world/entity/Mob.setSpawnCancelled"]},
-    {"id": "friction", "configs": ["fabricated-fml.friction.mixins.json"],
-      "triggers": ["getFriction(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)F"]},
-    {"id": "leveltick", "configs": ["fabricated-fml.leveltick.mixins.json"],
-      "triggers": ["net/neoforged/neoforge/event/tick/LevelTickEvent", "net/neoforged/neoforge/event/tick/LevelTickEvent$Pre",
-        "net/neoforged/neoforge/event/tick/LevelTickEvent$Post", "net/neoforged/neoforge/capabilities/BlockCapabilityCache",
-        "net/neoforged/neoforge/capabilities/ICapabilityInvalidationListener"]},
-    {"id": "clienttick", "configs": ["fabricated-fml.clienttick.mixins.json"],
-      "triggers": ["net/neoforged/neoforge/client/event/ClientTickEvent", "net/neoforged/neoforge/client/event/ClientTickEvent$Pre",
-        "net/neoforged/neoforge/client/event/ClientTickEvent$Post"]},
-    {"id": "keymapping", "configs": ["fabricated-fml.keymapping.mixins.json"],
-      "triggers": ["net/neoforged/neoforge/client/event/RegisterKeyMappingsEvent", "net/minecraft/client/KeyMapping.<init>",
-        "net/minecraft/client/ToggleKeyMapping.<init>", "net/neoforged/neoforge/client/settings/IKeyConflictContext",
-        "net/neoforged/neoforge/client/settings/KeyModifier"]}
+    {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]}
   ]
 }
