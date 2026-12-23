@@ -17,8 +17,17 @@ import org.jspecify.annotations.Nullable;
 public final class ProbeBlock extends Block {
 	private static final float SLIPPERINESS = 0.98F;
 
+	/** How often one of these blocks was told that it is in the world. */
+	static int placed;
+
 	public ProbeBlock(Properties properties) {
 		super(properties);
+	}
+
+	@Override
+	protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+		super.onPlace(state, level, pos, oldState, movedByPiston);
+		if (!level.isClientSide()) placed++;
 	}
 
 	@Override

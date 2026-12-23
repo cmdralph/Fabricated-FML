@@ -93,11 +93,14 @@ final class ServerEventsCheck {
 		if (block(level, pos) != Blocks.STONE) return "a block was broken though that was cancelled: " + block(level, pos);
 
 		kept = pos.above();
+		ProbeBlock.placed = 0;
 		use(level, player, pos, new ItemStack(FfmlTest.PROBE_ITEM.get()));
 		if (block(level, pos.above()) != Blocks.AIR) return "a block was placed though that was cancelled: " + block(level, pos.above());
 		kept = null;
 		use(level, player, pos, new ItemStack(FfmlTest.PROBE_ITEM.get()));
 		if (block(level, pos.above()) != FfmlTest.PROBE.get()) return "a block wasn't placed though nothing stopped it: " + block(level, pos.above());
+		// A block is told only once mods have let it be placed, and not again.
+		if (ProbeBlock.placed != 1) return "one block was told " + ProbeBlock.placed + " times that it was placed";
 		if (asked < 2) return "UseItemOnBlockEvent came " + asked + " times for two uses";
 		player.gameMode.destroyBlock(pos.above());
 		if (block(level, pos.above()) != Blocks.AIR) return "a block wasn't broken though nothing stopped it";

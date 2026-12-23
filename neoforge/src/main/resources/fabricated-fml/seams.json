@@ -6,7 +6,8 @@
       "net/neoforged/neoforge/event/entity/living/LivingBreatheEvent",
       "net/neoforged/neoforge/event/entity/living/LivingDrownEvent",
       "net/neoforged/neoforge/fluids/FluidType",
-      "canDrownInFluidType(Lnet/neoforged/neoforge/fluids/FluidType;)Z"
+      "canDrownInFluidType(Lnet/neoforged/neoforge/fluids/FluidType;)Z",
+      "net/minecraft/world/level/material/Fluid$Properties"
     ]},
     {"id": "blockbreak", "configs": ["fabricated-fml.blockbreak.mixins.json"], "triggers": [
       "net/neoforged/neoforge/event/level/block/BreakBlockEvent",
