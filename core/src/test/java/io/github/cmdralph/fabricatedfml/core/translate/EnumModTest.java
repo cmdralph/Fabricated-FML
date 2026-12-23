@@ -25,6 +25,7 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
@@ -46,7 +47,7 @@ class EnumModTest {
 	@BeforeEach
 	void start() throws IOException {
 		fixture.enums = new EnumTable(API, Map.of("game/Kind", new EnumInfo(Set.of("FIRST"), Set.of("(Ljava/lang/String;I)V"),
-				Set.of("(Ljava/lang/String;II)V"), -1, -1, null)));
+				Set.of("(Ljava/lang/String;II)V"), -1, -1, null, EnumPatch.NONE)));
 		fresh();
 	}
 

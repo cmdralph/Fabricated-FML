@@ -56,11 +56,14 @@ and in `runtime-<first>-<last>` for a range of Minecraft versions.
 Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`
 checks each entry on bytes against the enum and the mod's classes (`EnumChecks`), as a fault would stop the game when the
 enum's class loads. What the game's extensible enums allow is in `fabricated-fml/enums.json`, which the build writes from
-NeoForge's patched game. The launcher puts the constants of the loaded mods in a jar beside the runtime library, with an
-empty mixin for each enum (`EnumPlan`); `EnumPlugin` writes the code FML's `RuntimeEnumExtender` writes into the class
-(`EnumExtender`), so names, ordinals, arguments and `getExtensionInfo` are NeoForge's. Two mods that add one constant are
-both left out. Where the game's own code can't take a constant it didn't make, a mixin of ours does what NeoForge's patch
-does.
+NeoForge's patched game. A few enums are abstract in the game and not in NeoForge's: the table says what the patch does to
+them (`EnumPatch`: the methods' bodies, and the constructor and field where nothing else adds them), and an enum for which
+the build can't read this takes no constants. The launcher puts an empty mixin for each enum in a jar beside the runtime
+library and hands the list of constants over in memory (`EnumPlan`, `LaunchState`): a file of it on the class path could be
+any mod's. `EnumPlugin` writes the code FML's `RuntimeEnumExtender` writes into the class (`EnumExtender`), so names,
+ordinals, arguments and `getExtensionInfo` are NeoForge's. Two mods that add one constant are
+both left out. Where the game's own code can't take a constant it didn't
+make, a mixin of ours does what NeoForge's patch does.
 
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added

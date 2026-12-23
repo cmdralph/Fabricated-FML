@@ -63,6 +63,11 @@ public final class EnumChecks {
 				}
 				about = EnumInfo.of(declared, table.api());
 			}
+			String lacks = lacks(name, about);
+			if (lacks != null) {
+				broken.accept(lacks);
+				return;
+			}
 			Target target = new Target(about, declared);
 			boolean[] isGood = {true};
 			for (EnumEntry entry : some) check(entry, target, problem -> {
@@ -71,6 +76,15 @@ public final class EnumChecks {
 			});
 			if (isGood[0] && declared != null) tryOut(name, some, target, broken);
 		});
+	}
+
+	/** Why the enum takes no constant of any entry, or null. */
+	private static String lacks(String name, EnumInfo about) {
+		if (about.patch().lacks() != null) return "no constant can be added to " + name.replace('/', '.') + ": " + about.patch().lacks();
+		if (about.indexed() >= 0 && about.indexed() == about.named()) {
+			return "ID and name parameter cannot have the same index on enum " + name.replace('/', '.');
+		}
+		return null;
 	}
 
 	/** A mod's enum may be written in a way that can't be changed; the game's are known. */
@@ -100,6 +114,8 @@ public final class EnumChecks {
 			broken.accept("it uses a constructor that the platform adds to " + entry.target() + " and Fabricated-FML doesn't add yet: " + entry.constructor());
 		} else if (!about.constructors().contains(entry.descriptor())) {
 			broken.accept("Invalid, non-existant or disallowed constructor '" + entry.constructor() + "'" + where);
+		} else if (!checkTypes(entry, about, where, broken)) {
+			return;
 		}
 		if (entry.params() instanceof EnumEntry.Values values) {
 			checkValues(entry, values.values(), about, where, broken);
@@ -108,6 +124,23 @@ public final class EnumChecks {
 		} else if (entry.params() instanceof EnumEntry.FromMethod source) {
 			checkSource(source.owner(), source.method() + "(ILjava/lang/Class;)Ljava/lang/Object;", false, target, where, broken);
 		}
+	}
+
+	/** Whether the parameters that the platform fills or looks at are of the types it needs for that. */
+	private static boolean checkTypes(EnumEntry entry, EnumInfo about, String where, Consumer<String> broken) {
+		Type[] types = Type.getArgumentTypes(entry.constructor());
+		boolean fit = true;
+		int named = about.named();
+		if (named >= 0 && named < types.length && !types[named].getDescriptor().equals("Ljava/lang/String;")) {
+			broken.accept("Expected String at index " + named + " in parameters" + where);
+			fit = false;
+		}
+		int indexed = about.indexed();
+		if (indexed >= 0 && indexed < types.length && types[indexed].getSort() != Type.INT) {
+			broken.accept("Expected int at index " + indexed + " in parameters" + where);
+			fit = false;
+		}
+		return fit;
 	}
 
 	private static void checkValues(EnumEntry entry, List<Object> values, EnumInfo about, String where, Consumer<String> broken) {

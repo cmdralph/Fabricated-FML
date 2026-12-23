@@ -25,6 +25,7 @@ import org.objectweb.asm.tree.MethodNode;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
@@ -73,6 +74,7 @@ public final class PlatformTables {
 				+ found.unfit());
 		enums.enums().forEach((name, info) -> {
 			if (!info.missing().isEmpty()) System.out.println("Enums: " + name + " lacks constructors " + info.missing());
+			if (info.patch().lacks() != null) System.out.println("Enums: " + name + " takes no constants: " + info.patch().lacks());
 		});
 	}
 
@@ -109,43 +111,66 @@ public final class PlatformTables {
 
 	/**
 	 * The game's enums that the platform makes extensible, as its patched classes say, each with the constructors that are
-	 * there at runtime: the game's own and those the listing adds.
+	 * there at runtime: the game's own, those the listing adds and those of its {@link EnumPatches patch}.
 	 */
 	static EnumTable enums(Map<String, byte[]> game, ClassBytesSource patched, String listing) throws JsonException {
 		Map<String, List<String>> added = constructors(listing);
-		Set<String> answering = methods(listing);
+		Set<String> members = members(listing);
+		Set<String> classes = addedClasses(listing);
 		ClassBytesSource vanilla = Jars.classes(game);
 		Map<String, EnumInfo> enums = new TreeMap<>();
 		for (String path : game.keySet()) {
 			if (!path.endsWith(".class")) continue;
 			String name = path.substring(0, path.length() - ".class".length());
-			ClassNode after = patched.readNode(name, ClassReader.SKIP_CODE);
+			ClassNode after = patched.readNode(name, ClassReader.SKIP_DEBUG);
 			if (after == null || (after.access & Opcodes.ACC_ENUM) == 0 || !after.interfaces.contains(ENUMS + "IExtensibleEnum")) continue;
 			// Without it, what mods add to the enum can't be told from the outside.
 			String answer = name + "#getExtensionInfo()L" + ENUMS + "ExtensionInfo;";
-			if (!answering.contains(answer)) throw new IllegalStateException("Nothing adds " + answer);
+			if (!members.contains(answer)) throw new IllegalStateException("Nothing adds " + answer);
 			EnumInfo declared = EnumInfo.of(after, ENUMS);
-			EnumInfo there = EnumInfo.of(vanilla.readNode(name, ClassReader.SKIP_CODE), ENUMS);
+			ClassNode before = vanilla.readNode(name, ClassReader.SKIP_DEBUG);
+			EnumInfo there = EnumInfo.of(before, ENUMS);
 			Set<String> present = new TreeSet<>(there.constructors());
 			present.addAll(added.getOrDefault(name, List.of()));
+			Set<String> fields = new TreeSet<>();
+			before.fields.forEach(field -> fields.add(field.name));
+			for (String member : members) {
+				if (member.startsWith(name + "#") && member.indexOf('(') < 0) fields.add(member.substring(name.length() + 1, member.indexOf(':')));
+			}
+			EnumPatch patch = new EnumPatches(before, after).read(declared, present, fields,
+					type -> classes.contains(type) || game.containsKey(type + ".class"));
+			present.addAll(patch.constructors().keySet());
 			Set<String> missing = new TreeSet<>(declared.constructors());
 			missing.removeAll(present);
 			present.retainAll(declared.constructors());
-			enums.put(name, new EnumInfo(there.constants(), present, missing, declared.indexed(), declared.named(), declared.network()));
+			enums.put(name, new EnumInfo(there.constants(), present, missing, declared.indexed(), declared.named(), declared.network(), patch));
 		}
 		return new EnumTable(ENUMS, enums);
 	}
 
-	/** The methods that are added, by the generated mixins and by ours. */
-	private static Set<String> methods(String text) throws JsonException {
+	/** The methods and fields that are added, by the generated mixins and by ours, written {@code class#member}. */
+	private static Set<String> members(String text) throws JsonException {
 		Map<String, Object> listing = Json.parseObject(text, Integer.MAX_VALUE);
-		Set<String> methods = new TreeSet<>();
+		Set<String> members = new TreeSet<>();
 		if (!(listing.get("classes") instanceof List<?> classes)) throw new JsonException("The listing has no classes");
 		for (Object one : classes) {
-			if (one instanceof Map<?, ?> target && target.get("methods") instanceof List<?> list) list.forEach(method -> methods.add(String.valueOf(method)));
+			if (!(one instanceof Map<?, ?> target)) continue;
+			for (String kind : List.of("methods", "fields")) {
+				if (target.get(kind) instanceof List<?> list) list.forEach(member -> members.add(String.valueOf(member)));
+			}
 		}
-		ByHand.of(listing).forEach((target, members) -> members.forEach(member -> methods.add(target + "#" + member)));
-		return methods;
+		ByHand.of(listing).forEach((target, added) -> added.forEach(member -> members.add(target + "#" + member)));
+		return members;
+	}
+
+	private static Set<String> addedClasses(String text) throws JsonException {
+		Set<String> classes = new TreeSet<>();
+		if (Json.parseObject(text, Integer.MAX_VALUE).get("added-classes") instanceof List<?> added) {
+			for (Object one : added) {
+				if (one instanceof Map<?, ?> entry && entry.get("class") instanceof String name) classes.add(name);
+			}
+		}
+		return classes;
 	}
 
 	/** Whether every constructor of the class can call the new superclass's instead of the old one's. */

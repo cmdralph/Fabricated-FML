@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -26,8 +27,9 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  * @param indexed      which of a constructor's own parameters is the ordinal, or -1
  * @param named        which of them is prefixed with the mod's id, or -1
  * @param network      the platform's {@code NetworkedEnum.NetworkCheck}, or null
+ * @param patch        what the class still needs before constants can be added to it
  */
-public record EnumInfo(Set<String> constants, Set<String> constructors, Set<String> missing, int indexed, int named, String network) {
+public record EnumInfo(Set<String> constants, Set<String> constructors, Set<String> missing, int indexed, int named, String network, EnumPatch patch) {
 	public EnumInfo {
 		constants = Collections.unmodifiableSet(new TreeSet<>(constants));
 		constructors = Collections.unmodifiableSet(new TreeSet<>(constructors));
@@ -48,7 +50,8 @@ public record EnumInfo(Set<String> constants, Set<String> constructors, Set<Stri
 		for (MethodNode method : node.methods) {
 			if (method.name.equals("<init>") && annotation(method.invisibleAnnotations, api + "ReservedConstructor") == null) constructors.add(method.desc);
 		}
-		return new EnumInfo(constants, constructors, Set.of(), index(node, api + "IndexedEnum"), index(node, api + "NamedEnum"), network(node, api));
+		EnumPatch patch = (node.access & Opcodes.ACC_ABSTRACT) == 0 ? EnumPatch.NONE : EnumPatch.lacking("it is abstract");
+		return new EnumInfo(constants, constructors, Set.of(), index(node, api + "IndexedEnum"), index(node, api + "NamedEnum"), network(node, api), patch);
 	}
 
 	private static AnnotationNode annotation(List<AnnotationNode> annotations, String type) {
@@ -81,12 +84,13 @@ public record EnumInfo(Set<String> constants, Set<String> constructors, Set<Stri
 		json.put("indexed", indexed);
 		json.put("named", named);
 		json.put("network", network);
+		json.put("patch", patch.equals(EnumPatch.NONE) ? null : patch.write());
 		return json;
 	}
 
 	static EnumInfo read(Map<?, ?> json) throws JsonException {
 		return new EnumInfo(names(json, "constants"), names(json, "constructors"), names(json, "missing"), number(json, "indexed"), number(json, "named"),
-				json.get("network") instanceof String network ? network : null);
+				json.get("network") instanceof String network ? network : null, json.get("patch") == null ? EnumPatch.NONE : EnumPatch.read(json.get("patch")));
 	}
 
 	private static Set<String> names(Map<?, ?> json, String key) throws JsonException {

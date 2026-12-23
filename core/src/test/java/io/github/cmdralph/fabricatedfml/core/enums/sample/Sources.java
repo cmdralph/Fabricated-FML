@@ -17,6 +17,10 @@ public final class Sources {
 		return type == int.class ? (Object) 9 : "computed";
 	}
 
+	public static Object shade(int index, Class<?> type) {
+		return type == String.class ? "shady" : (Mixer) (amount, more) -> amount * 2 + (int) more;
+	}
+
 	private Sources() {
 	}
 }

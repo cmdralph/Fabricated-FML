@@ -76,11 +76,15 @@ class EnumPlanTest {
 
 	@Test
 	void keepsTheTable() throws JsonException {
+		EnumPatch patch = new EnumPatch(List.of(new EnumPatch.Delegate("mix", "(I)I", "mixer", "g/Mixer", "apply")), Map.of("mixer", "Lg/Mixer;"),
+				Map.of("(Ljava/lang/String;ILg/Mixer;)V", List.of("mixer")), true, null);
 		EnumTable table = new EnumTable(API, Map.of("g/Kind", new EnumInfo(Set.of("B", "A"), Set.of("(Ljava/lang/String;I)V"), Set.of("(J)V"), 0, -1,
-				"CLIENTBOUND"), "g/Other", new EnumInfo(Set.of(), Set.of(), Set.of(), -1, 1, null)));
+				"CLIENTBOUND", patch), "g/Other", new EnumInfo(Set.of(), Set.of(), Set.of(), -1, 1, null, EnumPatch.NONE), "g/Third",
+				new EnumInfo(Set.of(), Set.of(), Set.of(), -1, -1, null, EnumPatch.lacking("no body"))));
 		assertEquals(table, EnumTable.parse(table.write()));
 		assertEquals(API + "IExtensibleEnum", table.marker());
 		assertThrows(JsonException.class, () -> EnumTable.parse("{}"));
 		assertThrows(JsonException.class, () -> EnumTable.parse("{\"api\": \"a/\", \"enums\": {\"g/K\": {}}}"));
+		assertThrows(JsonException.class, () -> EnumTable.parse(table.write().replace("\"pathNames\": true", "\"pathNames\": 1")));
 	}
 }

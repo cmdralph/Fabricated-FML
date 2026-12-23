@@ -21,6 +21,7 @@ import org.objectweb.asm.tree.ClassNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
@@ -128,7 +129,7 @@ class PlatformTablesTest {
 		EnumTable table = PlatformTables.enums(game, Jars.classes(patched), listing);
 		assertEquals(new EnumTable(ENUMS, Map.of("g/Kind", new EnumInfo(Set.of("FIRST"),
 				Set.of("(Ljava/lang/String;I)V", "(Ljava/lang/String;ILjava/lang/String;)V", "(Ljava/lang/String;IZ)V"), Set.of("(Ljava/lang/String;II)V"),
-				-1, 0, "CLIENTBOUND"))), table);
+				-1, 0, "CLIENTBOUND", EnumPatch.NONE))), table);
 		assertThrows(IllegalStateException.class,
 				() -> PlatformTables.enums(game, Jars.classes(patched), "{\"classes\": [], \"left-out\": []}"));
 	}

@@ -51,11 +51,12 @@ public final class EnumExtender {
 	 * Adds the constants, in the order given. {@code getExtensionInfo} is left to {@link #answer}.
 	 *
 	 * @param entries those of this enum, sorted
-	 * @param about   what the platform's annotations say of the enum
+	 * @param about   what the platform says of the enum
 	 * @param api     the internal name of the platform's enum extension package, with its slash
 	 * @throws IllegalStateException when the class isn't written the way a compiler writes an enum
 	 */
 	public static void extend(ClassNode node, List<EnumEntry> entries, EnumInfo about, String api) {
+		about.patch().apply(node);
 		new EnumExtender(node, api).extend(entries, about);
 	}
 
@@ -105,13 +106,7 @@ public final class EnumExtender {
 			else code.push((String) null);
 			code.invokeConstructor(info, new Method("<init>", Type.VOID_TYPE, new Type[] {Type.BOOLEAN_TYPE, Type.INT_TYPE, Type.INT_TYPE, check}));
 			code.putStatic(type, INFO_FIELD, info);
-			// A mod that keeps the proxy asks it for the constant.
-			for (EnumEntry entry : entries) {
-				if (!(entry.params() instanceof EnumEntry.FromField source)) continue;
-				code.getStatic(Type.getObjectType(source.owner()), source.field(), proxy);
-				code.getStatic(type, entry.name(), type);
-				code.invokeVirtual(proxy, new Method("setValue", "(Ljava/lang/Enum;)V"));
-			}
+			entries.forEach(entry -> give(code, entry));
 		});
 		clinit.instructions.insertBefore(last(clinit, Opcodes.RETURN), tail);
 		node.fields.addAll(after, added);
@@ -119,6 +114,14 @@ public final class EnumExtender {
 		InsnList append = code(code -> append(code, added));
 		if (values != null) values.instructions.insertBefore(last(values, Opcodes.ARETURN), append);
 		else clinit.instructions.insertBefore(valuesStore(clinit), append);
+	}
+
+	/** A mod that keeps the proxy asks it for the constant. */
+	private void give(GeneratorAdapter code, EnumEntry entry) {
+		if (!(entry.params() instanceof EnumEntry.FromField source)) return;
+		code.getStatic(Type.getObjectType(source.owner()), source.field(), proxy);
+		code.getStatic(type, entry.name(), type);
+		code.invokeVirtual(proxy, new Method("setValue", "(Ljava/lang/Enum;)V"));
 	}
 
 	/** {@code NAME = new E("NAME", ordinal, arguments...)} */
@@ -133,8 +136,10 @@ public final class EnumExtender {
 				code.push(ordinal);
 				continue;
 			}
+			boolean isPath = i == about.named() && about.patch().pathNames();
 			if (entry.params() instanceof EnumEntry.Values values) {
-				push(code, values.values().get(i));
+				Object value = values.values().get(i);
+				push(code, isPath && value instanceof String name ? name.replace(':', '/') : value);
 				continue;
 			}
 			if (entry.params() instanceof EnumEntry.FromField source) {
@@ -149,6 +154,11 @@ public final class EnumExtender {
 			}
 			code.unbox(arguments[i]);
 			if (i == about.named()) validate(code, entry.mod());
+			if (isPath) {
+				code.push((int) ':');
+				code.push((int) '/');
+				code.invokeVirtual(arguments[i], new Method("replace", "(CC)Ljava/lang/String;"));
+			}
 		}
 		code.invokeConstructor(type, new Method("<init>", entry.descriptor()));
 		code.putStatic(type, entry.name(), type);
@@ -189,7 +199,7 @@ public final class EnumExtender {
 		}
 	}
 
-	private static InsnList code(Consumer<GeneratorAdapter> write) {
+	static InsnList code(Consumer<GeneratorAdapter> write) {
 		MethodNode holder = new MethodNode(Opcodes.ASM9, Opcodes.ACC_STATIC, "code", "()V", null, null);
 		write.accept(new GeneratorAdapter(holder, Opcodes.ACC_STATIC, "code", "()V"));
 		return holder.instructions;

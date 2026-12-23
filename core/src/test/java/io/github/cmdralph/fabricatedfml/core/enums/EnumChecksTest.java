@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.enums;
 
 import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.API;
 import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.COLOUR;
+import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.SAMPLE;
 import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.SLOT;
 import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.SOURCES;
 import static io.github.cmdralph.fabricatedfml.core.enums.EnumExtenderTest.constants;
@@ -30,7 +31,7 @@ class EnumChecksTest {
 		}
 	});
 	private final EnumTable table = new EnumTable(API, Map.of(GAME, new EnumInfo(Set.of("FIRST"), Set.of("(Ljava/lang/String;ILjava/lang/String;I)V"),
-			Set.of("(Ljava/lang/String;I)V"), -1, 0, null)));
+			Set.of("(Ljava/lang/String;I)V"), -1, 0, null, EnumPatch.NONE)));
 
 	private List<String> problems(EnumEntry... entries) {
 		List<String> problems = new ArrayList<>();
@@ -59,6 +60,24 @@ class EnumChecksTest {
 	void refusesOneNameTwiceInOneJar() {
 		assertEquals(List.of("Found duplicate field ALPHA_A for enum " + COLOUR + ", provided by mods alpha and alpha"),
 				problems(fromMethod(SOURCES, "colour"), fromMethod(SOURCES, "colour")));
+	}
+
+	@Test
+	void refusesAnAbstractEnumOfAMod() {
+		String shade = SAMPLE + "Shade";
+		assertEquals(List.of("no constant can be added to " + shade.replace('/', '.') + ": it is abstract"),
+				problems(constants("alpha", shade, "ALPHA_A", "(Ljava/lang/String;)V", "a")));
+	}
+
+	@Test
+	void refusesAnEnumWhoseAnnotationsNoConstantCanMeet() {
+		String muddled = SAMPLE + "Muddled";
+		assertEquals(List.of("ID and name parameter cannot have the same index on enum " + muddled.replace('/', '.')),
+				problems(constants("alpha", muddled, "ALPHA_A", "(I)V", -1)));
+		String mistyped = SAMPLE + "Mistyped";
+		String where = " in parameters for field ALPHA_A in enum " + mistyped + ", specified by mod alpha";
+		assertEquals(List.of("Expected String at index 0" + where, "Expected int at index 1" + where),
+				problems(fromField(mistyped, "(IJ)V", SOURCES, "COLOUR")));
 	}
 
 	@Test
