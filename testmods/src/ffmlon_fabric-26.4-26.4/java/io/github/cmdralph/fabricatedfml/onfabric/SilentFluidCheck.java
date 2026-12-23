@@ -11,6 +11,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -26,7 +28,33 @@ final class SilentFluidCheck {
 		String problem = as(level, pos.north(8), "brine", Blocks.WATER);
 		if (problem == null) problem = as(level, pos, "tar", Blocks.LAVA);
 		// Air is what the game takes a fluid without its tags for.
-		return problem == null ? as(level, pos.south(8), "foam", Blocks.AIR) : problem;
+		if (problem == null) problem = as(level, pos.south(8), "foam", Blocks.AIR);
+		if (problem == null) problem = current(level, pos.south(16));
+		return problem == null ? paths(level, pos.north(16)) : problem;
+	}
+
+	/** The game has every fluid push what is in it by its flow scale, whatever its tags. */
+	private static @Nullable String current(ServerLevel level, BlockPos pos) {
+		BlockState syrup = Sea.block("syrup").defaultBlockState();
+		level.setBlock(pos.west(), syrup, Block.UPDATE_CLIENTS);
+		level.setBlock(pos, syrup.setValue(LiquidBlock.LEVEL, 1), Block.UPDATE_CLIENTS);
+		ItemEntity item = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, new ItemStack(Items.STICK), 0, 0, 0);
+		for (int i = 0; i < 2; i++) item.tick();
+		Sea.fill(level, pos, 1, 1, Blocks.AIR);
+		double moved = item.getDeltaMovement().x;
+		return moved > 0 ? null : "syrup that flows east moves an item by " + moved;
+	}
+
+	/** What a fluid says of paths has to reach the game's own search for one. */
+	private static @Nullable String paths(ServerLevel level, BlockPos pos) {
+		Sea.fill(level, pos, 1, 3, Sea.block("mud"));
+		BlockPos beside = pos.below().east(2);
+		level.setBlock(beside.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+		PathType in = path(level, pos.below(), null);
+		PathType edge = path(level, beside, null);
+		level.setBlock(beside.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+		Sea.fill(level, pos, 1, 3, Blocks.AIR);
+		return in == PathType.WATER && edge == PathType.WATER_BORDER ? null : "mobs find " + in + " in mud and " + edge + " beside it";
 	}
 
 	private static @Nullable String as(ServerLevel level, BlockPos pos, String name, Block like) {

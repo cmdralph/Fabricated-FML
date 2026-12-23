@@ -26,8 +26,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Fluids as a Fabric mod has them: of no NeoForge mod's name, and without a word to NeoForge. The game's tags make brine
- * water and tar lava, foam is neither, and only Fabric API is told that foam carries boats. On NeoForge itself all three
- * would be what it takes a silent fluid for, so that nothing of this holds there. Mud is this mod's own.
+ * water and tar lava, foam and syrup are neither, only Fabric API is told that foam carries boats, and syrup has a current.
+ * On NeoForge itself all of them would be what it takes a silent fluid for, so that nothing of this holds there. Mud is this mod's own.
  */
 @EventBusSubscriber(modid = OnFabric.ID)
 public final class Sea {
@@ -48,6 +48,7 @@ public final class Sea {
 		register(event, "brine", BaseFlowingFluid::new, Fluid.Properties::pathfindable);
 		register(event, "tar", BaseFlowingFluid::new, properties -> properties);
 		register(event, "foam", BaseFlowingFluid::new, properties -> carryingBoats(properties.pathfindable()));
+		register(event, "syrup", Syrup::new, properties -> properties);
 		register(event, "mud", Mud::new, Fluid.Properties::pathfindable);
 	}
 

@@ -23,8 +23,10 @@ public final class ParticleTable {
 	public static boolean named;
 
 	private static final Identifier SOUL = Identifier.withDefaultNamespace("soul");
+	private static final Identifier DROPPED = Identifier.withDefaultNamespace("raid_omen");
 	private static ParticleProvider<SimpleParticleType> registered;
 	private static @Nullable ParticleProvider<?> swapped;
+	private static boolean dropped;
 
 	private ParticleTable() {
 	}
@@ -35,11 +37,13 @@ public final class ParticleTable {
 	}
 
 	/** A mixin at the end of the constructor finds what the game registered there, and may change it. */
-	public static void made(ParticleResources resources) {
+	public static void made(ParticleResources resources) throws ReflectiveOperationException {
 		Map<Identifier, ParticleProvider<?>> table = resources.getProviders();
 		if (table == null) return;
 		swapped = table.get(Identifier.withDefaultNamespace("flame"));
 		table.put(SOUL, swapped);
+		Int2ObjectMap<?> numbered = numbered(resources);
+		if (numbered != null) dropped = numbered.remove(BuiltInRegistries.PARTICLE_TYPE.getId(BuiltInRegistries.PARTICLE_TYPE.getValue(DROPPED))) != null;
 	}
 
 	static @Nullable String problem() {
@@ -49,21 +53,28 @@ public final class ParticleTable {
 		if (resources.getProviders().get(ParticleCheck.SPARK.getId()) != registered) return "getProviders() doesn't have what the mod registered";
 		if (swapped == null) return "a mixin at the end of the constructor found no table, or nothing in it";
 		if (resources.getProviders().get(SOUL) != swapped) return "what a mixin changed at the end of the constructor is lost";
+		if (dropped == resources.getProviders().containsKey(DROPPED)) return "what a mixin removed by its number is " + (dropped ? "back" : "gone without it");
 		return named ? null : "a mixin at the name of the particle's type did not run";
 	}
 
 	/** What makes each type's particles in the game's table by number, which NeoForge itself doesn't have. */
 	static Map<Identifier, Object> byNumber() throws ReflectiveOperationException {
 		Map<Identifier, Object> providers = new HashMap<>();
+		Int2ObjectMap<?> table = numbered(((ParticleEngineAccess) Minecraft.getInstance().particleEngine).ffmltest$resources());
+		if (table == null) return providers;
+		for (var entry : table.int2ObjectEntrySet()) {
+			ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.byId(entry.getIntKey());
+			providers.put(BuiltInRegistries.PARTICLE_TYPE.getKey(type), entry.getValue());
+		}
+		return providers;
+	}
+
+	private static @Nullable Int2ObjectMap<?> numbered(ParticleResources resources) throws ReflectiveOperationException {
 		for (Field field : ParticleResources.class.getDeclaredFields()) {
 			if (field.getType() != Int2ObjectMap.class || !field.getName().equals("providers")) continue;
 			field.setAccessible(true);
-			Object table = field.get(((ParticleEngineAccess) Minecraft.getInstance().particleEngine).ffmltest$resources());
-			for (var entry : ((Int2ObjectMap<?>) table).int2ObjectEntrySet()) {
-				ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.byId(entry.getIntKey());
-				providers.put(BuiltInRegistries.PARTICLE_TYPE.getKey(type), entry.getValue());
-			}
+			return (Int2ObjectMap<?>) field.get(resources);
 		}
-		return providers;
+		return null;
 	}
 }

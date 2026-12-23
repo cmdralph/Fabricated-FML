@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ParticleResources.class)
 abstract class ParticleResourcesMixin {
 	@Inject(method = "<init>", at = @At("RETURN"))
-	private void ffmltest$made(CallbackInfo info) {
+	private void ffmltest$made(CallbackInfo info) throws ReflectiveOperationException {
 		ParticleTable.made((ParticleResources) (Object) this);
 	}
 }
