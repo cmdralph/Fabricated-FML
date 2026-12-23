@@ -1,15 +1,19 @@
 package io.github.cmdralph.fabricatedfml.core.patch;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
@@ -20,10 +24,26 @@ public final class ClassPatcher {
 	private final ClassNode target;
 	private final Map<String, MethodNode> present = new HashMap<>();
 	private final Map<String, MethodNode> before = new HashMap<>();
-	private final Set<String> cooked = new HashSet<>();
+	/** The methods a recipe made, with the recipe and the file it is from. */
+	private final Map<String, Made> cooked = new HashMap<>();
+	private boolean changed;
+	/** The fingerprints of the game's methods, which those who patch one class many times share. */
+	private final Map<String, String> prints;
+	/** The game's methods to copy from, by name and the fingerprint they were asked for with. */
+	private final Map<String, Original> originals = new HashMap<>();
+	/** As {@link #origins} found them, until more is applied. */
+	private final Map<String, List<String>> origins = new HashMap<>();
+
+	private record Made(MethodNode recipe, ClassRecipes from) {
+	}
 
 	public ClassPatcher(ClassNode target) {
+		this(target, new HashMap<>());
+	}
+
+	ClassPatcher(ClassNode target, Map<String, String> prints) {
 		this.target = target;
+		this.prints = prints;
 		for (MethodNode method : target.methods) {
 			present.put(ClassRecipes.key(method), method);
 			before.put(ClassRecipes.key(method), copy(method));
@@ -42,24 +62,27 @@ public final class ClassPatcher {
 		Set<String> names = new HashSet<>();
 		target.fields.forEach(field -> names.add(field.name + ":" + field.desc));
 		for (FieldNode field : recipes.fields) {
-			if (names.add(field.name + ":" + field.desc)) target.fields.add(field);
+			if (!names.add(field.name + ":" + field.desc)) continue;
+			target.fields.add(field);
+			changed = true;
 		}
-		Map<String, Original> originals = new HashMap<>();
+		origins.clear();
 		Map<String, String> refused = new TreeMap<>();
 		for (String method : recipes.methods()) {
-			if (cooked.contains(method) || !wanted.test(method)) continue;
+			if (cooked.containsKey(method) || !wanted.test(method)) continue;
 			try {
 				Map<String, MethodNode> done = new LinkedHashMap<>();
 				for (String part : recipes.parts(method)) {
-					if (cooked.contains(part)) continue;
+					if (cooked.containsKey(part)) continue;
 					MethodNode recipe = recipes.recipes.get(part);
 					MethodNode result = new MethodNode(recipe.access, recipe.name, recipe.desc, recipe.signature, recipe.exceptions.toArray(String[]::new));
 					if (before.containsKey(part)) result.maxStack = before.get(part).maxStack;
-					Recipe.cookFound(recipe, result, source -> before.containsKey(source)
-							? originals.computeIfAbsent(source, key -> find(key, recipes.fingerprint(key))) : null);
+					Recipe.cookFound(recipe, result, source -> before.containsKey(source) ? find(source, recipes) : null);
+					// A method the game has stays as it is marked; only its code changes.
+					if (!before.containsKey(part)) describe(recipe, result);
 					done.put(part, result);
 				}
-				done.forEach(this::put);
+				done.forEach((part, result) -> put(part, result, recipes));
 			} catch (IllegalArgumentException e) {
 				refused.put(method, e.getMessage());
 			}
@@ -67,8 +90,53 @@ public final class ClassPatcher {
 		return refused;
 	}
 
-	private void put(String key, MethodNode result) {
-		cooked.add(key);
+	/** Whether anything is no longer as it was. */
+	boolean changed() {
+		return changed;
+	}
+
+	/**
+	 * Where each instruction of a method is from, in order: {@code name(args)ret#i} for the i-th of one of the game's methods
+	 * as it was, null for one a recipe brings; null where there is no such method.
+	 */
+	List<String> origins(String method) {
+		return origins.computeIfAbsent(method, this::traceOrigins);
+	}
+
+	private List<String> traceOrigins(String method) {
+		List<String> origins = new ArrayList<>();
+		Made made = cooked.get(method);
+		if (made == null) {
+			MethodNode own = before.get(method);
+			if (own == null) return null;
+			for (int i = 0, size = Recipe.code(own).size(); i < size; i++) origins.add(method + "#" + i);
+			return origins;
+		}
+		for (AbstractInsnNode insn : made.recipe().instructions) {
+			if (insn instanceof InvokeDynamicInsnNode dynamic && Recipe.isCopy(dynamic)) {
+				String source = (String) dynamic.bsmArgs[0];
+				int[] starts = find(source, made.from()).starts();
+				for (int i = starts[(Integer) dynamic.bsmArgs[1]]; i < starts[(Integer) dynamic.bsmArgs[2]]; i++) origins.add(source + "#" + i);
+			} else if (insn.getOpcode() >= 0) {
+				origins.add(null);
+			}
+		}
+		return origins;
+	}
+
+	/** The class that is being patched. */
+	ClassNode node() {
+		return target;
+	}
+
+	/** A method as it is now, or null. */
+	MethodNode method(String key) {
+		return present.get(key);
+	}
+
+	private void put(String key, MethodNode result, ClassRecipes from) {
+		cooked.put(key, new Made(from.recipes.get(key), from));
+		changed = true;
 		MethodNode there = present.get(key);
 		if (there != null) {
 			take(result, there);
@@ -78,10 +146,28 @@ public final class ClassPatcher {
 		}
 	}
 
-	private Original find(String key, String fingerprint) {
-		Original found = fingerprint == null ? null : Original.find(before.get(key), fingerprint);
+	private Original find(String key, ClassRecipes recipes) {
+		String fingerprint = recipes.fingerprint(key);
+		Original found = fingerprint == null ? null : originals.computeIfAbsent(key + " " + fingerprint, asked -> {
+			MethodNode method = before.get(key);
+			return Original.find(method, prints.computeIfAbsent(key, one -> Original.fingerprint(method)), fingerprint);
+		});
 		if (found == null) throw new IllegalArgumentException("Something else has changed " + key + " of " + target.name);
 		return found;
+	}
+
+	/** What a method is marked with and how its parameters are called. */
+	private static void describe(MethodNode from, MethodNode to) {
+		to.visibleAnnotations = from.visibleAnnotations;
+		to.invisibleAnnotations = from.invisibleAnnotations;
+		to.visibleTypeAnnotations = from.visibleTypeAnnotations;
+		to.invisibleTypeAnnotations = from.invisibleTypeAnnotations;
+		to.visibleAnnotableParameterCount = from.visibleAnnotableParameterCount;
+		to.visibleParameterAnnotations = from.visibleParameterAnnotations;
+		to.invisibleAnnotableParameterCount = from.invisibleAnnotableParameterCount;
+		to.invisibleParameterAnnotations = from.invisibleParameterAnnotations;
+		to.parameters = from.parameters;
+		to.annotationDefault = from.annotationDefault;
 	}
 
 	private static MethodNode copy(MethodNode method) {

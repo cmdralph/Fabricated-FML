@@ -15,11 +15,22 @@ import io.github.cmdralph.fabricatedfml.core.json.Json;
  * @param libraries   the hash of the game's other libraries, which the launcher chooses
  * @param java        the feature version of the running Java, whose classes the checks read
  * @param config      {@code Config.fingerprint}: the settings that change a translation
+ * @param game        the hash of what else makes the game the mods are checked against: its jars, what Loader patched in it
+ *                    and the methods that stay as they are; empty where that isn't known yet
  */
 public record KeyParts(String build, String minecraft, String loader, String fabricApi, String platformApi, String mixin, String libraries, int java,
-		boolean client, String config) {
+		boolean client, String config, String game) {
+	public KeyParts(String build, String minecraft, String loader, String fabricApi, String platformApi, String mixin, String libraries, int java,
+			boolean client, String config) {
+		this(build, minecraft, loader, fabricApi, platformApi, mixin, libraries, java, client, config, "");
+	}
+
+	public KeyParts withGame(String game) {
+		return new KeyParts(build, minecraft, loader, fabricApi, platformApi, mixin, libraries, java, client, config, game);
+	}
+
 	/** All of them as one text that no two sets of parts share. */
 	public String text() {
-		return Json.write(Arrays.asList(build, minecraft, loader, fabricApi, platformApi, mixin, libraries, java, client, config), false);
+		return Json.write(Arrays.asList(build, minecraft, loader, fabricApi, platformApi, mixin, libraries, java, client, config, game), false);
 	}
 }

@@ -65,14 +65,6 @@ public record ClassShapes(Map<String, String> superclasses, Set<String> unsealed
 		return Json.write(json, true);
 	}
 
-	/**
-	 * The class that carries the constructors a game class gets, or null where it gets none. Only then may one be looked
-	 * for: the runtime library has those, and where it has none, a mod's jar could.
-	 */
-	public String carrier(String target) {
-		return constructors.containsKey(target) ? AddedConstructors.carrier(target) : null;
-	}
-
 	/** Changes the class if it is one of these; says whether it did. */
 	public boolean apply(ClassNode node) {
 		boolean changed = unsealed.contains(node.name) && node.permittedSubclasses != null;

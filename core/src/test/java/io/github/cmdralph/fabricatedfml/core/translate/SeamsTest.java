@@ -1,7 +1,10 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -9,13 +12,21 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
 class SeamsTest {
@@ -61,6 +72,130 @@ class SeamsTest {
 		Set<String> hit = new TreeSet<>();
 		seams.collect(calling("mod/C0", "cancel"), index, hit);
 		assertEquals(Set.of("game/Mob.cancel"), hit);
+	}
+
+	@Test
+	void aFileMayNameItsTriggersByTheirPlaceAndSeveralFilesAreOne() throws JsonException {
+		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"own\"}]}",
+				"{\"triggers\": [\"a/A\", \"b/B\"], \"seams\": [{\"id\": \"two\", \"triggers\": [1, \"c/C\"],"
+						+ " \"methods\": {\"game/Level\": [\"tick()V\"]}},"
+						+ " {\"id\": \"one\", \"triggers\": [0], \"methods\": {\"game/Level\": [\"save()V\"], \"game/Mob\": [\"die()V\"]}}]}");
+		assertEquals(List.of("b/B", "c/C"), seams.all().get(1).triggers());
+		assertEquals(List.of("own"), ids(seams, Set.of()));
+		assertEquals(List.of("own", "two"), ids(seams, Set.of("b/B")));
+		assertEquals(Map.of("game/Level", Set.of("tick()V", "save()V"), "game/Mob", Set.of("die()V")), seams.methods(Set.of("a/A", "c/C")));
+		assertEquals(List.of("own", "one"), ids(seams, Set.of("@game/Mob")));
+		assertEquals(List.of("own", "two", "one"), ids(seams, Set.of("@game/Level")));
+		assertEquals(Set.of("game/Level"), Seams.mixed(Set.of("@game/Level", "a/A")));
+		for (String wrong : new String[] {"-1", "2", "0.5", "99999999999"}) {
+			assertThrows(JsonException.class,
+					() -> Seams.parse("{\"triggers\": [\"a/A\", \"b/B\"], \"seams\": [{\"id\": \"s\", \"triggers\": [" + wrong + "]}]}"), wrong);
+		}
+		assertThrows(JsonException.class, () -> Seams.parse("{}"));
+		assertThrows(JsonException.class, () -> Seams.parse("{\"seams\": [{}]}"));
+	}
+
+	private static List<String> ids(Seams seams, Set<String> hit) {
+		return seams.needed(hit).stream().map(Seams.Seam::id).toList();
+	}
+
+	@Test
+	void aMixinIntoAClassThatASeamChangesIsNotedHoweverItIsNamed() throws JsonException {
+		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"s\", \"methods\": {\"game/Level\": [\"tick()V\"], \"game/Level$Part\": [\"tick()V\"]}}]}");
+		ClassIndex game = new ClassIndex(name -> null);
+		for (String name : new String[] {"game.Level", "game/Level", "Lgame/Level;", " game.Level "}) {
+			assertEquals(Set.of("@game/Level"), collected(seams, game, mixin("targets", name)), name);
+		}
+		assertEquals(Set.of("@game/Level"), collected(seams, game, mixin("value", Type.getObjectType("game/Level"))));
+		for (String name : new String[] {"game.Level.Part", "game/Level$Part", "game.Level$Part"}) {
+			assertEquals(Set.of("@game/Level$Part"), collected(seams, game, mixin("targets", name)), name);
+		}
+		assertEquals(Set.of(), collected(seams, game, mixin("targets", "game.Other")));
+		assertEquals(Set.of(), collected(seams, game, mixin("targets", "game/".repeat(200_000))));
+		ClassNode marked = mixin("targets", "game.Level");
+		marked.invisibleAnnotations.get(0).desc = "Lother/Mixin;";
+		assertEquals(Set.of(), collected(seams, game, marked));
+	}
+
+	private static Set<String> collected(Seams seams, ClassIndex game, ClassNode node) {
+		Set<String> hit = new TreeSet<>();
+		seams.collect(node, game, hit);
+		return hit;
+	}
+
+	private static ClassNode mixin(String key, Object target) {
+		ClassNode node = new ClassNode();
+		node.name = "mod/Mixed";
+		AnnotationNode annotation = new AnnotationNode("Lorg/spongepowered/asm/mixin/Mixin;");
+		annotation.values = new ArrayList<>(List.of(key, new ArrayList<>(List.of(target))));
+		node.invisibleAnnotations = new ArrayList<>(List.of(annotation));
+		return node;
+	}
+
+	/** Each form the build writes: one that no launch collects would leave a hook out without a word. */
+	@Test
+	void everyFormOfTriggerIsCollected() throws JsonException {
+		List<String> forms = List.of("api/Super", "api/Implemented", "api/InDescriptor", "api/Made", "api/Named", "api/Handled",
+				"game/Mob.call", "game/Mob.field", "game/Mob.handled", "game/Mob.<init>", "overridden(Lapi/Argument;)V", "@game/Mixed");
+		StringBuilder table = new StringBuilder();
+		StringBuilder seams = new StringBuilder();
+		for (int i = 0; i < forms.size(); i++) {
+			table.append(i == 0 ? "" : ",").append('"').append(forms.get(i)).append('"');
+			seams.append(i == 0 ? "" : ",").append("{\"id\": \"s" + i + "\", \"triggers\": [" + i + "]}");
+		}
+		ClassIndex game = new ClassIndex(Map.of("game/Mob", type("game/Mob", "java/lang/Object"), "game/Zombie", type("game/Zombie", "game/Mob"),
+				"mod/Own", type("mod/Own", "game/Zombie"))::get);
+		ClassNode node = new ClassNode();
+		node.name = "mod/Main";
+		node.superName = "api/Super";
+		node.interfaces = List.of("api/Implemented");
+		node.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "overridden", "(Lapi/Argument;)V", null, null));
+		MethodNode code = new MethodNode(Opcodes.ACC_STATIC, "run", "(Lapi/InDescriptor;)V", null, null);
+		code.instructions.add(new TypeInsnNode(Opcodes.NEW, "api/Made"));
+		code.instructions.add(new LdcInsnNode(Type.getType("[Lapi/Named;")));
+		// Through a class of the mod's own below the game's.
+		code.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "mod/Own", "call", "()V", false));
+		code.instructions.add(new FieldInsnNode(Opcodes.GETFIELD, "game/Zombie", "field", "I"));
+		code.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "game/Mob", "<init>", "()V", false));
+		code.instructions.add(new InvokeDynamicInsnNode("make", "()V", new Handle(Opcodes.H_INVOKESTATIC, "a/B", "b", "()V", false),
+				new Handle(Opcodes.H_INVOKEVIRTUAL, "game/Mob", "handled", "(Lapi/Handled;)V", false)));
+		node.methods.add(code);
+		AnnotationNode marked = new AnnotationNode("Lorg/spongepowered/asm/mixin/Mixin;");
+		marked.values = List.of("targets", List.of("game.Mixed"));
+		node.visibleAnnotations = List.of(marked);
+
+		Seams parsed = Seams.parse("{\"triggers\": [" + table + "], \"seams\": [" + seams + "]}");
+		Set<String> hit = new TreeSet<>();
+		parsed.collect(node, game, hit);
+		assertEquals(new TreeSet<>(forms), hit);
+		assertEquals(forms.size(), parsed.needed(hit).size());
+
+		Set<String> nothing = new TreeSet<>();
+		parsed.collect(mixin("targets", "game.Other"), game, nothing);
+		assertEquals(Set.of(), nothing);
+	}
+
+	@Test
+	void theGeneratedFileIsReadOnlyWhenItIsAskedFor() throws JsonException {
+		int[] reads = {0};
+		// Larger than a mod's JSON may be.
+		String generated = "{\"triggers\": [\"a/A\"], \"seams\": [{\"id\": \"always\", \"triggers\": [], \"methods\": {\"game/Level\": [\"tick()V\"]}},"
+				+ " {\"id\": \"a\", \"triggers\": [0], \"methods\": {\"game/Level\": [\"tick()V\", \"save()V\"]}}]}" + " ".repeat(Json.DEFAULT_MAX_LENGTH);
+		Seams seams = Seams.deferred("{\"seams\": [{\"id\": \"level\", \"configs\": [\"level.json\"], \"triggers\": [\"a/A\"]}]}", () -> {
+			reads[0]++;
+			return generated;
+		});
+		assertEquals(List.of("level.json"), seams.configs());
+		assertEquals(List.of("level.json"), seams.configs(Set.of("a/A")));
+		assertEquals(List.of(), seams.configs(Set.of()));
+		assertEquals(0, reads[0]);
+		assertEquals(Map.of("game/Level", Set.of("tick()V")), seams.methods(Set.of()));
+		assertEquals(Map.of("game/Level", Set.of("tick()V", "save()V")), seams.methods(Set.of("a/A")));
+		assertEquals(1, reads[0]);
+		for (String wrong : new String[] {"{}", "{\"seams\": [{\"id\": \"x\", \"configs\": [\"x.json\"]}]}"}) {
+			Seams broken = Seams.deferred("{\"seams\": []}", () -> wrong);
+			assertThrows(IllegalStateException.class, broken::data, wrong);
+		}
 	}
 
 	/** Another mod's mixins may give the class so many interfaces that the search ends before it is over. */

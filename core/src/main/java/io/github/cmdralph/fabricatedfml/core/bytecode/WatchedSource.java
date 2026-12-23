@@ -24,6 +24,16 @@ public final class WatchedSource implements ClassBytesSource {
 		}
 	}
 
+	@Override
+	public boolean contains(String internalName) throws IOException {
+		try {
+			return source.contains(internalName);
+		} catch (IOException e) {
+			failure = new IOException("Could not read the class " + internalName + ": " + e.getMessage(), e);
+			throw e;
+		}
+	}
+
 	/** Throws what a read failed with, if one did. */
 	public void check() throws IOException {
 		if (failure != null) throw new IOException(failure.getMessage(), failure);

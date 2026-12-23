@@ -652,7 +652,7 @@ public final class Translator {
 
 	private static boolean inBase(World world, String name) {
 		try {
-			return world.game().read(name) != null || world.base().read(name) != null;
+			return world.game().contains(name) || world.base().contains(name);
 		} catch (IOException e) {
 			return false;
 		}

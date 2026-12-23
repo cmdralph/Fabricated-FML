@@ -1,0 +1,280 @@
+package io.github.cmdralph.fabricatedfml.core.patch;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.LocalVariableNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
+import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
+
+/**
+ * Says which of the game's methods have to stay the game's for the mixins of Fabric mods: those whose hook would make a
+ * mixin fail that fits the game's method, or do something else there. Only classes that have hooks and that such a mixin
+ * goes into are looked at, first with all hooks and, where that differs, hook by hook.
+ */
+public final class HookClashes {
+	/**
+	 * A method of the game's that stays as it is, for one mixin of one mod.
+	 *
+	 * @param type   the class, by internal name
+	 * @param method as {@code name(args)ret}
+	 * @param reason what the hook would do to the mixin
+	 */
+	public record Clash(String type, String method, String mod, String mixin, String reason) {
+	}
+
+	/** What a hook would change for a mixin. */
+	private record Difference(String mixin, String reason) {
+	}
+
+	/** A form of the class, with what the mod's mixins make of it. */
+	private record Side(GamePatches.Form form, MixinProbe.Look look) {
+		ClassNode node() {
+			return form.patcher().node();
+		}
+	}
+
+	private final GamePatches patches;
+	/** The game with all that isn't a hook. */
+	private final ClassBytesSource others;
+	private final MixinProbe probe;
+	private final String type;
+	private final byte[] game;
+	private final Map<String, String> prints = new HashMap<>();
+
+	private HookClashes(GamePatches patches, ClassBytesSource others, MixinProbe probe, String type, byte[] game) {
+		this.patches = patches;
+		this.others = others;
+		this.probe = probe;
+		this.type = type;
+		this.game = game;
+	}
+
+	/**
+	 * @param mods the mods with their mixins
+	 * @param game the game's classes before any change of ours
+	 * @return each method once for each mod that keeps it the game's, in a fixed order
+	 */
+	public static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client) throws IOException {
+		return find(mods, game, patches, client, MixinProbe.WORK);
+	}
+
+	/** @param work as {@link MixinProbe} takes it, for each mod */
+	static List<Clash> find(List<Installed> mods, ClassBytesSource game, GamePatches patches, boolean client, long work) throws IOException {
+		ClassBytesSource classes = game.memoised();
+		ClassBytesSource others = patches.over(classes, (type, method) -> false).memoised();
+		try {
+			// Each mod is looked at for itself, and there may be many.
+			return mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
+				try {
+					return of(mod, others, patches, new MixinProbe(classes, mod.mixinConfigs(), mod.files(), client, work), classes).stream();
+				} catch (IOException e) {
+					throw new UncheckedIOException(e);
+				}
+			}).sorted(Comparator.comparing(Clash::type).thenComparing(Clash::method).thenComparing(Clash::mod)).toList();
+		} catch (UncheckedIOException e) {
+			throw new IOException(e.getCause().getMessage(), e.getCause());
+		}
+	}
+
+	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes)
+			throws IOException {
+		List<Clash> clashes = new ArrayList<>();
+		for (String type : probe.targets()) {
+			byte[] data = patches.hooked().contains(type) ? classes.read(type) : null;
+			if (data == null) continue;
+			new HookClashes(patches, others, probe, type, data).blame().forEach((method, difference) ->
+					clashes.add(new Clash(type, method, mod.name(), difference.mixin(), difference.reason())));
+		}
+		return clashes;
+	}
+
+	/** The methods that stay the game's, by class. */
+	public static Map<String, Set<String>> kept(Collection<Clash> clashes) {
+		Map<String, Set<String>> kept = new TreeMap<>();
+		for (Clash clash : clashes) kept.computeIfAbsent(clash.type(), type -> new TreeSet<>()).add(clash.method());
+		return kept;
+	}
+
+	/** The hooks to leave out, each with the first thing it would change. */
+	private Map<String, Difference> blame() throws IOException {
+		Map<String, Difference> blamed = new TreeMap<>();
+		Set<String> hooks = new TreeSet<>(patches.hooks(type));
+		Side base = side(Set.of());
+		if (base.form().patched().failure() != null) return blamed;
+		Side full = side(hooks);
+		Difference any = difference(base, full);
+		if (any == null) return blamed;
+		if (!base.look().complete() || !full.look().complete()) {
+			for (String hook : hooks) blamed.put(hook, any);
+			return blamed;
+		}
+		for (String hook : hooks) {
+			Difference difference = difference(base, side(Set.of(hook)));
+			if (difference != null) blamed.put(hook, difference);
+		}
+		Set<String> rest = new LinkedHashSet<>(hooks);
+		rest.removeAll(blamed.keySet());
+		blameTogether(base, rest, blamed);
+		return blamed;
+	}
+
+	/** What only several hooks together change: the fewest that still do, until the rest changes nothing. */
+	private void blameTogether(Side base, Set<String> rest, Map<String, Difference> blamed) throws IOException {
+		while (!rest.isEmpty()) {
+			Difference difference = difference(base, side(rest));
+			if (difference == null) return;
+			Set<String> few = new LinkedHashSet<>(rest);
+			for (String hook : rest) {
+				few.remove(hook);
+				if (difference(base, side(few)) == null) few.add(hook);
+			}
+			// Where the work for a mod runs out on the way, none of the rest is known to be safe.
+			if (few.isEmpty()) few.addAll(rest);
+			for (String hook : few) blamed.put(hook, difference);
+			rest.removeAll(few);
+		}
+	}
+
+	private Side side(Set<String> hooks) throws IOException {
+		GamePatches.Form form = patches.form(type, game, hooks::contains, prints);
+		byte[] bytes = form.patched().bytes();
+		ClassIndex world = new ClassIndex(name -> name.equals(type) ? bytes : others.read(name));
+		return new Side(form, probe.look(type, world));
+	}
+
+	private static Difference difference(Side base, Side other) {
+		if (!base.look().complete() || !other.look().complete()) return new Difference("", "there is too much in its mixins to look through");
+		for (MixinProblem problem : other.look().problems()) {
+			if (!base.look().problems().contains(problem)) return new Difference(problem.mixin(), problem.message());
+		}
+		Set<MixinProbe.Key> keys = new LinkedHashSet<>(base.look().points().keySet());
+		keys.addAll(other.look().points().keySet());
+		Set<String> ran = null;
+		Set<String> run = null;
+		for (MixinProbe.Key key : keys) {
+			List<String> before = base.form().patcher().origins(key.method());
+			// A method only the platform has: nothing of the game's is there to be picked.
+			if (before == null && !key.handler().isEmpty()) continue;
+			List<String> after = other.form().patcher().origins(key.method());
+			MixinProbe.Point was = base.look().points().get(key);
+			MixinProbe.Point now = other.look().points().get(key);
+			String change = change(key, was == null ? now : was, was, now, before, after, base, other);
+			if (change == null && key.index() == -1 && isSynthetic(base, key.method())) {
+				if (ran == null) ran = run(base.node());
+				if (run == null) run = run(other.node());
+				change = moved(key.method(), before, after, ran, run);
+			}
+			if (change != null) return new Difference(key.mixin(), change);
+		}
+		return null;
+	}
+
+	private static String change(MixinProbe.Key key, MixinProbe.Point point, MixinProbe.Point was, MixinProbe.Point now, List<String> before,
+			List<String> after, Side base, Side other) {
+		if (point.kind() == MixinProbe.Kind.WHOLE) {
+			if (Objects.equals(before, after)) return null;
+			if (!key.handler().isEmpty()) return "which instructions of " + key.method() + " it picks can't be told";
+			return before == null ? "it adds " + key.method() + " itself" : "it replaces " + key.method();
+		}
+		if (was == null || now == null) return "it would go into other methods";
+		boolean same = switch (point.kind()) {
+			case PICKED -> games(before, was.positions()).equals(games(after, now.positions()));
+			case VARIABLES -> at(before, was.positions()).equals(at(after, now.positions()));
+			case LOCAL -> variables(base.form().patcher().method(key.method()), point.type())
+					.containsAll(variables(other.form().patcher().method(key.method()), point.type()));
+			case WHOLE -> true;
+		};
+		if (same) return null;
+		return point.kind() == MixinProbe.Kind.LOCAL ? "another variable of the type it looks for would be in " + key.method()
+				: "it would pick other instructions of " + key.method();
+	}
+
+	private static List<String> at(List<String> origins, List<Integer> positions) {
+		List<String> picked = new ArrayList<>();
+		for (int position : positions) picked.add(position >= 0 && position < origins.size() ? origins.get(position) : null);
+		return picked;
+	}
+
+	/** The game's instructions among those picked; what the platform brings may be picked besides them. */
+	private static Set<String> games(List<String> origins, List<Integer> positions) {
+		Set<String> games = new TreeSet<>();
+		for (String origin : at(origins, positions)) {
+			if (origin != null) games.add(origin);
+		}
+		return games;
+	}
+
+	private static boolean isSynthetic(Side side, String method) {
+		MethodNode node = side.form().patcher().method(method);
+		return node != null && (node.access & Opcodes.ACC_SYNTHETIC) != 0;
+	}
+
+	/** A lambda may stay while the code that ran it runs another, and its name may go to other code. */
+	private static String moved(String method, List<String> before, List<String> after, Set<String> ran, Set<String> run) {
+		if (ran.contains(method) && !run.contains(method)) return method + " would no longer be run";
+		long left = after.stream().filter(origin -> origin != null && origin.startsWith(method + "#")).count();
+		return 2 * left < before.size() ? method + " would be other code" : null;
+	}
+
+	/** The methods of the class that its other methods call or hand on. */
+	private static Set<String> run(ClassNode node) {
+		Set<String> run = new HashSet<>();
+		for (MethodNode method : node.methods) {
+			for (AbstractInsnNode insn : method.instructions) {
+				if (insn instanceof MethodInsnNode call && call.owner.equals(node.name)) run.add(call.name + call.desc);
+				if (!(insn instanceof InvokeDynamicInsnNode dynamic)) continue;
+				for (Object argument : dynamic.bsmArgs) {
+					if (argument instanceof Handle handle && handle.getOwner().equals(node.name)) run.add(handle.getName() + handle.getDesc());
+				}
+			}
+		}
+		return run;
+	}
+
+	/** The variables of a type, or all, by slot and name; slots without a name are told by what is stored in them. */
+	private static Set<String> variables(MethodNode method, String type) {
+		Set<String> variables = new HashSet<>();
+		if (method == null) return variables;
+		Set<Integer> named = new HashSet<>();
+		if (method.localVariables != null) {
+			for (LocalVariableNode variable : method.localVariables) {
+				named.add(variable.index);
+				if (type == null || type.equals(variable.desc)) variables.add(variable.index + " " + variable.name);
+			}
+		}
+		int store = type == null ? -1 : Type.getType(type).getOpcode(Opcodes.ISTORE);
+		for (AbstractInsnNode insn : method.instructions) {
+			boolean stores = insn.getOpcode() >= Opcodes.ISTORE && insn.getOpcode() <= Opcodes.ASTORE;
+			if (stores && (store < 0 || insn.getOpcode() == store) && !named.contains(((VarInsnNode) insn).var)) {
+				variables.add(((VarInsnNode) insn).var + " ");
+			}
+		}
+		return variables;
+	}
+}

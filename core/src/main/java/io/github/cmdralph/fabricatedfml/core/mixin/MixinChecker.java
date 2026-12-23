@@ -147,19 +147,40 @@ public final class MixinChecker {
 
 	/** What the mixins of one config add, as {@link Result#additions}, without checking them; nothing where Mixin refuses the config. */
 	public Map<String, List<String>> additions(String configName, byte[] configJson, Function<String, byte[]> resources) {
-		if (configJson == null) return Map.of();
+		Loaded loaded = load(configName, configJson, resources);
+		if (loaded == null) return Map.of();
+		Findings ignored = new Findings(configName, false, false);
+		CheckContext context = context(ignored, checking);
+		for (MixinClass mixin : loaded.mixins()) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
+		return context.additions();
+	}
+
+	/** A config with its parent's settings and the mixins of it that count. */
+	record Loaded(MixinConfig config, List<MixinClass> mixins) {
+	}
+
+	/** Reads a config without checking it; null where Mixin refuses it. */
+	Loaded load(String configName, byte[] configJson, Function<String, byte[]> resources) {
+		if (configJson == null) return null;
 		MixinConfig config;
 		try {
 			reading.spend(configJson.length);
 			config = inherit(configName, MixinConfig.parse(configJson), resources, new ArrayList<>());
-			if (coversTheGame(config) || isItsOwnParent(configName, config) || config.needsNewerMixin()) return Map.of();
+			if (coversTheGame(config) || isItsOwnParent(configName, config) || config.needsNewerMixin()) return null;
+			listed.add(config, client);
+			return new Loaded(config, read(config, resources, new Findings(configName, false, false)));
 		} catch (JsonException | RuntimeException | StackOverflowError e) {
-			return Map.of();
+			return null;
 		}
-		Findings ignored = new Findings(configName, false, false);
-		CheckContext context = new CheckContext(world, ignored, checking, this::mixin, listed);
-		for (MixinClass mixin : read(config, resources, ignored)) guard(ignored, mixin.name(), "", () -> collectAdditions(context, mixin));
-		return context.additions();
+	}
+
+	/** What a check of the loaded mixins shares, against this checker's world. */
+	CheckContext context(Findings findings, Budget budget) {
+		return context(world, findings, budget);
+	}
+
+	CheckContext context(ClassIndex game, Findings findings, Budget budget) {
+		return new CheckContext(game, findings, budget, this::mixin, listed);
 	}
 
 	/** Mixin lets nobody load a class whose name starts with the package of a config. */
@@ -266,7 +287,7 @@ public final class MixinChecker {
 	}
 
 	/** @return whether Mixin uses the mixin at all */
-	private boolean collectAdditions(CheckContext context, MixinClass mixin) {
+	boolean collectAdditions(CheckContext context, MixinClass mixin) {
 		// Those of Java itself are loaded before there are any mixins.
 		List<String> targets = mixin.targets().stream().filter(name -> !name.startsWith("java/")).toList();
 		boolean fits = true;
@@ -294,7 +315,7 @@ public final class MixinChecker {
 		return mixin.node().fields.size() + mixin.node().methods.size();
 	}
 
-	private void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name) {
+	void checkTarget(CheckContext context, MixinConfig config, InjectorGroups groups, MixinClass mixin, String name) {
 		context.budget().spend(1L + members(mixin));
 		TargetClass target = context.target(name);
 		if (target == null) return;
@@ -322,7 +343,7 @@ public final class MixinChecker {
 	}
 
 	/** Runs a part of the check; input too strange or too large for it is a warning, never an exception. */
-	private static void guard(Findings findings, String mixin, String target, Runnable part) {
+	static void guard(Findings findings, String mixin, String target, Runnable part) {
 		try {
 			part.run();
 		} catch (Budget.Exhausted e) {

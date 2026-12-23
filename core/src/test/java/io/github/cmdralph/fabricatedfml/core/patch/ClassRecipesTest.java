@@ -21,6 +21,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.TypeReference;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -31,6 +32,7 @@ import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -255,12 +257,80 @@ class ClassRecipesTest {
 	}
 
 	@Test
+	void aFileThatCopiesNothingCanBeRead() throws ReflectiveOperationException {
+		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", new VarInsnNode(Opcodes.ILOAD, 0),
+				new InsnNode(Opcodes.IRETURN));
+		assertEquals(Map.of(), apply(game, more));
+		assertEquals(3, run(game, "more", 3));
+	}
+
+	@Test
 	void aMethodTheGameDoesNotHaveIsAdded() throws ReflectiveOperationException {
 		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", new IincInsnNode(0, 1),
 				Recipe.copy(TWICE, 0, Recipe.code(method(game, TWICE)).size()));
 		assertEquals(Map.of(), apply(game, more));
 		assertEquals(8, run(game, "more", 3));
 		assertEquals(6, run(game, "twice", 3));
+	}
+
+	/** Mixins, data fixers and whoever asks by reflection look at these. */
+	@Test
+	void aMethodTheGameDoesNotHaveKeepsWhatItIsMarkedWith() throws ReflectiveOperationException {
+		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", new VarInsnNode(Opcodes.ILOAD, 0),
+				new InsnNode(Opcodes.IRETURN));
+		more.visitAnnotation("Lmark/Seen;", true);
+		more.visitAnnotation("Lmark/Unseen;", false);
+		more.visitTypeAnnotation(TypeReference.newTypeReference(TypeReference.METHOD_RETURN).getValue(), null, "Lmark/OfTheType;", true);
+		more.visitTypeAnnotation(TypeReference.newTypeReference(TypeReference.METHOD_RETURN).getValue(), null, "Lmark/OfTheTypeToo;", false);
+		more.visitParameter("amount", Opcodes.ACC_FINAL);
+		more.visitParameterAnnotation(0, "Lmark/OfTheParameter;", true);
+		more.visitParameterAnnotation(0, "Lmark/OfTheParameterToo;", false);
+		more.annotationDefault = 1;
+		MethodNode twice = saying("first", 0);
+		twice.visitAnnotation("Lmark/NotTheGames;", true);
+		method(game, TWICE).visitAnnotation("Lmark/TheGames;", true);
+
+		assertEquals(Map.of(), apply(game, more, twice));
+		MethodNode added = method(game, "more(I)I");
+		assertEquals("Lmark/Seen;", added.visibleAnnotations.get(0).desc);
+		assertEquals("Lmark/Unseen;", added.invisibleAnnotations.get(0).desc);
+		assertEquals("Lmark/OfTheType;", added.visibleTypeAnnotations.get(0).desc);
+		assertEquals("Lmark/OfTheTypeToo;", added.invisibleTypeAnnotations.get(0).desc);
+		assertEquals("amount", added.parameters.get(0).name);
+		assertEquals("Lmark/OfTheParameter;", added.visibleParameterAnnotations[0].get(0).desc);
+		assertEquals("Lmark/OfTheParameterToo;", added.invisibleParameterAnnotations[0].get(0).desc);
+		assertEquals(1, added.annotationDefault);
+		assertEquals(3, run(game, "more", 3));
+		assertEquals(List.of("Lmark/TheGames;"), method(game, TWICE).visibleAnnotations.stream().map(one -> one.desc).toList());
+	}
+
+	/** A variable's range in the game's code must not end before it starts where its instructions are copied in another order. */
+	@Test
+	void piecesCopiedInAnotherOrderKeepTheirVariables() throws ReflectiveOperationException {
+		MethodNode order = new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "order", "(I)I", null, null);
+		LabelNode start = new LabelNode();
+		LabelNode end = new LabelNode();
+		List.of(new VarInsnNode(Opcodes.ILOAD, 0), new VarInsnNode(Opcodes.ISTORE, 1), start, new IincInsnNode(1, 1), new IincInsnNode(1, 2), end,
+				new VarInsnNode(Opcodes.ILOAD, 1), new InsnNode(Opcodes.IRETURN)).forEach(order.instructions::add);
+		order.localVariables = new ArrayList<>(List.of(new LocalVariableNode("sum", "I", null, start, end, 1)));
+		order.maxStack = 1;
+		order.maxLocals = 2;
+		game.methods.add(order);
+		MethodNode swapped = recipe(order.access, "order", "(I)I", Recipe.copy("order(I)I", 0, 2), Recipe.copy("order(I)I", 3, 4),
+				Recipe.copy("order(I)I", 2, 3), Recipe.copy("order(I)I", 4, 6));
+
+		assertEquals(Map.of(), apply(game, swapped));
+		assertEquals(8, run(game, "order", 5));
+		MethodNode cooked = method(game, "order(I)I");
+		// The virtual machine refuses a range that ends before it starts.
+		cooked.localVariables.forEach(variable -> assertTrue(cooked.instructions.indexOf(variable.start) < cooked.instructions.indexOf(variable.end),
+				variable.name + " ends before it starts"));
+		for (AbstractInsnNode insn : cooked.instructions) {
+			if (!(insn instanceof IincInsnNode)) continue;
+			int at = cooked.instructions.indexOf(insn);
+			assertTrue(cooked.localVariables.stream().anyMatch(variable -> variable.name.equals("sum")
+					&& cooked.instructions.indexOf(variable.start) < at && at < cooked.instructions.indexOf(variable.end)), "each use has its name");
+		}
 	}
 
 	@Test

@@ -35,7 +35,7 @@ import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /** A made-up game in package {@code game} and a mod's mixins in package {@code mod}, compiled when a test runs. */
-final class MixinFixture {
+public final class MixinFixture {
 	static final String THING = "game/Thing";
 
 	static final String IMPORTS = """
@@ -123,8 +123,15 @@ final class MixinFixture {
 		return new MixinFixture(compile(sources));
 	}
 
+	/** Compiles these sources against the stubs of Mixin's annotations only, for a test with a game of its own. */
+	public static Map<String, byte[]> classes(String... sources) {
+		List<String> all = new ArrayList<>(MixinStubs.sources());
+		all.addAll(List.of(sources));
+		return compile(all);
+	}
+
 	/** A source of the mixin package with the usual imports. */
-	static String source(String declaration) {
+	public static String source(String declaration) {
 		return "package mod;\n" + IMPORTS + declaration;
 	}
 

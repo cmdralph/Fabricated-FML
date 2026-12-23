@@ -25,6 +25,13 @@ public interface ClassBytesSource {
 	byte[] read(String internalName) throws IOException;
 
 	/**
+	 * Whether the source has the class: for one that makes its classes when they are read, without making one.
+	 */
+	default boolean contains(String internalName) throws IOException {
+		return read(internalName) != null;
+	}
+
+	/**
 	 * The class parsed as a tree, or {@code null} when this source doesn't have it or it can't be read (a corrupt or
 	 * hostile class file is treated as absent; callers report the consequence). A hostile class may nest annotations
 	 * without end (a stack overflow) or, for ASM before 9.9, claim an attribute larger than an array holds. A class of
@@ -57,9 +64,18 @@ public interface ClassBytesSource {
 
 	/** Tries {@code this} first, then {@code other}. */
 	default ClassBytesSource or(ClassBytesSource other) {
-		return name -> {
-			byte[] data = read(name);
-			return data != null ? data : other.read(name);
+		ClassBytesSource first = this;
+		return new ClassBytesSource() {
+			@Override
+			public byte[] read(String name) throws IOException {
+				byte[] data = first.read(name);
+				return data != null ? data : other.read(name);
+			}
+
+			@Override
+			public boolean contains(String name) throws IOException {
+				return first.contains(name) || other.contains(name);
+			}
 		};
 	}
 
@@ -73,22 +89,32 @@ public interface ClassBytesSource {
 	 * A read that throws is not kept, nor is what isn't there once that is more than any real set of mods asks for.
 	 */
 	default ClassBytesSource memoised() {
+		ClassBytesSource source = this;
 		byte[] absent = new byte[0];
 		Map<String, byte[]> read = new ConcurrentHashMap<>();
 		AtomicLong absentBytes = new AtomicLong();
-		return name -> {
-			byte[] kept = read.get(name);
-			if (kept == null) {
-				byte[] data = read(name);
-				if (data == null) {
-					if (absentBytes.get() > MAX_ABSENT) return null;
-					absentBytes.addAndGet(100 + name.length());
-					data = absent;
+		return new ClassBytesSource() {
+			@Override
+			public byte[] read(String name) throws IOException {
+				byte[] kept = read.get(name);
+				if (kept == null) {
+					byte[] data = source.read(name);
+					if (data == null) {
+						if (absentBytes.get() > MAX_ABSENT) return null;
+						absentBytes.addAndGet(100 + name.length());
+						data = absent;
+					}
+					kept = read.putIfAbsent(name, data);
+					if (kept == null) kept = data;
 				}
-				kept = read.putIfAbsent(name, data);
-				if (kept == null) kept = data;
+				return kept == absent ? null : kept;
 			}
-			return kept == absent ? null : kept;
+
+			@Override
+			public boolean contains(String name) throws IOException {
+				byte[] kept = read.get(name);
+				return kept == null ? source.contains(name) : kept != absent;
+			}
 		};
 	}
 }

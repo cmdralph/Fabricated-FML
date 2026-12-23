@@ -21,6 +21,11 @@ final class Budget {
 		if (left < 0) throw new Exhausted();
 	}
 
+	/** Whether more was asked for than there was, so that something was left out. */
+	boolean isSpent() {
+		return left < 0;
+	}
+
 	/** Thrown where the work runs past the limit. */
 	static final class Exhausted extends RuntimeException {
 		private static final long serialVersionUID = 1L;

@@ -1,0 +1,240 @@
+package io.github.cmdralph.fabricatedfml.core.patch;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipFile;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
+
+class GamePatchesTest {
+	private static final Map<String, byte[]> GAME = MixinFixture.classes("""
+			package game;
+			public class Level {
+				public static int first() { return 1; }
+				public static int second() { return 2; }
+			}
+			""", "package game; public class Sky { }", "package game; public class Mob { }", "package game; public class Base { }");
+
+	private static final Map<String, byte[]> PLATFORM = MixinFixture.classes("""
+			package game;
+			public class Level {
+				public static int added = 0;
+				public static int first() { return 10; }
+				public static int second() { return 20; }
+				public static int more() { return 30; }
+				public static int hooked() { return 40; }
+			}
+			""");
+
+	private static final String LEVEL = "game/Level";
+	private static final String HOOKS = ClassRecipes.HOOKS + LEVEL + ClassRecipes.SUFFIX;
+	private static final String MEMBERS = ClassRecipes.MEMBERS + LEVEL + ClassRecipes.SUFFIX;
+	private static final ClassShapes SHAPES = new ClassShapes(Map.of("game/Mob", "game/Base"), Set.of(), Map.of(), Map.of());
+
+	@TempDir
+	Path folder;
+
+	private final Map<String, byte[]> files = new HashMap<>(Map.of(
+			HOOKS, TestRecipes.file(GAME.get(LEVEL), PLATFORM.get(LEVEL), List.of("first()I", "second()I", "hooked()I")),
+			MEMBERS, TestRecipes.file(GAME.get(LEVEL), PLATFORM.get(LEVEL), List.of("more()I"), "added")));
+	private final List<String> read = new ArrayList<>();
+
+	private GamePatches patches() {
+		return new GamePatches(files.keySet(), path -> {
+			read.add(path);
+			return files.get(path);
+		}, SHAPES);
+	}
+
+	private static int run(byte[] level, String method) throws ReflectiveOperationException {
+		Class<?> type = new ClassLoader(GamePatchesTest.class.getClassLoader()) {
+			Class<?> define() {
+				return defineClass(null, level, 0, level.length);
+			}
+		}.define();
+		return (Integer) type.getMethod(method).invoke(null);
+	}
+
+	private static Set<String> members(byte[] type) {
+		return Set.copyOf(TestRecipes.node(type).methods.stream().map(method -> method.name).filter(name -> !name.startsWith("<")).toList());
+	}
+
+	@Test
+	void aClassGetsTheWantedHooksAndAllThatIsAdded() throws Exception {
+		GamePatches.Patched patched = patches().patch(LEVEL, GAME.get(LEVEL), "first()I"::equals);
+		assertNull(patched.failure());
+		assertEquals(Map.of(), patched.refused());
+		assertEquals(10, run(patched.bytes(), "first"));
+		assertEquals(2, run(patched.bytes(), "second"));
+		assertEquals(30, run(patched.bytes(), "more"));
+		assertEquals(Set.of("first", "second", "more"), members(patched.bytes()));
+		assertEquals("added", TestRecipes.node(patched.bytes()).fields.get(0).name);
+		assertEquals(Set.of("first()I", "second()I", "hooked()I"), patches().hooks(LEVEL));
+		assertEquals(Set.of(), patches().hooks("game/Sky"));
+	}
+
+	@Test
+	void aClassWithoutChangesKeepsItsBytesAndAShapeIsOne() throws IOException {
+		byte[] sky = GAME.get("game/Sky");
+		assertSame(sky, patches().patch("game/Sky", sky, method -> true).bytes());
+		byte[] mob = patches().patch("game/Mob", GAME.get("game/Mob"), method -> true).bytes();
+		assertEquals("game/Base", TestRecipes.node(mob).superName);
+		assertEquals(Set.of(LEVEL, "game/Mob"), patches().classes(Set.of(LEVEL, "game/Sky")));
+		assertEquals(Set.of(LEVEL, "game/Mob"), patches().classes(Set.of()), "what is added is added without any hook");
+	}
+
+	/** The classes that hooks and additions bring along use the private members of the game's class they stand in. */
+	@Test
+	void theHelpersOfHooksAndOfAdditionsBelongToTheirClass() throws IOException {
+		List<String> helpers = List.of(LEVEL + "$ffml$1", LEVEL + "$ffmlhook$1");
+		GamePatches patches = new GamePatches(List.of(), name -> null, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of(LEVEL, helpers)));
+		assertEquals(Set.of(LEVEL), patches.classes(Set.of()));
+		assertEquals(helpers, TestRecipes.node(patches.patch(LEVEL, GAME.get(LEVEL), method -> false).bytes()).nestMembers);
+		assertEquals(helpers, TestRecipes.node(patches.over(GAME::get, Map.of()).read(LEVEL)).nestMembers);
+	}
+
+	@Test
+	void aClassWhoseAdditionsDontFitStaysTheGames() throws IOException {
+		byte[] other = MixinFixture.classes("package game; public class Level { public static int first() { return 7; } }").get(LEVEL);
+		// Its additions copy from a method this game doesn't have as the recipes know it.
+		files.put(MEMBERS, TestRecipes.file(GAME.get(LEVEL), PLATFORM.get(LEVEL), List.of("second()I")));
+		GamePatches.Patched patched = patches().patch(LEVEL, other, method -> true);
+		assertNotNull(patched.failure());
+		assertSame(other, patched.bytes());
+		assertSame(other, patches().over(name -> other, Map.of()).read(LEVEL), "the checks never fail on a class");
+		files.put(MEMBERS, new byte[] {1, 2, 3});
+		assertNotNull(patches().patch(LEVEL, GAME.get(LEVEL), method -> true).failure());
+	}
+
+	@Test
+	void aHookThatDoesNotFitIsLeftOutWithWhy() throws Exception {
+		byte[] other = MixinFixture.classes("package game; public class Level { public static int first() { return 7; } "
+				+ "public static int second() { return 2; } }").get(LEVEL);
+		GamePatches.Patched patched = patches().patch(LEVEL, other, method -> !method.equals("hooked()I"));
+		assertEquals(Set.of("first()I"), patched.refused().keySet());
+		assertNull(patched.failure());
+		assertEquals(7, run(patched.bytes(), "first"));
+		assertEquals(20, run(patched.bytes(), "second"));
+	}
+
+	@Test
+	void theChecksSeeAllHooksButTheKeptOnesAndPatchOnlyWhatIsRead() throws Exception {
+		ClassBytesSource source = patches().over(GAME::get, Map.of(LEVEL, Set.of("second()I")));
+		assertTrue(source.contains(LEVEL));
+		assertTrue(source.memoised().contains(LEVEL));
+		assertEquals(List.of(), read);
+		byte[] level = source.read(LEVEL);
+		assertEquals(10, run(level, "first"));
+		assertEquals(2, run(level, "second"));
+		assertEquals(40, run(level, "hooked"));
+		// What is added is there for every check, whatever stays the game's: nothing else has to list it.
+		assertEquals(30, run(patches().over(GAME::get, Map.of(LEVEL, Set.of("first()I", "second()I", "hooked()I"))).read(LEVEL), "more"));
+		assertEquals("added", TestRecipes.node(level).fields.get(0).name);
+		assertNull(source.read("game/Absent"));
+		assertArrayEquals(GAME.get("game/Sky"), source.read("game/Sky"));
+	}
+
+	@Test
+	void theGameGetsTheHooksOfNeededSeamsAndAllOfAClassMixedInto() throws IOException, JsonException {
+		GamePatches patches = patches();
+		assertEquals(Map.of(), wanted(patches, Set.of(), Map.of()));
+		assertEquals(Map.of(LEVEL, Set.of("first()I")), wanted(patches, Set.of("api/A"), Map.of()));
+		assertEquals(Map.of(LEVEL, Set.of("first()I", "second()I", "hooked()I")), wanted(patches, Set.of("@game/Level"), Map.of()));
+		assertEquals(Map.of(LEVEL, Set.of("second()I", "hooked()I")),
+				wanted(patches, Set.of("@game/Level"), Map.of(LEVEL, Set.of("first()I"))));
+		assertEquals(Map.of(), wanted(patches, Set.of("api/A"), Map.of(LEVEL, Set.of("first()I"))));
+	}
+
+	private static Map<String, Set<String>> wanted(GamePatches patches, Set<String> hit, Map<String, Set<String>> kept)
+			throws IOException, JsonException {
+		return PatchedGame.wanted(patches, seams().methods(hit), Seams.mixed(hit), kept);
+	}
+
+	/** Two seams, each with a method of the level. */
+	private static Seams seams() throws JsonException {
+		return Seams.parse("{\"seams\": [{\"id\": \"a\", \"triggers\": [\"api/A\"], \"methods\": {\"game/Level\": [\"first()I\"]}},"
+				+ "{\"id\": \"b\", \"triggers\": [\"api/B\"], \"methods\": {\"game/Level\": [\"second()I\"]}}]}");
+	}
+
+	private PatchedGame made(TranslationCache cache, String game, ClassBytesSource classes, Set<String> hit, Map<String, Set<String>> kept)
+			throws IOException, JsonException {
+		return PatchedGame.of(cache, List.of(game), patches(), classes, seams(), hit, kept);
+	}
+
+	@Test
+	void theGamesJarIsMadeOnceAndHoldsOnlyWhatChanged() throws Exception {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		PatchedGame made = made(cache, "game 1", GAME::get, Set.of("api/A"), Map.of());
+		try (ZipFile jar = new ZipFile(made.jar().toFile())) {
+			assertEquals(List.of("game/", "game/Level.class", "game/Mob.class"), jar.stream().map(entry -> entry.getName()).toList());
+			assertEquals(10, run(jar.getInputStream(jar.getEntry("game/Level.class")).readAllBytes(), "first"));
+		}
+		assertEquals(List.of(), made.errors());
+		assertEquals(List.of(), made.warnings());
+		read.clear();
+		ClassBytesSource untouchable = name -> {
+			throw new AssertionError("read " + name);
+		};
+		assertEquals(made, made(cache, "game 1", untouchable, Set.of("api/A"), Map.of()));
+		Seams unread = Seams.deferred("{\"seams\": []}", () -> {
+			throw new AssertionError("the generated seams were read");
+		});
+		assertEquals(made, PatchedGame.of(cache, List.of("game 1"), patches(), untouchable, unread, Set.of("api/A"), Map.of()));
+		assertEquals(List.of(), read, "no recipe either");
+		for (PatchedGame other : List.of(made(cache, "game 2", GAME::get, Set.of("api/A"), Map.of()),
+				made(cache, "game 1", GAME::get, Set.of("api/B"), Map.of()),
+				made(cache, "game 1", GAME::get, Set.of("api/A", "@game/Level"), Map.of()),
+				made(cache, "game 1", GAME::get, Set.of("api/A"), Map.of(LEVEL, Set.of("first()I"))))) {
+			assertNotEquals(made.jar(), other.jar());
+		}
+	}
+
+	/** A server has no classes of the client, though the recipes have. */
+	@Test
+	void aClassTheGameDoesNotHaveIsLeftOut() throws IOException, JsonException {
+		files.put(ClassRecipes.MEMBERS + "game/Screen" + ClassRecipes.SUFFIX, files.get(MEMBERS));
+		files.put(ClassRecipes.HOOKS + "game/Button" + ClassRecipes.SUFFIX, files.get(HOOKS));
+		PatchedGame made = made(new TranslationCache(folder, true, true), "server", GAME::get, Set.of("@game/Button"), Map.of());
+		try (ZipFile jar = new ZipFile(made.jar().toFile())) {
+			assertEquals(List.of("game/", "game/Level.class", "game/Mob.class"), jar.stream().map(entry -> entry.getName()).toList());
+		}
+		assertEquals(List.of(), made.errors());
+		assertEquals(List.of(), made.warnings());
+	}
+
+	@Test
+	void whatCouldNotBePutInIsSaidAlsoFromTheCache() throws IOException, JsonException {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		Map<String, byte[]> other = new HashMap<>(GAME);
+		other.put(LEVEL, MixinFixture.classes("package game; public class Level { public static int first() { return 7; } }").get(LEVEL));
+		files.put(MEMBERS, TestRecipes.file(GAME.get(LEVEL), PLATFORM.get(LEVEL), List.of("more()I")));
+		PatchedGame made = made(cache, "game", other::get, Set.of("api/A"), Map.of());
+		assertEquals(1, made.warnings().size(), made.warnings().toString());
+		assertTrue(made.warnings().get(0).startsWith("game.Level.first()I stays the game's: "), made.warnings().get(0));
+		files.put(MEMBERS, new byte[] {1});
+		PatchedGame broken = made(cache, "broken", other::get, Set.of(), Map.of());
+		assertTrue(broken.errors().get(0).startsWith("Nothing of the platform's could be put into game.Level: "), broken.errors().toString());
+		assertEquals(broken, made(cache, "broken", other::get, Set.of(), Map.of()));
+	}
+}

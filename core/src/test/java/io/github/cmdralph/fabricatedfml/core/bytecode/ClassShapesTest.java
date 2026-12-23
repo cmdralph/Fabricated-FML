@@ -132,12 +132,4 @@ class ClassShapesTest {
 		assertEquals(Map.of("a/A", List.of("x:I"), "a/B", List.of("run()V", "<init>(J)V"), "a/C", List.of("<init>()V")),
 				shapes.withConstructors(Map.of("a/A", List.of("x:I"), "a/B", List.of("run()V"))));
 	}
-
-	@Test
-	void namesACarrierOnlyForAClassThatGetsAConstructor() {
-		ClassShapes shapes = new ClassShapes(Map.of("a/C", "a/D"), Set.of(), Map.of("a/B$In", List.of("(J)V")), Map.of());
-		assertEquals(AddedConstructors.carrier("a/B$In"), shapes.carrier("a/B$In"));
-		// Its mixin reshapes it too, but the runtime library has no carrier: a mod's jar must not be asked for one.
-		assertNull(shapes.carrier("a/C"));
-	}
 }
