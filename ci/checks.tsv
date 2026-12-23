@@ -71,11 +71,12 @@ ffml-animation-client	*	client	testmod-client every-hook-client testmod-referenc
 ffml-overlay-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS overlay CLIENT\b	a mod is asked about what covers the screen, and a mod's fluid about its overlay
 ffml-stencil-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS stencil CLIENT\b	a mod asks for a stencil buffer on the main render target
 ffml-faces-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS faces CLIENT\b	a block beside a fluid hides its face and asks for its overlay
+ffml-cracks-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS cracks CLIENT\b	a mod's model is asked for the parts of the cracks on its block, knowing where it is
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
 ffml-again-server	*	*	testmod	out#2	#18 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-joined	*	client	testmod-client	out#2	#22 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-client	*	client	testmod-client	out#2	#32 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-client	*	client	testmod-client	out#2	#33 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly

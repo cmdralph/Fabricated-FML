@@ -51,6 +51,7 @@ public final class RenderCheck {
 		NeoForge.EVENT_BUS.addListener(ExtractBlockOutlineRenderStateEvent.class, RenderCheck::outline);
 		ScreenEffectEvents.register();
 		OilOverlay.register(modBus);
+		BreakingCheck.register(modBus);
 		modBus.addListener(ConfigureMainRenderTargetEvent.class, event -> {
 			mainTargetAsked = true;
 			event.enableStencil();
@@ -62,6 +63,7 @@ public final class RenderCheck {
 		report("overlay", level, () -> overlaysOf(level));
 		report("stencil", level, RenderCheck::stencil);
 		report("faces", level, () -> FluidCheck.find(level));
+		report("cracks", level, BreakingCheck::find);
 	}
 
 	/** The main render target is made as a mod asks, with a stencil buffer where the version has such a format. */
