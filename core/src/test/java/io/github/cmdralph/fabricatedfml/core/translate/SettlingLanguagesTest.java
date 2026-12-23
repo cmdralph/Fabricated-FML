@@ -75,13 +75,24 @@ class SettlingLanguagesTest extends SettlingCase {
 	}
 
 	@Test
+	void aLanguageThatSeveralModsBundleIsFromOneThatLoads() throws Exception {
+		add("aoff", bundling(TranslationFixture.mod("aoff", ""), "lib", "1", "[1,)", language()));
+		add("bon", bundling(TranslationFixture.mod("bon", ""), "lib", "1", "[1,)", language()));
+		Settling.Outcome outcome = settle("aoff");
+		assertEquals(1, outcome.libraries().size());
+		Discovery.Origin origin = discovery.origin(outcome.libraries().get(0).path(), outcome.resolution().loaded());
+		assertEquals(new Discovery.Origin("bon.jar", "bon.jar > inner.jar"), origin);
+	}
+
+	@Test
 	void whatNoModBringsSaysWhichJarInTheModsFolderItIsFrom() throws Exception {
 		add("kotlin", language());
 		add("carrier", listing(container(), List.of(entry("lib", "1", "[1,)", "lang.jar"), entry("stdlib", "1", "[1,)", "stdlib.jar")))
 				.bytes("lang.jar", languages("1", "scala").toBytes()).bytes("stdlib.jar", stdlib("1").toBytes()));
 		add("holder", listing(container(), List.of(entry("other", "1", "[1,)", "deeper.jar"))).bytes("deeper.jar",
 				bundling(container(), "lib", "2", "[1,)", languages("2", "groovy")).toBytes()));
-		List<String> origins = settle().libraries().stream().map(library -> discovery.origin(library.path()))
+		Settling.Outcome outcome = settle();
+		List<String> origins = outcome.libraries().stream().map(library -> discovery.origin(library.path(), outcome.resolution().loaded()))
 				.map(origin -> origin.jar() + ": " + origin.source()).sorted().toList();
 		assertEquals(List.of("carrier.jar: carrier.jar", "carrier.jar: carrier.jar > stdlib.jar", "holder.jar: holder.jar",
 				"holder.jar: holder.jar > deeper.jar", "holder.jar: holder.jar > deeper.jar > inner.jar", "kotlin.jar: kotlin.jar"), origins);

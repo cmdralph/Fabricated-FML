@@ -34,6 +34,7 @@ import io.github.cmdralph.fabricatedfml.core.patch.PatchedGame;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
@@ -202,11 +203,12 @@ final class Launch {
 	}
 
 	private List<Translated> translate(Workplace place, List<ModJar> mods, List<ModJar> checked, List<Library> libraries, Set<String> ids) throws IOException {
-		List<Path> libraryJars = LanguageWiring.classPath(discovery.languages(mods.stream().map(ModJar::candidate).toList()), discovery::overlay, libraries);
+		List<Candidate> loaded = mods.stream().map(ModJar::candidate).toList();
+		List<Path> libraryJars = LanguageWiring.classPath(discovery.languages(loaded), discovery::overlay, libraries);
 		OpenJars jars = place.open(ClassPath.jars(mods.stream().map(mod -> new ClassPath.Mod(null, mod.path(), List.of())).toList(), libraryJars));
 		World world = place.with(jars);
 		// What the libraries that no mod brings add to classes is there for the mods too.
-		World added = world.adding(check(libraries, jars, world).stream().map(LibraryCheck.Checked::additions).toList());
+		World added = world.adding(check(libraries, loaded, jars, world).stream().map(LibraryCheck.Checked::additions).toList());
 		List<Translated> result = translator.translate(mods, checked, libraries, jars, added, ids);
 		for (Translated one : result) {
 			if (!one.fromCache()) translated.add(one.mod().sha256());
@@ -215,8 +217,8 @@ final class Launch {
 		return result;
 	}
 
-	private List<LibraryCheck.Checked> check(List<Library> libraries, OpenJars jars, World world) throws IOException {
-		return libraryCheck.check(libraries, library -> discovery.origin(library).jar(), jars, world);
+	private List<LibraryCheck.Checked> check(List<Library> libraries, List<Candidate> loaded, OpenJars jars, World world) throws IOException {
+		return libraryCheck.check(libraries, library -> discovery.origin(library, loaded).jar(), jars, world);
 	}
 
 	/** What the Fabric mods do to the game, looked at again only when one of the mods changes. */
@@ -274,10 +276,10 @@ final class Launch {
 			for (String text : texts) packs.add((String) Json.parseObject(text).get("id"));
 		}
 		OpenJars opened = place.open(ClassPath.jars(mods, languages.classPath()));
-		List<LibraryCheck.Checked> checked = check(outcome.libraries(), opened, place.with(opened));
+		List<LibraryCheck.Checked> checked = check(outcome.libraries(), outcome.resolution().loaded(), opened, place.with(opened));
 		for (LibraryCheck.Checked library : checked) {
 			triggers.addAll(library.triggers());
-			tell(library);
+			tell(library, outcome.resolution().loaded());
 		}
 		Map<String, Object> metadata = new LinkedHashMap<>(Json.parseObject(text("runtime.json")));
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
@@ -306,7 +308,8 @@ final class Launch {
 		}
 		LibraryCheck.Registration registration = LibraryCheck.registered(outcome.libraries(), checked, jars, names,
 				name -> modFile(name, outcome, jars));
-		registration.shadowed().forEach((library, some) -> warn(LibraryCheck.Registration.warning(discovery.origin(library).source(), some)));
+		registration.shadowed().forEach((library, some) -> warn(
+				LibraryCheck.Registration.warning(discovery.origin(library, outcome.resolution().loaded()).source(), some)));
 		return registration.configs();
 	}
 
@@ -328,8 +331,8 @@ final class Launch {
 		return null;
 	}
 
-	private void tell(LibraryCheck.Checked library) {
-		library.warnings(discovery.origin(library.path()).source(), platform.name()).forEach(this::warn);
+	private void tell(LibraryCheck.Checked library, List<Candidate> loaded) {
+		library.warnings(discovery.origin(library.path(), loaded).source(), platform.name()).forEach(this::warn);
 	}
 
 	private void warn(String warning) {
