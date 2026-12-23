@@ -66,3 +66,5 @@ net/minecraft/world/entity/EntityType$Builder#setShouldReceiveVelocityUpdates(Z)
 net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#<init>(Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;)V
 net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#combine(Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;)V
 net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#hasAttribute(Lnet/minecraft/core/Holder;)Z
+net/minecraft/client/Minecraft#getBlockModelResolver()Lnet/minecraft/client/renderer/block/BlockModelResolver;
+net/minecraft/client/particle/ParticleResources#instantiateSpriteParticleRegistration(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleResources$SpriteParticleRegistration;)Lnet/minecraft/client/particle/ParticleProvider;
