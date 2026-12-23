@@ -93,6 +93,12 @@
     ]},
     {"id": "picture-in-picture", "configs": ["fabricated-fml.picture.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/RegisterPictureInPictureRenderersEvent"
+    ]},
+    {"id": "sound", "configs": ["fabricated-fml.sound.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/sound/PlaySoundEvent",
+      "net/neoforged/neoforge/client/event/sound/PlaySoundSourceEvent",
+      "net/neoforged/neoforge/client/event/sound/PlayStreamingSourceEvent",
+      "getStream(Lnet/minecraft/client/sounds/SoundBufferLibrary;Lnet/minecraft/client/resources/sounds/Sound;Z)Ljava/util/concurrent/CompletableFuture;"
     ]}
   ]
 }
