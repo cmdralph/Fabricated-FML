@@ -235,6 +235,7 @@ class HostTest(unittest.TestCase):
         self.assertEqual("exit 0", self.read("host", "status-1.txt"))
         self.assertIn("Done (1.0s)", self.read("host", "out-1.txt"))
         self.assertEqual("{}", self.read("host", "config", "fabricated-fml.json"))
+        self.assertIn("white-list=false", self.read("host", "server.properties").split())
         self.assertTrue(os.path.isfile(os.path.join(self.directory, "host", "world", "level.dat")))
         self.assert_host_gone()
 
