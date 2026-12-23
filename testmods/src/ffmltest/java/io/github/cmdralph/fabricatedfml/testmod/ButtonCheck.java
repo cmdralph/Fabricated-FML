@@ -13,6 +13,7 @@ public final class ButtonCheck {
 	}
 
 	private static final class Own extends Button.Plain {
+		@SuppressWarnings("rawtypes") // the builder has a type parameter since Minecraft 26.4
 		private Own(Builder builder) {
 			super(builder);
 		}
