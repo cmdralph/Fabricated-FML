@@ -1,12 +1,16 @@
 {
  "ae2": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run ae2-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3.3-alpha"
  },
@@ -42,34 +46,42 @@
  },
  "applied-energistics-2-wireless-terminals": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run applied-energistics-2-wireless-terminals-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3.3-beta"
  },
  "aquaculture": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run aquaculture-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.11.3"
  },
  "arphex": {
   "client": {
-   "result": "disabled",
-   "why": "mixin arphex.glider.mixins.json, net/arphex/mixin/GlidingArmorMixin into net/minecraft/world/entity/LivingEntity: @WrapWithCondition geckoRendererAllowFlightWear needs 1 injections (require) but finds 0; net/arphex/init/ArphexModEntities.<clinit>()V: NoSuchMethodError: there is no method net/minecra"
+   "result": "failed",
+   "why": "setup: The run corpus/arphex-server has left no world: make it first"
   },
   "server": {
-   "result": "disabled",
-   "why": "mixin arphex.glider.mixins.json, net/arphex/mixin/GlidingArmorMixin into net/minecraft/world/entity/LivingEntity: @WrapWithCondition geckoRendererAllowFlightWear needs 1 injections (require) but finds 0; net/arphex/init/ArphexModEntities.<clinit>()V: NoSuchMethodError: there is no method net/minecra"
+   "result": "failed",
+   "why": "started"
   },
   "version": "6.0.5e"
  },
@@ -90,38 +102,38 @@
  },
  "bagus-lib": {
   "client": {
-   "result": "disabled",
-   "why": "mixin bagus_lib.mixins.json, baguchi/bagus_lib/mixin/client/FirstPersonHandsAndItemsRendererMixin into net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer: @Inject renderPlayerHand needs 1 injections (require) but finds 0"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at",
-    "extra entities bagus_lib:mini_bagu: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities bagus_lib:mini_bagu capabilities: items",
-    "differs items bagus_lib:mini_bagu_spawn_egg used_on_a_block: \"Success\" -> \"error: java.lang.NullPointerException: Cannot invoke \\\"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Hold"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at"
+   "result": "passed"
   },
   "version": "26.3-28.5.0"
  },
  "better-modlist": {
   "client": {
-   "result": "disabled",
-   "why": "mixin better_modlist.mixins.json, com/terraformersmc/modmenu/mixin/MixinTitleScreen into net/minecraft/client/gui/screens/TitleScreen: @WrapOperation addForgeButton needs 1 injections (require) but finds 0"
+   "checks": [
+    "better-modlist-title-button"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.3.0"
  },
  "beyonddimensions": {
   "client": {
-   "differences": [
-    "lacks key_mappings: key.beyonddimensions.cycle_primary_net_key=beyonddimensions:short_keys, key.beyonddimensions.main_hand_item_transfer_key=beyonddimensions:short_keys, key.beyonddimensions.open_gui=beyonddimensions:short_keys (+6 more)"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks key_mappings: key.beyonddimensions.cycle_primary_net_key=beyonddimensions:short_keys, key.beyonddimensions.main_hand_item_transfer_key=beyonddimensions:short_keys, key.beyonddimensions.open_gui=beyonddimensions:short_keys (+6 more)"
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -133,52 +145,71 @@
  },
  "c2me-neoforge": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run c2me-neoforge-server has left no world: make it first"
+   "checks": [
+    "c2me-neoforge-random"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "c2me-neoforge-command",
+    "c2me-neoforge-storage"
+   ],
+   "result": "passed"
   },
   "version": "0.4.2-alpha.0.110+26.3"
  },
  "corpse": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpse-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.22+26.3"
  },
  "corpse-x-curios-api-compat": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpse-x-curios-api-compat-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "4.2.1"
  },
  "curios": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-crash, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "17.0.2+26.3"
  },
  "easy-villagers": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -190,24 +221,27 @@
  },
  "fallingleavesforge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "fallingleavesforge-particles"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.3-3.1.1-beta"
  },
  "fantasy-furniture": {
   "client": {
-   "result": "unchecked",
-   "why": "probe: no run of the platform to compare with"
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn"
   },
   "server": {
-   "differences": [
-    "lacks creative_tabs: minecraft:functional_blocks={\"fantasyfurniture:furniture_station\":1}"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks creative_tabs: minecraft:functional_blocks={\"fantasyfurniture:furniture_station\":1}"
+   "result": "passed"
   },
   "version": "26.3.4"
  },
@@ -217,85 +251,53 @@
    "why": "Fastquit (fastquit) needs cloth_config 26.3.172 or later, before 26.5, which is not installed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.2+26.4.1neoforge"
  },
  "friends-and-foes-beekeeper-hut-forge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: friendsandfoes:barnacle={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraf, friendsandfoes:crab={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, friendsandfoes:glare={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraf (+8 more)",
-    "lacks creative_tabs: minecraft:combat={\"friendsandfoes:totem_of_freezing\":1,\"friendsandfoes:totem_of_illusion\":1,\"friendsandfoes:wildfire_crown\":1}, minecraft:functional_blocks={\"friendsandfoes:acacia_beehive\":1,\"friendsandfoes:bamboo_beehive\":1,\"friendsandfoes:birch_beehive\":1,\"friendsandfoes:cherry_beehive, minecraft:ingredients={\"friendsandfoes:barnacle_tooth\":1,\"friendsandfoes:crab_claw\":1,\"friendsandfoes:penguin_feather\":1,\"friendsandfoes:wildfire_crown_fragment (+3 more)",
-    "lacks data_maps: minecraft:villager_profession neoforge:raid_hero_gifts={\"friendsandfoes:beekeeper\":\"{loot_table:\\\"friendsandfoes:gameplay/hero_of_the_village/beekeeper_gift\\\"}\"",
-    "extra entities friendsandfoes:barnacle: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 16!",
-    "lacks entities friendsandfoes:barnacle capabilities: items",
-    "extra entities friendsandfoes:crab: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 18!",
-    "lacks entities friendsandfoes:crab capabilities: items",
-    "extra entities friendsandfoes:glare: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:glare capabilities: items",
-    "extra entities friendsandfoes:iceologer: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:iceologer capabilities: items",
-    "extra entities friendsandfoes:illusioner: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "and 24 more differences"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: friendsandfoes:barnacle={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraf, friendsandfoes:crab={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, friendsandfoes:glare={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraf (+8 more)"
+   "result": "passed"
   },
   "version": "neoforge-3.0.5+mc26.3"
  },
  "friends-and-foes-flowery-mooblooms-forge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "flowerymooblooms-variants-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: friendsandfoes:barnacle={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraf, friendsandfoes:crab={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, friendsandfoes:glare={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraf (+8 more)",
-    "lacks creative_tabs: minecraft:combat={\"friendsandfoes:totem_of_freezing\":1,\"friendsandfoes:totem_of_illusion\":1,\"friendsandfoes:wildfire_crown\":1}, minecraft:functional_blocks={\"friendsandfoes:acacia_beehive\":1,\"friendsandfoes:bamboo_beehive\":1,\"friendsandfoes:birch_beehive\":1,\"friendsandfoes:cherry_beehive, minecraft:ingredients={\"friendsandfoes:barnacle_tooth\":1,\"friendsandfoes:crab_claw\":1,\"friendsandfoes:penguin_feather\":1,\"friendsandfoes:wildfire_crown_fragment (+3 more)",
-    "lacks data_maps: minecraft:villager_profession neoforge:raid_hero_gifts={\"friendsandfoes:beekeeper\":\"{loot_table:\\\"friendsandfoes:gameplay/hero_of_the_village/beekeeper_gift\\\"}\"",
-    "extra entities friendsandfoes:barnacle: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 16!",
-    "lacks entities friendsandfoes:barnacle capabilities: items",
-    "extra entities friendsandfoes:crab: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 18!",
-    "lacks entities friendsandfoes:crab capabilities: items",
-    "extra entities friendsandfoes:glare: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:glare capabilities: items",
-    "extra entities friendsandfoes:iceologer: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:iceologer capabilities: items",
-    "extra entities friendsandfoes:illusioner: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "and 25 more differences"
+   "checks": [
+    "flowerymooblooms-variants-server"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: friendsandfoes:barnacle={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraf, friendsandfoes:crab={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, friendsandfoes:glare={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraf (+8 more)"
+   "result": "passed"
   },
   "version": "neoforge-3.0.4+mc26.3"
  },
  "friends-and-foes-forge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: friendsandfoes:barnacle={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraf, friendsandfoes:crab={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, friendsandfoes:glare={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraf (+8 more)",
-    "lacks creative_tabs: minecraft:combat={\"friendsandfoes:totem_of_freezing\":1,\"friendsandfoes:totem_of_illusion\":1,\"friendsandfoes:wildfire_crown\":1}, minecraft:functional_blocks={\"friendsandfoes:acacia_beehive\":1,\"friendsandfoes:bamboo_beehive\":1,\"friendsandfoes:birch_beehive\":1,\"friendsandfoes:cherry_beehive, minecraft:ingredients={\"friendsandfoes:barnacle_tooth\":1,\"friendsandfoes:crab_claw\":1,\"friendsandfoes:penguin_feather\":1,\"friendsandfoes:wildfire_crown_fragment (+3 more)",
-    "lacks data_maps: minecraft:villager_profession neoforge:raid_hero_gifts={\"friendsandfoes:beekeeper\":\"{loot_table:\\\"friendsandfoes:gameplay/hero_of_the_village/beekeeper_gift\\\"}\"",
-    "extra entities friendsandfoes:barnacle: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 16!",
-    "lacks entities friendsandfoes:barnacle capabilities: items",
-    "extra entities friendsandfoes:crab: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 18!",
-    "lacks entities friendsandfoes:crab capabilities: items",
-    "extra entities friendsandfoes:glare: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:glare capabilities: items",
-    "extra entities friendsandfoes:iceologer: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:iceologer capabilities: items",
-    "extra entities friendsandfoes:illusioner: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "and 24 more differences"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: friendsandfoes:barnacle={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraf, friendsandfoes:crab={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at, friendsandfoes:glare={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraf (+8 more)"
+   "result": "passed"
   },
   "version": "neoforge-5.0.9+mc26.3"
  },
@@ -307,43 +309,49 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: gravestone:player_ghost={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"2.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraf",
-    "lacks creative_tabs: minecraft:functional_blocks={\"gravestone:gravestone\":1}",
-    "extra entities gravestone:player_ghost: created=error: java.lang.RuntimeException: java.lang.reflect.InvocationTargetException, caused by java.lang.NullPointerException: Cannot invoke \"net.minecraft.w",
-    "lacks entities gravestone:player_ghost capabilities: items"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: gravestone:player_ghost={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"2.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraf"
+   "result": "passed"
   },
   "version": "neoforge-1.0.41+26.3"
  },
  "gravestone-x-curios-api-compat": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-crash, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "4.2.1"
  },
  "guard-villagers": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run guard-villagers-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "5.0.2"
  },
  "guideme": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -355,34 +363,46 @@
  },
  "kotlin-for-forge": {
   "client": {
-   "result": "disabled",
-   "why": "the jar can't be used: its bundled jar thedarkcolour.kfflang-neoforge-6.6.0.jar can't be used: it brings its own mod language, which isn't supported yet"
+   "checks": [
+    "kotlin-for-forge-mod-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "disabled",
-   "why": "the jar can't be used: its bundled jar thedarkcolour.kfflang-neoforge-6.6.0.jar can't be used: it brings its own mod language, which isn't supported yet"
+   "checks": [
+    "kotlin-for-forge-mod-server"
+   ],
+   "result": "passed"
   },
   "version": "6.6.0"
  },
  "kotlin-lang-forge": {
   "client": {
-   "result": "disabled",
-   "why": "it brings its own mod language, which isn't supported yet"
+   "checks": [
+    "kotlin-lang-forge-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "disabled",
-   "why": "it brings its own mod language, which isn't supported yet"
+   "checks": [
+    "kotlin-lang-forge-server"
+   ],
+   "result": "passed"
   },
   "version": "2.21.0-k2.5.0-3.1+neoforge"
  },
  "ldlib": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run ldlib-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "mc26.3-26.3.2.51-neoforge"
  },
@@ -425,23 +445,31 @@
  },
  "occultism": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-crash, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3-neoforge-1.272.1"
  },
  "paragliders": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run paragliders-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3.1"
  },
@@ -458,52 +486,46 @@
  },
  "playerrevive": {
   "client": {
-   "result": "disabled",
-   "why": "PlayerRevive (playerrevive) needs CreativeCore (creativecore), which is disabled: mixin creativecore.forge.mixins.json, team/creative/creativecore/mixin/ServerConfigurationPacketListenerImplMixin into net/minecraft/server/network/ServerConfigurationPacketListenerImpl: @Redirect handleConfigurationFi"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "disabled",
-   "why": "PlayerRevive (playerrevive) needs CreativeCore (creativecore), which is disabled: mixin creativecore.forge.mixins.json, team/creative/creativecore/mixin/ServerConfigurationPacketListenerImplMixin into net/minecraft/server/network/ServerConfigurationPacketListenerImpl: @Redirect handleConfigurationFi"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.1.4"
  },
  "powah": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks data_maps: minecraft:block powah:heat_source={\"minecraft:magma_block\":\"{temperature:800}\",\"powah:blazing_crystal_block\":\"{temperature:2800}\"}, minecraft:fluid powah:fluid_coolant={\"minecraft:flowing_water\":\"{temperature:0}\",\"minecraft:water\":\"{temperature:0}\"}, minecraft:fluid powah:heat_source={\"minecraft:flowing_lava\":\"{temperature:1000}\",\"minecraft:lava\":\"{temperature:1000}\"} (+3 more)"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks data_maps: minecraft:block powah:heat_source={\"minecraft:magma_block\":\"{temperature:800}\",\"powah:blazing_crystal_block\":\"{temperature:2800}\"}, minecraft:fluid powah:fluid_coolant={\"minecraft:flowing_water\":\"{temperature:0}\",\"minecraft:water\":\"{temperature:0}\"}, minecraft:fluid powah:heat_source={\"minecraft:flowing_lava\":\"{temperature:1000}\",\"minecraft:lava\":\"{temperature:1000}\"} (+3 more)"
+   "result": "passed"
   },
   "version": "9.0.0-alpha-neoforge"
  },
  "raided": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: raided:electromancer={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:a, raided:incinerator={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"2.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraft:att, raided:inquisitor={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:atta (+2 more)",
-    "lacks creative_tabs: minecraft:spawn_eggs={\"raided:electromancer_spawn_egg\":1,\"raided:incinerator_spawn_egg\":1,\"raided:inquisitor_spawn_egg\":1,\"raided:necromancer_spawn_egg\":1,\"raid",
-    "extra entities raided:electromancer: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities raided:electromancer capabilities: items",
-    "extra entities raided:incinerator: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities raided:incinerator capabilities: items",
-    "extra entities raided:inquisitor: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities raided:inquisitor capabilities: items",
-    "extra entities raided:necromancer: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities raided:necromancer capabilities: items",
-    "extra entities raided:savager: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities raided:savager capabilities: items",
-    "and 5 more differences"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: raided:electromancer={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:a, raided:incinerator={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"2.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraft:att, raided:inquisitor={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:atta (+2 more)"
+   "result": "passed"
   },
   "version": "0.1.8"
  },
@@ -515,12 +537,10 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "extra tags minecraft:worldgen/biome #repurposed_structures:has_structure/villages/cherry: minecraft:sunflower_plains",
-    "extra tags minecraft:worldgen/biome #repurposed_structures:has_structure/wells/cherry: minecraft:sunflower_plains"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: extra tags minecraft:worldgen/biome #repurposed_structures:has_structure/villages/cherry: minecraft:sunflower_plains"
+   "result": "passed"
   },
   "version": "7.8.6+26.3-neoforge"
  },
@@ -532,18 +552,19 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks creative_tabs: minecraft:combat={\"revampedwolf:copper_wolf_armor\":1,\"revampedwolf:diamond_wolf_armor\":1,\"revampedwolf:golden_wolf_armor\":1,\"revampedwolf:iron_wolf_armor\":1,\"re"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks creative_tabs: minecraft:combat={\"revampedwolf:copper_wolf_armor\":1,\"revampedwolf:diamond_wolf_armor\":1,\"revampedwolf:golden_wolf_armor\":1,\"revampedwolf:iron_wolf_armor\":1,\"re"
+   "result": "passed"
   },
   "version": "26.3.0-27.2.0"
  },
  "seasonhud": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -555,12 +576,29 @@
  },
  "security-craft": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run security-craft-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
+   "differences": [
+    "lacks blocks: securitycraft:crystal_quartz_pillar={\"ticked\":\"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\"}, securitycraft:crystal_quartz_stairs={\"ticked\":\"Block{minecraft:air}\"}",
+    "lacks blocks securitycraft:creaking_heart_mine: block_entity=securitycraft:creaking_heart_mine",
+    "extra blocks securitycraft:creaking_heart_mine: capabilities=error: java.lang.IllegalStateException: Invalid block entity minecraft:creaking_heart // net.geforcemods.securitycraft.blockentities.CreakingHeartM, place=error: java.lang.IllegalStateException: Invalid block entity minecraft:creaking_heart // net.geforcemods.securitycraft.blockentities.CreakingHeartMineBloc, saved=error: java.lang.IllegalStateException: Invalid block entity minecraft:creaking_heart // net.geforcemods.securitycraft.blockentities.CreakingHeartMineBloc (+2 more)",
+    "lacks blocks securitycraft:reinforced_acacia_shelf: block_entity=securitycraft:reinforced_shelf",
+    "extra blocks securitycraft:reinforced_acacia_shelf: place=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, saved=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, tick=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity stat",
+    "differs blocks securitycraft:reinforced_acacia_shelf capabilities: [\"items:none,down,up,north,south,west,east\"] -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.b",
+    "differs blocks securitycraft:reinforced_acacia_shelf used: \"Success\" -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEn",
+    "lacks blocks securitycraft:reinforced_bamboo_shelf: block_entity=securitycraft:reinforced_shelf",
+    "extra blocks securitycraft:reinforced_bamboo_shelf: place=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, saved=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, tick=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity stat",
+    "differs blocks securitycraft:reinforced_bamboo_shelf capabilities: [\"items:none,down,up,north,south,west,east\"] -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.b",
+    "differs blocks securitycraft:reinforced_bamboo_shelf used: \"Success\" -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEn",
+    "lacks blocks securitycraft:reinforced_birch_shelf: block_entity=securitycraft:reinforced_shelf",
+    "and 70 more differences"
+   ],
    "result": "failed",
-   "why": "started"
+   "why": "probe: lacks blocks: securitycraft:crystal_quartz_pillar={\"ticked\":\"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\"}, securitycraft:crystal_quartz_stairs={\"ticked\":\"Block{minecraft:air}\"}"
   },
   "version": "v1.10.2.1-beta4"
  },
@@ -581,11 +619,15 @@
  },
  "simple-backups": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
+    "simple-backups-done",
+    "simple-backups-archive",
     "probe"
    ],
    "result": "passed"
@@ -594,23 +636,25 @@
  },
  "sophisticated-backpacks": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "differences": [
-    "lacks entities sophisticatedbackpacks:everlasting_backpack_item: saved=is not saved",
-    "extra entities sophisticatedbackpacks:everlasting_backpack_item: created=error: java.lang.NoSuchFieldError: Class net.p3pp3rf1y.sophisticatedbackpacks.upgrades.everlasting.EverlastingBackpackItemEntity does not have member fi"
+    "differs configs sophisticatedbackpacks-synced.toml entityBackpackAdditions.entityLootTableList: \"[minecraft:creeper|minecraft:chests/desert_pyramid, minecraft:drowned|minecraft:chests/shipwreck_treasure, minecraft:enderman|minecraft:chests/end_city_treasur",
+    "differs configs sophisticatedbackpacks-synced.toml stackUpgrade.nonStackableItems: \"[minecraft:bundle, minecraft:shulker_box, minecraft:white_shulker_box, minecraft:orange_shulker_box, minecraft:magenta_shulker_box, minecraft:light_blue_shulke"
    ],
    "result": "failed",
-   "why": "probe: lacks entities sophisticatedbackpacks:everlasting_backpack_item: saved=is not saved"
+   "why": "probe: differs configs sophisticatedbackpacks-synced.toml entityBackpackAdditions.entityLootTableList: \"[minecraft:creeper|minecraft:chests/desert_pyramid, minecraft:drowned|minecraft:chests/shipwreck_treasure, minecraft:enderman|minecraft:chests/end_city_treasur"
   },
   "version": "26.3-3.26.30.2302"
  },
  "sophisticated-backpacks-create-integration": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "result": "disabled",
+   "why": "Sophisticated Backpacks Create Integration (sophisticatedbackpackscreateintegration) needs create 6.0.7 or later, which is not installed"
   },
   "server": {
    "result": "disabled",
@@ -620,8 +664,10 @@
  },
  "sophisticated-core": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -633,12 +679,16 @@
  },
  "sophisticated-storage": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "differences": [
+    "differs configs sophisticatedstorage-synced.toml compressionUpgrade.additionalDecompressibleItems: \"[minecraft:glowstone=4xminecraft:glowstone_dust, minecraft:quartz_block=4xminecraft:quartz, minecraft:clay=4xminecraft:clay_ball, minecraft:snow_block=4xminecr",
     "differs configs sophisticatedstorage-synced.toml maxUpgradesPerStorage: \"[barrel|jukebox_upgrades|1, barrel|furnace_upgrades|1, barrel|stack_upgrades|2, limited_barrel|furnace_upgrades|1, limited_barrel|jukebox_upgrades|1, chest|juk",
+    "differs configs sophisticatedstorage-synced.toml stackUpgrade.nonStackableItems: \"[minecraft:bundle, minecraft:shulker_box, minecraft:white_shulker_box, minecraft:orange_shulker_box, minecraft:magenta_shulker_box, minecraft:light_blue_shulke",
     "extra blocks sophisticatedstorage:copper_shulker_box: saved=is written differently once loaded",
     "extra blocks sophisticatedstorage:copper_tank: saved=is written differently once loaded",
     "extra blocks sophisticatedstorage:diamond_shulker_box: saved=is written differently once loaded",
@@ -648,22 +698,25 @@
     "extra blocks sophisticatedstorage:iron_shulker_box: saved=is written differently once loaded",
     "extra blocks sophisticatedstorage:iron_tank: saved=is written differently once loaded",
     "extra blocks sophisticatedstorage:netherite_shulker_box: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:netherite_tank: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:shulker_box: saved=is written differently once loaded"
+    "and 2 more differences"
    ],
    "result": "failed",
-   "why": "probe: differs configs sophisticatedstorage-synced.toml maxUpgradesPerStorage: \"[barrel|jukebox_upgrades|1, barrel|furnace_upgrades|1, barrel|stack_upgrades|2, limited_barrel|furnace_upgrades|1, limited_barrel|jukebox_upgrades|1, chest|juk"
+   "why": "probe: differs configs sophisticatedstorage-synced.toml compressionUpgrade.additionalDecompressibleItems: \"[minecraft:glowstone=4xminecraft:glowstone_dust, minecraft:quartz_block=4xminecraft:quartz, minecraft:clay=4xminecraft:clay_ball, minecraft:snow_block=4xminecr"
   },
   "version": "26.3-1.5.147.2288"
  },
  "stardew-fishing": {
   "client": {
-   "result": "disabled",
-   "why": "mixin stardew_fishing.mixins.json, com/bonker/stardewfishing/mixin/FishingHookMixin into net/minecraft/world/entity/projectile/FishingHook: @Inject retrieve needs 1 injections (require) but finds 0"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "disabled",
-   "why": "mixin stardew_fishing.mixins.json, com/bonker/stardewfishing/mixin/FishingHookMixin into net/minecraft/world/entity/projectile/FishingHook: @Inject retrieve needs 1 injections (require) but finds 0"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "3.8"
  },
@@ -680,11 +733,14 @@
  },
  "visuality-forge": {
   "client": {
-   "result": "disabled",
-   "why": "mixin visuality.mixins.json, plus/dragons/visuality/mixin/ParticleEngineMixin into net/minecraft/client/particle/ParticleEngine: @ModifyExpressionValue visuality$particleAlias needs 1 injections (require) but finds 0; mixin visuality.mixins.json, plus/dragons/visuality/mixin/ParticleResourcesMixin i"
+   "checks": [
+    "visuality-config"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.0"
  }
