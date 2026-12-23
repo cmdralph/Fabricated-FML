@@ -24,6 +24,7 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.TypeReference;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnList;
@@ -113,7 +114,12 @@ class ClassRecipesTest {
 	}
 
 	private static int run(ClassNode node, String name, int argument) throws ReflectiveOperationException {
-		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+		return run(node, name, argument, ClassWriter.COMPUTE_FRAMES);
+	}
+
+	/** @param flags for the writer: 0 keeps the recipes' frames, which the JVM then checks the jumps against */
+	private static int run(ClassNode node, String name, int argument, int flags) throws ReflectiveOperationException {
+		ClassWriter writer = new ClassWriter(flags);
 		node.accept(writer);
 		byte[] data = writer.toByteArray();
 		Class<?> type = new ClassLoader(ClassRecipesTest.class.getClassLoader()) {
@@ -184,6 +190,77 @@ class ClassRecipesTest {
 		assertEquals(List.of("loader"), Log.SAID);
 		assertEquals(Map.of(), apply(game, without), "the game's own code may go");
 		assertEquals(1, run(game, "twice", 3));
+	}
+
+	/** Where the game's code after "much" begins, which the jump past it leads to. */
+	private static final int JOIN = 11;
+
+	/**
+	 * The platform's method: the game's up to {@link #JOIN} with a jump of the recipe's own or the game's, a frame there,
+	 * and what comes behind it.
+	 */
+	private MethodNode joining(boolean own, AbstractInsnNode... behind) {
+		LabelNode join = new LabelNode();
+		List<AbstractInsnNode> code = new ArrayList<>();
+		if (own) {
+			JumpInsnNode jump = (JumpInsnNode) Recipe.code(method(game, TWICE)).get(6);
+			code.add(Recipe.copy(TWICE, 0, 6));
+			code.add(new JumpInsnNode(jump.getOpcode(), join));
+			code.add(Recipe.copy(TWICE, 7, JOIN));
+		} else {
+			code.add(Recipe.copy(TWICE, 0, JOIN));
+		}
+		code.add(join);
+		code.add(new FrameNode(Opcodes.F_NEW, 2, new Object[] {Opcodes.INTEGER, Opcodes.INTEGER}, 0, new Object[0]));
+		code.addAll(List.of(behind));
+		return recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "twice", "(I)I", code.toArray(AbstractInsnNode[]::new));
+	}
+
+	/** A loader's call at the target of a jump runs whichever way that is reached. */
+	@Test
+	void whatTheLoaderPutAtAJumpTargetStaysThere() throws ReflectiveOperationException {
+		int size = Recipe.code(method(game, TWICE)).size();
+		AbstractInsnNode[] say = say("neo");
+		MethodNode atTheJoin = joining(true, say[0], say[1], Recipe.copy(TWICE, JOIN, size));
+		AbstractInsnNode[] end = say("end");
+		// The jump is the game's, so the frame has to be where it leads.
+		MethodNode elsewhere = joining(false, Recipe.copy(TWICE, JOIN, size - 1), end[0], end[1], Recipe.copy(TWICE, size - 1, size));
+		for (MethodNode platforms : List.of(atTheJoin, elsewhere)) {
+			Log.SAID.clear();
+			ClassNode target = read();
+			insert(target, JOIN, "loader");
+			assertEquals(Map.of(), apply(target, platforms));
+			assertEquals(6, run(target, "twice", 3, 0));
+			assertEquals(10, run(target, "twice", 20, 0));
+			assertEquals(platforms == atTheJoin ? List.of("neo", "loader", "much", "neo", "loader") : List.of("loader", "end", "much", "loader", "end"),
+					Log.SAID);
+		}
+	}
+
+	/** It goes with the instruction the jump leads to, so a method without that one would lose it. */
+	@Test
+	void whatTheLoaderPutAtAJumpTargetIsNotLost() throws ReflectiveOperationException {
+		ClassNode target = read();
+		insert(target, JOIN, "loader");
+		assertEquals(Map.of(TWICE, "What was added after instruction " + JOIN + " of " + TWICE + " would be lost"),
+				apply(target, joining(true, new InsnNode(Opcodes.ICONST_5), new InsnNode(Opcodes.IRETURN))));
+		assertEquals(6, run(target, "twice", 3));
+		assertEquals(List.of("loader"), Log.SAID);
+	}
+
+	/** A copy takes no frames along, so added code that branches would not verify. */
+	@Test
+	void whatTheLoaderPutInThatBranchesKeepsTheMethodAsItIs() {
+		ClassNode target = read();
+		LabelNode behind = new LabelNode();
+		InsnList code = new InsnList();
+		code.add(new VarInsnNode(Opcodes.ILOAD, 0));
+		code.add(new JumpInsnNode(Opcodes.IFLE, behind));
+		for (AbstractInsnNode insn : say("loader")) code.add(insn);
+		code.add(behind);
+		code.add(new FrameNode(Opcodes.F_NEW, 1, new Object[] {Opcodes.INTEGER}, 0, new Object[0]));
+		method(target, TWICE).instructions.insert(code);
+		assertEquals(Map.of(TWICE, "Something else has changed " + TWICE + " of " + GAME), apply(target, saying("first", 0)));
 	}
 
 	/** A recipe may take an instruction or two from any method of the class. */
