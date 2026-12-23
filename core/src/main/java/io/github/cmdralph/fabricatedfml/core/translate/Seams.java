@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.objectweb.asm.Type;
@@ -40,6 +41,9 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  * data files ({@link DataTriggers}). A seam without triggers is always there, since the platform's own code needs it. A
  * seam that changes methods is also needed where a mod has a mixin into one of their classes, which nothing has to write
  * as a trigger: it is noted as {@code @<class>}.
+ *
+ * <p>The generated seams are many, and only checking a mod or making the game's classes asks for them, so their file may
+ * be left unread until then. Seams with mixin configs are never in it.
  */
 public final class Seams {
 	private static final int MAX_SUPERTYPES = 1024;
@@ -60,25 +64,34 @@ public final class Seams {
 		}
 	}
 
-	private final List<Seam> all;
-	private final Set<String> triggers = new HashSet<>();
-	/** The owners of the triggers that are members, by the member's name. */
-	private final Map<String, List<String>> owners = new HashMap<>();
-	/** The classes of which a seam changes methods. */
-	private final Set<String> changed = new HashSet<>();
-	private final DataTriggers data;
+	/** Everything that asks for more than the seams with configs. */
+	private record Index(List<Seam> all, Set<String> triggers, Map<String, List<String>> owners, Set<String> changed, DataTriggers data) {
+		/** @param owners the owners of the triggers that are members, by the member's name */
+		static Index of(List<Seam> all) {
+			Set<String> triggers = new HashSet<>();
+			Map<String, List<String>> owners = new HashMap<>();
+			Set<String> changed = new HashSet<>();
+			for (Seam seam : all) {
+				triggers.addAll(seam.triggers());
+				changed.addAll(seam.methods().keySet());
+			}
+			for (String trigger : new TreeSet<>(triggers)) {
+				int dot = trigger.indexOf('.');
+				if (dot >= 0) owners.computeIfAbsent(trigger.substring(dot + 1), name -> new ArrayList<>()).add(trigger.substring(0, dot));
+			}
+			return new Index(List.copyOf(all), triggers, owners, changed, new DataTriggers(triggers));
+		}
+	}
 
-	private Seams(List<Seam> all) {
-		this.all = List.copyOf(all);
-		for (Seam seam : all) {
-			triggers.addAll(seam.triggers());
-			changed.addAll(seam.methods().keySet());
-		}
-		for (String trigger : new TreeSet<>(triggers)) {
-			int dot = trigger.indexOf('.');
-			if (dot >= 0) owners.computeIfAbsent(trigger.substring(dot + 1), name -> new ArrayList<>()).add(trigger.substring(0, dot));
-		}
-		data = new DataTriggers(triggers);
+	/** The seams of the files that are read at once. */
+	private final List<Seam> read;
+	/** The generated file, or null where there is none to read later. */
+	private final Supplier<String> generated;
+	private volatile Index index;
+
+	private Seams(List<Seam> read, Supplier<String> generated) {
+		this.read = List.copyOf(read);
+		this.generated = generated;
 	}
 
 	/**
@@ -87,16 +100,52 @@ public final class Seams {
 	 */
 	public static Seams parse(String... texts) throws JsonException {
 		List<Seam> seams = new ArrayList<>();
-		for (String text : texts) {
-			Map<String, Object> file = Json.parseObject(text, Integer.MAX_VALUE);
-			if (!(file.get("seams") instanceof List<?> list)) throw new JsonException("The seam file lists no seams");
-			List<String> table = strings(file.get("triggers"));
-			for (Object one : list) {
-				if (!(one instanceof Map<?, ?> seam) || !(seam.get("id") instanceof String id)) throw new JsonException("A seam has no id");
-				seams.add(new Seam(id, strings(seam.get("configs")), triggers(seam.get("triggers"), table), methods(seam.get("methods"))));
-			}
+		for (String text : texts) seams.addAll(seams(text));
+		return new Seams(seams, null);
+	}
+
+	/**
+	 * The seams of a file, and those of the generated one, which is read when first needed.
+	 *
+	 * @param generated the generated file's text
+	 */
+	public static Seams deferred(String text, Supplier<String> generated) throws JsonException {
+		return new Seams(seams(text), generated);
+	}
+
+	private static List<Seam> seams(String text) throws JsonException {
+		// Our own files, and the generated one is large.
+		Map<String, Object> file = Json.parseObject(text, Integer.MAX_VALUE);
+		if (!(file.get("seams") instanceof List<?> list)) throw new JsonException("The seam file lists no seams");
+		List<String> table = strings(file.get("triggers"));
+		List<Seam> seams = new ArrayList<>();
+		for (Object one : list) {
+			if (!(one instanceof Map<?, ?> seam) || !(seam.get("id") instanceof String id)) throw new JsonException("A seam has no id");
+			seams.add(new Seam(id, strings(seam.get("configs")), triggers(seam.get("triggers"), table), methods(seam.get("methods"))));
 		}
-		return new Seams(seams);
+		return seams;
+	}
+
+	private Index index() {
+		Index known = index;
+		if (known != null) return known;
+		synchronized (this) {
+			if (index == null) index = Index.of(generated == null ? read : withGenerated());
+			return index;
+		}
+	}
+
+	private List<Seam> withGenerated() {
+		List<Seam> all = new ArrayList<>(read);
+		try {
+			for (Seam seam : seams(generated.get())) {
+				if (!seam.configs().isEmpty()) throw new IllegalStateException("The generated seam " + seam.id() + " lists mixin configs");
+				all.add(seam);
+			}
+		} catch (JsonException e) {
+			throw new IllegalStateException("The generated seams can't be read", e);
+		}
+		return all;
 	}
 
 	private static List<String> triggers(Object value, List<String> table) throws JsonException {
@@ -131,22 +180,36 @@ public final class Seams {
 	}
 
 	public List<Seam> all() {
-		return all;
+		return index().all();
 	}
 
 	/** The triggers that data files hit. */
 	public DataTriggers data() {
-		return data;
+		return index().data();
+	}
+
+	/** The mixin configs of all seams. */
+	public List<String> configs() {
+		return read.stream().flatMap(seam -> seam.configs().stream()).toList();
+	}
+
+	/** The mixin configs to load when the installed mods hit these triggers. */
+	public List<String> configs(Collection<String> hit) {
+		return needed(read, hit).stream().flatMap(seam -> seam.configs().stream()).toList();
 	}
 
 	/** The seams to load when the installed mods hit these triggers. */
 	public List<Seam> needed(Collection<String> hit) {
+		return needed(index().all(), hit);
+	}
+
+	private static List<Seam> needed(List<Seam> seams, Collection<String> hit) {
 		Set<String> found = new HashSet<>(hit);
-		return all.stream().filter(seam -> seam.triggers().isEmpty() || seam.triggers().stream().anyMatch(found::contains)
+		return seams.stream().filter(seam -> seam.triggers().isEmpty() || seam.triggers().stream().anyMatch(found::contains)
 				|| seam.methods().keySet().stream().anyMatch(type -> found.contains(MIXED + type))).toList();
 	}
 
-	/** The methods the {@link #needed} seams change, by class. */
+	/** The methods the {@link #needed} seams change, by class; one that several list is in it once. */
 	public Map<String, Set<String>> methods(Collection<String> hit) {
 		Map<String, Set<String>> methods = new TreeMap<>();
 		for (Seam seam : needed(hit)) seam.methods().forEach((type, some) -> methods.computeIfAbsent(type, key -> new TreeSet<>()).addAll(some));
@@ -162,14 +225,15 @@ public final class Seams {
 		return types;
 	}
 
-	/** Notes that a mod has a mixin into a class, if a seam changes it. The name may be written as mixins write names. */
+	/** Notes that a mod has a mixin into a class, if a seam changes it or asks for that. The name may be written as mixins write names. */
 	public void mixedInto(String target, Set<String> hit) {
 		if (target.length() > MAX_CLASS_NAME) return;
 		String name = target.strip();
 		if (name.startsWith("L") && name.endsWith(";")) name = name.substring(1, name.length() - 1);
 		name = name.replace('.', '/');
+		Index known = index();
 		// A class in another one may be written with a dot, like a package.
-		while (!changed.contains(name)) {
+		while (!known.changed().contains(name) && !known.triggers().contains(MIXED + name)) {
 			int slash = name.lastIndexOf('/');
 			if (slash < 0) return;
 			name = name.substring(0, slash) + '$' + name.substring(slash + 1);
@@ -184,6 +248,9 @@ public final class Seams {
 	 */
 	public void collect(ClassNode node, ClassIndex world, Set<String> hit) {
 		mixins(node, hit);
+		// A class that only implements an interface never names it in its code.
+		if (node.superName != null) add(node.superName, hit);
+		for (String type : node.interfaces) add(type, hit);
 		for (MethodNode method : node.methods) {
 			add(method.name + method.desc, hit);
 			// A listener names its event in its descriptor only, if it never uses it.
@@ -211,7 +278,6 @@ public final class Seams {
 
 	/** What the {@code @Mixin} of a class names, by class or by name. */
 	private void mixins(ClassNode node, Set<String> hit) {
-		if (changed.isEmpty()) return;
 		Stream.of(node.visibleAnnotations, node.invisibleAnnotations).filter(Objects::nonNull).flatMap(List::stream)
 				.filter(annotation -> MIXIN.equals(annotation.desc)).forEach(annotation -> targets(annotation, hit));
 	}
@@ -229,7 +295,7 @@ public final class Seams {
 
 	private void member(String owner, String name, ClassIndex world, Set<String> hit) {
 		add(owner, hit);
-		for (String declarer : owners.getOrDefault(name, List.of())) {
+		for (String declarer : index().owners().getOrDefault(name, List.of())) {
 			if (isBelow(owner, declarer, world)) hit.add(declarer + "." + name);
 		}
 	}
@@ -258,7 +324,7 @@ public final class Seams {
 	}
 
 	private void add(String trigger, Set<String> hit) {
-		if (triggers.contains(trigger)) hit.add(trigger);
+		if (index().triggers().contains(trigger)) hit.add(trigger);
 	}
 
 	/** The class names in a descriptor. */

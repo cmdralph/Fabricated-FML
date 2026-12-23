@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.bridge;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -100,7 +101,7 @@ final class Launch {
 		build = cache.sha256(self);
 		runtime = runtime(build);
 		Map<String, String> installed = loader.installed();
-		seams = Seams.parse(text("seams.json"), text("hooks.json"));
+		seams = Seams.deferred(text("seams.json"), this::generatedSeams);
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
 				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
 		EnumTable enums = EnumTable.parse(text("enums.json"));
@@ -139,6 +140,15 @@ final class Launch {
 
 	private String text(String file) throws IOException {
 		return Files.readString(loader.file(MOD_ID, FILES + file));
+	}
+
+	/** Read only where a mod is checked or the game's classes are made: most launches do neither. */
+	private String generatedSeams() {
+		try {
+			return text("hooks.json");
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	private List<Path> candidates() throws IOException {
@@ -181,7 +191,7 @@ final class Launch {
 	private List<String> ourConfigs() throws IOException, JsonException {
 		List<String> configs = new ArrayList<>();
 		for (Object config : (List<?>) Json.parseObject(text("runtime.json")).get("mixins")) configs.add(String.valueOf(config));
-		for (Seams.Seam seam : seams.all()) configs.addAll(seam.configs());
+		configs.addAll(seams.configs());
 		return configs;
 	}
 
@@ -238,7 +248,7 @@ final class Launch {
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
 		Map<String, Object> metadata = new LinkedHashMap<>(Json.parseObject(text("runtime.json")));
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
-		for (Seams.Seam seam : seams.needed(triggers)) configs.addAll(seam.configs());
+		configs.addAll(seams.configs(triggers));
 		metadata.put("mixins", configs);
 
 		List<Addition> additions = new ArrayList<>();

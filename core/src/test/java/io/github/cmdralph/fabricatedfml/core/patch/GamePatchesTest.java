@@ -187,7 +187,10 @@ class GamePatchesTest {
 			throw new AssertionError("read " + name);
 		};
 		assertEquals(made, made(cache, "game 1", untouchable, Set.of("api/A"), Map.of()));
-		assertEquals(made, made(cache, "game 1", untouchable, Set.of("api/A", "api/Unknown"), Map.of()), "the same hooks");
+		Seams unread = Seams.deferred("{\"seams\": []}", () -> {
+			throw new AssertionError("the generated seams were read");
+		});
+		assertEquals(made, PatchedGame.of(cache, List.of("game 1"), patches(), untouchable, unread, Set.of("api/A"), Map.of()));
 		assertEquals(List.of(), read, "no recipe either");
 		for (PatchedGame other : List.of(made(cache, "game 2", GAME::get, Set.of("api/A"), Map.of()),
 				made(cache, "game 1", GAME::get, Set.of("api/B"), Map.of()),

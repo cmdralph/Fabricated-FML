@@ -78,6 +78,8 @@ final class Verifier {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
+		// First of all, so that generated seams that can't be read don't pass for a damaged class of the mod.
+		DataTriggers data = seams.data();
 		Consumer<String> outside = name -> {
 			String entry = name + ".class";
 			if (!jar.contains(entry) && libraries.stream().noneMatch(library -> library.contains(entry))) reads.accept(name);
@@ -119,8 +121,8 @@ final class Verifier {
 				}
 			});
 		}
-		seams.data().collect(jar, triggers);
-		libraries.forEach(library -> seams.data().collect(library, triggers));
+		data.collect(jar, triggers);
+		libraries.forEach(library -> data.collect(library, triggers));
 		unproven.removeAll(broken);
 		return new Verdict(List.copyOf(broken), List.copyOf(unproven), triggers);
 	}

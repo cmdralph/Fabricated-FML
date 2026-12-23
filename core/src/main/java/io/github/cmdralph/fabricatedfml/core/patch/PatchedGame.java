@@ -60,20 +60,18 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 	}
 
 	/**
-	 * @param key  what tells one game and build from another
+	 * @param key  what tells one game and build, with its seams, from another
 	 * @param game the game's classes as Fabric Loader would load them
 	 * @param hit  what the loaded mods hit, as {@link Seams#collect} notes it
 	 * @param kept the methods that stay the game's, by class
 	 */
 	public static PatchedGame of(TranslationCache cache, List<String> key, GamePatches patches, ClassBytesSource game, Seams seams,
 			Collection<String> hit, Map<String, Set<String>> kept) throws IOException {
-		Map<String, Set<String>> methods = seams.methods(hit);
-		Set<String> mixed = Seams.mixed(hit);
-		String name = TranslationCache.entryName("game", Hashing.sha256(Json.write(Arrays.asList(key, sorted(methods), mixed.stream().toList(),
-				sorted(kept)), false)));
+		String name = TranslationCache.entryName("game",
+				Hashing.sha256(Json.write(Arrays.asList(key, hit.stream().sorted().toList(), sorted(kept)), false)));
 		TranslationCache.Entry entry = cache.lookup(name, JAR).orElse(null);
-		// Which hooks that makes is only asked of the recipes when there is a jar to make.
-		if (entry == null) entry = make(cache, name, patches, game, wanted(patches, methods, mixed, kept));
+		// Which hooks that makes is only asked of the seams and the recipes when there is a jar to make.
+		if (entry == null) entry = make(cache, name, patches, game, wanted(patches, seams.methods(hit), Seams.mixed(hit), kept));
 		return new PatchedGame(entry.file(JAR), lines(entry.metadata().get("errors")), lines(entry.metadata().get("warnings")));
 	}
 
