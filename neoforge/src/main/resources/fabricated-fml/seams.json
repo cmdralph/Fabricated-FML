@@ -1,6 +1,75 @@
 {
   "seams": [
     {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]},
-    {"id": "tags", "configs": ["fabricated-fml.tags.mixins.json"], "triggers": ["file:data/tags#remove"]}
+    {"id": "tags", "configs": ["fabricated-fml.tags.mixins.json"], "triggers": ["file:data/tags#remove"]},
+    {"id": "breathing", "configs": ["fabricated-fml.breathing.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/living/LivingBreatheEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingDrownEvent",
+      "net/neoforged/neoforge/fluids/FluidType",
+      "canDrownInFluidType(Lnet/neoforged/neoforge/fluids/FluidType;)Z"
+    ]},
+    {"id": "blockbreak", "configs": ["fabricated-fml.blockbreak.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/level/block/BreakBlockEvent",
+      "net/neoforged/neoforge/event/entity/player/PlayerDestroyItemEvent",
+      "net/neoforged/neoforge/event/entity/player/PlayerEvent$HarvestCheck",
+      "onDestroyedByPlayer(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;ZLnet/minecraft/world/level/material/FluidState;)Z",
+      "canHarvestBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;)Z"
+    ]},
+    {"id": "useon", "configs": ["fabricated-fml.useon.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/player/UseItemOnBlockEvent",
+      "net/neoforged/neoforge/event/level/BlockEvent$EntityPlaceEvent",
+      "net/neoforged/neoforge/event/level/BlockEvent$EntityMultiPlaceEvent"
+    ]},
+    {"id": "tooltip", "configs": ["fabricated-fml.tooltip.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/RegisterTooltipAppendersEvent",
+      "net/neoforged/neoforge/common/tooltip/TooltipAppender",
+      "net/neoforged/neoforge/event/AddAttributeTooltipsEvent",
+      "net/neoforged/neoforge/event/GatherSkippedAttributeTooltipsEvent",
+      "net/neoforged/neoforge/event/ItemAttributeModifierEvent"
+    ]},
+    {"id": "hopper", "configs": ["fabricated-fml.hopper.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/capabilities/Capabilities$Item.BLOCK",
+      "net/neoforged/neoforge/capabilities/Capabilities$Item.ENTITY_AUTOMATION"
+    ]},
+    {"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/RenderGuiEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderGuiEvent$Post",
+      "net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderGuiLayerEvent$Post",
+      "net/neoforged/neoforge/client/event/RenderHudEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderHudEvent$Post",
+      "net/neoforged/neoforge/client/event/RenderHudLayerEvent$Pre",
+      "net/neoforged/neoforge/client/event/RenderHudLayerEvent$Post",
+      "net/neoforged/neoforge/client/event/RegisterGuiLayersEvent",
+      "net/neoforged/neoforge/client/event/RegisterHudLayersEvent",
+      "net/minecraft/client/gui/Gui.leftHeight",
+      "net/minecraft/client/gui/Gui.rightHeight",
+      "net/minecraft/client/gui/Hud.leftHeight",
+      "net/minecraft/client/gui/Hud.rightHeight"
+    ], "methods": {"net/minecraft/client/gui/Hud": [
+      "<init>(Lnet/minecraft/client/Minecraft;)V",
+      "registerVanillaLayers()V",
+      "extractContextualInfoBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractContextualInfoBar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "extractContextualInfoBarBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractContextualInfoBarBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractExperienceLevel(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "extractHotbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "extractHotbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "maybeExtractSelectedItemName(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "maybeExtractSelectedItemName(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+      "maybeExtractSpectatorTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+      "maybeExtractSpectatorTooltip(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
+    ]}},
+    {"id": "menu", "configs": ["fabricated-fml.menu.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
+      "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
+      "net/neoforged/neoforge/common/extensions/IMenuTypeExtension",
+      "net/neoforged/neoforge/network/IContainerFactory",
+      "writeClientSideData(Lnet/minecraft/world/inventory/AbstractContainerMenu;Lnet/minecraft/network/RegistryFriendlyByteBuf;)V",
+      "writeClientSideData(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/inventory/AbstractContainerMenu;Lnet/minecraft/network/RegistryFriendlyByteBuf;)V",
+      "shouldTriggerClientSideContainerClosingOnOpen()Z"
+    ]}
   ]
 }

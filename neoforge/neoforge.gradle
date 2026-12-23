@@ -36,7 +36,7 @@ sourceSets {
     }
     runtime {
         java.srcDirs = ["${rootDir}/neoforge/src/runtime/java"] + ranged.collect { "${it}/java" }
-        resources.srcDirs = ["${rootDir}/neoforge/src/runtime/resources"]
+        resources.srcDirs = ["${rootDir}/neoforge/src/runtime/resources"] + ranged.collect { "${it}/resources" }
         compileClasspath += main.compileClasspath
     }
 }
