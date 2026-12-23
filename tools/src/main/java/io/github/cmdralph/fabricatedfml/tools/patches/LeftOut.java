@@ -3,8 +3,16 @@ package io.github.cmdralph.fabricatedfml.tools.patches;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** A method that gets no recipe although it was picked for one, and why. */
-record LeftOut(String key, Reason reason, String detail) {
+/**
+ * A method that gets no recipe although it was picked for one, and why.
+ *
+ * @param through the platform's method the hook runs that names what is lacked; null where the hook itself does
+ */
+record LeftOut(String key, Reason reason, String detail, String through) {
+	LeftOut(String key, Reason reason, String detail) {
+		this(key, reason, detail, null);
+	}
+
 	enum Reason {
 		GAME_RULE("a rule keeps it the game's"),
 		ABSTRACT_IN_GAME("the game has no code here to replace"),
@@ -31,7 +39,8 @@ record LeftOut(String key, Reason reason, String detail) {
 		Map<String, Object> json = new LinkedHashMap<>();
 		json.put("key", key);
 		json.put("reason", reason.id());
-		json.put("detail", detail == null ? reason.text : reason.text + ": " + detail);
+		String said = detail == null ? reason.text : reason.text + ": " + detail;
+		json.put("detail", through == null ? said : said + ", named by " + through + ", which it runs");
 		if (reason == Reason.UNRESOLVED) json.put("needs", detail);
 		return json;
 	}

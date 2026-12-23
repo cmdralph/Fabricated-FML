@@ -152,6 +152,57 @@ class HooksTest {
 		assertEquals(8, built.call("net/minecraft/Renumbered", "needing", 4));
 	}
 
+	/** The platform's own classes are as they were compiled, so what they need of the game has to be there for a hook that runs them. */
+	@Test
+	void aHookThatRunsPlatformCodeWhichNeedsWhatTheGameLacksStaysOut() throws Exception {
+		Built built = built().add("net/neoforged/Widget", """
+				package net.neoforged;
+				public class Widget extends net.minecraft.Base {
+				+	public Widget() { super(5); }
+				}
+				""").add("net/neoforged/Formats", """
+				package net.neoforged;
+				public class Formats {
+				+	public static int stencil() { return net.minecraft.Base.stencil; }
+					public static int plain() { return net.minecraft.Base.size; }
+				}
+				""").add("net/minecraft/Base", """
+				package net.minecraft;
+				public class Base {
+					public static int size = 1;
+				+	public static int stencil;
+					public Base() {}
+				+	public Base(int size) {}
+				}
+				""").add("net/minecraft/Screen", """
+				package net.minecraft;
+				public class Screen {
+					public static void widget() {
+				+		new net.neoforged.Widget();
+					}
+					public static int stencil() {
+				-		return 0;
+				+		return net.neoforged.Formats.stencil();
+					}
+					public static int plain() {
+				-		return 0;
+				+		return net.neoforged.Formats.plain();
+					}
+				}
+				""").rules("game net/minecraft/Base#<init>(I)V").generate(folder);
+
+		assertEquals(List.of("plain()I changed"), built.listed("net/minecraft/Screen"));
+		assertTrue(built.leftOut().containsAll(List.of("net/minecraft/Screen#widget()V unresolved", "net/minecraft/Screen#stencil()I unresolved")),
+				built.leftOut().toString());
+		assertTrue(built.detail("net/minecraft/Screen#widget()V")
+				.contains("net/minecraft/Base.<init>(I)V, named by net/neoforged/Widget.<init>()V, which it runs"),
+				built.detail("net/minecraft/Screen#widget()V"));
+		assertTrue(built.detail("net/minecraft/Screen#stencil()I")
+				.contains("net/minecraft/Base.stencil:I, named by net/neoforged/Formats.stencil()I, which it runs"),
+				built.detail("net/minecraft/Screen#stencil()I"));
+		assertEquals(1, built.call("net/minecraft/Screen", "plain"));
+	}
+
 	@Test
 	void methodsOnlyThePlatformHasAreAddedUnlessTheMembersBringThem() throws Exception {
 		Built built = built().add("net/minecraft/Base", """

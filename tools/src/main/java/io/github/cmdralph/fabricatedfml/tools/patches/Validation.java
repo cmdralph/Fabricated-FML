@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -14,8 +15,10 @@ import java.util.regex.Pattern;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
@@ -36,6 +39,7 @@ import io.github.cmdralph.fabricatedfml.tools.Verification;
  * Dropping an added method can take away what another needs, so it repeats until nothing changes.
  */
 final class Validation {
+	private static final String PLATFORM = "net/neoforged/";
 	private static final Pattern NOT_ASSIGNABLE = Pattern.compile("\\(([\\w/$]+) is not assignable from ([\\w/$]+)\\)");
 
 	private final Games games;
@@ -43,6 +47,8 @@ final class Validation {
 	/** The classes of the game as they are at runtime, without their code, for those that change. */
 	private final Map<String, byte[]> headers = new ConcurrentHashMap<>();
 	private final Map<String, byte[]> helperHeaders = new ConcurrentHashMap<>();
+	/** What the platform's methods that hooks run lack, of those looked at in this round. */
+	private final Map<String, Optional<Behind>> behind = new ConcurrentHashMap<>();
 	private final Set<String> verified = ConcurrentHashMap.newKeySet();
 	private ClassTweaks tweaks = new ClassTweaks();
 	/** The helpers that what stays uses, each with the fields read of it. */
@@ -51,6 +57,10 @@ final class Validation {
 	private ClassIndex client;
 	private Verification clientVerification;
 	private Verification serverVerification;
+
+	/** Something of the game's that isn't there, and the platform's method that names it. */
+	private record Behind(String missing, String through) {
+	}
 
 	/** What a check of one class found. */
 	private record Found(Map<String, LeftOut> faults, ClassTweaks tweaks, Map<String, Set<String>> helpers) {
@@ -126,6 +136,7 @@ final class Validation {
 		changing.addAll(games.shapes().unsealed());
 		changing.removeIf(name -> !games.platform().vanilla.containsKey(name + ".class"));
 		changing.parallelStream().forEach(name -> headers.computeIfAbsent(name, this::header));
+		behind.clear();
 
 		client = index(game(), base(), Map.of());
 		clientVerification = new Verification(client);
@@ -261,6 +272,10 @@ final class Validation {
 		for (MethodNode body : all) {
 			String missing = missing(body);
 			if (missing != null) return leftOut(target, method, LeftOut.Reason.UNRESOLVED, missing);
+			Behind lacked = behind(body);
+			if (lacked != null) {
+				return new LeftOut(target.name() + "#" + method, LeftOut.Reason.UNRESOLVED, lacked.missing(), lacked.through());
+			}
 		}
 		Access.From from = access.target(target.name());
 		String closed = access.refusal(from, code, Set.of());
@@ -333,6 +348,49 @@ final class Validation {
 				found = resolution == ClassIndex.Resolution.FOUND || resolution == ClassIndex.Resolution.UNKNOWN && !ofTheGame(owner, member);
 			}
 			if (!found) return name == null ? owner : owner + "." + member;
+		}
+		return null;
+	}
+
+	/**
+	 * What of the game's isn't there although the platform's code that a hook's runs names it: a method it calls, or a
+	 * constructor with all those that make the object with it. The platform's classes are as they were compiled, and only
+	 * running them would say otherwise. Null when nothing lacks.
+	 */
+	private Behind behind(MethodNode code) {
+		for (References.Reference reference : References.of(code)) {
+			if (reference.name() == null || !reference.desc().startsWith("(") || !reference.owner().startsWith(PLATFORM)) continue;
+			Behind found = run(reference.owner(), reference.name() + reference.desc());
+			if (found != null) return found;
+		}
+		return null;
+	}
+
+	private Behind run(String owner, String method) {
+		String key = owner + "." + method;
+		Optional<Behind> known = behind.get(key);
+		if (known != null) return known.orElse(null);
+		Behind found = look(owner, method);
+		behind.put(key, Optional.ofNullable(found));
+		return found;
+	}
+
+	private Behind look(String owner, String method) {
+		byte[] file = games.neoforge().get(owner + ".class");
+		if (file == null) return null;
+		ClassNode node = Games.node(file, ClassReader.SKIP_FRAMES);
+		MethodNode body = node.methods.stream().filter(one -> (one.name + one.desc).equals(method)).findFirst().orElse(null);
+		// One it inherits from another of the platform's runs from there.
+		if (body == null) return method.startsWith("<") || node.superName == null ? null : run(node.superName, method);
+		String missing = missing(body);
+		if (missing != null) return new Behind(missing, owner + "." + method);
+		if (!method.startsWith("<init>")) return null;
+		for (AbstractInsnNode insn : body.instructions) {
+			if (insn instanceof MethodInsnNode call && call.name.equals("<init>")
+					&& (call.owner.equals(node.superName) || call.owner.equals(owner))) {
+				Behind further = run(call.owner, call.name + call.desc);
+				if (further != null) return further;
+			}
 		}
 		return null;
 	}
