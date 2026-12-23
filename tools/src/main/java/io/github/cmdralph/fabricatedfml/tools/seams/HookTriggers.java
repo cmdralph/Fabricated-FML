@@ -7,10 +7,14 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
 
 /**
  * What makes a mod need one method, in the words of the launch: each trigger with the features it stands for. Beyond what
@@ -25,6 +29,7 @@ final class HookTriggers {
 	/** Where the platform agrees on what each side of a connection can be sent, and hands on what arrives. */
 	private static final List<String> NETWORK = List.of("net/neoforged/neoforge/network/registration/",
 			"net/neoforged/neoforge/client/network/registration/");
+	private static final String LISTENER = "L" + BUS + "api/SubscribeEvent;";
 	/** What the game shows the player and calls back itself. */
 	private static final List<String> SHOWN = List.of("net/minecraft/client/gui/screens/Screen",
 			"net/minecraft/client/gui/components/AbstractWidget");
@@ -42,6 +47,8 @@ final class HookTriggers {
 	private final Names names;
 	/** Each event of the platform with those below it. */
 	private final Map<String, Set<String>> below = new TreeMap<>();
+	/** The events the platform's own features listen to. */
+	private final Set<String> heard = new TreeSet<>();
 
 	HookTriggers(Game game, Facts facts, Walk walk, Names names) {
 		this.game = game;
@@ -54,6 +61,27 @@ final class HookTriggers {
 				below.computeIfAbsent(above, name -> new TreeSet<>()).add(type);
 			}
 		}
+		for (String type : game.platformClasses()) {
+			if (!type.startsWith(BUS)) game.node(type).methods.forEach(this::listeners);
+		}
+	}
+
+	/** Notes the events a method of the platform's listens to: as a listener itself, or in one it makes. */
+	private void listeners(MethodNode method) {
+		if (method.visibleAnnotations != null && method.visibleAnnotations.stream().anyMatch(one -> one.desc.equals(LISTENER))) {
+			heard(Type.getMethodType(method.desc));
+		}
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof InvokeDynamicInsnNode made && made.desc.endsWith(")Ljava/util/function/Consumer;") && made.bsmArgs.length > 2
+					&& made.bsmArgs[2] instanceof Type listener) {
+				heard(listener);
+			}
+		}
+	}
+
+	private void heard(Type listener) {
+		Type[] taken = listener.getArgumentTypes();
+		if (taken.length == 1 && taken[0].getSort() == Type.OBJECT && facts.isEvent(taken[0].getInternalName())) heard.add(taken[0].getInternalName());
 	}
 
 	/** @return the class above an event that a mod can listen to instead; null when only the bus's own are above */
@@ -72,6 +100,7 @@ final class HookTriggers {
 		boolean always = false;
 		for (HookPoint point : points) {
 			point.hits().keySet().forEach(trigger -> add(trigger, found));
+			always |= point.hits().keySet().stream().anyMatch(this::isHeard);
 			always |= isForAll(point.hook());
 			for (Map.Entry<Ref, Integer> reached : walk.reached(point.hook()).entrySet()) {
 				int depth = reached.getValue();
@@ -91,6 +120,16 @@ final class HookTriggers {
 		return new Found(found, always);
 	}
 
+	/** Whether it is an event that the platform listens to for a feature of its own, which may serve mods that have data files only. */
+	private boolean isHeard(Trigger trigger) {
+		if (trigger.type() != Trigger.Type.EVENT && trigger.type() != Trigger.Type.REGISTRATION) return false;
+		if (below.getOrDefault(trigger.name(), Set.of(trigger.name())).stream().anyMatch(heard::contains)) return true;
+		for (String above = superEvent(trigger.name()); above != null; above = superEvent(above)) {
+			if (heard.contains(above)) return true;
+		}
+		return false;
+	}
+
 	/** Puts a trigger down as the launch reads it. */
 	void add(Trigger trigger, Map<String, Set<String>> found) {
 		switch (trigger.type()) {
@@ -101,7 +140,7 @@ final class HookTriggers {
 				int paren = trigger.name().indexOf('(');
 				put(found, paren < 0 ? trigger.name() : trigger.name().substring(0, paren), trigger.family());
 			}
-			case DATA -> put(found, "data:" + trigger.name(), trigger.family());
+			case DATA -> put(found, FileTriggers.PREFIX + trigger.name(), trigger.family());
 		}
 	}
 
@@ -125,8 +164,9 @@ final class HookTriggers {
 	/** A file of one of the kinds the platform reads can fill what a hook reads. */
 	private void data(Ref ref, Map<String, Set<String>> found) {
 		for (DataFiles files : DataFiles.values()) {
-			if (ref.owner().equals(files.reader()) || ref.desc().contains("L" + files.reader() + ";")) {
-				put(found, "data:" + files.trigger(), names.api(files.reader(), null));
+			for (String reader : files.readers()) {
+				if (!ref.owner().equals(reader) && !ref.desc().contains("L" + reader + ";")) continue;
+				put(found, FileTriggers.PREFIX + files.trigger(), names.api(reader, null));
 			}
 		}
 	}

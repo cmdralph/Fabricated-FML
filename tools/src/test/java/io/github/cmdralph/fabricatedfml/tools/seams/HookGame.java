@@ -16,7 +16,7 @@ final class HookGame {
 
 	/** The events, each a plain subclass of the bus's. */
 	private static final String[] PLAIN = {"Write", "Read", "Helper", "Push", "Pop", "CacheFill", "CacheUse", "MarkOne", "MarkTwo", "Enter",
-			"Leave", "Set", "Record", "Lookup", "Count", "A", "B", "Tag", "Depth", "Capture", "Change", "Receive", "Menu"};
+			"Leave", "Set", "Record", "Lookup", "Count", "A", "B", "Tag", "Depth", "Capture", "Change", "Receive", "Menu", "Heard", "Marked"};
 
 	private static String post(String event) {
 		return "net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event." + event + "Event());";
@@ -25,7 +25,22 @@ final class HookGame {
 	private static Map<String, String> platform() {
 		Map<String, String> sources = new LinkedHashMap<>();
 		sources.put("net/neoforged/bus/api/Event", "package net.neoforged.bus.api; public abstract class Event {}");
-		sources.put("net/neoforged/bus/api/IEventBus", "package net.neoforged.bus.api; public interface IEventBus { Event post(Event event); }");
+		sources.put("net/neoforged/bus/api/IEventBus", "package net.neoforged.bus.api; public interface IEventBus {"
+				+ " Event post(Event event); <T extends Event> void addListener(java.util.function.Consumer<T> listener); }");
+		sources.put("net/neoforged/bus/api/SubscribeEvent", """
+				package net.neoforged.bus.api;
+				@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+				public @interface SubscribeEvent {}
+				""");
+		sources.put("net/neoforged/neoforge/common/Own", """
+				package net.neoforged.neoforge.common;
+				public class Own {
+					public Own() { NeoForge.EVENT_BUS.addListener(this::onHeard); }
+					private void onHeard(net.neoforged.neoforge.event.HeardEvent event) {}
+					@net.neoforged.bus.api.SubscribeEvent
+					static void onMarked(net.neoforged.neoforge.event.MarkedEvent event) {}
+				}
+				""");
 		sources.put("net/neoforged/fml/event/IModBusEvent", "package net.neoforged.fml.event; public interface IModBusEvent {}");
 		sources.put("net/neoforged/neoforge/common/NeoForge",
 				"package net.neoforged.neoforge.common; public class NeoForge { public static net.neoforged.bus.api.IEventBus EVENT_BUS; }");
@@ -309,6 +324,12 @@ final class HookGame {
 				+		net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.LoadEvent());
 					}
 
+					public void heard() {
+				+		%s
+					}
+					public void marked() {
+				+		%s
+					}
 					public void tagged() {
 				+		%s
 				+		Object tag = net.neoforged.neoforge.common.Tags.ORES;
@@ -381,7 +402,7 @@ final class HookGame {
 				}
 				""".formatted(post("Write"), post("Read"), post("Helper"), post("Push"), post("Pop"), post("CacheFill"), post("CacheUse"),
 				post("MarkOne"), post("MarkTwo"), post("Enter"), post("Leave"), post("Set"), post("Record"), post("Lookup"), post("Count"),
-				post("A"), post("B"), post("A"), post("Depth"), post("Tag"), post("Receive"), post("Menu"), post("Capture"),
+				post("A"), post("B"), post("A"), post("Depth"), post("Heard"), post("Marked"), post("Tag"), post("Receive"), post("Menu"), post("Capture"),
 				post("Change")));
 		return sources;
 	}

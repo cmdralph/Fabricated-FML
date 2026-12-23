@@ -46,7 +46,7 @@ class HookseamsTest {
 		Map<String, String> methods = new LinkedHashMap<>();
 		for (String method : List.of("write()V", "read()Ljava/lang/String;", "follow()I", "plain()I", "helper()V", "push()V", "pop()V",
 				"cacheFill()V", "cacheUse()V", "markOne()V", "markTwo()V", "enter()V", "leave()V", "set()V", "record()V", "lookup()V",
-				"count()V", "both()V", "onlyA()V", "deepen()V", "load()V", "tagged()V", "configured()V", "receive()V", "menu()V",
+				"count()V", "both()V", "onlyA()V", "deepen()V", "load()V", "heard()V", "marked()V", "tagged()V", "configured()V", "receive()V", "menu()V",
 				"slide(Lnet/minecraft/Block;)V", "slideFar(Lnet/minecraft/Block;)V", "shear(Ljava/lang/Object;)V",
 				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V")) {
 			methods.put(method, "changed");
@@ -253,8 +253,13 @@ class HookseamsTest {
 	}
 
 	@Test
+	void alwaysLoadsWhatPostsAnEventThePlatformListensTo() {
+		assertTrue(loaded().containsAll(List.of("heard", "marked")), loaded().toString());
+	}
+
+	@Test
 	void namesTheDataFilesThatFillWhatAHookReads() {
-		assertEquals(Set.of("loot"), added("data:loot_modifiers"));
+		assertEquals(Set.of("loot"), added("file:data/loot_modifiers"));
 	}
 
 	@Test

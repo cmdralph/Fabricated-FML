@@ -258,7 +258,7 @@ class SeamsTest {
 		Map<String, Object> found = seams(List.of(data), "data");
 
 		assertEquals(List.of("data-only.jar"), list(found, "api:common/loot", "reachedBy", "mod"), "the seam whose hook reads them");
-		assertTrue(list(found, "api:common/loot", "triggers", "name").contains("loot_modifiers"));
+		assertTrue(list(found, "api:common/loot", "triggers", "name").contains("data/loot_modifiers"));
 		// No hook of this game reads the others, so each is a row of its own.
 		for (String id : List.of("data:data_maps", "data:biome_modifier", "data:structure_modifier", "data:conditions")) {
 			assertEquals(List.of("data-only.jar"), list(found, id, "reachedBy", "mod"), id);

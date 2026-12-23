@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Handle;
@@ -35,12 +36,11 @@ import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
+import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
 
 /** Reads mod jars, as bytes only. What is damaged is counted and left out. */
 final class ModScan {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
-	/** As much of one data file as is searched; the corpus's largest is under a third of it. */
-	private static final int MAX_DATA = 1 << 20;
 
 	/** The files that make a jar one this build can't translate, with why. */
 	private final Map<String, String> unsupported;
@@ -115,20 +115,11 @@ final class ModScan {
 		skippedJars.add(new Skipped(source, Lines.clean(reason.replace(jar.toString(), "the jar"), 300)));
 	}
 
-	/** What the jar's data files ask of the platform. */
+	/** What the jar's JSON files ask of the platform. */
 	private void data(SafeArchive archive, String source, ModFacts facts) {
-		for (String entry : archive.entryNames()) {
-			if (!DataFiles.isData(entry)) continue;
-			DataFiles files = DataFiles.at(entry);
-			if (files != null) facts.data().add(files.trigger());
-			if (facts.data().contains(DataFiles.CONDITIONS.trigger())) continue;
-			try {
-				byte[] file = archive.read(entry, MAX_DATA);
-				if (file != null && DataFiles.hasConditions(file)) facts.data().add(DataFiles.CONDITIONS.trigger());
-			} catch (ArchiveException e) {
-				skippedFiles.add(source + ": " + entry);
-			}
-		}
+		Set<String> hit = new TreeSet<>();
+		DataFiles.search().collect(archive, hit, entry -> skippedFiles.add(source + ": " + entry));
+		hit.forEach(trigger -> facts.data().add(trigger.substring(FileTriggers.PREFIX.length())));
 	}
 
 	/** Reads the jar's mods.toml as core does, to name the jars whose description it won't take. */

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
 
 /** Which mods hit a trigger. */
 final class Reach {
@@ -53,7 +54,7 @@ final class Reach {
 
 	/** Whether a mod hits a trigger as the launch writes it in {@code hooks.json}. */
 	boolean hits(ModFacts mod, String trigger) {
-		if (trigger.startsWith("data:")) return mod.data().contains(trigger.substring(5));
+		if (trigger.startsWith(FileTriggers.PREFIX)) return mod.data().contains(trigger.substring(FileTriggers.PREFIX.length()));
 		if (trigger.indexOf('(') >= 0) return mod.methods().containsKey(trigger);
 		int dot = trigger.indexOf('.');
 		if (dot < 0) return mod.used().contains(trigger);

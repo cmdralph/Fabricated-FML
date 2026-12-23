@@ -194,7 +194,7 @@ class SeamsTest {
 		assertEquals(1, reads[0]);
 		for (String wrong : new String[] {"{}", "{\"seams\": [{\"id\": \"x\", \"configs\": [\"x.json\"]}]}"}) {
 			Seams broken = Seams.deferred("{\"seams\": []}", () -> wrong);
-			assertThrows(IllegalStateException.class, broken::data, wrong);
+			assertThrows(IllegalStateException.class, broken::files, wrong);
 		}
 	}
 

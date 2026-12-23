@@ -38,7 +38,7 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  *
  * <p>A trigger is a class ({@code pkg/Event}: the mod's code names it), a member ({@code pkg/Owner.name}: the code uses
  * it, through that class or one below), an override ({@code name(args)ret}: a class of the mod declares such a method) or
- * data files ({@link DataTriggers}). A seam without triggers is always there, since the platform's own code needs it. A
+ * files ({@link FileTriggers}). A seam without triggers is always there, since the platform's own code needs it. A
  * seam that changes methods is also needed where a mod has a mixin into one of their classes, which nothing has to write
  * as a trigger: it is noted as {@code @<class>}.
  *
@@ -65,7 +65,7 @@ public final class Seams {
 	}
 
 	/** Everything that asks for more than the seams with configs. */
-	private record Index(List<Seam> all, Set<String> triggers, Map<String, List<String>> owners, Set<String> changed, DataTriggers data) {
+	private record Index(List<Seam> all, Set<String> triggers, Map<String, List<String>> owners, Set<String> changed, FileTriggers files) {
 		/** @param owners the owners of the triggers that are members, by the member's name */
 		static Index of(List<Seam> all) {
 			Set<String> triggers = new HashSet<>();
@@ -79,7 +79,7 @@ public final class Seams {
 				int dot = trigger.indexOf('.');
 				if (dot >= 0) owners.computeIfAbsent(trigger.substring(dot + 1), name -> new ArrayList<>()).add(trigger.substring(0, dot));
 			}
-			return new Index(List.copyOf(all), triggers, owners, changed, new DataTriggers(triggers));
+			return new Index(List.copyOf(all), triggers, owners, changed, new FileTriggers(triggers));
 		}
 	}
 
@@ -183,9 +183,9 @@ public final class Seams {
 		return index().all();
 	}
 
-	/** The triggers that data files hit. */
-	public DataTriggers data() {
-		return index().data();
+	/** The triggers that files hit. */
+	public FileTriggers files() {
+		return index().files();
 	}
 
 	/** The mixin configs of all seams. */
