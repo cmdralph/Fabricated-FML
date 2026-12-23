@@ -127,7 +127,9 @@ game [26.1-26.3] net/minecraft/resources/ResourceManagerRegistryLoadTask#load(Ln
 game [26.4-26.4] net/minecraft/resources/ResourceManagerRegistryLoadTask#load(Lnet/minecraft/core/HolderGetter$Provider;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
 
 # Fabric API injects here, to apply resource conditions, to change loot tables and recipes, or to remove tag
-# entries. NeoForge's conditions and tag removals are not applied in these places.
+# entries. NeoForge's conditions and tag removals are not applied in these places, but our DataConditionsMixin
+# applies the conditions of the files that SimpleJsonResourceReloadListener reads.
+game [26.1-26.2] net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#scanDirectory(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;)V
 game [26.3-26.4] net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#prepare(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/util/profiling/ProfilerFiller;)Ljava/util/Map;
 game net/minecraft/tags/TagLoader#load(Lnet/minecraft/server/packs/resources/ResourceManager;)Ljava/util/Map;
 game [26.3-26.4] net/minecraft/server/ReloadableServerRegistries#reload(Lnet/minecraft/core/LayeredRegistryAccess;Ljava/util/List;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
