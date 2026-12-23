@@ -60,6 +60,36 @@ class CorpusRunTest(unittest.TestCase):
         self.assertEqual({"result": "failed", "why": "the report doesn't name it"}, self.outcome())
         self.assertEqual("passed", self.outcome(on="platform")["result"])
 
+    def test_a_side_the_mod_does_nothing_on_passes_without_a_check(self):
+        self.fine()
+        item = dict(ITEM, server_side="unsupported", client_side="required")
+        self.assertEqual({"result": "passed", "nothing_to_see": "Modrinth lists the mod as unsupported on the server"},
+                         corpus_run.outcome("26.3", item, SERVER, self.folder, []))
+        self.assertEqual({"result": "passed", "checks": ["one-block"]},
+                         corpus_run.outcome("26.3", item, SERVER, self.folder, [CHECK]))
+        for side in ("required", "optional", "unknown"):
+            self.assertEqual({"result": "unchecked"},
+                             corpus_run.outcome("26.3", dict(item, server_side=side), SERVER, self.folder, []))
+
+    def test_a_side_the_mod_does_nothing_on_still_fails_and_still_is_off(self):
+        item = dict(ITEM, server_side="unsupported")
+
+        def outcome():
+            return corpus_run.outcome("26.3", item, SERVER, self.folder, [])
+
+        self.fine()
+        self.write("out-1.txt", "Done (1.2s)! For help\nException in server tick loop\n")
+        self.assertEqual({"result": "failed", "why": "no-exception"}, outcome())
+        self.fine()
+        os.makedirs(os.path.join(self.folder, "crash-reports"))
+        self.write(os.path.join("crash-reports", "crash.txt"), "---- Minecraft Crash Report ----\n")
+        self.assertEqual({"result": "failed", "why": "no-crash"}, outcome())
+        os.remove(os.path.join(self.folder, "crash-reports", "crash.txt"))
+        self.fine("[LOADED] two 1.0 (two.jar)")
+        self.assertEqual({"result": "failed", "why": "the report doesn't name it"}, outcome())
+        self.fine("[DISABLED] one 1.0 (one (new)-1.0.jar): why")
+        self.assertEqual({"result": "disabled", "why": "why"}, outcome())
+
     def test_a_jar_that_only_holds_mods_and_languages_is_named_by_them(self):
         self.fine("[LOADED] inner 1.0 (one (new)-1.0.jar > inner.jar)")
         self.assertEqual("passed", self.outcome()["result"])

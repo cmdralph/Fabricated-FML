@@ -2,6 +2,7 @@
 """Starts each corpus mod alone, with what it needs: ci/corpus_run.py <minecraft> [<slug>...] [options].
 
 A server first, then a client in the world it left. ci/corpus-checks.tsv says what has to be seen of a mod's own work.
+A side that Modrinth lists a mod as unsupported on passes without a check, as long as all else holds.
 Results go to ci/corpus/results/<minecraft>.json, or with --on platform, where the real NeoForge runs the same servers, to
 <minecraft>-platform.json. Folders: run/<minecraft>/corpus/<slug>[-platform]-<side>. Use it through scripts/heavy.sh.
 
@@ -234,7 +235,8 @@ def outcome(minecraft, item, run, directory, rows):
     """What a side's run shows: {"result", "why" or "checks"}.
 
     disabled: we turned the mod off and the game runs. failed: the game or a check of the mod did not do as it should.
-    unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there.
+    unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there, or
+    "nothing_to_see" says why there is nothing of the mod's to look for on this side.
     fabric: the jar is for both platforms, and Fabric Loader runs it, not we.
     """
     lines = check_log.lines_of(directory, "report") if run["on"] == "fabric" else []
@@ -257,7 +259,11 @@ def outcome(minecraft, item, run, directory, rows):
     lost = [row["id"] for row in rows if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"]))[0]]
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
-    return {"result": "passed", "checks": [row["id"] for row in rows]} if rows else {"result": "unchecked"}
+    if rows:
+        return {"result": "passed", "checks": [row["id"] for row in rows]}
+    if item.get(run["side"] + "_side") == "unsupported":
+        return {"result": "passed", "nothing_to_see": "Modrinth lists the mod as unsupported on the " + run["side"]}
+    return {"result": "unchecked"}
 
 
 def checks_of(rows, slug, minecraft, side):
@@ -346,7 +352,8 @@ def main():
             except game.GameError as error:
                 result[side] = {"result": "failed", "why": "setup: %s" % error}
             print("%-9s %s %s (%.0f s) %s" % (result[side]["result"], item["slug"], side, time.time() - start,
-                                              result[side].get("why", "")[:160]), flush=True)
+                                              result[side].get("why", result[side].get("nothing_to_see", ""))[:160]),
+                  flush=True)
             for line in result[side].get("differences", ()):
                 print("          " + line)
         failed += any(one["result"] == "failed" for one in result.values())
