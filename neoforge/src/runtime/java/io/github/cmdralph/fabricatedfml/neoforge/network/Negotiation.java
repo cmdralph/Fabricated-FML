@@ -30,13 +30,15 @@ public final class Negotiation {
 	}
 
 	public static void register() {
-		ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.register((listener, server) -> tasks(listener).addTask(new Query()));
-		ServerConfigurationConnectionEvents.CONFIGURE.register((listener, server) -> {
+		ServerConfigurationConnectionEvents.BEFORE_CONFIGURE.register((listener, server) -> {
+			// Fabric API has the client's channels by now, and NeoForge puts its filter in on the answer to the task.
 			if (!ServerConfigurationNetworking.getSendable(listener).isEmpty()) {
 				listener.getConnection().channel().attr(FABRIC_CLIENT).set(true);
 			}
-			ConfigurationInitialization.configureEarlyTasks(listener, tasks(listener)::addTask);
+			tasks(listener).addTask(new Query());
 		});
+		ServerConfigurationConnectionEvents.CONFIGURE.register((listener, server) ->
+				ConfigurationInitialization.configureEarlyTasks(listener, tasks(listener)::addTask));
 	}
 
 	private static FabricServerConfigurationPacketListenerImpl tasks(ServerConfigurationPacketListenerImpl listener) {
