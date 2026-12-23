@@ -26,6 +26,8 @@ final class InjectorCheck {
 	private MethodNode handler;
 	private AnnotationNode injector;
 	private InjectorType type;
+	/** Whether which methods the handler goes into can't be told from what it says. */
+	private boolean cannotTell;
 
 	/** What the selectors and points of the handler come to. */
 	private static final class Count {
@@ -44,6 +46,7 @@ final class InjectorCheck {
 	void check(MethodNode method, AnnotationNode annotation) {
 		handler = method;
 		injector = annotation;
+		cannotTell = false;
 		type = InjectorType.of(annotation);
 		AnnotationNode group = Annotations.find(handler.visibleAnnotations, handler.invisibleAnnotations,
 				Annotations.INJECTION_PACKAGE + "Group;");
@@ -56,6 +59,7 @@ final class InjectorCheck {
 		List<MethodNode> methods = methods(selectors);
 		Count count = new Count();
 		String missing = null;
+		if (cannotTell && context.notes() != null) context.notes().anyMethod(mixin.name(), handler);
 		if (methods == null) {
 			count.unknown = true;
 		} else if (methods.isEmpty()) {
@@ -74,9 +78,11 @@ final class InjectorCheck {
 	/** The methods the handler goes into; {@code null} where that can't be told or Mixin stops over a selector. */
 	private List<MethodNode> methods(List<String> selectors) {
 		// Targets written as @Desc, or none at all, are not judged.
-		if (selectors.isEmpty() || Annotations.value(injector, "target") != null) return null;
+		cannotTell = selectors.isEmpty() || Annotations.value(injector, "target") != null;
+		if (cannotTell) return null;
 		ClassNode node = target.node();
 		if (node == null) {
+			cannotTell = true;
 			report(Failure.WARNING, "the target can't be read, so " + name() + " is not checked", null);
 			return null;
 		}
@@ -101,7 +107,10 @@ final class InjectorCheck {
 		Set<MethodNode> selected = new LinkedHashSet<>();
 		for (String written : selectors) {
 			Selector selector = Selector.parse(mixin.resolve(written), false, context.budget());
-			if (selector == null) return null;
+			if (selector == null) {
+				cannotTell = true;
+				return null;
+			}
 			List<MethodNode> matched = matching(node, selector);
 			if (matched.size() < selector.min()) {
 				report(Failure.APPLYING, name() + " needs " + selector.min() + " methods for " + written + " but finds " + matched.size(),

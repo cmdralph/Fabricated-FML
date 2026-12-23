@@ -171,7 +171,7 @@ public final class HookClashes {
 		List<Clash> clashes = new ArrayList<>();
 		moved.forEach((method, hooks) -> {
 			if (!method.startsWith(type + "#")) return;
-			String mixin = mixins.get(method.substring(type.length() + 1));
+			String mixin = mixins.getOrDefault(method.substring(type.length() + 1), mixins.get(""));
 			if (mixin == null && look.complete()) return;
 			for (String hook : hooks) {
 				int split = hook.indexOf('#');
@@ -236,7 +236,19 @@ public final class HookClashes {
 		return new Side(form, probe.look(type, world));
 	}
 
-	private static Difference difference(Side base, Side other) {
+	/** For a handler whose methods can't be told: that one of these hooks changes its method. */
+	private static String anyChanged(Side base, Side other, Collection<String> hooks) {
+		for (String hook : hooks) {
+			List<String> before = base.form().patcher().origins(hook);
+			if (before != null && !before.equals(other.form().patcher().origins(hook))) {
+				return "which instructions of " + hook + " it picks can't be told";
+			}
+		}
+		return null;
+	}
+
+	private Difference difference(Side base, Side other) throws IOException {
+		Collection<String> hooks = patches.hooks(type);
 		if (!base.look().complete() || !other.look().complete()) return new Difference("", "there is too much in its mixins to look through");
 		for (MixinProblem problem : other.look().problems()) {
 			if (!base.look().problems().contains(problem)) return new Difference(problem.mixin(), problem.message());
@@ -246,6 +258,11 @@ public final class HookClashes {
 		Set<String> ran = null;
 		Set<String> run = null;
 		for (MixinProbe.Key key : keys) {
+			if (key.method().isEmpty()) {
+				String change = anyChanged(base, other, hooks);
+				if (change != null) return new Difference(key.mixin(), change);
+				continue;
+			}
 			List<String> before = base.form().patcher().origins(key.method());
 			// A method only the platform has: nothing of the game's is there to be picked.
 			if (before == null && !key.handler().isEmpty()) continue;

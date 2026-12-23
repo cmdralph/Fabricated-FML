@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -209,6 +210,17 @@ class HookClashesTest {
 		Map<String, String> found = clashes(mod("m",
 				"@Inject(method = {\"left\", \"right\"}, at = @At(value = \"INVOKE\", " + STEP + "), allow = 3) private void at(CallbackInfo info) { }"));
 		assertEquals(Set.of("left()V", "right()V"), found.keySet(), found.toString());
+	}
+
+	@Test
+	void aHandlerWhoseMethodsCantBeToldMayGoIntoAnyHookedOne() throws IOException {
+		for (String written : new String[] {"method = {}", "method = \"@Desc(tick)\""}) {
+			Map<String, String> found = clashes(mod("m", "@Inject(" + written + ", at = @At(\"HEAD\")) private void at(CallbackInfo info) { }"));
+			Set<String> games = new HashSet<>(HOOKED);
+			games.remove("added()V");
+			assertEquals(games, found.keySet(), written);
+			assertEquals("which instructions of tick()V it picks can't be told", found.get("tick()V"), written);
+		}
 	}
 
 	/** Each look has room of its own for what a mod's mixins add, and one that runs out of it keeps every hook away. */

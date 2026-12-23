@@ -90,6 +90,11 @@ final class PointNotes {
 		};
 	}
 
+	/** That which methods a handler goes into can't be told, so it may be any of them. */
+	void anyMethod(String mixin, MethodNode handler) {
+		put(new Key(mixin, handler.name + handler.desc, "", 0), Kind.WHOLE, List.of(), null);
+	}
+
 	/**
 	 * What one {@code @At} or {@code @Constant} of a handler picks.
 	 *
