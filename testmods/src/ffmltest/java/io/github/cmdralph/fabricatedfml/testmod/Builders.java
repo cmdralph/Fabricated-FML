@@ -106,6 +106,9 @@ public final class Builders {
 		if (!spot.onlyOpCanSetNbt()) {
 			return "anyone may set the data of an entity that is for operators only";
 		}
+		if (spot.trackDeltas() == tracks()) {
+			return "whether the speed of the entity is sent is " + spot.trackDeltas();
+		}
 		int range = tracks() ? 11 : 3;
 		int interval = tracks() ? 7 : 5;
 		return spot.clientTrackingRange() == range && spot.updateInterval() == interval ? null

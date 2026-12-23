@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 /** Two key mappings on one key: one that works where the mod says so, one with a modifier. */
 public final class KeyCheck {
 	private static boolean active;
+	private static boolean control;
 	private static final IKeyConflictContext WHERE = new IKeyConflictContext() {
 		@Override
 		public boolean isActive() {
@@ -35,6 +36,11 @@ public final class KeyCheck {
 	private static final KeyMapping MODIFIED = new KeyMapping("key.ffmltest.modified", KeyConflictContext.UNIVERSAL, KeyModifier.CONTROL, KEY, CATEGORY);
 
 	private KeyCheck() {
+	}
+
+	/** Whether this check holds the Control key. */
+	public static boolean holdsControl() {
+		return control;
 	}
 
 	static void register(IEventBus modBus) {
@@ -64,6 +70,15 @@ public final class KeyCheck {
 		KeyMapping.click(KEY);
 		if (!PLAIN.consumeClick() || MODIFIED.consumeClick()) {
 			return "a key alone reached the mapping with a modifier, or not the one without";
+		}
+		control = true;
+		try {
+			KeyMapping.click(KEY);
+		} finally {
+			control = false;
+		}
+		if (!MODIFIED.consumeClick() || PLAIN.consumeClick()) {
+			return "a key with a modifier didn't reach the mapping that has it, or reached the one without";
 		}
 		KeyMapping.set(KEY, true);
 		boolean down = PLAIN.isDown();
