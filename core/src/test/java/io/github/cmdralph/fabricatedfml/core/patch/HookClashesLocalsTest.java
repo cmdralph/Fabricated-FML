@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.patch;
 
 import static io.github.cmdralph.fabricatedfml.core.patch.HookClashesTest.mod;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -10,6 +11,9 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
@@ -19,7 +23,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 class HookClashesLocalsTest {
 	private static final String WORLD = "game/World";
 
-	private static final Map<String, byte[]> GAME = MixinFixture.classes("""
+	private static final Map<String, byte[]> GAME = without("two(I)V", "other", MixinFixture.classes("""
 			package game;
 			public class World {
 				public void order() { int late = 1; step("here"); use(late); }
@@ -38,12 +42,15 @@ class HookClashesLocalsTest {
 				}
 				public void texts() { String text = "a"; step(text); }
 				public void touch(int key) { int stack = key + 1; if (key > 0) use(stack); step("end"); }
+				public void twice() { step("a"); int late = 1; use(late); step("b"); }
+				public int soft(int key) { if (key > 0) return 0; int value = key + 1; return value; }
+				public void two(int key) { int other = key + 1; use(other); step("a"); String text = "b"; step(text); }
 				public void step(String what) { }
 				public void use(int what) { }
 			}
-			""");
+			"""));
 
-	private static final Map<String, byte[]> PLATFORM = MixinFixture.classes("""
+	private static final Map<String, byte[]> PLATFORM = without("two(I)V", "other", MixinFixture.classes("""
 			package game;
 			public class World {
 				public void order() { step("here"); int late = 1; use(late); }
@@ -64,17 +71,33 @@ class HookClashesLocalsTest {
 				}
 				public void texts() { String text = "a"; step(text); int count = 1; use(count); step("more"); }
 				public void touch(int key) { int stack = key + 1; if (key > 0) { int count = key; use(stack); use(count); } step("end"); }
+				public void twice() { use(0); step("a"); int late = 1; use(late); step("b"); }
+				public int soft(int key) { use(0); if (key > 0) return 0; int value = key + 1; return value; }
+				public void two(int key) { use(0); int other = key + 1; use(other); step("a"); String text = "b"; step(text); }
 				public void step(String what) { }
 				public void use(int what) { }
 			}
-			""");
+			"""));
 
 	private static final List<String> HOOKED = List.of("order()V", "after()V", "early(I)I", "start(I)V", "tail(I)I", "soon(I)I", "stored()V",
-			"block(Z)V", "texts()V", "touch(I)V");
+			"block(Z)V", "texts()V", "touch(I)V", "twice()V", "soft(I)I", "two(I)V");
 
 	private static final String LOCAL = "@com.llamalad7.mixinextras.sugar.Local";
 	private static final String REF = "com.llamalad7.mixinextras.sugar.ref.";
 	private static final String CAPTURE = "locals = org.spongepowered.asm.mixin.injection.callback.LocalCapture.CAPTURE_FAILHARD";
+
+	/** The classes with a variable gone from a method's table, as a tool may leave it: Mixin makes an entry up for it. */
+	private static Map<String, byte[]> without(String method, String variable, Map<String, byte[]> classes) {
+		ClassNode node = TestRecipes.node(classes.get(WORLD));
+		for (MethodNode one : node.methods) {
+			if (method.equals(one.name + one.desc)) assertTrue(one.localVariables.removeIf(entry -> entry.name.equals(variable)));
+		}
+		ClassWriter writer = new ClassWriter(0);
+		node.accept(writer);
+		Map<String, byte[]> changed = new LinkedHashMap<>(classes);
+		changed.put(WORLD, writer.toByteArray());
+		return changed;
+	}
 
 	private static GamePatches patches() {
 		byte[] file = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), HOOKED);
@@ -170,6 +193,24 @@ class HookClashesLocalsTest {
 		assertEquals(NONE, clashes(inject("start", "@At(\"HEAD\")", LOCAL + " int value")));
 		assertEquals(NONE, clashes(inject("start", "@At(\"RETURN\")", LOCAL + "(argsOnly = true) int value")));
 		assertEquals(other("start(I)V"), clashes(inject("start", "@At(\"RETURN\")", LOCAL + " int value")));
+	}
+
+	/** Mixin passes over a place where it doesn't find the variable, and works at the others as before. */
+	@Test
+	void aVariableThatIsNotFoundAtOnlySomePlacesKeepsNothingOut() throws IOException {
+		assertEquals(NONE, clashes(modify("twice", call(), ", name = \"late\"")));
+	}
+
+	@Test
+	void aCaptureThatFailsSoftlyAtOneReturnKeepsNothingOut() throws IOException {
+		assertEquals(NONE, clashes("@Inject(method = \"soft\", at = @At(\"RETURN\"), " + CAPTURE.replace("HARD", "SOFT")
+				+ ") private void h(int key, CallbackInfoReturnable<Integer> info, int value) { }"));
+	}
+
+	/** In an entry Mixin makes up there may be another type than the one told here, so that it finds something there. */
+	@Test
+	void aPlaceWhereNothingIsFoundInAnEntryMadeUpMayNotChange() throws IOException {
+		assertEquals(untold("two(I)V"), clashes(inject("two", call(), LOCAL + " String text")));
 	}
 
 	@Test

@@ -64,8 +64,10 @@ public final class MixinProbe {
 	 * @param positions the places of the instructions among the method's real ones
 	 * @param seen      for {@link Kind#LOCAL} and {@link Kind#NAMED}, what is taken at each of them: nothing where Mixin finds
 	 *                  nothing or can't tell which
+	 * @param guessed   whether that is nothing at one of them where an entry Mixin makes up is asked, whose type may be
+	 *                  another than the one told here
 	 */
-	public record Point(Kind kind, List<Integer> positions, List<List<Variable>> seen) {
+	public record Point(Kind kind, List<Integer> positions, List<List<Variable>> seen, boolean guessed) {
 	}
 
 	/** @param complete false where there was too much to look through */

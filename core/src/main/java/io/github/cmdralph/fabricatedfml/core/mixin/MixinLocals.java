@@ -101,6 +101,14 @@ final class MixinLocals {
 		arguments[slot] = new Variable(slot, name, desc);
 	}
 
+	/**
+	 * Whether one of the variables found somewhere is of an entry Mixin makes up, which have no names; nor do the arguments
+	 * of a method whose table lacks them.
+	 */
+	static boolean hasMadeUp(Variable[] found) {
+		return Arrays.stream(found).anyMatch(variable -> variable != null && variable.name() == null);
+	}
+
 	/** The arguments by slot, which is all there is for {@code argsOnly}. */
 	Variable[] arguments() {
 		return arguments;

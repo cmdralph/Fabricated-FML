@@ -336,11 +336,12 @@ public final class HookClashes {
 	}
 
 	/**
-	 * Whether a parameter finds nothing somewhere in the game's own code. The mod works there, so it is what it finds that
-	 * can't be told, and nothing says that it finds it in other code.
+	 * Whether what a parameter finds in the game's own code can't be told: nothing anywhere, though the mod works there, or
+	 * nothing somewhere by what may not be Mixin's types. Nothing then says that it finds it in other code. A place where it
+	 * just isn't, among places where it is, Mixin passes over.
 	 */
 	private static boolean isUnfound(MixinProbe.Point was) {
-		return was != null && was.seen().stream().anyMatch(List::isEmpty);
+		return was != null && (was.guessed() || !was.seen().isEmpty() && was.seen().stream().allMatch(List::isEmpty));
 	}
 
 	/**
