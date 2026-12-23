@@ -4,7 +4,8 @@ What doesn't work as on NeoForge, or not yet, on the four 26.x versions. Each wa
 stops a mod from loading is told to the player in the report; the rest of this list is what the report can't know.
 
 ## Mods that stay off
-- Mods for FML's launcher: class processors, launch plugins, mod locators, dependency locators (libx, mafglib).
+- Mods for FML's launcher: class processors, launch plugins, mod locators, dependency locators (libx, mafglib, and AnvilLib, which
+  AnvilCraft needs).
 - Loaders and ports of Fabric (Sinytra Connector, Connector Extras, Forgified Fabric API) load, but what they are for has no use here.
 - Mods that ask for FML's `dependencyOverrides`.
 - FML picks among copies of a language by the version in their file name; we ask the language's own `version()`. A language is linked
@@ -93,4 +94,9 @@ stops a mod from loading is told to the player in the report; the rest of this l
 
 ## Also so on NeoForge
 - mafglib on a 26.2 server, ModernFix on a 26.1.2 client and Kambrik on 26.1.2 fail there too.
+- 26.3: ArPhEx uses a kind of config that this NeoForge no longer has, and stops the game.
+- 26.4.1: Guard Villagers and TofuCraft Reload use a class of the client's on a server, and stop it. Kotlin Lang Forge stops the game
+  because it doesn't know 26.4.1. FancyMenu, which Drippy Loading Screen needs, changes a call in the game's screens that is another one
+  since 26.4, and stops the client.
+- FastQuit uses Cloth Config on the client (26.3, 26.4.1). There a client without it crashes; here the mod is off with that reason.
 - On 26.4.1 (beta) a mod that asks for a stencil buffer on the main render target crashes the game.
