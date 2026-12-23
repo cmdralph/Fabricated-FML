@@ -33,6 +33,7 @@ public final class Scenario {
 	private ItemEntity onProbe;
 	private ItemEntity onStone;
 	private double pushedAt;
+	private boolean shown;
 
 	public void tick(MinecraftServer server) {
 		ServerLevel level = server.overworld();
@@ -75,6 +76,7 @@ public final class Scenario {
 				}
 			}
 			case DONE -> {
+				if (alone && !shown && !level.players().isEmpty()) show(level);
 			}
 		}
 	}
@@ -136,6 +138,14 @@ public final class Scenario {
 		item.setNeverPickUp();
 		level.addFreshEntity(item);
 		return item;
+	}
+
+	/** On a dedicated server all is over when a player joins, whose client has yet to see an item on the mod's block. */
+	private void show(ServerLevel level) {
+		shown = true;
+		BlockPos beside = level.players().getFirst().blockPosition().above(3);
+		level.setBlockAndUpdate(beside, FfmlTest.PROBE.get().defaultBlockState());
+		drop(level, beside);
 	}
 
 	/** Beside the player, whose client then asks the block's model for its particles. */
