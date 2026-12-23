@@ -1,0 +1,69 @@
+package io.github.cmdralph.fabricatedfml.probe;
+
+import java.lang.reflect.Method;
+import java.util.Set;
+import java.util.TreeSet;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+/**
+ * The probe of a client: once, a few seconds into a world, what the mods have added to it. The mods' GUI layers are those
+ * that were drawn until then.
+ */
+@Mod(value = FfmlProbe.ID, dist = Dist.CLIENT)
+public final class ProbeClient {
+	private static final int WORLD_TICKS = 60;
+	/** The event that comes for each layer, under the name it has up to Minecraft 26.3 and since 26.4. */
+	private static final String[] LAYER_EVENTS = {"net.neoforged.neoforge.client.event.RenderGuiLayerEvent$Pre",
+			"net.neoforged.neoforge.client.event.RenderHudLayerEvent$Pre"};
+
+	private final Set<String> layers = new TreeSet<>();
+	private int ticks;
+	private boolean done;
+
+	public ProbeClient() {
+		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, this::tick);
+		for (String name : LAYER_EVENTS) {
+			try {
+				watch(Class.forName(name).asSubclass(Event.class));
+			} catch (ClassNotFoundException e) {
+				// The other name's version.
+			}
+		}
+	}
+
+	private <T extends Event> void watch(Class<T> type) {
+		try {
+			Method layer = type.getMethod("getName");
+			NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, true, type, event -> {
+				try {
+					if (!done && layer.invoke(event) instanceof Identifier id && Findings.wanted(id)) {
+						layers.add(id.toString());
+					}
+				} catch (ReflectiveOperationException e) {
+					throw new IllegalStateException(e);
+				}
+			});
+		} catch (NoSuchMethodException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private void tick(ClientTickEvent.Post event) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if (done || minecraft.level == null || minecraft.player == null || ++ticks < WORLD_TICKS) {
+			return;
+		}
+		done = true;
+		Findings findings = new Findings("client", minecraft.gameDirectory.toPath());
+		findings.guard("client content", () -> new ClientContent(minecraft, findings).list());
+		findings.list("gui_layers", layers.stream().toList());
+		findings.write();
+	}
+}
