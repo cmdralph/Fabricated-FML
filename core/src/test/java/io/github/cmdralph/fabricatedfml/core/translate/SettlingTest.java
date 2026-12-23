@@ -168,9 +168,13 @@ class SettlingTest {
 
 	/** A jar that bundles one version of the library {@code artifact}, asking for it in {@code range}. */
 	private static TestJars bundling(TestJars jar, String artifact, String version, String range, TestJars inner) throws IOException {
-		String entry = "{\"identifier\": {\"group\": \"lib\", \"artifact\": \"" + artifact + "\"}, \"version\": {\"range\": \"" + range
-				+ "\", \"artifactVersion\": \"" + version + "\"}, \"path\": \"inner.jar\"}";
-		return jar.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + entry + "]}").bytes("inner.jar", inner.toBytes());
+		return jar.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + entry(artifact, version, range, "inner.jar") + "]}")
+				.bytes("inner.jar", inner.toBytes());
+	}
+
+	private static String entry(String artifact, String version, String range, String path) {
+		return "{\"identifier\": {\"group\": \"lib\", \"artifact\": \"" + artifact + "\"}, \"version\": {\"range\": \"" + range
+				+ "\", \"artifactVersion\": \"" + version + "\"}, \"path\": \"" + path + "\"}";
 	}
 
 	private static TestJars container() {
@@ -369,8 +373,7 @@ class SettlingTest {
 		TestJars slow = container();
 		List<String> entries = new ArrayList<>();
 		for (int i = 0; i < 4; i++) {
-			entries.add("{\"identifier\": {\"group\": \"lib\", \"artifact\": \"l" + i + "\"}, \"version\": {\"range\": \"[1,)\", "
-					+ "\"artifactVersion\": \"1\"}, \"path\": \"l" + i + ".jar\"}");
+			entries.add(entry("l" + i, "1", "[1,)", "l" + i + ".jar"));
 			slow.bytes("l" + i + ".jar", language().text("is/" + i, "").toBytes());
 		}
 		add("slow", slow.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
@@ -397,17 +400,79 @@ class SettlingTest {
 		while (threads.getCurrentThreadCpuTime() < end) Fence.check();
 	}
 
-	/** When the game runs, all the loaded mods bundle is on the class path, so a language may build on any of it. */
+	/** Whether that mod loads isn't known yet, and a language that then isn't there would have taken the place of one that is. */
 	@Test
-	void aLanguageMayNeedALibraryThatAnotherModBundles() throws Exception {
+	void aLanguageCantCountOnWhatOnlyAnotherModBundles() throws Exception {
 		TestJars base = TestJars.create().bytes("lib/Base.class", TranslationFixture.withInterfaces(
 				TranslationFixture.type("lib/Base", null, writer -> constructor(writer, "java/lang/Object")), "api/Language"));
 		add("other", bundling(TranslationFixture.mod("other", ""), "base", "1", "[1,)", base));
-		add("language", languageExtending("lib/Base", "2"));
+		add("slim", languageExtending("lib/Base", "3"));
+		add("good", language("2"));
 		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle("other");
+		assertEquals(List.of("user"), loaded(outcome));
+		assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
+	}
+
+	private static byte[] thing() {
+		return TranslationFixture.type("shared/Thing", null, writer -> constructor(writer, "java/lang/Object"));
+	}
+
+	/** The copy that is used is a library like any other, though the language in it isn't. */
+	@Test
+	void aCopyWhoseLanguageIsReplacedIsStillThere() throws Exception {
+		add("kotlin", language("3"));
+		add("a", bundling(extending("mod_a", "shared/Thing"), "k", "1", "[1,)", TestJars.create().bytes("shared/Thing.class", thing())));
+		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[2,)", language("2", thing())));
 		Settling.Outcome outcome = settle();
 		assertEquals(Map.of(), disabled(outcome));
-		assertEquals(List.of("other", "user"), loaded(outcome).stream().sorted().toList());
+		assertEquals(2, outcome.libraries().size());
+		assertEquals(discovery.languages(outcome.resolution().loaded()).get(0).jar(), outcome.libraries().get(0).path(), "its classes go first");
+	}
+
+	@Test
+	void aCopyWhoseLanguageCantBeUsedGivesWayToOneWithout() throws Exception {
+		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", stdlib("1")));
+		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[1,)", languageExtending("gone/Base", "2")));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("1"), versions(outcome));
+	}
+
+	/** Its wish made the older copy the one to use, which brings the language. */
+	@Test
+	void aLeftOutModsCopyKeepsNoLanguageThere() throws Exception {
+		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", language("1")));
+		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[1,)", stdlib("2")));
+		add("c", bundling(TranslationFixture.mod("mod_c", "[[dependencies.mod_c]]\nmodId = \"gone\"\n"), "k", "1", "[1,2)", stdlib("1")));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("2"), versions(outcome));
+		assertTrue(disabled(outcome).get("user").endsWith("but another copy of its library is used"), disabled(outcome).get("user"));
+	}
+
+	/** Of each mod that is left out it is asked which languages there would be with it, and so which copies would be used. */
+	@Test
+	void choosingAmongManyCopiesIsDoneOnce() throws Exception {
+		String lengthy = "1" + ".1".repeat(120) + ".";
+		TestJars crafted = container();
+		List<String> entries = new ArrayList<>();
+		for (int library = 0; library < 20; library++) {
+			for (int copy = 0; copy < 16; copy++) {
+				String path = library + "-" + copy + ".jar";
+				entries.add(entry("k" + library, lengthy + copy, "[" + lengthy + copy + ",)", path));
+				crafted.bytes(path, (copy == 0 ? language("1") : stdlib("1")).toBytes());
+			}
+		}
+		for (int i = 0; i < 340; i++) {
+			TestJars mod = TranslationFixture.mod("m" + i, "[[dependencies.m" + i + "]]\nmodId = \"gone\"\n");
+			entries.add(entry("m" + i, "1", "[1,)", "m" + i + ".jar"));
+			crafted.bytes("m" + i + ".jar", bundling(mod, "k" + i % 20, lengthy + i % 16, "[1,)", stdlib("1")).toBytes());
+		}
+		add("crafted", crafted.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
+		add("fine", TranslationFixture.mod("fine", ""));
+		assertEquals(List.of("fine"), loaded(assertTimeoutPreemptively(Duration.ofSeconds(5), () -> settle())));
 	}
 
 	/** The language goes with the mod that brings it, so what is written in it goes too. */

@@ -418,12 +418,13 @@ class ModLanguagesTest {
 		assertEquals(List.of("The mod language kotlin is in new.jar (1.10, which is used) and in old.jar (1.9)"), discovery.warnings(all()));
 	}
 
+	/** The bundled one is a library that a mod counts on all the same, as on NeoForge; its classes come last. */
 	@Test
 	void ofTwoEquallyNewTheOneInTheModsFolderIsTaken() throws IOException {
 		add("aaa.jar", bundling(mod("aaa", ""), Map.of("language", library("kotlin", "1").text("is/bundled", ""))));
 		add("zzz.jar", library("kotlin", "1").text("is/own", ""));
 		assertEquals(List.of("kotlin 1 from zzz.jar"), languages());
-		assertEquals(List.of("own"), classPath(all(), new HashMap<>()));
+		assertEquals(List.of("own", "bundled"), classPath(all(), new HashMap<>()));
 	}
 
 	/** Its older class would be on the class path for the one language, and might be taken for the other. */

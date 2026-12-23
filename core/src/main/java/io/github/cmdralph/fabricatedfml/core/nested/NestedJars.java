@@ -78,7 +78,7 @@ public final class NestedJars {
 	public static <T> Selection<T> select(List<Found<T>> found) {
 		Map<String, List<Found<T>>> libraries = new TreeMap<>();
 		for (Found<T> one : found) {
-			libraries.computeIfAbsent(one.jar().group() + ":" + one.jar().artifact(), name -> new ArrayList<>()).add(one);
+			libraries.computeIfAbsent(one.jar().library(), name -> new ArrayList<>()).add(one);
 		}
 		List<Found<T>> chosen = new ArrayList<>();
 		List<Unmet<T>> unmet = new ArrayList<>();

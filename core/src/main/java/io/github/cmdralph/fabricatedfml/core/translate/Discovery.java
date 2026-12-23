@@ -82,7 +82,7 @@ public final class Discovery {
 	private final List<ModJar> mods = new ArrayList<>();
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
-	private final List<NestedJars.Found<Library>> bundled = new ArrayList<>();
+	private final BundledLibraries bundled = new BundledLibraries();
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
 	private final List<Path> carriers = new ArrayList<>();
@@ -230,7 +230,7 @@ public final class Discovery {
 			return;
 		}
 		mods.addAll(scan.mods);
-		bundled.addAll(scan.bundled);
+		bundled.add(scan.bundled);
 		languages.addAll(scan.languages);
 		carriers.addAll(scan.carriers);
 	}
@@ -290,6 +290,7 @@ public final class Discovery {
 			Path overlay = looked.overlay().keep(cache);
 			if (overlay != null) overlays.put(parts.get(i).jar(), overlay);
 		}
+		bundled.removeIf(copy -> unlinkable.containsKey(new Part(copy.owner(), copy.handle().path())));
 	}
 
 	private Looked look(Path jar, Function<List<Path>, World> world, boolean client, String build) {
@@ -306,8 +307,8 @@ public final class Discovery {
 	}
 
 	/**
-	 * A language's jar and all that may be on the class path with it, the jar first. What other mods bundle goes last: it is
-	 * there only when they load, and a language that then can't be made gets a stand-in as the game starts.
+	 * A language's jar and all that may be on the class path with it, the jar first. What only other mods bundle doesn't count:
+	 * which of them load isn't known yet.
 	 */
 	private List<Path> classPath(Path jar) {
 		Set<Candidate> parents = languages.stream().filter(offer -> offer.language().jar().equals(jar)).map(ModLanguages.Offer::parent)
@@ -316,9 +317,8 @@ public final class Discovery {
 		return Stream.of(Stream.of(jar),
 				languages.stream().filter(offer -> beside.test(offer.parent())).map(offer -> offer.language().jar()),
 				carriers.stream(),
-				bundled.stream().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path()),
-				mods.stream().map(ModJar::path),
-				bundled.stream().map(found -> found.handle().path())).flatMap(Function.identity()).distinct().toList();
+				bundled.all().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path()),
+				mods.stream().map(ModJar::path)).flatMap(Function.identity()).distinct().toList();
 	}
 
 	/** What goes before a language's jar on the class path, as {@link #checkLanguages} made it; null when nothing does. */
@@ -328,14 +328,11 @@ public final class Discovery {
 
 	/** The mods that bundle a copy of a library of which some copy brings a mod language: which are there depends on them. */
 	Set<Candidate> offering() {
-		Set<String> bringing = languages.stream().map(ModLanguages.Offer::bundled).filter(Objects::nonNull).map(Discovery::library)
-				.collect(Collectors.toSet());
-		return bundled.stream().filter(found -> bringing.contains(library(found))).map(found -> found.handle().parent()).filter(Objects::nonNull)
-				.collect(Collectors.toSet());
+		return bundled.bringing(librariesWithLanguages());
 	}
 
-	private static String library(NestedJars.Found<Library> found) {
-		return found.jar().group() + ":" + found.jar().artifact();
+	private Set<String> librariesWithLanguages() {
+		return languages.stream().map(ModLanguages.Offer::bundled).filter(Objects::nonNull).map(copy -> copy.jar().library()).collect(Collectors.toSet());
 	}
 
 	/** The mod languages that are there beside these mods, one of each name: what mods that don't load bring doesn't count. */
@@ -372,7 +369,7 @@ public final class Discovery {
 						+ " can't be used: " + unlinkable.get(Part.of(offer)))
 				.sorted();
 		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
-		Stream<String> unmet = select(loaded).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
+		Stream<String> unmet = bundled.choose(Set.copyOf(loaded)).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
 		return Stream.of(unused, choice(loaded).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
 	}
 
@@ -388,36 +385,26 @@ public final class Discovery {
 				.filter(offer -> offer.bundled() == null || copies.contains(offer.language().jar())).toList(), platform.loaders().keySet());
 	}
 
-	/** The bundled jars that are used beside these mods. */
+	/** The jars that are used beside these mods, of the bundled libraries of which some copy brings a language. */
 	private Set<Path> copies(Collection<Candidate> loaded) {
-		return select(loaded).chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
-	}
-
-	/** Of each library that is bundled beside these mods the copy to use. One whose mod languages can't be used doesn't count. */
-	private NestedJars.Selection<Library> select(Collection<Candidate> loaded) {
-		Set<Candidate> mods = Set.copyOf(loaded);
-		return NestedJars.select(bundled.stream()
-				.filter(found -> found.handle().parent() == null || mods.contains(found.handle().parent()))
-				.filter(found -> !unlinkable.containsKey(new Part(found.owner(), found.handle().path()))).toList());
+		return bundled.choose(Set.copyOf(loaded), librariesWithLanguages()).chosen().stream().map(found -> found.handle().path()).collect(Collectors.toSet());
 	}
 
 	/**
 	 * The jars for the class path besides the mods': those of the languages, and what is bundled beside them and by the mods,
-	 * one copy of each library.
+	 * one copy of each library. A copy whose language isn't used is still the library that mods bring; it comes after the
+	 * languages that are, whose classes are the ones that run.
 	 *
 	 * @param broken gets each mod whose copy of a library no other copy can stand in for, with the reason
 	 */
 	public List<Library> libraries(List<Candidate> loaded, Map<Candidate, String> broken) {
-		NestedJars.Selection<Library> selection = select(loaded);
+		NestedJars.Selection<Library> selection = bundled.choose(Set.copyOf(loaded));
 		selection.unmet().forEach(one -> {
 			Candidate parent = one.request().handle().parent();
 			if (parent != null) broken.putIfAbsent(parent, one.reason());
 		});
 		Set<Path> seen = new HashSet<>();
 		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.stream()).map(path -> new Library(path, null));
-		// A language's jar is only there as one that is chosen.
-		Set<Path> ofLanguages = languages.stream().map(offer -> offer.language().jar()).collect(Collectors.toSet());
-		Stream<Library> others = selection.chosen().stream().map(NestedJars.Found::handle).filter(library -> !ofLanguages.contains(library.path()));
-		return Stream.concat(own, others).filter(library -> seen.add(library.path())).toList();
+		return Stream.concat(own, selection.chosen().stream().map(NestedJars.Found::handle)).filter(library -> seen.add(library.path())).toList();
 	}
 }

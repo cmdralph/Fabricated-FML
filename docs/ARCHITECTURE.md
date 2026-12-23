@@ -60,12 +60,13 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   the platform's own are not replaced. A jar of which one language is replaced is not used for its others either, as its older
   class might be the one that runs. The resolver checks `modLoader` and `loaderVersion` against these.
 - Before mods are settled, each language class is linked against all it will run with (`LanguageCheck`). One that can't be
-  loaded, or is no `IModLanguageLoader`, is left out with a reason, so that only mods written in it are. It may need a
-  class of a library that another mod bundles; should that mod not load, it gets a stand-in as the game starts.
+  loaded, or is no `IModLanguageLoader`, is left out with a reason, so that only mods written in it are. A class of a
+  library that only another mod bundles doesn't count: whether that mod loads isn't known yet.
 - Which languages there are depends on the mods that load, and is settled with them: what a mod bundles goes with it, so a
   mod that is turned off or left out has no say in a language's or a library's version. What a jar that is no mod bundles is
   always there. Of the bundled copies of one library one is used, chosen as for any other, whether or not a copy brings a
-  language: a copy that isn't used brings none, and a mod that asks for another version is turned off.
+  language: a copy that isn't used brings none, and a mod that asks for another version is turned off. One whose language is
+  replaced by another jar's stays on the class path as a library, after the languages that are used.
 - Before the language's jar goes a jar of the classes that call module layers, redirected as the runtime library's are
   (`LanguageOverlay`, the `redirects` in `platform.json`). The redirects name methods of the JDK only, and apply to every
   language.
@@ -75,8 +76,8 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the report and the world
   guard count as missing.
 - A `ModLoadingException` from a jar's loader is kept: it is how a mod's own failure ends the launch on NeoForge, in
-  `javafml` too. Whichever way NeoForge gives up on a mod while loading, the report and the world guard are told before the
-  launch ends (`LoadingFailures`).
+  `javafml` too. The report and the world guard are told of each mod that NeoForge gives up on by name (`LoadingFailures`). Of
+  what else ends a launch there, such as any other exception from the container a jar's loader made, the log alone tells.
 
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added
