@@ -5,6 +5,6 @@
 	"compatibilityLevel": "JAVA_25",
 	"mixins": ["EntityMixin", "MinecraftServerMixin"],
 	"client": ["ClientLevelMixin", "GameModeAccess", "GameRendererAccess", "GuiRendererAccess", "MinecraftMixin", "ParticleEngineAccess", "ParticleEngineMixin",
-		"ParticleResourcesAccess"],
+		"ParticleResourcesAccess", "ParticleResourcesMixin"],
 	"injectors": {"defaultRequire": 1}
 }
