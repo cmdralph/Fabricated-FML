@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.neoforge.mixin.screen",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["GuiMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

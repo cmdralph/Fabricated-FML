@@ -20,8 +20,9 @@ STAYS = "import time; print('all done', flush=True); time.sleep(60)"
 # What both sides check, and what only a server does.
 SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "tags")
 SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning", "blocks", "drown", "bows", "owner", "worldgen")
-CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "transition", "button", "payload", "channel", "config", "large", "bundle", "menu", "spawn",
-                                 "attachment", "section", "hud", "standalone", "tint")
+CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "transition", "button", "payload", "channel", "config",
+                                 "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
+                                 "screen", "pip", "sound", "input", "digging", "search")
 # What the server can only check once a client is there.
 JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
 

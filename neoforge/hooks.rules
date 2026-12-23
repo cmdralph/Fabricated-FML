@@ -46,7 +46,6 @@ game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventor
 game [26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
 game [26.1-26.3] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V
 game [26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V
-game [26.4-26.4] net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen#tryRebuildTabContents(Lnet/minecraft/client/multiplayer/SessionSearchTrees;Lnet/minecraft/world/flag/FeatureFlagSet;ZLnet/minecraft/core/HolderLookup$Provider;)Z
 
 # NeoForge passes its own registration objects for picture-in-picture renderers to GuiRenderer, and keeps them
 # in a new field. Fabric API reads the game's field when GuiRenderer is constructed, which would be empty. The

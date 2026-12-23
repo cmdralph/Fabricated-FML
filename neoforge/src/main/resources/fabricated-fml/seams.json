@@ -83,6 +83,35 @@
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
       "shouldTriggerClientSideContainerClosingOnOpen()Z"
+    ]},
+    {"id": "screen", "configs": ["fabricated-fml.screen.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/ScreenEvent$Render$Pre",
+      "net/neoforged/neoforge/client/event/ScreenEvent$Render$Post",
+      "net/minecraft/client/gui/Gui.pushScreenLayer",
+      "net/neoforged/neoforge/client/ClientHooks.pushGuiLayer",
+      "pushGuiLayer(Lnet/minecraft/client/gui/screens/Screen;)V"
+    ]},
+    {"id": "picture-in-picture", "configs": ["fabricated-fml.picture.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/RegisterPictureInPictureRenderersEvent"
+    ]},
+    {"id": "sound", "configs": ["fabricated-fml.sound.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/sound/PlaySoundEvent",
+      "net/neoforged/neoforge/client/event/sound/PlaySoundSourceEvent",
+      "net/neoforged/neoforge/client/event/sound/PlayStreamingSourceEvent",
+      "getStream(Lnet/minecraft/client/sounds/SoundBufferLibrary;Lnet/minecraft/client/resources/sounds/Sound;Z)Ljava/util/concurrent/CompletableFuture;"
+    ]},
+    {"id": "movement", "configs": ["fabricated-fml.movement.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/MovementInputUpdateEvent",
+      "net/neoforged/neoforge/common/NeoForgeMod.CREATIVE_FLIGHT",
+      "net/neoforged/neoforge/fluids/FluidType"
+    ]},
+    {"id": "break-reset", "configs": ["fabricated-fml.breakreset.mixins.json"], "triggers": [
+      "shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z",
+      "shouldCauseBlockBreakReset(Lnet/minecraft/world/item/ItemStack;)Z"
+    ]},
+    {"id": "creative-tabs", "configs": ["fabricated-fml.creativetabs.mixins.json"], "triggers": [
+      "net/minecraft/world/item/CreativeModeTab$Builder.withSearchBar",
+      "net/minecraft/world/item/CreativeModeTab$Builder.withScrollBarSpriteLocation"
     ]}
   ]
 }
