@@ -1,0 +1,264 @@
+package io.github.cmdralph.fabricatedfml.core.patch;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntSupplier;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.IincInsnNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
+
+class ClassRecipesTest {
+	private static final String GAME = Type.getInternalName(Game.class);
+	private static final String LOG = Type.getInternalName(Log.class);
+	private static final String TWICE = "twice(I)I";
+
+	/** What happened, in order. */
+	public static final class Log {
+		static final List<String> SAID = new ArrayList<>();
+
+		public static void say(String what) {
+			SAID.add(what);
+		}
+	}
+
+	/** Stands for a class of the game. */
+	public static class Game {
+		public static int twice(int x) {
+			int y = x * 2;
+			if (y > 10) {
+				Log.say("much");
+				y = 10;
+			}
+			return y;
+		}
+
+		public static int made(int x) {
+			IntSupplier one = () -> x + 1;
+			return one.getAsInt();
+		}
+	}
+
+	private final ClassNode game = read();
+
+	@BeforeEach
+	void forget() {
+		Log.SAID.clear();
+	}
+
+	private static ClassNode read() {
+		try (InputStream in = Game.class.getResourceAsStream("ClassRecipesTest$Game.class")) {
+			ClassNode node = new ClassNode();
+			new ClassReader(in).accept(node, ClassReader.EXPAND_FRAMES);
+			return node;
+		} catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static MethodNode method(ClassNode node, String key) {
+		return node.methods.stream().filter(method -> (method.name + method.desc).equals(key)).findFirst().orElseThrow();
+	}
+
+	private static MethodNode recipe(int access, String name, String desc, AbstractInsnNode... code) {
+		MethodNode recipe = new MethodNode(access, name, desc, null, null);
+		for (AbstractInsnNode insn : code) recipe.instructions.add(insn);
+		recipe.maxStack = 4;
+		recipe.maxLocals = 4;
+		return recipe;
+	}
+
+	private static AbstractInsnNode[] say(String what) {
+		return new AbstractInsnNode[] {new LdcInsnNode(what), new MethodInsnNode(Opcodes.INVOKESTATIC, LOG, "say", "(Ljava/lang/String;)V", false)};
+	}
+
+	/** Says something and then does all the game does, but for its first instructions. */
+	private MethodNode saying(String what, int without) {
+		AbstractInsnNode[] say = say(what);
+		return recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "twice", "(I)I", say[0], say[1],
+				Recipe.copy(TWICE, without, Recipe.code(method(game, TWICE)).size()));
+	}
+
+	private Map<String, String> apply(ClassNode target, MethodNode... recipes) {
+		return ClassRecipes.read(ClassRecipes.write(game, List.of(recipes))).apply(target, method -> true);
+	}
+
+	private static int run(ClassNode node, String name, int argument) throws ReflectiveOperationException {
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+		node.accept(writer);
+		byte[] data = writer.toByteArray();
+		Class<?> type = new ClassLoader(ClassRecipesTest.class.getClassLoader()) {
+			Class<?> define() {
+				return defineClass(null, data, 0, data.length);
+			}
+		}.define();
+		return (Integer) type.getMethod(name, int.class).invoke(null, argument);
+	}
+
+	private static void insert(ClassNode node, int before, String what) {
+		MethodNode method = method(node, TWICE);
+		InsnList code = new InsnList();
+		for (AbstractInsnNode insn : say(what)) code.add(insn);
+		method.instructions.insertBefore(Recipe.code(method).get(before), code);
+	}
+
+	@Test
+	void theGamesCodeRunsWithWhatThePlatformAdds() throws ReflectiveOperationException {
+		assertEquals(Map.of(), apply(game, saying("first", 0)));
+		assertEquals(10, run(game, "twice", 20));
+		assertEquals(List.of("first", "much"), Log.SAID);
+		assertEquals(6, run(game, "twice", 3));
+	}
+
+	@Test
+	void theFileHoldsNoneOfTheGamesCode() {
+		String file = new String(ClassRecipes.write(game, List.of(saying("first", 0))), StandardCharsets.ISO_8859_1);
+		assertTrue(file.contains("first"));
+		assertFalse(file.contains("much"));
+	}
+
+	@Test
+	void onlyWhatIsWantedChanges() throws ReflectiveOperationException {
+		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(game, List.of(saying("first", 0))));
+		assertEquals(Set.of(TWICE), recipes.methods());
+		assertEquals(Map.of(), recipes.apply(game, method -> false));
+		run(game, "twice", 3);
+		assertEquals(List.of(), Log.SAID);
+	}
+
+	@Test
+	void whatTheLoaderPutIntoAMethodStays() throws ReflectiveOperationException {
+		int size = Recipe.code(method(game, TWICE)).size();
+		for (int at = 0; at < size; at++) {
+			ClassNode target = read();
+			insert(target, at, "loader");
+			assertEquals(Map.of(), apply(target, saying("first", 0)), "put before instruction " + at);
+		}
+		ClassNode target = read();
+		insert(target, 0, "loader");
+		apply(target, saying("first", 0));
+		assertEquals(10, run(target, "twice", 20));
+		assertEquals(List.of("first", "loader", "much"), Log.SAID);
+	}
+
+	@Test
+	void whatTheLoaderPutIntoAMethodIsNotLost() throws ReflectiveOperationException {
+		ClassNode target = read();
+		insert(target, 1, "loader");
+		MethodNode without = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "twice", "(I)I", new InsnNode(Opcodes.ICONST_1), new InsnNode(Opcodes.IRETURN));
+		assertEquals(Set.of(TWICE), apply(target, without).keySet());
+		assertEquals(6, run(target, "twice", 3));
+		assertEquals(List.of("loader"), Log.SAID);
+		assertEquals(Map.of(), apply(game, without), "the game's own code may go");
+		assertEquals(1, run(game, "twice", 3));
+	}
+
+	@Test
+	void aMethodThatIsNotTheOneKnownStaysAsItIs() throws ReflectiveOperationException {
+		List<Consumer<MethodNode>> changes = List.of(
+				method -> method.instructions.set(Recipe.code(method).get(1), new InsnNode(Opcodes.ICONST_3)),
+				method -> method.instructions.insert(new IincInsnNode(0, 1)),
+				method -> method.instructions.remove(Recipe.code(method).get(3)),
+				method -> method.maxLocals++);
+		// One more instruction at the front is what a loader could have added; two changes aren't.
+		changes.get(0).andThen(changes.get(1)).accept(method(game, TWICE));
+		ClassNode fresh = read();
+		Map<String, String> refused = ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)))).apply(game, method -> true);
+		assertEquals(Map.of(TWICE, "Something else has changed " + TWICE + " of " + GAME), refused);
+		assertEquals(10, run(game, "twice", 3), "three times (3 + 1), no more than 10");
+		assertEquals(List.of("much"), Log.SAID);
+		for (Consumer<MethodNode> change : List.of(changes.get(0), changes.get(2))) {
+			ClassNode target = read();
+			change.accept(method(target, TWICE));
+			assertEquals(1, ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)))).apply(target, method -> true).size());
+		}
+		ClassNode target = read();
+		changes.get(1).andThen(changes.get(3)).accept(method(target, TWICE));
+		assertEquals(1, ClassRecipes.read(ClassRecipes.write(fresh, List.of(saying("first", 0)))).apply(target, method -> true).size(),
+				"code that needs a variable more may take one the recipe uses");
+	}
+
+	@Test
+	void aRecipeThatDoesNotFitChangesNothing() throws ReflectiveOperationException {
+		// The jump past "much" leads to an instruction that isn't copied.
+		int size = Recipe.code(method(game, TWICE)).size();
+		MethodNode broken = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "twice", "(I)I", Recipe.copy(TWICE, 0, size - 2), new InsnNode(Opcodes.ICONST_0),
+				new InsnNode(Opcodes.IRETURN));
+		assertEquals(Set.of(TWICE), apply(game, broken).keySet());
+		assertEquals(6, run(game, "twice", 3));
+	}
+
+	@Test
+	void jumpsOfTheRecipeAndOfTheGameMeet() throws ReflectiveOperationException {
+		LabelNode end = new LabelNode();
+		AbstractInsnNode[] say = say("small");
+		MethodNode recipe = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "twice", "(I)I", new VarInsnNode(Opcodes.ILOAD, 0),
+				new JumpInsnNode(Opcodes.IFGT, end), say[0], say[1], end, Recipe.copy(TWICE, 0, Recipe.code(method(game, TWICE)).size()));
+		assertEquals(Map.of(), apply(game, recipe));
+		assertEquals(-2, run(game, "twice", -1));
+		assertEquals(10, run(game, "twice", 9));
+		assertEquals(List.of("small", "much"), Log.SAID);
+	}
+
+	@Test
+	void aMethodBringsItsLambdasAlong() throws ReflectiveOperationException {
+		MethodNode made = method(game, "made(I)I");
+		InvokeDynamicInsnNode making = (InvokeDynamicInsnNode) Recipe.code(made).stream().filter(InvokeDynamicInsnNode.class::isInstance).findFirst().orElseThrow();
+		Handle lambda = (Handle) making.bsmArgs[1];
+		String own = "lambda$made$platform";
+		InvokeDynamicInsnNode ours = new InvokeDynamicInsnNode(making.name, making.desc, making.bsm, making.bsmArgs[0],
+				new Handle(lambda.getTag(), GAME, own, lambda.getDesc(), lambda.isInterface()), making.bsmArgs[2]);
+		int at = Recipe.code(made).indexOf(making);
+		MethodNode host = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "made", "(I)I", Recipe.copy("made(I)I", 0, at), ours,
+				Recipe.copy("made(I)I", at + 1, Recipe.code(made).size()));
+		AbstractInsnNode[] say = say("asked");
+		int size = Recipe.code(method(game, lambda.getName() + lambda.getDesc())).size();
+		MethodNode body = recipe(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, own, lambda.getDesc(), say[0], say[1],
+				Recipe.copy(lambda.getName() + lambda.getDesc(), 0, size));
+		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(game, List.of(host, body)));
+		assertEquals(Set.of("made(I)I"), recipes.methods());
+
+		ClassNode without = read();
+		recipes.apply(without, method -> false);
+		assertEquals(read().methods.size(), without.methods.size());
+
+		assertEquals(Map.of(), recipes.apply(game, method -> true));
+		assertEquals(5, run(game, "made", 4));
+		assertEquals(List.of("asked"), Log.SAID);
+	}
+
+	@Test
+	void aMethodTheGameDoesNotHaveIsAdded() throws ReflectiveOperationException {
+		MethodNode more = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "more", "(I)I", new IincInsnNode(0, 1),
+				Recipe.copy(TWICE, 0, Recipe.code(method(game, TWICE)).size()));
+		assertEquals(Map.of(), apply(game, more));
+		assertEquals(8, run(game, "more", 3));
+		assertEquals(6, run(game, "twice", 3));
+	}
+}

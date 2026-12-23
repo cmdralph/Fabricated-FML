@@ -35,12 +35,12 @@ public final class Recipe {
 	private static final Handle NOBODY = new Handle(Opcodes.H_INVOKESTATIC, "io/github/cmdralph/fabricatedfml/core/patch/Recipe", COPY, "()V", false);
 
 	private final MethodNode recipe;
-	private final Function<String, MethodNode> game;
+	private final Function<String, Original> game;
 	private final Map<String, Source> sources = new HashMap<>();
 	private final InsnList out = new InsnList();
 	private int line = -1;
 
-	private Recipe(MethodNode recipe, Function<String, MethodNode> game) {
+	private Recipe(MethodNode recipe, Function<String, Original> game) {
 		this.recipe = recipe;
 		this.game = game;
 	}
@@ -67,6 +67,13 @@ public final class Recipe {
 	 * @throws IllegalArgumentException if the recipe doesn't fit the game
 	 */
 	public static void cook(MethodNode recipe, MethodNode target, Function<String, MethodNode> game) {
+		cookFound(recipe, target, key -> {
+			MethodNode method = game.apply(key);
+			return method == null ? null : Original.of(method);
+		});
+	}
+
+	static void cookFound(MethodNode recipe, MethodNode target, Function<String, Original> game) {
 		new Recipe(recipe, game).into(target);
 	}
 
@@ -82,13 +89,16 @@ public final class Recipe {
 				out.add(insn.clone(labels));
 			}
 		}
+		String key = target.name + target.desc;
+		// Whether or not anything is copied from it, nobody else's code in it may get lost.
+		if (game.apply(key) != null) source(key);
 		for (Source source : sources.values()) source.check();
 		List<TryCatchBlockNode> handlers = new ArrayList<>();
 		for (TryCatchBlockNode block : recipe.tryCatchBlocks) {
 			handlers.add(new TryCatchBlockNode(labels.get(block.start), labels.get(block.end), labels.get(block.handler), block.type));
 		}
 		List<LocalVariableNode> variables = new ArrayList<>();
-		Source own = sources.get(target.name + target.desc);
+		Source own = sources.get(key);
 		if (own != null) own.variables(variables);
 		if (recipe.localVariables != null) {
 			for (LocalVariableNode variable : recipe.localVariables) {
@@ -101,7 +111,7 @@ public final class Recipe {
 		target.localVariables = variables;
 		target.visibleLocalVariableAnnotations = null;
 		target.invisibleLocalVariableAnnotations = null;
-		target.maxStack = recipe.maxStack;
+		target.maxStack = Math.max(target.maxStack, recipe.maxStack);
 		target.maxLocals = recipe.maxLocals;
 	}
 
@@ -111,7 +121,7 @@ public final class Recipe {
 
 	private Source source(String method) {
 		return sources.computeIfAbsent(method, key -> {
-			MethodNode found = game.apply(key);
+			Original found = game.apply(key);
 			if (found == null) throw new IllegalArgumentException("The game has no method " + key);
 			return new Source(key, found);
 		});
@@ -121,6 +131,7 @@ public final class Recipe {
 	private final class Source {
 		private final String name;
 		private final MethodNode method;
+		private final int[] starts;
 		private final List<AbstractInsnNode> code;
 		private final Map<LabelNode, Integer> positions = new HashMap<>();
 		private final int[] lines;
@@ -129,9 +140,10 @@ public final class Recipe {
 		private final Map<Integer, LabelNode> after = new HashMap<>();
 		private final Map<Integer, LabelNode> wanted = new HashMap<>();
 
-		Source(String name, MethodNode method) {
+		Source(String name, Original original) {
 			this.name = name;
-			this.method = method;
+			this.method = original.method();
+			this.starts = original.starts();
 			this.code = code(method);
 			this.lines = new int[code.size()];
 			int at = 0;
@@ -144,8 +156,8 @@ public final class Recipe {
 		}
 
 		void copy(int from, int to) {
-			if (from < 0 || to > code.size() || from >= to) throw new IllegalArgumentException("No instructions " + from + " to " + to + " in " + name);
-			for (int i = from; i < to; i++) {
+			if (from < 0 || to >= starts.length || from >= to) throw new IllegalArgumentException("No instructions " + from + " to " + to + " in " + name);
+			for (int i = starts[from]; i < starts[to]; i++) {
 				if (!before.containsKey(i)) {
 					LabelNode label = wanted.computeIfAbsent(i, key -> new LabelNode());
 					before.put(i, label);
@@ -182,6 +194,12 @@ public final class Recipe {
 		}
 
 		void check() {
+			for (int i = 0; i + 1 < starts.length; i++) {
+				// What someone else put into the method goes with the instruction before it.
+				if (starts[i + 1] - starts[i] > 1 && !before.containsKey(starts[i])) {
+					throw new IllegalArgumentException("What was added after instruction " + i + " of " + name + " would be lost");
+				}
+			}
 			for (Integer position : wanted.keySet()) {
 				if (!before.containsKey(position)) {
 					throw new IllegalArgumentException("A jump leads to instruction " + position + " of " + name + ", which isn't copied");
