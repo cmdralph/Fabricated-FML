@@ -1,7 +1,5 @@
 package io.github.cmdralph.fabricatedfml.onfabric;
 
-import java.util.Objects;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -13,7 +11,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -24,40 +21,42 @@ final class SilentFluidCheck {
 	private SilentFluidCheck() {
 	}
 
+	/** Each block has a place of its own, as the game remembers what mobs find at one. */
 	static @Nullable String find(ServerLevel level, BlockPos pos) {
-		String problem = as(level, pos, "brine", Blocks.WATER);
+		String problem = as(level, pos.north(8), "brine", Blocks.WATER);
 		if (problem == null) problem = as(level, pos, "tar", Blocks.LAVA);
 		// Air is what the game takes a fluid without its tags for.
-		return problem == null ? as(level, pos, "foam", Blocks.AIR) : problem;
+		return problem == null ? as(level, pos.south(8), "foam", Blocks.AIR) : problem;
 	}
 
 	private static @Nullable String as(ServerLevel level, BlockPos pos, String name, Block like) {
-		String silent = answers(level, pos, Sea.block(name));
-		String known = answers(level, pos, like);
-		return Objects.equals(silent, known) ? null : name + " is " + silent + ", and " + like + " is " + known;
+		String silent = answers(level, pos.west(4), Sea.block(name));
+		String known = answers(level, pos.east(4), like);
+		return silent.equals(known) ? null : name + " is " + silent + ", and " + like + " is " + known;
 	}
 
 	private static String answers(ServerLevel level, BlockPos pos, Block block) {
 		Sea.fill(level, pos, 1, 3, block);
 		BlockPos in = pos.below();
+		BlockPos beside = in.east(2);
+		level.setBlock(beside.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
 		FluidState fluid = level.getFluidState(in);
-		BlockState farmland = Blocks.FARMLAND.defaultBlockState();
-		ItemEntity item = item(level, in);
-		boolean wets = farmland.canBeHydrated(level, in, fluid);
+		ItemEntity item = new ItemEntity(level, in.getX() + 0.5, in.getY() + 0.5, in.getZ() + 0.5, new ItemStack(Items.NETHERITE_INGOT), 0, 0, 0);
+		boolean wets = Blocks.FARMLAND.defaultBlockState().canBeHydrated(level, in, fluid);
 		boolean extinguishes = item.canFluidExtinguish(fluid.getType());
-		PathType path = path(level, in);
+		PathType path = path(level, in, fluid.getBlockPathType(level, in, null, false));
+		PathType edge = path(level, beside, fluid.getAdjacentBlockPathType(level, in, null, PathType.WALKABLE));
 		for (int i = 0; i < 2; i++) item.tick();
+		level.setBlock(beside.below(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
 		Sea.fill(level, pos, 1, 3, Blocks.AIR);
-		return "wetting " + wets + ", extinguishing " + extinguishes + ", " + path + " on the way, and an item in it moves by "
+		return "wetting " + wets + ", extinguishing " + extinguishes + ", " + path + " for mobs with " + edge + " beside it, and moves an item by "
 				+ Math.round(item.getDeltaMovement().y * 1000);
 	}
 
-	private static ItemEntity item(ServerLevel level, BlockPos pos) {
-		return new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, new ItemStack(Items.NETHERITE_INGOT), 0, 0, 0);
-	}
-
-	private static PathType path(ServerLevel level, BlockPos pos) {
+	/** @param said what the fluid says of the place, before the game looks for itself */
+	private static PathType path(ServerLevel level, BlockPos pos, @Nullable PathType said) {
 		var pig = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("pig"));
-		return WalkNodeEvaluator.getPathTypeStatic((Mob) pig.create(level, EntitySpawnReason.COMMAND), pos);
+		PathType found = WalkNodeEvaluator.getPathTypeStatic((Mob) pig.create(level, EntitySpawnReason.COMMAND), pos);
+		return said == null ? found : said;
 	}
 }

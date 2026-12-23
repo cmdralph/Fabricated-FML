@@ -43,9 +43,9 @@ public final class Sea {
 
 	@SubscribeEvent
 	public static void register(RegisterEvent event) {
-		register(event, "brine", properties -> properties);
+		register(event, "brine", Fluid.Properties::pathfindable);
 		register(event, "tar", properties -> properties);
-		register(event, "foam", Sea::carryingBoats);
+		register(event, "foam", properties -> carryingBoats(properties.pathfindable()));
 	}
 
 	private static void register(RegisterEvent event, String name, UnaryOperator<Fluid.Properties> properties) {

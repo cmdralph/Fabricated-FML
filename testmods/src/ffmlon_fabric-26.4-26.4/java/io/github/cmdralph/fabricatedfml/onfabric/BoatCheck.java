@@ -34,11 +34,18 @@ final class BoatCheck {
 		double air = sinks(level, pos, Blocks.AIR);
 		if (water <= air + 0.01) return "it moved by " + water + " in water and by " + air + " in air";
 		for (String name : List.of("brine", "foam")) {
+			if (!isCarried(level, pos, Sea.block(name))) return "NeoForge's boat doesn't float in " + name;
 			double moved = sinks(level, pos, Sea.block(name));
 			if (Math.abs(water - moved) > 0.001) return "it moved by " + moved + " in " + name + ", " + water + " in water and " + air + " in air";
 		}
+		if (isCarried(level, pos, Sea.block("tar"))) return "NeoForge's boat floats in tar";
 		double tar = sinks(level, pos, Sea.block("tar"));
 		return Math.abs(tar - air) < 0.001 ? null : "it moved by " + tar + " in tar and " + air + " in air";
+	}
+
+	/** What NeoForge asks its boats, here and in the game's methods. */
+	private static boolean isCarried(ServerLevel level, BlockPos pos, Block block) {
+		return boat(level, pos.getY(), pos).canBoatInFluid(block.defaultBlockState().getFluidState().typeHolder());
 	}
 
 	/** How a boat moves up or down in its first tick, dipped in a block. */
