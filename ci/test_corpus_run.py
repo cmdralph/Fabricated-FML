@@ -1,8 +1,10 @@
 import argparse
 import json
 import os
+import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 import check_log
@@ -87,7 +89,7 @@ class CorpusRunTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.folder, "results", "26.3-platform.json")))
 
     def test_a_run_has_the_mod_with_its_needs_and_the_commands(self):
-        options = argparse.Namespace(on="fabric")
+        options = argparse.Namespace(on="fabric", probe=False)
         jars = os.path.join(self.folder, "cache")
         for entry in (ITEM, LIBRARY, SMALL):
             os.makedirs(os.path.join(jars, entry["slug"]))
@@ -107,6 +109,210 @@ class CorpusRunTest(unittest.TestCase):
         self.assertEqual("one-server", seen["world"])
         folder = os.path.join(self.folder, "run", "26.3", "corpus", "one-client", "mods")
         self.assertEqual(sorted(e["file"] for e in (ITEM, LIBRARY, SMALL)), sorted(os.listdir(folder)))
+
+TOML = """modLoader="javafml"
+[[mods]]  # the first
+modId="one"
+displayName="One"
+[[mods]]
+    modId = 'one_extra'
+[[dependencies.one]]
+modId="neoforge"
+"""
+
+
+def server(**content):
+    return dict({"side": "server", "commands": ["help"], "tried": {"blocks": 1}}, **content)
+
+
+BLOCKS = {"minecraft:block": ["one:a", "one:b"]}
+
+
+class ProbeContentTest(unittest.TestCase):
+    def test_a_jar_names_the_mods_it_declares(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar = os.path.join(folder, "mod.jar")
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("META-INF/neoforge.mods.toml", TOML)
+            self.assertEqual({"one", "one_extra"}, corpus_run.namespaces(jar))
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("fabric.mod.json", "{}")
+            self.assertEqual(set(), corpus_run.namespaces(jar))
+            with open(jar, "w") as f:
+                f.write("no zip")
+            self.assertEqual(set(), corpus_run.namespaces(jar))
+            self.assertEqual(set(), corpus_run.namespaces(os.path.join(folder, "gone.jar")))
+
+    def test_only_what_is_named_after_the_mod_is_its_content(self):
+        for found in ({"registries": BLOCKS}, {"recipes": {"minecraft:smelting": ["one:ore"]}},
+                      {"tags": {"minecraft:block #one:ores": []}}, {"tags": {"minecraft:block #minecraft:logs": ["one:log"]}},
+                      {"configs": {"one-common.toml": {}}}, {"key_mappings": {"key.one.open": "minecraft:misc"}},
+                      {"creative_tabs": {"minecraft:ingredients": {"one:a": 1}}}):
+            self.assertTrue(corpus_run.has_content(server(**found), {"one"}), found)
+        for found in ({}, {"registries": {"minecraft:block": ["library:a", "someone:a", "one_extra:a"]}},
+                      {"configs": {"someone-common.toml": {"one": "true"}}}, {"missing_item_models": ["one:a"]},
+                      {"errors": {"x": "one:a"}}, {"commands": ["one:go"]}):
+            self.assertFalse(corpus_run.has_content(server(**found), {"one"}), found)
+        self.assertFalse(corpus_run.has_content(server(registries=BLOCKS), set()))
+
+    def test_equal_findings_have_no_differences(self):
+        found = server(registries=BLOCKS, attributes={"one:pig": {"minecraft:max_health": "10.0"}})
+        self.assertEqual([], corpus_run.differences(found, json.loads(json.dumps(found))))
+
+    def test_differences_name_what_is_lacking_extra_and_wrong(self):
+        platform = server(registries=BLOCKS, tried={"blocks": 2}, items={"one:a": {"used_on_a_block": "Success"}})
+        ours = server(registries={"minecraft:block": ["one:a", "one:c"]}, tried={"blocks": 1},
+                      items={"one:a": {"used_on_a_block": "Success"}, "one:c": {"codec": "error: x"}})
+        lines = corpus_run.described(corpus_run.differences(platform, ours))
+        self.assertEqual(['extra items: one:c={"codec":"error: x"}', "lacks registries minecraft:block: one:b",
+                          "differs tried blocks: 2 -> 1", "extra registries minecraft:block: one:c"], lines)
+
+    def test_a_part_that_is_absent_is_named_with_what_is_in_it(self):
+        platform = server(registries=BLOCKS, advancements=["one:x", "one:x", "one:y"], data_maps={"m": {"one:a": "1"}})
+        lines = corpus_run.described(corpus_run.differences(platform, server()))
+        self.assertEqual(["lacks advancements: one:x, one:x, one:y", "lacks data_maps: m={\"one:a\":\"1\"}",
+                          "lacks registries minecraft:block: one:a, one:b"], lines)
+        # An empty registry of a mod's own is content too.
+        self.assertEqual([("lacks", ("registries",), ["one:kinds"])],
+                         corpus_run.differences(server(registries={"one:kinds": []}), server(registries={})))
+
+    def test_more_missing_models_and_errors_come_first(self):
+        platform = server(missing_item_models=["one:old"], registries=BLOCKS)
+        ours = server(missing_item_models=["one:new"], registries=BLOCKS, errors={"recipes": "error: y"},
+                      commands=["help", "odd"])
+        self.assertEqual(["extra errors: recipes=error: y", "extra missing_item_models: one:new", "extra commands: odd",
+                          "lacks missing_item_models: one:old"],
+                         corpus_run.described(corpus_run.differences(platform, ours)))
+
+    def test_a_long_list_of_differences_is_cut(self):
+        platform = {str(i): "a" for i in range(20)}
+        lines = corpus_run.described(corpus_run.differences(platform, dict.fromkeys(platform, "b")))
+        self.assertEqual((13, "and 8 more differences"), (len(lines), lines[-1]))
+        many = corpus_run.described(corpus_run.differences(["one:%d" % i for i in range(9)], []))
+        self.assertEqual(["lacks sections: one:0, one:1, one:2 (+6 more)"], many)
+
+
+class ProbeRunTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        for target, name, value in ((corpus_run, "PROBES", os.path.join(self.folder, "probe")),
+                                    (corpus_run, "namespaces", lambda _: {"one"}),
+                                    (corpus_run.corpus, "mod_path", lambda *_: __file__)):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def probed(self, on, found, side="server", result=None, item=ITEM):
+        path = os.path.join(self.folder, "probe.json")
+        if os.path.exists(path):
+            os.remove(path)
+        if found is not None:
+            with open(path, "w") as f:
+                f.write(found if isinstance(found, str) else json.dumps(found))
+        return corpus_run.probed("26.3", item, {"on": on, "side": side}, self.folder, result or {"result": "unchecked"})
+
+    def test_ours_passes_when_it_finds_what_the_platform_found(self):
+        found = server(registries=BLOCKS)
+        self.assertEqual({"result": "passed", "checks": ["probe"]}, self.probed("platform", found))
+        self.assertEqual({"result": "passed", "checks": ["probe"]}, self.probed("fabric", found))
+        self.assertEqual({"result": "passed", "checks": ["one-block", "probe"]},
+                         self.probed("fabric", found, result={"result": "passed", "checks": ["one-block"]}))
+        with open(corpus_run.reference_path("26.3", "one")) as f:
+            text = f.read()
+        self.assertEqual({"version": "1.0", "server": found}, json.loads(text))
+        self.assertEqual(1, text.count("\n"))
+
+    def test_ours_fails_with_the_differences(self):
+        self.probed("platform", server(registries=BLOCKS))
+        result = self.probed("fabric", server())
+        self.assertEqual("failed", result["result"])
+        self.assertEqual(["lacks registries minecraft:block: one:a, one:b"], result["differences"])
+        self.assertEqual("probe: " + result["differences"][0], result["why"])
+
+    def test_a_mod_that_adds_nothing_stays_as_it_was(self):
+        found = server(registries={"minecraft:block": ["library:a"]})
+        self.assertEqual({"result": "unchecked"}, self.probed("platform", found))
+        self.assertEqual({"result": "unchecked"}, self.probed("fabric", found))
+
+    def test_a_client_counts_with_what_the_server_showed(self):
+        self.probed("platform", server(registries=BLOCKS))
+        self.probed("platform", {"side": "client"}, side="client")
+        self.assertEqual("passed", self.probed("fabric", {"side": "client"}, side="client")["result"])
+        self.assertEqual({"server", "client"}, set(corpus_run.references("26.3", ITEM)))
+
+    def test_no_whole_probe_of_this_side_fails(self):
+        for found in (None, "{\"side\": \"ser", {"side": "client"}, "[]"):
+            self.assertEqual({"result": "failed", "why": "probe: no probe.json"}, self.probed("fabric", found))
+
+    def test_nothing_to_compare_with_is_said(self):
+        why = "probe: no run of the platform to compare with"
+        self.assertEqual({"result": "unchecked", "why": why}, self.probed("fabric", server()))
+        self.probed("platform", server(registries=BLOCKS))
+        newer = dict(ITEM, version_number="2.0")
+        self.assertEqual({"result": "unchecked", "why": why}, self.probed("fabric", server(), item=newer))
+
+    def test_a_run_that_failed_is_left_as_it_is_and_kept_nowhere(self):
+        for on in ("fabric", "platform"):
+            for result in ({"result": "failed", "why": "stopped"}, {"result": "disabled", "why": "no"}):
+                self.assertEqual(result, self.probed(on, server(), result=result))
+        self.assertFalse(os.path.exists(corpus_run.reference_path("26.3", "one")))
+
+    def run_side(self, on, side):
+        seen = {}
+
+        def prepare(directory, minecraft, run, _):
+            os.makedirs(os.path.join(directory, "mods"), exist_ok=True)
+            seen.update(run, directory=directory)
+
+        with mock.patch.object(corpus_run.game, "ROOT", self.folder), \
+                mock.patch.multiple(corpus_run.smoke, prepare=prepare, command=lambda *_: [], launch=lambda *_: None):
+            corpus_run.run_side("26.3", dict(ITEM, dependencies=[]), [], side, [dict(CHECK, commands="say a")],
+                                argparse.Namespace(on=on, probe=True))
+        return seen
+
+    def test_a_run_with_the_probe_waits_for_it(self):
+        ours = self.run_side("fabric", "server")
+        self.assertEqual("wait PROBE done ; say a", ours["commands"])
+        self.assertEqual(corpus_run.OURS + " " + corpus_run.PROBE_MOD, ours["mods"])
+        with open(os.path.join(ours["directory"], "server.properties")) as f:
+            self.assertIn("pause-when-empty-seconds=0\n", f.read())
+        platform = self.run_side("platform", "server")
+        self.assertEqual(corpus_run.PROBE_MOD, platform["mods"])
+        client = self.run_side("platform", "client")
+        self.assertEqual((corpus_run.PROBE_MOD, "PROBE done"), (client["mods"], client["until"]))
+        ours = self.run_side("fabric", "client")
+        self.assertEqual((corpus_run.OURS + " harness " + corpus_run.PROBE_MOD, ""), (ours["mods"], ours["until"]))
+
+    def test_the_platforms_client_goes_without_the_harness(self):
+        for name, text in (("out-1.txt", "PROBE done\n"), ("status-1.txt", "exit 0\n")):
+            with open(os.path.join(self.folder, name), "w") as f:
+                f.write(text)
+        run = {"run": "corpus/one-platform-client", "side": "client", "on": "platform"}
+        self.assertEqual({"result": "unchecked"}, corpus_run.outcome("26.3", ITEM, run, self.folder, []))
+        result = corpus_run.outcome("26.3", ITEM, dict(run, on="fabric"), self.folder, [])
+        self.assertEqual("joined, stayed, drawn", result["why"])
+
+    def sides(self, *arguments):
+        ran = []
+        with mock.patch.object(sys, "argv", ["corpus_run.py", "26.3"] + list(arguments)), \
+                mock.patch.object(corpus_run.corpus, "PINS", self.folder), \
+                mock.patch.object(corpus_run.corpus, "pins", lambda _: [ITEM]), \
+                mock.patch.object(corpus_run, "run_side", lambda *a: ran.append(a[3]) or {"result": "unchecked"}), \
+                mock.patch.object(corpus_run, "store", lambda *_: None), mock.patch("builtins.print"), \
+                mock.patch("sys.stderr"):
+            with open(os.path.join(self.folder, "26.3.json"), "w") as f:
+                json.dump({"mods": [ITEM]}, f)
+            corpus_run.main()
+        return ran
+
+    def test_the_platform_runs_a_client_only_with_the_probe(self):
+        self.assertEqual(["server"], self.sides("--on", "platform"))
+        self.assertEqual(["server", "client"], self.sides("--on", "platform", "--probe"))
+        self.assertEqual(["client"], self.sides("--on", "platform", "--probe", "--side", "client"))
+        with self.assertRaises(SystemExit):
+            self.sides("--on", "platform", "--side", "client")
 
 
 if __name__ == "__main__":
