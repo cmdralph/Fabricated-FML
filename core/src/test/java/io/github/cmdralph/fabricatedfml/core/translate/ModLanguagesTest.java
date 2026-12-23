@@ -509,16 +509,16 @@ class ModLanguagesTest {
 		add("calls.jar", library("calls", "1").bytes("lang/Container.class", writer.toByteArray()));
 		add("plain.jar", library("plain", "1"));
 		Path calls = discovery.languages(all()).get(0).jar();
-		Path overlay = LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build");
+		Path overlay = LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build").keep(cache);
 		try (ZipFile zip = new ZipFile(overlay.toFile())) {
 			assertEquals(List.of("lang/Container.class"), zip.stream().map(one -> one.getName()).filter(one -> one.endsWith(".class")).toList());
 			String rewritten = new String(zip.getInputStream(zip.getEntry("lang/Container.class")).readAllBytes(), StandardCharsets.ISO_8859_1);
 			assertTrue(rewritten.contains("ours/Layers") && rewritten.contains("(Ljava/lang/ModuleLayer;Ljava/lang/String;)Ljava/util/Optional;"), rewritten);
 		}
-		assertEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build"));
+		assertEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build").keep(cache));
 		assertTrue(Files.isRegularFile(overlay));
-		assertNull(LanguageOverlay.of(discovery.languages(all()).get(1).jar(), TestPlatform.PLATFORM, cache, "build"));
+		assertNull(LanguageOverlay.of(discovery.languages(all()).get(1).jar(), TestPlatform.PLATFORM, cache, "build").keep(cache));
 		// Another build of Fabricated-FML redirects again, to what it has by then.
-		assertNotEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "another"));
+		assertNotEquals(overlay, LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "another").keep(cache));
 	}
 }

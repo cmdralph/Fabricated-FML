@@ -68,6 +68,11 @@ final class ModLanguages {
 
 	/** @param bundled how a jar bundles it; null for one in the mods folder */
 	record Offer(Discovery.Language language, NestedJars.Found<Discovery.Library> bundled) {
+		/** The name of the jar in the mods folder that brings it. */
+		String owner() {
+			return bundled == null ? language.source() : bundled.owner();
+		}
+
 		/** The mod that brings it, without which it isn't there; null where no mod does. */
 		Candidate parent() {
 			return bundled == null ? null : bundled.handle().parent();

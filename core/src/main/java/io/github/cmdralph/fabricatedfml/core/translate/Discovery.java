@@ -86,8 +86,8 @@ public final class Discovery {
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
 	private final List<Path> carriers = new ArrayList<>();
-	/** The jars whose mod languages can't be used, with the reason. */
-	private final Map<Path, String> unlinkable = new HashMap<>();
+	/** The language jars that can't be used, as a jar in the mods folder brings them, with the reason. */
+	private final Map<Part, String> unlinkable = new HashMap<>();
 	/** By language jar, what goes before it on the class path. */
 	private final Map<Path, Path> overlays = new HashMap<>();
 	private final Fence fence;
@@ -254,26 +254,41 @@ public final class Discovery {
 		return Collections.unmodifiableMap(unsupported);
 	}
 
+	/** A language jar as a jar in the mods folder brings it: {@code owner}, whose time it takes to check it. */
+	private record Part(String owner, Path jar) {
+		static Part of(ModLanguages.Offer offer) {
+			return new Part(offer.owner(), offer.language().jar());
+		}
+	}
+
 	/** What became of one language jar; {@code problem} is null when its languages can be used. */
-	private record Looked(Path overlay, String problem) {
+	private record Looked(LanguageOverlay overlay, String problem) {
+		long size() {
+			return FOUND + (overlay == null ? 0 : overlay.size());
+		}
 	}
 
 	/**
 	 * Leaves out the mod languages of each jar in which a class that is one can't be loaded or linked, and makes the overlays
-	 * of the others. Whatever in such a jar takes too much costs only its languages.
+	 * of the others. Each jar in the mods folder has one time limit for all the language jars it brings, and one that takes
+	 * too much costs only its languages.
 	 *
 	 * @param world what a jar's classes are checked against, with these jars on the class path
 	 * @param build what tells one build of Fabricated-FML from another
 	 */
 	public void checkLanguages(Function<List<Path>, World> world, boolean client, String build) throws IOException {
-		List<Path> jars = languages.stream().map(offer -> offer.language().jar()).distinct().sorted().toList();
-		List<Fence.Outcome<Looked>> outcomes = fence.run(jars, () -> null, (nothing, part) -> look(jars.get(part), world, client, build),
-				looked -> FOUND);
-		for (int i = 0; i < jars.size(); i++) {
+		List<Part> parts = languages.stream().map(Part::of).distinct().sorted(Comparator.comparing(Part::jar).thenComparing(Part::owner)).toList();
+		List<Fence.Outcome<Looked>> outcomes = fence.run(parts.stream().map(Part::owner).toList(), () -> null,
+				(nothing, part) -> look(parts.get(part).jar(), world, client, build), Looked::size);
+		for (int i = 0; i < parts.size(); i++) {
 			Looked looked = outcomes.get(i).value();
 			String problem = looked == null ? outcomes.get(i).problem() : looked.problem();
-			if (problem != null) unlinkable.put(jars.get(i), problem);
-			else if (looked.overlay() != null) overlays.put(jars.get(i), looked.overlay());
+			if (problem != null) {
+				unlinkable.put(parts.get(i), problem);
+				continue;
+			}
+			Path overlay = looked.overlay().keep(cache);
+			if (overlay != null) overlays.put(parts.get(i).jar(), overlay);
 		}
 	}
 
@@ -329,7 +344,7 @@ public final class Discovery {
 		Set<Candidate> mods = Set.copyOf(there);
 		Map<String, String> missing = new TreeMap<>(choice(there).missing());
 		languages.stream().sorted(Comparator.comparing(offer -> offer.language().source())).forEach(offer -> {
-			String problem = unlinkable.get(offer.language().jar());
+			String problem = unlinkable.get(Part.of(offer));
 			String why = problem != null ? "it can't be used: " + problem
 					: offer.parent() != null && !mods.contains(offer.parent()) ? "only with a mod that isn't loaded" : null;
 			if (why != null) missing.putIfAbsent(offer.language().name(), offer.language().source() + " brings it, but " + why);
@@ -339,9 +354,9 @@ public final class Discovery {
 
 	/** What there is to say about languages and libraries that several jars bring, beside these mods. */
 	public List<String> warnings(Collection<Candidate> loaded) {
-		Stream<String> unused = offered(loaded).filter(offer -> unlinkable.containsKey(offer.language().jar()))
+		Stream<String> unused = offered(loaded).filter(offer -> unlinkable.containsKey(Part.of(offer)))
 				.map(offer -> "The mod language " + offer.language().name() + " " + offer.language().version() + " from " + offer.language().source()
-						+ " can't be used: " + unlinkable.get(offer.language().jar()))
+						+ " can't be used: " + unlinkable.get(Part.of(offer)))
 				.sorted();
 		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
 		Stream<String> unmet = select(loaded).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
@@ -355,7 +370,7 @@ public final class Discovery {
 	}
 
 	private ModLanguages.Choice choice(Collection<Candidate> loaded) {
-		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(offer.language().jar())).toList(), platform.loaders().keySet());
+		return ModLanguages.choose(offered(loaded).filter(offer -> !unlinkable.containsKey(Part.of(offer))).toList(), platform.loaders().keySet());
 	}
 
 	private NestedJars.Selection<Library> select(Collection<Candidate> loaded) {

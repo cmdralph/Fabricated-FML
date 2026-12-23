@@ -20,25 +20,38 @@ import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 /**
  * A language loader makes its mods' containers with the platform's module layers, which Fabric Loader doesn't have. The
  * classes of its jar that call them are rewritten into a jar of their own, which goes before it on the class path.
+ *
+ * <p>A new one stays in memory until it is to be kept. Nothing is kept of a jar in the mods folder that runs out of time,
+ * or the next launch would get further with it.
+ *
+ * @param name  of its entry in the cache
+ * @param known the entry the cache has, or null
+ * @param draft what is to be stored there when it has none
  */
-public final class LanguageOverlay {
+record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCache.Draft draft) {
 	private static final String FILE = "overlay.jar";
 	/** Real ones rewrite a class or two. Past this a jar keeps its calls as they are. */
 	private static final int MAX_REWRITTEN = 16 << 20;
 
-	private LanguageOverlay() {
-	}
-
 	/**
 	 * @param jar   a language's jar, stored in the cache under its hash
 	 * @param build what tells one build of Fabricated-FML from another
-	 * @return the jar to put before it, or null when none of its classes calls what has to be redirected
 	 */
-	public static Path of(Path jar, Platform platform, TranslationCache cache, String build) throws IOException {
+	static LanguageOverlay of(Path jar, Platform platform, TranslationCache cache, String build) throws IOException {
 		String key = Hashing.sha256(String.join("\n", build, TranslationCache.nestedSha(jar), new TreeMap<>(platform.redirects()).toString()));
 		String name = TranslationCache.entryName("language", key);
-		TranslationCache.Entry entry = cache.lookup(name).orElse(null);
-		if (entry == null) entry = cache.store(name, rewritten(jar, platform), Map.of());
+		TranslationCache.Entry known = cache.lookup(name).orElse(null);
+		return new LanguageOverlay(name, known, known == null ? TranslationCache.draft(rewritten(jar, platform), Map.of()) : null);
+	}
+
+	/** How many bytes it holds in memory until it is kept. */
+	long size() {
+		return draft == null ? 0 : draft.files().values().stream().mapToLong(file -> file.length).sum();
+	}
+
+	/** @return the jar to put before the language's, or null when none of its classes calls what has to be redirected */
+	Path keep(TranslationCache cache) {
+		TranslationCache.Entry entry = known != null ? known : cache.store(name, draft);
 		return entry.has(FILE) ? entry.file(FILE) : null;
 	}
 

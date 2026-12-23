@@ -98,7 +98,8 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 - `SafeArchive` and `Discovery` limit what a jar and all it bundles may unpack to, list and describe. `ClassLimits` refuses a class
   file whose names or lengths no real one has, before it is parsed. Telling mod languages apart reads classes for their names,
   and no more than 16 MB of them and 64 languages for one jar in `mods/`.
-- Looking into a jar and checking its mod languages run behind the same `Fence` as the checks of mods.
+- Looking into a jar and checking its mod languages run behind the same `Fence` as the checks of mods. All the language
+  jars that one jar in `mods/` brings share its limit, and nothing is kept of one that ran out.
 - `Fence` runs all work on a jar in the mods folder within 15 seconds of processor time and 64 MB of results, which the members of its
   classes count into. The slowest real mod takes about one second, three on a busy computer, and the largest gives 13 MB. When memory
   runs out, the checks that are left run again one by one, and the jar that fills it alone is refused.

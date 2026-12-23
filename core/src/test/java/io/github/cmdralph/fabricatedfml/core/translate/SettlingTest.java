@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -24,6 +27,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
@@ -298,6 +302,41 @@ class SettlingTest {
 		assertEquals(Map.of("kotlin", "large.jar brings it, but it can't be used: checking it takes too much memory"),
 				discovery.missing(discovery.mods().stream().map(ModJar::candidate).toList()));
 		assertEquals(List.of(), discovery.languages(List.of()));
+	}
+
+	/** However many languages a jar in the mods folder brings, it has one time limit, and one that ran out leaves nothing behind. */
+	@Test
+	void theLanguagesOfAJarShareItsTimeLimit() throws Exception {
+		discovery = new Discovery(TestPlatform.PLATFORM, cache, new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20));
+		TestJars slow = container();
+		List<String> entries = new ArrayList<>();
+		for (int i = 0; i < 4; i++) {
+			entries.add("{\"identifier\": {\"group\": \"lib\", \"artifact\": \"l" + i + "\"}, \"version\": {\"range\": \"[1,)\", "
+					+ "\"artifactVersion\": \"1\"}, \"path\": \"l" + i + ".jar\"}");
+			slow.bytes("l" + i + ".jar", language().text("is/" + i, "").toBytes());
+		}
+		add("slow", slow.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
+		add("quick", language("1"));
+		try (JarPool pool = new JarPool()) {
+			discovery.checkLanguages(jars -> {
+				work(Duration.ofMillis(400));
+				return new World(fixture.game::get, languageApi()::get, new OpenJars(jars, pool), fixture.tweaks, Map.of(), fixture::fabricHas,
+						fixture.packages::contains);
+			}, false, "build 1");
+		}
+		assertEquals(List.of("1"), discovery.languages(List.of()).stream().map(Discovery.Language::version).toList());
+		assertEquals(IntStream.range(0, 4).mapToObj(i -> "The mod language kotlin 2 from slow.jar > l" + i
+				+ ".jar can't be used: checking it takes too long").toList(), discovery.warnings(List.of()));
+		try (Stream<Path> kept = Files.list(folder.resolve("game/.fabricated-fml/cache/v1/entries"))) {
+			assertEquals(1, kept.filter(entry -> entry.getFileName().toString().startsWith("language-")).count(), "the quick one's alone");
+		}
+	}
+
+	/** Takes this much processor time, or until the {@link Fence} stops it. */
+	private static void work(Duration time) {
+		ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+		long end = threads.getCurrentThreadCpuTime() + time.toNanos();
+		while (threads.getCurrentThreadCpuTime() < end) Fence.check();
 	}
 
 	/** A dedicated server doesn't have the game's classes for the client, and runs none of the code for them. */
