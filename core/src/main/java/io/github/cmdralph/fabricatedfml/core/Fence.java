@@ -73,6 +73,11 @@ public final class Fence {
 		if (refused.containsKey(jar) && forgiven.add(jar)) refused.remove(jar);
 	}
 
+	/** Those that did well once they were forgiven may run out again beside others, and be forgiven again. */
+	public void forget() {
+		forgiven.retainAll(refused.keySet());
+	}
+
 	/** Why a jar gets no result, whatever its other parts gave; null when it may have one. */
 	public String refusal(Object jar) {
 		return refused.get(jar);

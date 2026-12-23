@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -53,6 +54,8 @@ class SettlingFoldersTest {
 	private TranslationCache cache;
 	private Settling.Outcome outcome;
 	private int looks;
+	/** The files at the present look. */
+	private List<String> there = List.of();
 	private IntConsumer beforeLook = look -> { };
 	private Consumer<String> beforeRead = type -> { };
 	private Fence.Limits limits = Fence.Limits.DEFAULT;
@@ -86,6 +89,7 @@ class SettlingFoldersTest {
 		try (JarPool pool = new JarPool()) {
 			outcome = new Settling(discovery, TestPlatform.PLATFORM, environment, Map.of(), List.of()).settle(List.of(), (mods, checked, libraries, ids) -> {
 				assertTrue(++looks < 1000, "it never ends");
+				there = mods.stream().map(mod -> mod.candidate().source()).toList();
 				beforeLook.accept(looks);
 				OpenJars open = new OpenJars(Stream.concat(mods.stream().map(ModJar::path), libraries.stream().map(Discovery.Library::path)).toList(), pool);
 				ClassBytesSource game = type -> {
@@ -362,7 +366,7 @@ class SettlingFoldersTest {
 
 	/** Its main mod is tried again beside each that comes back, and the bundled one is there meanwhile. */
 	@Test
-	void aJarThatRunsOutForGoodIsNoFaultOfWhatIsTriedNext() throws Exception {
+	void aModThatRunsOutIsNoFaultOfWhatIsTriedNext() throws Exception {
 		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
 		beforeRead = type -> {
 			while (type.equals("game/Slow") && looks > 1) Fence.check();
@@ -374,8 +378,75 @@ class SettlingFoldersTest {
 				.bytes("quick.jar", mod("quick", "1", "").toBytes()));
 		add("yak.jar", using("yak", "zoo/Api", "hello()V", "yak/Api"));
 		add("zoo.jar", using("zoo", "game/Level", "open", "zoo/Api"));
-		assertEquals(List.of("yak.jar", "zoo.jar"), settle());
+		assertEquals(List.of("slow.jar > quick.jar", "yak.jar", "zoo.jar"), settle());
 		assertEquals(Fence.TOO_LONG, reason("slow.jar"));
+		assertEquals(List.of("slow.jar > quick.jar", "yak.jar", "zoo.jar"), nextLaunch());
+	}
+
+	/** It was slow only beside the broken one, and is not to blame for what ends the first settling. */
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void aModThatWorkedAtTheSecondTryIsNotLostWithAnother(boolean isSlow) throws Exception {
+		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
+		beforeRead = type -> {
+			while (type.equals("game/First") && there.contains("aaa.jar") || type.equals("game/Last") && isSlow) Fence.check();
+		};
+		beforeLook = look -> {
+			if (!isSlow && !there.contains("aaa.jar") && there.contains("good.jar") && there.contains("zzz.jar")) replace("zzz.jar");
+		};
+		// What it opens changes for the others too, so nothing known of them from beside it holds without it.
+		add("aaa.jar", broken(mod("aaa", "1", ""), "aaa").text("META-INF/accesstransformer.cfg", "public game.Level secret\n"));
+		add("good.jar", TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/First", "open"))));
+		add("zzz.jar", TranslationFixture.mod("zzz", "", TranslationFixture.type("zzz/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Last", "open"))));
+		assertEquals(List.of("good.jar"), settle(), () -> reason("good.jar"));
+		assertTrue(reason("aaa.jar").contains("gone/Type"), reason("aaa.jar"));
+		assertTrue(reason("zzz.jar").contains(isSlow ? Fence.TOO_LONG : "changed while"), reason("zzz.jar"));
+	}
+
+	/** The second broken one is only looked at once the jar it can't be used with is gone, and makes the same mod slow. */
+	@Test
+	void aModIsForgivenAnewWhenAllBeginsAgain() throws Exception {
+		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
+		beforeRead = type -> {
+			while (type.equals("game/First") && (there.contains("aaa.jar") || there.contains("bbb.jar"))) Fence.check();
+		};
+		beforeLook = look -> {
+			if (!there.contains("aaa.jar") && there.contains("good.jar") && there.contains("zzz.jar")) replace("zzz.jar");
+		};
+		add("aaa.jar", broken(mod("aaa", "1", ""), "aaa").text("META-INF/accesstransformer.cfg", "public game.Level secret\n"));
+		add("bbb.jar", broken(mod("bbb", "1", cantBeUsedWith("bbb", "zzz")), "bbb").text("META-INF/accesstransformer.cfg", "public game.Level secret\n"));
+		add("good.jar", TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/First", "open"))));
+		add("zzz.jar", mod("zzz", "1", ""));
+		assertEquals(List.of("good.jar"), settle(), () -> reason("good.jar"));
+	}
+
+	/** The broken one rules out another mod, so all are tried together once more after good.jar has worked beside that one. */
+	@Test
+	void aModThatWorkedIsNotLostBesideABrokenOneThatIsTriedAgain() throws Exception {
+		limits = new Fence.Limits(Duration.ofSeconds(1), Duration.ofSeconds(60), 64 << 20);
+		beforeRead = type -> {
+			while (type.equals("game/First") && there.contains("aaa.jar")) Fence.check();
+		};
+		add("aaa.jar", broken(mod("aaa", "1", ""), "aaa").text("META-INF/accesstransformer.cfg", "public game.Level secret\n"));
+		add("bbb.jar", mod("bbb", "1", cantBeUsedWith("bbb", "aaa")));
+		add("good.jar", TranslationFixture.mod("good", "", TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/First", "open"))));
+		assertEquals(List.of("bbb.jar", "good.jar"), settle(), () -> reason("good.jar"));
+	}
+
+	/** Each would run out again beside every other that comes back. */
+	@Test
+	void manyThatRunOutCostFewLooks() throws Exception {
+		limits = new Fence.Limits(Duration.ofMillis(300), Duration.ofSeconds(60), 64 << 20);
+		beforeRead = type -> {
+			while (type.startsWith("slow/")) Fence.check();
+		};
+		for (int i = 0; i < 10; i++) {
+			String id = "slow" + i;
+			add(id + ".jar", TranslationFixture.mod(id, "", TranslationFixture.type(id + "/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "slow/" + id, "open"))));
+		}
+		add("good.jar", mod("good", "1", ""));
+		assertEquals(List.of("good.jar"), settle());
+		assertTrue(looks < 10, looks + " looks");
 	}
 
 	/** A mod that needs its own copy of {@code api} and this member, and adds to the game. */
@@ -405,9 +476,52 @@ class SettlingFoldersTest {
 		for (int launch = 3; launch < 5; launch++) assertEquals(List.of("core.jar", "user.jar", "zoo.jar"), nextLaunch(), "launch " + launch);
 	}
 
-	/** It is the same as before when all is done, but was not when it was read. */
+	/** The bundled mod's own file is still there, but belongs to a jar that isn't. */
 	@Test
-	void aJarWrittenAnewWhileItIsCheckedLeavesNoTrace() throws Exception {
+	void aJarThatIsReplacedTakesAllItHoldsWithIt() throws Exception {
+		add("evil.jar", broken(mod("evil", "1", ""), "evil"));
+		add("host.jar", mod("host", "1", "").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("quick", "1", "quick.jar"))
+				.bytes("quick.jar", mod("quick", "1", cantBeUsedWith("quick", "evil")).toBytes()));
+		beforeLook = look -> {
+			if (look == 1) replace("host.jar");
+		};
+		assertEquals(List.of(), settle());
+		assertTrue(reason("host.jar > quick.jar").contains("changed while"), reason("host.jar > quick.jar"));
+	}
+
+	/** A hard link, as a backup program makes them, changes what the file system says of a file, and no byte of it. */
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 100 })
+	void modsAreLookedAtAgainWhenAJarIsOnlyTouched(int times) throws Exception {
+		add("good.jar", mod("good", "1", ""));
+		add("other.jar", TranslationFixture.mod("other", "", TranslationFixture.type("other/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Last", "open"))));
+		List<Path> links = new ArrayList<>();
+		String before = TranslationCache.stamp(Files.write(temp.resolve("probe"), new byte[1]));
+		Files.createLink(temp.resolve("probe2"), temp.resolve("probe"));
+		assumeFalse(before.equals(TranslationCache.stamp(temp.resolve("probe"))), "the file system doesn't tell");
+		beforeRead = type -> {
+			if (!type.equals("game/Last") || links.size() == times) return;
+			links.add(temp.resolve("link" + links.size()));
+			try {
+				Files.createLink(links.get(links.size() - 1), temp.resolve("good.jar"));
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		};
+		List<String> loaded = settle();
+		if (times == 1) {
+			assertEquals(List.of("good.jar", "other.jar"), loaded);
+		} else {
+			assertEquals(List.of("other.jar"), loaded);
+			assertTrue(reason("good.jar").contains("changed while"), reason("good.jar"));
+			assertTrue(looks < 10, looks + " looks");
+		}
+	}
+
+	/** It is the same as before when all is done, but was not when it was read. */
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 100 })
+	void aJarWrittenAnewWhileItIsCheckedLeavesNoTrace(int times) throws Exception {
 		add("good.jar", TranslationFixture.mod("good", "[[mixins]]\nconfig = \"good.json\"", TranslationFixture.mixinAdding("good/mixin/LevelMixin", "game/Level", "good"),
 				TranslationFixture.type("good/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "game/Last", "open")))
 				.text("META-INF/accesstransformer.cfg", "public game.First open\n").text("good.json", "{\"package\": \"good.mixin\", \"mixins\": [\"LevelMixin\"]}"));
@@ -419,11 +533,13 @@ class SettlingFoldersTest {
 		Arrays.fill(damaged, name + "good.json".length(), text.indexOf("PK", name), (byte) 0x55);
 		List<String> reads = new ArrayList<>();
 		beforeRead = type -> {
-			if (type.equals("game/First") && !reads.contains(type)) write("good.jar", damaged);
-			if (type.equals("game/Last")) write("good.jar", before);
+			if (Collections.frequency(reads, type) < times) {
+				if (type.equals("game/First")) write("good.jar", damaged);
+				if (type.equals("game/Last")) write("good.jar", before);
+			}
 			reads.add(type);
 		};
-		assertEquals(List.of(), settle());
+		assertEquals(times == 1 ? List.of("good.jar") : List.of(), settle(), () -> reason("good.jar"));
 		assertTrue(reads.indexOf("game/First") < reads.indexOf("game/Last"), reads.toString());
 		beforeRead = type -> { };
 		assertEquals(List.of("good.jar"), nextLaunch(), () -> reason("good.jar"));

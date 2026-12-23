@@ -53,6 +53,10 @@ public final class Settling {
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
 	/** What was found wrong with the others, but for what the rules about their descriptions say. */
 	private final Map<Candidate, String> faults = new LinkedHashMap<>();
+	/** Those of them that took too much, which may have been due to others. */
+	private final Set<Candidate> exhausted = new HashSet<>();
+	/** Found at fault before all had to begin again: what is there without them is found first. */
+	private final Set<Candidate> suspects = new HashSet<>();
 	/** Of all jars, so that what is better stays so whichever of them are looked at: each step leads to something better. */
 	private final Releases releases;
 	private Translation translation;
@@ -107,6 +111,9 @@ public final class Settling {
 				return settle();
 			} catch (Changed changed) {
 				leaveOut(changed.lost);
+				// Those that ran out go together again: one after the other each would take all the time it may.
+				suspects.addAll(faults.keySet());
+				suspects.removeAll(exhausted);
 				faults.clear();
 			}
 		}
@@ -125,7 +132,8 @@ public final class Settling {
 	}
 
 	private Outcome settle() throws IOException, JsonException, ReflectiveOperationException {
-		Outcome best = withOthers(attempt(null, mods.keySet(), true, faults).orElseThrow());
+		List<Candidate> first = mods.keySet().stream().filter(candidate -> !suspects.contains(candidate)).toList();
+		Outcome best = withOthers(attempt(null, first, true, faults).orElseThrow());
 		// What was dropped on the way may have decided who had to go for whom.
 		List<Candidate> innocent = mods.keySet().stream().filter(candidate -> !faults.containsKey(candidate)).toList();
 		List<Candidate> expected = resolve(new LinkedHashSet<>(innocent), Set.of(), new HashMap<>()).loaded();
@@ -275,6 +283,8 @@ public final class Settling {
 			List<Translated> lost = result.stream().filter(Translated::lost).toList();
 			if (!lost.isEmpty()) throw new Changed(lost);
 			for (Translated one : result) {
+				if (one.ranOut()) exhausted.add(one.mod().candidate());
+				else exhausted.remove(one.mod().candidate());
 				if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), reason(one));
 			}
 		}
