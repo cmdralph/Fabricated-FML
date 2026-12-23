@@ -20,11 +20,11 @@ import net.neoforged.neoforge.client.model.DelegateBlockStateModel;
 import net.neoforged.neoforge.client.model.block.CustomUnbakedBlockStateModel;
 
 /** A kind of block model of the mod's own, which a block state names as one model and in a list with one of the game's. */
-public final class ModelCheck {
+public final class ModelKindCheck {
 	private static final int DRAWS = 64;
 	private static int marked;
 
-	private ModelCheck() {
+	private ModelKindCheck() {
 	}
 
 	static void register(IEventBus modBus) {

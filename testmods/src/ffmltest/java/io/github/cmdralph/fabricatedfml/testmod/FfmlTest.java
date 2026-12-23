@@ -62,7 +62,7 @@ public final class FfmlTest {
 			TagUpdateCheck.register();
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
-			ModelCheck.register(modBus);
+			ModelKindCheck.register(modBus);
 			SectionCheck.register();
 			TransitionCheck.register(modBus);
 			HudEvents.register(modBus);

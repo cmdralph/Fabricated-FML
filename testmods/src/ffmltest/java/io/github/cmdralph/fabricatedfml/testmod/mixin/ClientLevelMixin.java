@@ -7,7 +7,7 @@ import io.github.cmdralph.fabricatedfml.testmod.CommandCheck;
 import io.github.cmdralph.fabricatedfml.testmod.HudCheck;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import io.github.cmdralph.fabricatedfml.testmod.KeyCheck;
-import io.github.cmdralph.fabricatedfml.testmod.ModelCheck;
+import io.github.cmdralph.fabricatedfml.testmod.ModelKindCheck;
 import io.github.cmdralph.fabricatedfml.testmod.PayloadCheckClient;
 import io.github.cmdralph.fabricatedfml.testmod.SectionCheck;
 import io.github.cmdralph.fabricatedfml.testmod.SpriteCheck;
@@ -58,7 +58,7 @@ abstract class ClientLevelMixin {
 			TagUpdateCheck.check(level);
 			SpriteCheck.pixel(level);
 			StandaloneCheck.check(level);
-			ModelCheck.check(level);
+			ModelKindCheck.check(level);
 			TintCheck.check(level);
 		}
 		JoinCheck.clientTick();
