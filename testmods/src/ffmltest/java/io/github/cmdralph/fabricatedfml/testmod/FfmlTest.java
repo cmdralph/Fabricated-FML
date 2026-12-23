@@ -1,5 +1,10 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -11,6 +16,9 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NewRegistryEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.registries.RegistryBuilder;
 
 /**
  * A small NeoForge mod that proves what it does in the log: one line "[ffmltest] PASS check SIDE" for each thing that
@@ -26,10 +34,17 @@ public final class FfmlTest {
 	public static final DeferredBlock<ProbeBlock> PROBE = BLOCKS.registerBlock("probe", ProbeBlock::new);
 	public static final DeferredItem<BlockItem> PROBE_ITEM = ITEMS.registerSimpleBlockItem(PROBE);
 	public static final DeferredItem<Item> TOKEN = ITEMS.registerSimpleItem("token");
+	/** A registry without its default entry, which the game must not mind in a mod's. */
+	private static final ResourceKey<Registry<String>> WORDS = ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(ID, "words"));
+	/** The registries in the order mods were asked to fill them. */
+	static final List<ResourceKey<? extends Registry<?>>> FILLED = new ArrayList<>();
 
 	public FfmlTest(IEventBus modBus) {
 		BLOCKS.register(modBus);
 		ITEMS.register(modBus);
+		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));
+		modBus.addListener(RegisterEvent.class, event -> event.register(WORDS, Identifier.fromNamespaceAndPath(ID, "word"), () -> "word"));
+		modBus.addListener(RegisterEvent.class, event -> FILLED.add(event.getRegistryKey()));
 		modBus.addListener(BuildCreativeModeTabContentsEvent.class, FfmlTest::fillTab);
 		NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, JoinCheck::joined);
 	}

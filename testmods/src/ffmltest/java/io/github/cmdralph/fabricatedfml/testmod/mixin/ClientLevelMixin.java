@@ -27,7 +27,7 @@ abstract class ClientLevelMixin {
 	private void ffmltest$tick(BooleanSupplier haveTime, CallbackInfo info) {
 		ClientLevel level = (ClientLevel) (Object) this;
 		if (ffmltest$ticks == 0) {
-			Checks.report("mixin", level, minecraft.level == level ? null
+			Checks.mixin(level, minecraft.level == level ? null
 					: "the shadowed client is not in the level that ticks");
 			Checks.registry(level);
 			Checks.access(level);

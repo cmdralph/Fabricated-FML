@@ -34,6 +34,7 @@ import org.slf4j.Logger;
 public final class FMLLoader implements AutoCloseable {
 	private static final Logger LOGGER = LogUtils.getLogger();
 	private static FMLLoader current;
+	private static boolean prepared;
 
 	public BackgroundScanHandler backgroundScanHandler;
 	private final LaunchState state = LaunchState.get();
@@ -48,10 +49,17 @@ public final class FMLLoader implements AutoCloseable {
 	private FMLLoader() {
 	}
 
+	/** What the first mixin plugin may ask FML's classes for without asking the loader: the folders and FML's settings. */
+	public static synchronized void prepare() {
+		if (prepared) return;
+		prepared = true;
+		FMLPaths.loadAbsolutePaths(LaunchState.get().gameDir());
+		FMLConfig.load();
+	}
+
 	private void start() {
 		LOGGER.info("FancyModLoader {} on Fabric, NeoForge {}", FMLVersion.getVersion(), versionInfo.neoForgeVersion());
-		FMLPaths.loadAbsolutePaths(state.gameDir());
-		FMLConfig.load();
+		prepare();
 		List<ModFile> files = new ArrayList<>();
 		files.add((ModFile) MinecraftFile.create(state.minecraft()));
 		files.add(read(state.runtime()));

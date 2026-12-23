@@ -10,16 +10,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
- * The game reports empty registries as errors. On NeoForge it looks before the mods add theirs, on Fabric after, and one
- * that nothing uses is no error.
+ * The game stops when a registry lacks its default, and logs an error when one is empty. On NeoForge it looks before the
+ * mods add theirs, on Fabric after.
  */
 @Mixin(BuiltInRegistries.class)
 abstract class BuiltInRegistriesMixin {
 	@ModifyArg(method = "validate", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/Registry;forEach(Ljava/util/function/Consumer;)V"))
-	private static Consumer<Registry<?>> ffml$allowEmpty(Consumer<Registry<?>> check) {
+	private static Consumer<Registry<?>> ffml$onlyTheGames(Consumer<Registry<?>> check) {
 		return registry -> {
-			boolean games = registry.key().identifier().getNamespace().equals(Identifier.DEFAULT_NAMESPACE);
-			if (games || !registry.keySet().isEmpty()) check.accept(registry);
+			if (registry.key().identifier().getNamespace().equals(Identifier.DEFAULT_NAMESPACE)) check.accept(registry);
 		};
 	}
 }

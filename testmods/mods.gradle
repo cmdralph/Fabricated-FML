@@ -1,9 +1,9 @@
-// The test mods of one Minecraft version: ffmltest, one that needs a Fabric mod, and three broken ones that the translator
-// has to disable.
+// The test mods of one Minecraft version: ffmltest, one that needs a Fabric mod, three broken ones that the translator
+// has to disable, and ffmlprobe, which ci/corpus_run.py puts beside real mods to see what they add.
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/src"
-def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep']
+def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep', probe: 'ffmlprobe']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
@@ -24,7 +24,8 @@ neoForge {
 		version = pin.platform_version
 		disableRecompilation = true
 	}
-	accessTransformers.from("${shared}/ffmltest/resources/META-INF/accesstransformer.cfg")
+	accessTransformers.from("${shared}/ffmltest/resources/META-INF/accesstransformer.cfg",
+			"${shared}/ffmlprobe/resources/META-INF/accesstransformer.cfg")
 	validateAccessTransformers = true
 }
 

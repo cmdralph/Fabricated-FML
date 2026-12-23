@@ -1,4 +1,5 @@
 # What has to be seen of each corpus mod's own work, read by ci/corpus_run.py. The run fails when one isn't.
+# With --probe, a mod that adds content is checked by comparing it with real NeoForge; one that adds none needs a line here.
 #
 # id: <mod>-<what>. mod: its slug on Modrinth. versions: as in ci/runs.tsv. side: server or client.
 # commands: what the server is told once it is up, separated by " ; "; "wait <pattern>" waits for a line. The commands of
