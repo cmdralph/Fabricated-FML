@@ -7,7 +7,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
-import net.minecraft.client.gui.components.spectator.SpectatorGui;
 import net.minecraft.client.gui.contextualbar.ContextualBar;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -122,14 +121,6 @@ abstract class HudMixin {
 	private void ffml$afterCamera(GuiGraphicsExtractor graphics, Operation<Void> original) {
 		if (ffml$layers.begin(VanillaHudLayers.AFTER_CAMERA_DECORATIONS)) {
 			original.call(graphics);
-			ffml$layers.end();
-		}
-	}
-
-	@WrapOperation(method = STATUS, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/spectator/SpectatorGui;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
-	private void ffml$spectatorHotbar(SpectatorGui spectator, GuiGraphicsExtractor graphics, Operation<Void> original) {
-		if (ffml$layers.begin(VanillaHudLayers.HOTBAR)) {
-			original.call(spectator, graphics);
 			ffml$layers.end();
 		}
 	}

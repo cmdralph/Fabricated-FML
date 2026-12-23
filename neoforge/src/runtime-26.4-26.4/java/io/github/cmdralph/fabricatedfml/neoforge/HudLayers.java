@@ -1,8 +1,10 @@
 package io.github.cmdralph.fabricatedfml.neoforge;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.RenderHudEvent;
@@ -22,9 +24,13 @@ public final class HudLayers {
 	/** Where both stacks of status bars start above the bottom of the screen. */
 	public static final int BARS = 39;
 
+	private static HudLayers shown;
+
 	private final List<HudLayerManager.NamedLayer> layers;
 	private final Map<Identifier, HudLayer> games = new HashMap<>();
 	private final Map<Identifier, Integer> places = new HashMap<>();
+	/** The layers of the game whose elements it has come to in this frame. */
+	private final Set<Identifier> begun = new HashSet<>();
 	private GuiGraphicsExtractor graphics;
 	private boolean started;
 	private boolean cancelled;
@@ -41,9 +47,16 @@ public final class HudLayers {
 		layers.forEach(layer -> games.put(layer.name(), layer.layer()));
 	}
 
+	/** Those of the HUD that is being drawn. */
+	public static HudLayers shown() {
+		return shown;
+	}
+
 	public void frame(GuiGraphicsExtractor graphics) {
+		shown = this;
 		this.graphics = graphics;
 		started = false;
+		begun.clear();
 		next = 0;
 		gameLeft = 0;
 		gameRight = 0;
@@ -68,6 +81,8 @@ public final class HudLayers {
 		if (place == null) {
 			return true;
 		}
+
+		begun.add(name);
 
 		if (name.equals(upTo)) {
 			next = Math.max(next, place + 1);
@@ -162,15 +177,19 @@ public final class HudLayers {
 		while (next < end) {
 			HudLayerManager.NamedLayer layer = layers.get(next++);
 
-			if (!games.containsKey(layer.name())) {
+			if (!begun.contains(layer.name())) {
 				draw(layer.name(), layer.layer());
 			}
 		}
 	}
 
+	/** A layer that is still the game's is one it has nothing to draw for in this frame, but mods are to hear of it. */
 	private void draw(Identifier name, HudLayer layer) {
 		if (!NeoForge.EVENT_BUS.post(new RenderHudLayerEvent.Pre(graphics, name, layer)).isCanceled()) {
-			layer.render(graphics);
+			if (layer != games.get(name)) {
+				layer.render(graphics);
+			}
+
 			NeoForge.EVENT_BUS.post(new RenderHudLayerEvent.Post(graphics, name, layer));
 		}
 	}

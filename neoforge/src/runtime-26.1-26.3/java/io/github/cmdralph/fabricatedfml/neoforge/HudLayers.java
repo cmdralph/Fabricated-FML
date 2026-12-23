@@ -1,8 +1,10 @@
 package io.github.cmdralph.fabricatedfml.neoforge;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
@@ -26,6 +28,8 @@ public final class HudLayers {
 	private final List<GuiLayerManager.NamedLayer> layers;
 	private final Map<Identifier, GuiLayer> games = new HashMap<>();
 	private final Map<Identifier, Integer> places = new HashMap<>();
+	/** The layers of the game whose elements it has come to in this frame. */
+	private final Set<Identifier> begun = new HashSet<>();
 	private GuiGraphicsExtractor graphics;
 	private DeltaTracker delta;
 	private boolean started;
@@ -47,6 +51,7 @@ public final class HudLayers {
 		this.graphics = graphics;
 		this.delta = delta;
 		started = false;
+		begun.clear();
 		next = 0;
 		gameLeft = 0;
 		gameRight = 0;
@@ -71,6 +76,8 @@ public final class HudLayers {
 		if (place == null) {
 			return true;
 		}
+
+		begun.add(name);
 
 		if (name.equals(upTo)) {
 			next = Math.max(next, place + 1);
@@ -165,15 +172,19 @@ public final class HudLayers {
 		while (next < end) {
 			GuiLayerManager.NamedLayer layer = layers.get(next++);
 
-			if (!games.containsKey(layer.name())) {
+			if (!begun.contains(layer.name())) {
 				draw(layer.name(), layer.layer());
 			}
 		}
 	}
 
+	/** A layer that is still the game's is one it has nothing to draw for in this frame, but mods are to hear of it. */
 	private void draw(Identifier name, GuiLayer layer) {
 		if (!NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Pre(graphics, delta, name, layer)).isCanceled()) {
-			layer.render(graphics, delta);
+			if (layer != games.get(name)) {
+				layer.render(graphics, delta);
+			}
+
 			NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Post(graphics, delta, name, layer));
 		}
 	}

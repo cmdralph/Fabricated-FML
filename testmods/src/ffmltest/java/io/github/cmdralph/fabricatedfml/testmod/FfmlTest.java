@@ -53,6 +53,7 @@ public final class FfmlTest {
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
 			SectionCheck.register();
+			HudEvents.register(modBus);
 		}
 		modBus.addListener(NewRegistryEvent.class, event -> event.create(new RegistryBuilder<>(WORDS).defaultKey(Identifier.fromNamespaceAndPath(ID, "none"))));
 		modBus.addListener(RegisterEvent.class, event -> event.register(WORDS, Identifier.fromNamespaceAndPath(ID, "word"), () -> "word"));
