@@ -25,7 +25,8 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
    links and mixins, also of the libraries a mod bundles, against everything that will run, with what every mod's
    mixins add, Fabric mods' included (`InstalledMods`). A mod that would certainly fail is left out, and what needs it; then
    step 3 again. Doubts only go into the report. An interface that a mixin gives another class, missing or not, is only ever
-   the fault of the mod with the mixin (`InterfaceChecks`), not of those whose classes are below.
+   the fault of the mod with the mixin (`InterfaceChecks`), not of those whose classes are below. A mixin that Mixin itself only
+   leaves out, for a superclass that doesn't fit or a wrong `@Implements`, adds nothing and turns nothing off.
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
    and mixins are its job from here. The report is written.
 6. Our `main` entrypoint runs NeoForge's own loading (`CommonModLoader`): construction, registries, registration, configs. The
@@ -66,7 +67,9 @@ libraries, the settings, the side, every mod's access transformers, the bundled 
 classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
 mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
 be read. A jar that is replaced or written over while the game starts is left out of that launch with all it holds, and the settling
-begins again without it. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
+begins again without it. One whose bytes are the same as before may only have got a link or other rights, so the mods are looked at
+anew, three times at most. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
+What takes time for a large one, writing and hashing its record, counts as work on the jar.
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 
 ## Damaged and crafted jars
@@ -84,8 +87,11 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 - No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
   jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
+- A jar that runs out of time or memory gets a second try, as what was there beside it may have been the reason. When it runs out
+  again it is out for the launch, and all begins anew without it and without those found broken so far, which are tried at the end.
 - Each step of the settling has to lead to something better, or it might never end. Maven's comparison of odd versions can go round in
-  a circle, so all versions of a mod are put in one order first (`Releases`).
+  a circle, so all versions of a mod are put in one order first (`Releases`): ordinary ones, among which it has none, before odd
+  ones, so that an odd version can't turn two others around.
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 
