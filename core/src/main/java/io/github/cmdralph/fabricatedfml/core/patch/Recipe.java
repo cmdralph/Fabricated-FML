@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.patch;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -211,22 +212,33 @@ public final class Recipe {
 		void variables(List<LocalVariableNode> variables) {
 			if (method.localVariables == null) return;
 			for (LocalVariableNode variable : method.localVariables) {
-				LabelNode start = null;
-				LabelNode end = null;
+				List<Integer> copied = new ArrayList<>();
 				boolean used = false;
 				int last = Math.min(positions.get(variable.end), code.size());
 				// A variable is first stored just before its range.
 				int first = positions.get(variable.start);
 				for (int i = first; i < last; i++) {
 					if (!before.containsKey(i)) continue;
-					if (start == null) start = before.get(i);
-					end = after.get(i);
+					copied.add(i);
 					used |= uses(code.get(i), variable.index);
 				}
 				used |= first == 0 || before.containsKey(first - 1) && uses(code.get(first - 1), variable.index);
-				if (start != null && used) {
-					variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, start, end, variable.index));
-				}
+				if (used) stretches(variable, copied, variables);
+			}
+		}
+
+		/**
+		 * A variable over the copies of the instructions it covers, in one stretch for as long as they follow one another as
+		 * in the game. A recipe may copy pieces in another order, and one stretch over all could then end before it starts.
+		 */
+		private void stretches(LocalVariableNode variable, List<Integer> copied, List<LocalVariableNode> variables) {
+			copied.sort(Comparator.comparingInt(i -> out.indexOf(before.get(i))));
+			int from = 0;
+			for (int next = 1; next <= copied.size(); next++) {
+				if (next < copied.size() && copied.get(next) > copied.get(next - 1)) continue;
+				variables.add(new LocalVariableNode(variable.name, variable.desc, variable.signature, before.get(copied.get(from)),
+						after.get(copied.get(next - 1)), variable.index));
+				from = next;
 			}
 		}
 
