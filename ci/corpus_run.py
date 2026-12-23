@@ -271,9 +271,7 @@ def run_side(minecraft, item, pinned, side, rows, options):
                                           PROBE_MOD if options.probe else ""])),
            "world": os.path.join("corpus", name + "-server") if side == "client" else "",
            "commands": " ; ".join(filter(None, first + [row["commands"] for row in rows]))}
-    directory = os.path.join(game.ROOT, "run", minecraft, run["run"])
-    # prepare looks for the world beside the run's folder.
-    run["world"] = os.path.basename(run["world"])
+    directory = smoke.run_folder(minecraft, run["run"])
     smoke.prepare(directory, minecraft, run, options)
     if options.probe and side == "server":
         # An empty server stops ticking after a minute, which a large mod's probe may take.

@@ -134,9 +134,18 @@ class CorpusRunTest(unittest.TestCase):
             rows = [dict(CHECK, commands="say a ; say b"), dict(CHECK, commands=""), dict(CHECK, commands="say c")]
             corpus_run.run_side("26.3", ITEM, [ITEM, LIBRARY, SMALL], "client", rows, options)
         self.assertEqual("say a ; say b ; say c", seen["commands"])
-        self.assertEqual("one-server", seen["world"])
+        self.assertEqual("corpus/one-server", seen["world"])
         folder = os.path.join(self.folder, "run", "26.3", "corpus", "one-client", "mods")
         self.assertEqual(sorted(e["file"] for e in (ITEM, LIBRARY, SMALL)), sorted(os.listdir(folder)))
+
+    def test_a_client_gets_the_world_its_server_made(self):
+        os.makedirs(os.path.join(self.folder, "run", "26.3", "corpus", "one-platform-server", "world"))
+        self.write("run/26.3/corpus/one-platform-server/world/level.dat", "made")
+        with mock.patch.object(corpus_run.game, "ROOT", self.folder), mock.patch.object(corpus_run, "needed", lambda *_: []), \
+                mock.patch.multiple(corpus_run.smoke, command=lambda *_: [], launch=lambda *_: None):
+            corpus_run.run_side("26.3", ITEM, [], "client", [], argparse.Namespace(on="platform", probe=False))
+        self.assertTrue(os.path.isfile(os.path.join(self.folder, "run", "26.3", "corpus", "one-platform-client", "saves", "world", "level.dat")))
+
 
 TOML = """modLoader="javafml"
 [[mods]]  # the first
