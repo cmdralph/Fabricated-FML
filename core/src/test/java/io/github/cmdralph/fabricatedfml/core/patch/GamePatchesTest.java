@@ -309,6 +309,27 @@ class GamePatchesTest {
 		assertNull(in(made, "game/Sky"));
 	}
 
+	/** The mods are checked before the game's classes are made, and have to be checked against what those will be. */
+	@Test
+	void theModsAreCheckedAgainstWhatTheGameGetsWhereAHookIsRefused() throws Exception {
+		Map<String, byte[]> game = relying();
+		game.put(LEVEL, MixinFixture.classes("package game; public class Level { public static int first() { return 1; } "
+				+ "public static int second() { return 5; } }").get(LEVEL));
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		FabricEffects effects = FabricEffects.of(cache, "fabric-mods", List.of(), game::get, ClassBytesSource.EMPTY, patches(), true, () -> { });
+		ClassBytesSource checked = patches().over(game::get, effects.gone());
+		assertEquals(1, run(checked.read(LEVEL), "first"), "it relies on second, which is refused");
+		assertEquals(40, run(checked.read(LEVEL), "hooked"));
+		assertEquals(1, run(checked.read("game/Sky"), "noon"));
+		assertEquals(20, run(checked.read("game/Sky"), "dusk"), "one of those it may rely on is there");
+		assertEquals(3, run(checked.read("game/Sky"), "night"));
+		assertEquals(4, run(checked.read("game/Sun"), "rise"));
+		assertEquals(List.of(), effects.clashes(), "no Fabric mod has any part in it");
+		assertEquals(effects, FabricEffects.of(cache, "fabric-mods", List.of(), name -> {
+			throw new AssertionError("read " + name);
+		}, ClassBytesSource.EMPTY, patches(), true, () -> { }));
+	}
+
 	@Test
 	void whatCouldNotBePutInIsSaidAlsoFromTheCache() throws IOException, JsonException {
 		TranslationCache cache = new TranslationCache(folder, true, true);

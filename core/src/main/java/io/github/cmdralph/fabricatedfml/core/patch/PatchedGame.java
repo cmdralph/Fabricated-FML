@@ -133,16 +133,13 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 	 */
 	private static Map<String, Made> settled(GamePatches patches, ClassBytesSource game, Map<String, Set<String>> wanted,
 			Map<String, Set<String>> kept, Map<String, String> why) throws IOException {
-		Set<String> gone = new TreeSet<>();
-		kept.forEach((type, some) -> some.forEach(method -> gone.add(type + "#" + method)));
+		Set<String> gone = hooks(kept);
 		Map<String, Made> made = new TreeMap<>();
 		Set<String> again = patches.classes(wanted.keySet());
 		while (!again.isEmpty()) {
 			for (Made one : patched(patches, game, again, wanted)) {
 				made.put(one.type(), one);
-				// A class that got nothing has none of its hooks.
-				Set<String> without = one.after().failure() == null ? one.after().refused().keySet() : wanted.getOrDefault(one.type(), Set.of());
-				without.forEach(method -> gone.add(one.type() + "#" + method));
+				without(one, wanted).forEach(method -> gone.add(one.type() + "#" + method));
 			}
 			again = new TreeSet<>();
 			for (Map.Entry<String, String> one : HookNeeds.lost(gone, patches).entrySet()) {
@@ -157,6 +154,38 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 			one.after().refused().forEach((method, refused) -> why.put(one.type() + "#" + method, refused));
 		}
 		return made;
+	}
+
+	/** The hooks of a class that patching didn't put in: those it refused, or all of a class that got nothing. */
+	private static Set<String> without(Made one, Map<String, Set<String>> wanted) {
+		return one.after().failure() == null ? one.after().refused().keySet() : wanted.getOrDefault(one.type(), Set.of());
+	}
+
+	/** The methods of each class as {@code class#name(args)ret}. */
+	private static Set<String> hooks(Map<String, Set<String>> methods) {
+		Set<String> hooks = new TreeSet<>();
+		methods.forEach((type, some) -> some.forEach(method -> hooks.add(type + "#" + method)));
+		return hooks;
+	}
+
+	/**
+	 * The hooks that stay the game's because they rely on one that patching refuses, by class. {@link #of} finds them out as it
+	 * makes the classes; this is for what has to know before, and patches only what another relies on.
+	 *
+	 * @param kept the methods that stay the game's, by class
+	 */
+	static Map<String, Set<String>> lostToRefused(GamePatches patches, ClassBytesSource game, Map<String, Set<String>> kept) throws IOException {
+		Set<String> gone = hooks(kept);
+		Map<String, Set<String>> relied = new TreeMap<>();
+		for (String hook : HookNeeds.members(patches)) {
+			if (!gone.contains(hook)) relied.computeIfAbsent(type(hook), key -> new TreeSet<>()).add(method(hook));
+		}
+		for (Made one : patched(patches, game, relied.keySet(), relied)) {
+			without(one, relied).forEach(method -> gone.add(one.type() + "#" + method));
+		}
+		Map<String, Set<String>> lost = new TreeMap<>();
+		for (String hook : HookNeeds.lost(gone, patches).keySet()) lost.computeIfAbsent(type(hook), key -> new TreeSet<>()).add(method(hook));
+		return lost;
 	}
 
 	private static TranslationCache.Entry make(TranslationCache cache, String name, GamePatches patches, ClassBytesSource game,

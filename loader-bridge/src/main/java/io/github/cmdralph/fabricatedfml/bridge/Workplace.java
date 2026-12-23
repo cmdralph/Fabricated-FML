@@ -70,7 +70,7 @@ final class Workplace implements Closeable {
 			GamePatches all = new GamePatches(jar.entryNames(), jar::read, shapes);
 			effects = fabric.of(all, unpatched, platform.or(classPath).or(fabricMods));
 			patches = all.without(effects.brought()).covering(effects.hidden());
-			game = patches.over(unpatched, effects.kept()).memoised();
+			game = patches.over(unpatched, effects.gone()).memoised();
 			this.tweaks = ClassTweaks.read(jar.readText(GamePatches.TWEAKS));
 			this.tweaks.addAll(tweaks);
 			// What the platform itself adds is in the patched classes; these are only what mixins add, ours and Fabric mods'.
