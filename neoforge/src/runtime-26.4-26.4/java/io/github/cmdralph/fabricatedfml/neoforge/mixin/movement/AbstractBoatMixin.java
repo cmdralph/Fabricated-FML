@@ -11,14 +11,14 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A boat floats where NeoForge's boat says the fluid carries it, not only in water. The priority puts this inside Fabric
- * API's addition of its own fluids.
+ * A boat floats where NeoForge's boat says the fluid carries it, not only in water. The priority puts this around Fabric
+ * API's addition of its own fluids, for which every boat floats in water.
  */
-@Mixin(value = AbstractBoat.class, priority = 900)
+@Mixin(value = AbstractBoat.class, priority = 1100)
 abstract class AbstractBoatMixin {
 	@WrapOperation(method = {"checkInWater", "isUnderwater"}, at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z"))
 	private boolean ffml$carries(FluidState fluid, TagKey<Fluid> water, Operation<Boolean> original) {
-		return ((IAbstractBoatExtension) this).canBoatInFluid(fluid.typeHolder());
+		return ((IAbstractBoatExtension) this).canBoatInFluid(fluid.typeHolder()) || !fluid.is(water) && original.call(fluid, water);
 	}
 }
