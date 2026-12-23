@@ -1,0 +1,37 @@
+{
+	"entries": [
+		{
+			"enum": "net/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier",
+			"name": "FFMLTEST_STRIPES",
+			"constructor": "(Ljava/lang/String;Lnet/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier$ColorModifier;)V",
+			"parameters": {
+				"class": "io/github/cmdralph/fabricatedfml/testmod/TestEnums",
+				"field": "STRIPES"
+			}
+		},
+		{
+			"enum": "net/minecraft/world/entity/MobCategory",
+			"name": "FFMLTEST_CRITTER",
+			"constructor": "(Ljava/lang/String;@shortName@IZZI)V",
+			"parameters": {
+				"class": "io/github/cmdralph/fabricatedfml/testmod/TestEnums",
+				"method": "category"
+			}
+		},
+		{
+			"enum": "net/minecraft/world/entity/raid/Raid$RaiderType",
+			"name": "FFMLTEST_ILLUSIONER",
+			"constructor": "(Ljava/util/function/Supplier;[I)V",
+			"parameters": {
+				"class": "io/github/cmdralph/fabricatedfml/testmod/TestEnums",
+				"field": "RAIDER"
+			}
+		},
+		{
+			"enum": "net/minecraft/world/inventory/RecipeBookType",
+			"name": "FFMLTEST_SHELF",
+			"constructor": "()V",
+			"parameters": []
+		}
+	]
+}
