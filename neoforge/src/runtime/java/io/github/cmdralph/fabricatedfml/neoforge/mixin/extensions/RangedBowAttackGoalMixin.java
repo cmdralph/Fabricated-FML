@@ -1,30 +1,25 @@
 package io.github.cmdralph.fabricatedfml.neoforge.mixin.extensions;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.item.BowItem;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Monsters shoot with a mod's bow as with the game's. */
+/**
+ * NeoForge's goal keeps any {@code Mob}, in a field beside the game's, which its constructor for monsters leaves empty.
+ * Other mods' mixins read the game's.
+ */
 @Mixin(RangedBowAttackGoal.class)
 abstract class RangedBowAttackGoalMixin {
-	@Shadow @Final private Monster mob;
+	@Shadow @Final @Mutable private Monster mob;
 
-	@ModifyExpressionValue(method = "isHoldingBow", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/world/entity/monster/Monster;isHolding(Lnet/minecraft/world/item/Item;)Z"))
-	private boolean ffml$holdsAny(boolean holds) {
-		return holds || mob.isHolding(stack -> stack.getItem() instanceof BowItem);
-	}
-
-	@ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/ProjectileUtil;"
-			+ "getWeaponHoldingHand(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/Item;)Lnet/minecraft/world/InteractionHand;"))
-	private InteractionHand ffml$handOfAny(InteractionHand hand) {
-		return hand == InteractionHand.MAIN_HAND ? hand : ProjectileUtil.getWeaponHoldingHand(mob, item -> item instanceof BowItem);
+	@Inject(method = "<init>(Lnet/minecraft/world/entity/monster/Monster;DIF)V", at = @At("RETURN"))
+	private void ffml$keepMonster(Monster mob, double speedModifier, int attackIntervalMin, float attackRadius, CallbackInfo info) {
+		this.mob = mob;
 	}
 }

@@ -84,21 +84,6 @@ game net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#<init>()
 game net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#create(Lnet/minecraft/core/Holder;)Lnet/minecraft/world/entity/ai/attributes/AttributeInstance;
 game net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#build()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;
 
-# The goals' mob field is a Mob there, not a Monster.
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#<init>(Lnet/minecraft/world/entity/monster/Monster;DIF)V
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#canUse()Z
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#isHoldingBow()Z
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#canContinueToUse()Z
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#start()V
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#stop()V
-game net/minecraft/world/entity/ai/goal/RangedBowAttackGoal#tick()V
-game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#<init>(Lnet/minecraft/world/entity/monster/Monster;DF)V
-game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#isHoldingCrossbow()Z
-game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#canContinueToUse()Z
-game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#isValidTarget()Z
-game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#stop()V
-game net/minecraft/world/entity/ai/goal/RangedCrossbowAttackGoal#tick()V
-
 # NeoForge renames the record's two components: its version of this constructor and these accessors leaves the
 # game's fields empty. Our mixin fills NeoForge's fields beside them.
 game [26.1-26.3] net/minecraft/world/level/saveddata/SavedDataType#<init>(Lnet/minecraft/resources/Identifier;Ljava/util/function/Supplier;Lcom/mojang/serialization/Codec;Lnet/minecraft/util/datafix/DataFixTypes;)V

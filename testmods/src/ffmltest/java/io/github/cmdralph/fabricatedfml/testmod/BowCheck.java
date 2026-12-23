@@ -9,10 +9,11 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.ai.goal.RangedCrossbowAttackGoal;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.animal.golem.SnowGolem;
 import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
 import net.minecraft.world.item.BowItem;
@@ -24,12 +25,12 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jspecify.annotations.Nullable;
 
-/** Monsters that hold a mod's own bow or crossbow draw it, and the bow hears who wears it down. */
+/** Mobs, monsters or not, that hold a mod's own bow or crossbow draw it, and the bow hears who wears it down. */
 final class BowCheck {
 	private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(FfmlTest.ID);
 	private static final DeferredItem<Bow> BOW = ITEMS.registerItem("bow", Bow::new);
 	private static final DeferredItem<CrossbowItem> CROSSBOW = ITEMS.registerItem("crossbow", CrossbowItem::new);
-	/** Longer than a monster has to see its target before it draws. */
+	/** Longer than a mob has to see its target before it draws. */
 	private static final int TICKS = 40;
 
 	private BowCheck() {
@@ -40,13 +41,17 @@ final class BowCheck {
 	}
 
 	static void check(ServerLevel level, BlockPos pos) {
-		AbstractSkeleton skeleton = (AbstractSkeleton) monster(level, "skeleton", pos);
-		Pillager pillager = (Pillager) monster(level, "pillager", pos.above(3));
+		AbstractSkeleton skeleton = (AbstractSkeleton) mob(level, "skeleton", pos);
+		Pillager pillager = (Pillager) mob(level, "pillager", pos.above(3));
+		SnowGolem golem = (SnowGolem) mob(level, "snow_golem", pos);
 		skeleton.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BOW.get()));
 		pillager.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CROSSBOW.get()));
+		golem.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BOW.get()));
 		skeleton.setTarget(pillager);
+		golem.setTarget(pillager);
 		pillager.setTarget(skeleton);
 		String problem = draws(skeleton, new RangedBowAttackGoal<>(skeleton, 1, 20, 15));
+		if (problem == null) problem = draws(golem, new RangedBowAttackGoal<>(golem, 1, 20, 15));
 		Checks.report("bows", level, problem == null ? draws(pillager, new RangedCrossbowAttackGoal<>(pillager, 1, 8)) : problem);
 
 		skeleton.getMainHandItem().hurtAndBreak(1, skeleton, EquipmentSlot.MAINHAND);
@@ -55,21 +60,21 @@ final class BowCheck {
 		BOW.get().owner = null;
 	}
 
-	private static Monster monster(ServerLevel level, String name, BlockPos pos) {
-		Monster monster = (Monster) BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace(name)).create(level, EntitySpawnReason.COMMAND);
-		monster.setPos(Vec3.atBottomCenterOf(pos));
-		return monster;
+	private static Mob mob(ServerLevel level, String name, BlockPos pos) {
+		Mob mob = (Mob) BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace(name)).create(level, EntitySpawnReason.COMMAND);
+		mob.setPos(Vec3.atBottomCenterOf(pos));
+		return mob;
 	}
 
-	private static @Nullable String draws(Monster monster, Goal goal) {
-		if (!goal.canUse()) return monster.getMainHandItem() + " is no weapon to its holder";
+	private static @Nullable String draws(Mob mob, Goal goal) {
+		if (!goal.canUse()) return mob.getMainHandItem() + " is no weapon to its holder";
 		goal.start();
-		for (int i = 0; i < TICKS && !monster.isUsingItem(); i++) {
-			// What a monster sees is looked at anew each tick.
-			monster.getSensing().tick();
+		for (int i = 0; i < TICKS && !mob.isUsingItem(); i++) {
+			// What a mob sees is looked at anew each tick.
+			mob.getSensing().tick();
 			goal.tick();
 		}
-		return monster.isUsingItem() && monster.getUsedItemHand() == InteractionHand.MAIN_HAND ? null : monster.getMainHandItem() + " is never drawn";
+		return mob.isUsingItem() && mob.getUsedItemHand() == InteractionHand.MAIN_HAND ? null : mob.getMainHandItem() + " is never drawn";
 	}
 
 	private static final class Bow extends BowItem {
