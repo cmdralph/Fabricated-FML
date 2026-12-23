@@ -185,6 +185,13 @@ class TestModChecksTest(unittest.TestCase):
         self.assertEqual([], self.check("language", good))
         self.assertEqual(["language-used", "language-constructed", "language-item"], self.check("language"))
 
+    def test_the_real_platform_is_held_to_the_same_for_that_mod(self):
+        def good(files):
+            files["out"] = [line for line in files["out"] if "Fabric Loader" not in line]
+            files["out"] += ["[ffmlin_lang] PASS constructed", "[ffmlin_lang] PASS item", "[ffmlin_lang] DONE"]
+        self.assertEqual([], self.check("language-reference", good))
+        self.assertEqual(["language-constructed", "language-item"], self.check("language-reference"))
+
     def test_a_retranslation_fails(self):
         def translate(files):
             files["report"][0] = "Translated: 1"
