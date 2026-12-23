@@ -201,7 +201,8 @@ final class Launch {
 	}
 
 	private List<Translated> translate(Workplace place, List<ModJar> mods, List<ModJar> checked, List<Library> libraries, Set<String> ids) throws IOException {
-		OpenJars jars = open(place, mods.stream().map(ModJar::path), libraries);
+		List<Path> libraryJars = LanguageWiring.classPath(discovery.languages(mods.stream().map(ModJar::candidate).toList()), discovery::overlay, libraries);
+		OpenJars jars = place.open(ClassPath.jars(mods.stream().map(mod -> new ClassPath.Mod(null, mod.path(), List.of())).toList(), libraryJars));
 		World world = place.with(jars);
 		// What the libraries that no mod brings add to classes is there for the mods too.
 		World added = world.adding(check(libraries, jars, world).stream().map(LibraryCheck.Checked::additions).toList());
@@ -211,10 +212,6 @@ final class Launch {
 			else if (!translated.contains(one.mod().sha256())) reused.add(one.mod().sha256());
 		}
 		return result;
-	}
-
-	private static OpenJars open(Workplace place, Stream<Path> mods, List<Library> libraries) {
-		return place.open(Stream.concat(mods, libraries.stream().map(Library::path)).toList());
 	}
 
 	private List<LibraryCheck.Checked> check(List<Library> libraries, OpenJars jars, World world) throws IOException {
@@ -261,7 +258,21 @@ final class Launch {
 		if (outcome.mods().isEmpty()) return;
 		Set<String> triggers = new TreeSet<>(allHooks ? seams.triggers() : Set.of());
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
-		OpenJars opened = open(place, outcome.mods().stream().map(mod -> mod.mod().path()), outcome.libraries());
+		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
+				loader::definePackages);
+		List<ClassPath.Mod> mods = new ArrayList<>();
+		List<String> packs = new ArrayList<>();
+		for (Translated mod : outcome.mods()) {
+			List<String> texts;
+			try {
+				texts = FabricMetadata.write(mod.mod().file(), platform, mod.tweaker(), outcome.ids());
+			} catch (MetadataException e) {
+				throw new IllegalStateException("Metadata that was fine before isn't now", e);
+			}
+			mods.add(new ClassPath.Mod(mod.overlay(), mod.mod().path(), texts));
+			for (String text : texts) packs.add((String) Json.parseObject(text).get("id"));
+		}
+		OpenJars opened = place.open(ClassPath.jars(mods, languages.classPath()));
 		List<LibraryCheck.Checked> checked = check(outcome.libraries(), opened, place.with(opened));
 		for (LibraryCheck.Checked library : checked) {
 			triggers.addAll(library.triggers());
@@ -271,32 +282,14 @@ final class Launch {
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
 		configs.addAll(seams.configs(triggers));
 		metadata.put("mixins", configs);
+		packs.add(0, (String) metadata.get("id"));
 
-		List<Addition> additions = new ArrayList<>();
 		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
 		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
-		additions.add(new Addition(Json.write(metadata, true), library.jars()));
-		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
-				loader::definePackages);
-		if (!languages.classPath().isEmpty()) {
-			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
-					"name", "Libraries of " + platform.name() + " mods", "depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())),
-					"mixins", libraryMixins(outcome, checked, opened)), true), languages.classPath()));
-		}
-		List<String> packs = new ArrayList<>(List.of((String) metadata.get("id")));
-		for (Translated mod : outcome.mods()) {
-			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
-			List<String> texts;
-			try {
-				texts = FabricMetadata.write(mod.mod().file(), platform, mod.tweaker(), outcome.ids());
-			} catch (MetadataException e) {
-				throw new IllegalStateException("Metadata that was fine before isn't now", e);
-			}
-			for (String text : texts) {
-				additions.add(new Addition(text, jars));
-				packs.add((String) Json.parseObject(text).get("id"));
-			}
-		}
+		String libraries = languages.classPath().isEmpty() ? null : Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries",
+				"version", platform.version(), "name", "Libraries of " + platform.name() + " mods",
+				"depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())), "mixins", libraryMixins(outcome, checked, opened)), true);
+		List<Addition> additions = ClassPath.additions(new Addition(Json.write(metadata, true), library.jars()), mods, libraries, languages.classPath());
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
 				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), packs, languages.languages(), library.enumPlan()));
 		loader.add(additions);

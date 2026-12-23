@@ -134,6 +134,9 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   (`LanguageOverlay`, the `redirects` in `platform.json`). The redirects name methods of the JDK only, and apply to every
   language.
 - Its packages get the version in its manifest, which Knot leaves out.
+- The jars go on the class path in one order, which the checks read them in too (`ClassPath`): the runtime library, the mods
+  in load order, then the libraries, each language's after what redirects it. A class or file in several comes from the first,
+  so a mod sees its own before a library's.
 - The mixin configs that the manifest of a library names (`MixinConfigs`), a language's jar or not, are registered with
   Fabric Loader. Those of a library that a mod brings are checked with that mod.
 - A library that no mod brings (a language's jar, a jar in `mods/` that carries one, and what such a jar bundles) is looked
