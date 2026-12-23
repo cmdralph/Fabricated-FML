@@ -76,8 +76,12 @@ public final class LibraryCheck {
 				return List.of("Of " + library + " nothing is known: " + problem + ". Its mixins are left out, and what it needs of " + platform
 						+ " may be missing");
 			}
-			return new TreeMap<>(leftOut).entrySet().stream().map(one -> "The mixin config " + Lines.clean(one.getKey(), 100) + " of " + library
-					+ " is left out, as it can't be applied: " + Verdict.shorten(one.getValue())).toList();
+			if (leftOut.isEmpty()) return List.of();
+			Map<String, List<String>> sorted = new TreeMap<>(leftOut);
+			boolean one = sorted.size() == 1;
+			return List.of((one ? "The mixin config " : "The mixin configs ") + named(List.copyOf(sorted.keySet())) + " of " + library
+					+ (one ? " is left out, as it" : " are left out, as they") + " can't be applied: "
+					+ Verdict.shorten(sorted.values().stream().flatMap(List::stream).toList()));
 		}
 	}
 

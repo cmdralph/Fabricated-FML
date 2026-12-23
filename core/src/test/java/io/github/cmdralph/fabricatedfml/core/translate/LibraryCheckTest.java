@@ -173,6 +173,19 @@ class LibraryCheckTest {
 				+ "mixin bad.json, lib/bad/Gone: "), warnings.get(0));
 	}
 
+	/** A crafted library can list thousands, which would bury what else the report says. */
+	@Test
+	void aLibraryGetsOneWarningHoweverManyOfItsConfigsAreLeftOut() throws IOException {
+		TestJars jar = jar("a.json,b.json,c.json,d.json,e.json");
+		for (String name : List.of("a", "b", "c", "d", "e")) jar.text(name + ".json", config("lib." + name, "Gone"));
+		List<String> warnings = check(library(jar)).get(0).warnings("tools.jar", "Test Platform");
+		assertEquals(1, warnings.size(), warnings.toString());
+		assertTrue(warnings.get(0).startsWith("The mixin configs a.json, b.json, c.json and 2 others of the library tools.jar are left out, "
+				+ "as they can't be applied: mixin a.json, lib/a/Gone: "), warnings.get(0));
+		assertTrue(LibraryCheck.Registration.warning("tools.jar", List.of("a.json", "b.json", "c.json", "d.json"))
+				.startsWith("The mixin configs a.json, b.json, c.json and 1 other of the library tools.jar are left out, "));
+	}
+
 	/** The class path gives the first library's file to whoever asks for the name. */
 	@Test
 	void aNameIsRegisteredOnceAndForTheFirstLibraryThatHasIt() throws IOException {
