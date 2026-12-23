@@ -93,6 +93,8 @@ public final class HookseamsCommand {
 		mods.stream().filter(mod -> !mod.unsupported().isEmpty())
 				.forEach(mod -> page.append("not translated: ").append(mod.name()).append(": ").append(String.join("; ", mod.unsupported())).append('\n'));
 		scan.skippedJars.forEach(skipped -> page.append("not read: ").append(skipped.jar()).append(": ").append(skipped.reason()).append('\n'));
+		page.append("\nhooks that can load without one that reads what they write:\n");
+		result.unread().forEach(one -> page.append(one).append('\n'));
 		page.append("\nmethods in which nothing tells what a mod would do, with what they use:\n");
 		result.silent().forEach((method, uses) -> page.append(method.at()).append(' ').append(uses).append('\n'));
 		page.append("\nseams (methods, triggers):\n");

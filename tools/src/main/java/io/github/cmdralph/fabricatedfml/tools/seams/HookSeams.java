@@ -37,9 +37,10 @@ final class HookSeams {
 	 * @param totals counts for the build's log
 	 * @param needs  as {@link Needs#groups}
 	 * @param own    what each method of our own asks for
+	 * @param unread as {@link #unread}
 	 */
 	record Result(List<Seam> seams, Map<Listing.Method, Set<String>> silent, Map<String, Integer> totals, Map<String, List<List<String>>> needs,
-			Map<Listing.Method, Own> own) {
+			Map<Listing.Method, Own> own, List<String> unread) {
 	}
 
 	/**
@@ -133,7 +134,34 @@ final class HookSeams {
 			with.removeAll(always);
 			owns.put(part, new Own(with, told.get(part).triggers().keySet(), told.get(part).always()));
 		}
-		return new Result(seams, silent, totals(seams, always, always.size() - others, lone, owned), groups, owns);
+		List<String> unread = unread(needs.acting(), seams);
+		Map<String, Integer> totals = totals(seams, always, always.size() - others, lone, owned);
+		totals.put("unread", unread.size());
+		return new Result(seams, silent, totals, groups, owns, unread);
+	}
+
+	/**
+	 * Each hook that can load without one that reads what it puts into state, as {@code writer without reader}: none, as
+	 * long as each seam that lists the one also lists the other, or the other is always there.
+	 *
+	 * @param readers by hook, those that read what it writes
+	 */
+	static List<String> unread(Map<Listing.Method, Set<Listing.Method>> readers, List<Seam> seams) {
+		List<Seam> loaded = seams.stream().filter(seam -> !seam.id().equals(ALWAYS)).toList();
+		Set<Listing.Method> listed = new TreeSet<>(readers.keySet());
+		readers.values().forEach(listed::addAll);
+		Set<Listing.Method> always = new TreeSet<>();
+		seams.stream().filter(seam -> seam.id().equals(ALWAYS))
+				.forEach(seam -> listed.stream().filter(part -> lists(seam, part)).forEach(always::add));
+		List<String> unread = new ArrayList<>();
+		readers.forEach((writer, some) -> some.stream().filter(reader -> !always.contains(reader))
+				.filter(reader -> always.contains(writer) || loaded.stream().anyMatch(seam -> lists(seam, writer) && !lists(seam, reader)))
+				.forEach(reader -> unread.add(writer.at() + " without " + reader.at())));
+		return unread;
+	}
+
+	private static boolean lists(Seam seam, Listing.Method part) {
+		return seam.methods().getOrDefault(part.owner(), Set.of()).contains(part.method());
 	}
 
 	/**

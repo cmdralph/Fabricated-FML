@@ -151,15 +151,15 @@ class HookseamsTest {
 	}
 
 	@Test
-	void loadsWhatWritesTheStateAHookReadsButNotTheOtherWayAbout() {
-		assertEquals(Set.of("read", "write"), added(event("Read")));
-		assertFalse(added(event("Write")).contains("read"), added(event("Write")).toString());
+	void loadsWhatWritesTheStateAHookReadsAndWhatReadsWhatItWrites() {
+		assertEquals(Set.of("follow", "read", "write"), added(event("Read")));
+		assertEquals(Set.of("follow", "read", "write"), added(event("Write")));
 	}
 
 	@Test
 	void loadsEveryHookThatFillsWhatAReaderReadsAlsoThroughAnAddedMethod() {
 		assertEquals(Set.of("fillMade", "make", "makeOther", "use"), added(event("Use")));
-		assertEquals(Set.of("fillMade", "make"), added(event("Make")), "who only fills it brings no reader");
+		assertEquals(Set.of("fillMade", "make", "makeOther", "use"), added(event("Make")), "who fills it brings who reads it");
 	}
 
 	/** The platform asks a getter at launch where the game read a field, which its biome modifiers change. */
@@ -208,9 +208,10 @@ class HookseamsTest {
 
 	@Test
 	void followsACollectionThroughAVariableButNotIntoAnotherList() {
-		assertEquals(Set.of("lookup", "record"), added(event("Lookup")));
-		assertEquals(Set.of("count", "record"), added(event("Count")));
-		assertEquals(Set.of("record"), added(event("Record")));
+		// What fills the collection is loaded with everything that reads it, so each of these brings the others.
+		for (String name : List.of("Lookup", "Count", "Record")) {
+			assertEquals(Set.of("count", "lookup", "record"), added(event(name)), name);
+		}
 	}
 
 	@Test

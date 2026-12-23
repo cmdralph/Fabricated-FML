@@ -37,9 +37,10 @@ final class Needs {
 	 * A method that touches a field, on behalf of a listed one.
 	 *
 	 * @param initial whether it is a constructor or an initialiser, which only gives the field its first value
+	 * @param blank   whether that value says nothing: one the code writes out, or a new empty object
 	 * @param toggles whether it sets a flag more than once: on for a while, and off again
 	 */
-	private record Access(Listing.Method part, String through, boolean initial, boolean toggles) {
+	private record Access(Listing.Method part, String through, boolean initial, boolean blank, boolean toggles) {
 	}
 
 	/** Who reads and who writes one field. */
@@ -151,7 +152,9 @@ final class Needs {
 			return;
 		}
 		State state = states.computeIfAbsent(new Field(declarer, ref.name(), ref.desc()), key -> new State());
-		Access access = new Access(part, body.through(), body.method().name.startsWith("<"), write && toggles(body.method(), ref));
+		boolean initial = body.method().name.startsWith("<");
+		boolean blank = initial && write && GameFields.writesBlank(body.owner(), body.method(), ref);
+		Access access = new Access(part, body.through(), initial, blank, write && toggles(body.method(), ref));
 		if (write) {
 			state.writes.add(access);
 		} else {
@@ -223,6 +226,7 @@ final class Needs {
 	Map<Listing.Method, Set<Listing.Method>> together(Map<Listing.Method, Set<Listing.Method>> all, Map<String, List<List<String>>> groups) {
 		Map<Listing.Method, Set<Listing.Method>> together = new TreeMap<>();
 		all.forEach((part, some) -> together.put(part, new TreeSet<>(some)));
+		acting().forEach((part, readers) -> together.computeIfAbsent(part, key -> new TreeSet<>()).addAll(readers));
 		groups.forEach((hook, some) -> {
 			Set<Listing.Method> with = together.computeIfAbsent(listed.get(hook), key -> new TreeSet<>());
 			some.forEach(group -> group.forEach(member -> with.add(listed.get(member))));
@@ -275,6 +279,19 @@ final class Needs {
 		Map<String, List<List<String>>> sorted = new TreeMap<>();
 		groups.forEach((hook, some) -> sorted.put(hook, some.stream().sorted(Comparator.comparing(group -> String.join(" ", group))).toList()));
 		return sorted;
+	}
+
+	/** By hook, those that read what it puts into state: what it stores does nothing without them. */
+	Map<Listing.Method, Set<Listing.Method>> acting() {
+		Map<Listing.Method, Set<Listing.Method>> runBy = runBy();
+		Map<Listing.Method, Set<Listing.Method>> acting = new TreeMap<>();
+		states.forEach((field, state) -> {
+			if (isCounter(field, state)) return;
+			Map<Listing.Method, Set<String>> readers = byHook(state.reads, runBy, (access, hook) -> true);
+			byHook(state.writes.stream().filter(write -> !write.blank()).toList(), runBy, (access, hook) -> true)
+					.forEach((writer, through) -> acting.computeIfAbsent(writer, key -> new TreeSet<>()).addAll(others(readers, writer, through)));
+		});
+		return acting;
 	}
 
 	/** By listed method, the hooks that run it: a hook itself, and those that call an added method, also through others. */

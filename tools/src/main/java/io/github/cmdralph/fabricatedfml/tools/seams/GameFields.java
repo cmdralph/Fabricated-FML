@@ -108,6 +108,50 @@ final class GameFields {
 		}
 	}
 
+	/**
+	 * Whether all a method puts in a field says nothing: what the code writes out, what a method without arguments hands
+	 * out, or a new object made from no more than what the code writes out.
+	 */
+	static boolean writesBlank(ClassNode owner, MethodNode method, Ref field) {
+		AbstractInsnNode[] code = method.instructions.toArray();
+		Frame<SourceValue>[] frames = null;
+		boolean writes = false;
+		for (int i = 0; i < code.length; i++) {
+			if (!(code[i] instanceof FieldInsnNode put) || put.getOpcode() != field.opcode() || !put.owner.equals(field.owner())
+					|| !put.name.equals(field.name())) {
+				continue;
+			}
+			if (frames == null) frames = values(new Refs.Body(owner, method));
+			if (frames[i] == null) continue;
+			SourceValue value = frames[i].getStack(frames[i].getStackSize() - 1);
+			// Of several, a condition picked one.
+			if (value.insns.size() != 1 || !value.insns.stream().allMatch(GameFields::isBlank)) return false;
+			writes = true;
+		}
+		return writes;
+	}
+
+	private static boolean isBlank(AbstractInsnNode insn) {
+		return switch (insn.getOpcode()) {
+			case Opcodes.NEWARRAY, Opcodes.ANEWARRAY, Opcodes.GETSTATIC -> true;
+			// The analysis names the copy of a new object that its constructor leaves on the stack.
+			case Opcodes.DUP -> isMadeOfConstants(insn);
+			case Opcodes.INVOKESTATIC -> ((MethodInsnNode) insn).desc.startsWith("()");
+			default -> isLiteral(insn);
+		};
+	}
+
+	private static boolean isMadeOfConstants(AbstractInsnNode dup) {
+		if (dup.getPrevious() == null || dup.getPrevious().getOpcode() != Opcodes.NEW) return false;
+		AbstractInsnNode next = dup.getNext();
+		while (next != null && isLiteral(next)) next = next.getNext();
+		return next instanceof MethodInsnNode call && call.name.equals("<init>");
+	}
+
+	private static boolean isLiteral(AbstractInsnNode insn) {
+		return insn.getOpcode() >= Opcodes.ACONST_NULL && insn.getOpcode() <= Opcodes.LDC;
+	}
+
 	private static Frame<SourceValue>[] values(Refs.Body body) {
 		try {
 			return new Analyzer<>(new SourceInterpreter()).analyze(body.owner().name, body.method());
@@ -119,9 +163,6 @@ final class GameFields {
 
 	/** Whether a value is one the code writes out, null among them, whichever way it went. */
 	private static boolean isConstant(SourceValue value) {
-		return !value.insns.isEmpty() && value.insns.stream().allMatch(insn -> {
-			int opcode = insn.getOpcode();
-			return opcode >= Opcodes.ACONST_NULL && opcode <= Opcodes.LDC;
-		});
+		return !value.insns.isEmpty() && value.insns.stream().allMatch(GameFields::isLiteral);
 	}
 }
