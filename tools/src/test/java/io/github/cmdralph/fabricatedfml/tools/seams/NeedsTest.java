@@ -22,6 +22,7 @@ class NeedsTest {
 	private static final String OTHER_CONSTRUCTOR = "<init>(I)V";
 	private static final String DELEGATING = "<init>(J)V";
 	private static final String ADDED_CONSTRUCTOR = "<init>(Ljava/lang/String;)V";
+	private static final String OF_ANOTHER_TYPE = "<init>(Ljava/lang/Number;)V";
 
 	/** A line starting with {@code +} is one the platform adds, one starting with {@code -} one it removes. */
 	private static final String SOURCE = """
@@ -232,6 +233,23 @@ class NeedsTest {
 			-		return range;
 			+		return ranges.getAsInt();
 				}
+
+			-	public Integer tenant;
+			+	public Number tenant;
+
+				public World(Integer tenant) {
+			-		this.tenant = tenant;
+			+		this((Number) tenant);
+				}
+
+			+	public World(Number tenant) {
+			+		this.tenant = tenant;
+			+	}
+
+				public int rent() {
+			-		return tenant.intValue();
+			+		return tenant.intValue();
+				}
 			}
 			""";
 
@@ -240,10 +258,10 @@ class NeedsTest {
 			"deepenOne()V", "deepenTwo()V", "capture()V", "change()V", DELEGATING, "copy()V", "rename()V",
 			"label()Ljava/lang/String;", "start()V", "holder()Ljava/lang/String;", "plant(Ljava/lang/String;)V",
 			"replant(Ljava/lang/String;)V", "clear()V", "potted()Ljava/lang/String;", "isEmpty()Z", "stillReads()I", "keep(Ljava/lang/String;)V",
-			"kept()Ljava/lang/String;", "widen(I)V", "range()I");
+			"kept()Ljava/lang/String;", "widen(I)V", "range()I", "<init>(Ljava/lang/Integer;)V", "rent()I");
 	private static final List<String> ADDED = List.of("fill()V", "deeper()V", "look()Ljava/lang/String;", "set(Ljava/lang/String;)V",
 			"lookup()Ljava/lang/String;", ADDED_CONSTRUCTOR,
-			"<init>(ILjava/lang/String;)V", "assign(Ljava/lang/String;)V");
+			"<init>(ILjava/lang/String;)V", "assign(Ljava/lang/String;)V", OF_ANOTHER_TYPE);
 
 	private static Map<String, List<List<String>>> needs;
 
@@ -298,7 +316,7 @@ class NeedsTest {
 	@Test
 	void whatAnAddedMethodTouchesCountsForTheHooksThatCallIt() {
 		assertEquals(List.of(List.of("look()Ljava/lang/String;"), List.of("put()V")), groups("take()Ljava/lang/String;"));
-		for (String added : ADDED) assertNull(groups(added), added);
+		ADDED.stream().filter(added -> !added.equals(OF_ANOTHER_TYPE)).forEach(added -> assertNull(groups(added), added));
 	}
 
 	@Test
@@ -354,6 +372,14 @@ class NeedsTest {
 	@Test
 	void aFieldThePlatformHasNoLongerIsEmptiedAsWell() {
 		assertEquals(List.of(List.of("range()I")), groups("widen(I)V"));
+	}
+
+	/** What it makes has nothing in the game's field, which a method that stays the game's would read. */
+	@Test
+	void anAddedConstructorThatFillsAFieldOfAnotherTypeReliesOnEveryHookThatReadsThatOne() {
+		assertEquals(List.of(List.of("rent()I")), groups(OF_ANOTHER_TYPE));
+		assertEquals(List.of(List.of("<init>(Ljava/lang/Integer;)V")), groups("rent()I"));
+		assertEquals(List.of(List.of(OF_ANOTHER_TYPE), List.of("rent()I")), groups("<init>(Ljava/lang/Integer;)V"));
 	}
 
 	@Test
