@@ -31,6 +31,7 @@ public final class Config {
 	private static final String DISABLED = "disabledMods";
 	private static final String CONFIRMED = "confirmedMissingMods";
 	private static final String UNUSED = "cacheUnusedLaunches";
+	private static final String ALL_HOOKS = "allHooks";
 	private static final String TEMPLATE = """
 			// Settings of Fabricated-FML. Delete this file to get the defaults back.
 			{
@@ -40,7 +41,10 @@ public final class Config {
 				// until they are listed here.
 				"confirmedMissingMods": [],
 				// Translated mods that weren't used for this many launches are deleted from the cache (1 to 1000).
-				"cacheUnusedLaunches": 5
+				"cacheUnusedLaunches": 5,
+				// Changes the game in every place NeoForge or Forge does, not only where the installed mods were seen to need it.
+				// Worth a try when one of their mods doesn't do all it should.
+				"allHooks": false
 			}
 			""";
 
@@ -54,11 +58,13 @@ public final class Config {
 	private final List<String> disabledMods;
 	private final List<String> confirmedMissingMods;
 	private final int cacheUnusedLaunches;
+	private final boolean allHooks;
 
-	private Config(List<String> disabledMods, List<String> confirmedMissingMods, int cacheUnusedLaunches) {
+	private Config(List<String> disabledMods, List<String> confirmedMissingMods, int cacheUnusedLaunches, boolean allHooks) {
 		this.disabledMods = List.copyOf(disabledMods);
 		this.confirmedMissingMods = List.copyOf(confirmedMissingMods);
 		this.cacheUnusedLaunches = cacheUnusedLaunches;
+		this.allHooks = allHooks;
 	}
 
 	/** Sorted, each once. */
@@ -73,6 +79,11 @@ public final class Config {
 
 	public int cacheUnusedLaunches() {
 		return cacheUnusedLaunches;
+	}
+
+	/** Whether every hook loads, needed or not. */
+	public boolean allHooks() {
+		return allHooks;
 	}
 
 	/** Only what changes translation: which mods are there for others to be translated against. */
@@ -105,13 +116,14 @@ public final class Config {
 			return new Loaded(defaults(), warnings);
 		}
 		for (String key : root.keySet()) {
-			if (!Set.of(DISABLED, CONFIRMED, UNUSED).contains(key)) warnings.add("Unknown setting " + key + " ignored");
+			if (!Set.of(DISABLED, CONFIRMED, UNUSED, ALL_HOOKS).contains(key)) warnings.add("Unknown setting " + key + " ignored");
 		}
-		return new Loaded(new Config(ids(root, DISABLED, warnings), ids(root, CONFIRMED, warnings), unused(root, warnings)), warnings);
+		return new Loaded(new Config(ids(root, DISABLED, warnings), ids(root, CONFIRMED, warnings), unused(root, warnings), allHooks(root, warnings)),
+				warnings);
 	}
 
 	private static Config defaults() {
-		return new Config(List.of(), List.of(), DEFAULT_UNUSED_LAUNCHES);
+		return new Config(List.of(), List.of(), DEFAULT_UNUSED_LAUNCHES, false);
 	}
 
 	private static List<String> ids(Map<String, Object> root, String key, List<String> warnings) {
@@ -138,5 +150,12 @@ public final class Config {
 		}
 		warnings.add(UNUSED + " must be a whole number from 1 to " + MAX_UNUSED_LAUNCHES + "; using " + DEFAULT_UNUSED_LAUNCHES);
 		return DEFAULT_UNUSED_LAUNCHES;
+	}
+
+	private static boolean allHooks(Map<String, Object> root, List<String> warnings) {
+		Object value = root.get(ALL_HOOKS);
+		if (value instanceof Boolean all) return all;
+		if (value != null) warnings.add(ALL_HOOKS + " must be true or false; using false");
+		return false;
 	}
 }

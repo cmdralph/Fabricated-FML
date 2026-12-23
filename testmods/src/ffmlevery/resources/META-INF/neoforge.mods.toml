@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlevery"
+version="1"
+displayName="FFML Every Class"
+description="Loads every class of the game."
+
+[[dependencies.ffmlevery]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"

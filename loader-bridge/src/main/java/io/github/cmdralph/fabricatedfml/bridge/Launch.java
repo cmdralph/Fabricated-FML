@@ -121,7 +121,7 @@ final class Launch {
 			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs(), enums);
 			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 			keptForFabric(place.clashes());
-			add(place, outcome);
+			add(place, outcome, config.config().allHooks());
 		}
 		write(outcome);
 		WorldGuard.set(new WorldGuard(InstalledNow.of(outcome.resolution().loaded(), outcome.resolution().disabled(), discovery.refused()),
@@ -242,9 +242,9 @@ final class Launch {
 		});
 	}
 
-	private void add(Workplace place, Outcome outcome) throws IOException, JsonException, ReflectiveOperationException {
+	private void add(Workplace place, Outcome outcome, boolean allHooks) throws IOException, JsonException, ReflectiveOperationException {
 		if (outcome.mods().isEmpty()) return;
-		Set<String> triggers = new TreeSet<>();
+		Set<String> triggers = new TreeSet<>(allHooks ? seams.triggers() : Set.of());
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
 		Map<String, Object> metadata = new LinkedHashMap<>(Json.parseObject(text("runtime.json")));
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));

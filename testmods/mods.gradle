@@ -1,11 +1,11 @@
 // The test mods of one Minecraft version: ffmltest, one that needs a Fabric mod, three broken ones that the translator
-// has to disable, a mod language of its own with a mod written in it, and ffmlprobe, which ci/corpus_run.py puts
-// beside real mods to see what they add.
+// has to disable, a mod language of its own with a mod written in it, ffmlprobe, which ci/corpus_run.py puts
+// beside real mods to see what they add, and ffmlevery, which loads every class of the game.
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/src"
 def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep',
-		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe']
+		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe', every: 'ffmlevery']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)

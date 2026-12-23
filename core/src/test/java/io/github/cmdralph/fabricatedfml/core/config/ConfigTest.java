@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -28,6 +29,7 @@ class ConfigTest {
 		assertEquals(List.of(), config.disabledMods());
 		assertEquals(List.of(), config.confirmedMissingMods());
 		assertEquals(5, config.cacheUnusedLaunches());
+		assertFalse(config.allHooks());
 	}
 
 	@Test
@@ -46,11 +48,12 @@ class ConfigTest {
 	void readsSettingsSorted() throws IOException {
 		Config.Loaded loaded = load("""
 				// mine
-				{ "disabledMods": ["b", "a", "b"], "confirmedMissingMods": ["c"], "cacheUnusedLaunches": 2, }
+				{ "disabledMods": ["b", "a", "b"], "confirmedMissingMods": ["c"], "cacheUnusedLaunches": 2, "allHooks": true, }
 				""");
 		assertEquals(List.of("a", "b"), loaded.config().disabledMods());
 		assertEquals(List.of("c"), loaded.config().confirmedMissingMods());
 		assertEquals(2, loaded.config().cacheUnusedLaunches());
+		assertTrue(loaded.config().allHooks());
 		assertEquals(List.of(), loaded.warnings());
 	}
 
@@ -65,11 +68,12 @@ class ConfigTest {
 	void wrongValuesFallBackOneByOne() throws IOException {
 		for (String launches : List.of("0", "1001", "2.5", "\"3\"", "1e999")) {
 			Config.Loaded loaded = load("{\"disabledMods\": \"a\", \"confirmedMissingMods\": [1, \"b\"], \"cacheUnusedLaunches\": "
-					+ launches + "}");
+					+ launches + ", \"allHooks\": 1}");
 			assertEquals(List.of(), loaded.config().disabledMods());
 			assertEquals(List.of("b"), loaded.config().confirmedMissingMods());
 			assertEquals(5, loaded.config().cacheUnusedLaunches(), launches);
-			assertEquals(3, loaded.warnings().size(), launches);
+			assertFalse(loaded.config().allHooks());
+			assertEquals(4, loaded.warnings().size(), launches);
 		}
 	}
 

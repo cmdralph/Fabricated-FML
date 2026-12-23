@@ -52,6 +52,8 @@ broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no di
 on-fabric-dependency	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dependency	a mod that requires Fabric API loads and finds it in NeoForge's mod list
 on-fabric-entity	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS entity	an item dropped into the world became the entity its class makes
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
+every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
+every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API
 language-used	*	server	language	report	Mod language: ffmllang 1 \(ffmllang-	the report names the mod language a jar brings
 language-constructed	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS constructed	the mod written in that language is what its loader made
 language-item	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS item	the item it registered on the bus its language gave it is in the game

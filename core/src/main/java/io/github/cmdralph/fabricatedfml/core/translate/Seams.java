@@ -183,6 +183,11 @@ public final class Seams {
 		return index().all();
 	}
 
+	/** Every trigger: what hits them all needs every seam. */
+	public Set<String> triggers() {
+		return index().triggers();
+	}
+
 	/** The triggers that files hit. */
 	public FileTriggers files() {
 		return index().files();
