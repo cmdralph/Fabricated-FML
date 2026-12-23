@@ -90,6 +90,9 @@
       "net/minecraft/client/gui/Gui.pushScreenLayer",
       "net/neoforged/neoforge/client/ClientHooks.pushGuiLayer",
       "pushGuiLayer(Lnet/minecraft/client/gui/screens/Screen;)V"
+    ]},
+    {"id": "picture-in-picture", "configs": ["fabricated-fml.picture.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/RegisterPictureInPictureRenderersEvent"
     ]}
   ]
 }
