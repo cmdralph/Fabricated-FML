@@ -71,11 +71,10 @@ game net/minecraft/client/KeyMapping#forAllKeyMappings(Lcom/mojang/blaze3d/platf
 game net/minecraft/client/KeyMapping#registerMapping(Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
 game net/minecraft/client/KeyMapping#resetMapping()V
 
-# ParticleResources.providers is keyed by name there, not by number.
+# ParticleResources.providers is keyed by name there, not by number. A mixin of ours has that table show the game's.
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#<init>()V
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleProvider;)V
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#register(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleResources$SpriteParticleRegistration;)V
-game [26.1-26.3] net/minecraft/client/particle/ParticleEngine#makeParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)Lnet/minecraft/client/particle/Particle;
 
 # WeightedList.Builder.result has another type there.
 game net/minecraft/util/random/WeightedList$Builder#<init>()V

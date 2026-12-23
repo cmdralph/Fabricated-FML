@@ -57,11 +57,13 @@ public final class FfmlTest {
 		WorldCheck.register(modBus);
 		LivingCheck.register(modBus);
 		PorousBlock.register(modBus);
+		ParticleCheck.register(modBus);
 		if (FMLEnvironment.getDist().isClient()) {
 			KeyCheck.register(modBus);
 			CommandCheck.register();
 			TagUpdateCheck.register();
 			NumbersCheck.register();
+			ParticleCheck.registerClient(modBus);
 			PayloadCheckClient.register(modBus);
 			StandaloneCheck.register(modBus);
 			ModelKindCheck.register(modBus);

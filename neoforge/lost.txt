@@ -32,7 +32,6 @@ net/minecraft/world/level/block/Blocks#<clinit>
 [26.4-26.4] net/minecraft/world/level/material/Fluid#<clinit>
 net/minecraft/world/flag/FeatureFlagRegistry$Builder#create
 [26.1-26.3] net/minecraft/server/Bootstrap#bootStrap
-[26.1-26.3] net/minecraft/client/particle/ParticleEngine#makeParticle
 net/minecraft/resources/RegistryDataLoader#load
 net/minecraft/resources/ResourceManagerRegistryLoadTask#<init>
 net/minecraft/server/WorldLoader#load
