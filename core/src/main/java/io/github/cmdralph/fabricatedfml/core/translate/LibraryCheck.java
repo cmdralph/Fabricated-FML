@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,14 +31,19 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 
 /**
  * Looks at the libraries that no mod brings, which no mod's check covers: the seams they need, the mixin configs of theirs
- * that can't be applied, and what the others add to classes. A result is kept in the cache as a mod's is, with the classes
- * of others that were looked at.
+ * that can't be applied, and what the others add to classes. As for mods, what all of them add is there when each is
+ * checked. A result is kept in the cache as a mod's is, with the classes of others that were looked at.
  */
 public final class LibraryCheck {
 	/** Of what is kept of a library. */
 	private static final String FORMAT = "2";
 	/** How many configs a warning names: a crafted library can list thousands. */
 	private static final int NAMED = 3;
+	/**
+	 * How often the libraries are looked at until what only configs that are left out add counts for nothing. Only a
+	 * crafted chain of configs takes more, and each look at it costs the others time too.
+	 */
+	private static final int MAX_LOOKS = 3;
 
 	private final Platform platform;
 	private final Seams seams;
@@ -99,10 +105,21 @@ public final class LibraryCheck {
 	}
 
 	/**
+	 * What one of the two looks at a library gave.
+	 *
 	 * @param draft what is to be kept of it; null where the cache has it, or nothing may be
 	 * @param entry the name to keep it under
 	 */
-	private record Found(Checked checked, TranslationCache.Draft draft, String entry, long size) {
+	private record Found<T>(T value, TranslationCache.Draft draft, String entry, long size) {
+	}
+
+	/**
+	 * What the mixin configs of a library would add to classes, whether or not they can be applied.
+	 *
+	 * @param byConfig  what each adds, by target
+	 * @param contested the hash of {@link #contested}
+	 */
+	private record Offers(Map<String, Map<String, List<String>>> byConfig, String contested) {
 	}
 
 	/** @param parts the translator's, with what tells the game */
@@ -135,42 +152,79 @@ public final class LibraryCheck {
 		WatchedSource game = new WatchedSource(world.game());
 		WatchedSource base = new WatchedSource(world.base());
 		World watched = new World(game, base, world.mods(), world.tweaks(), world.additions(), world.fabric(), world.packages());
-		String state = state(world);
+		String without = state(watched);
 		Map<String, String> hashes = new ConcurrentHashMap<>();
 		fence.restart();
-		List<Fence.Outcome<Found>> outcomes = fence.run(owners, () -> verifier(watched),
-				(verifier, i) -> look(paths.get(i), state, round, jars, verifier, watched, hashes), Found::size);
-		// What a disk that failed once gave must not be kept.
-		game.check();
-		base.check();
-		return keep(paths, owners, outcomes, round);
+		List<Fence.Outcome<Found<Offers>>> offered = fence.run(owners, () -> index(watched),
+				(index, i) -> offers(paths.get(i), without, round, jars, index, watched, hashes), Found::size);
+		List<Set<String>> dropped = paths.stream().<Set<String>>map(path -> new HashSet<>()).toList();
+		for (int looks = 1;; looks++) {
+			World added = watched.adding(additions(offered, dropped));
+			String state = state(added);
+			List<Fence.Outcome<Found<Checked>>> looked = fence.run(owners, () -> verifier(added),
+					(verifier, i) -> look(paths.get(i), offered.get(i), state, round, jars, verifier, added, hashes), Found::size);
+			// What a disk that failed once gave must not be kept.
+			game.check();
+			base.check();
+			store(offered, round);
+			store(looked, round);
+			if (!drop(offered, looked, dropped) || looks == MAX_LOOKS) return checked(paths, owners, looked);
+		}
 	}
 
-	/** Keeps what was found, and leaves out what goes past the limit on interfaces. */
-	private List<Checked> keep(List<Path> paths, List<String> owners, List<Fence.Outcome<Found>> outcomes, int round) {
+	private <T> void store(List<Fence.Outcome<Found<T>>> outcomes, int round) throws IOException {
+		for (Fence.Outcome<Found<T>> outcome : outcomes) {
+			Found<T> one = outcome.value();
+			if (one != null && one.draft() != null) cache.store(Translator.inRound(one.entry(), round), one.draft());
+		}
+	}
+
+	/** What the configs add, without those that are dropped. */
+	private static List<Map<String, List<String>>> additions(List<Fence.Outcome<Found<Offers>>> offered, List<Set<String>> dropped) {
+		List<Map<String, List<String>>> additions = new ArrayList<>();
+		for (int i = 0; i < offered.size(); i++) {
+			if (offered.get(i).value() == null) continue;
+			Set<String> without = dropped.get(i);
+			offered.get(i).value().value().byConfig().forEach((config, added) -> {
+				if (!without.contains(config)) additions.add(added);
+			});
+		}
+		return additions;
+	}
+
+	/** Drops the configs that turned out to be left out; whether one of them added something, so that all has to be looked at again. */
+	private static boolean drop(List<Fence.Outcome<Found<Offers>>> offered, List<Fence.Outcome<Found<Checked>>> looked, List<Set<String>> dropped) {
+		boolean more = false;
+		for (int i = 0; i < looked.size(); i++) {
+			if (offered.get(i).value() == null || looked.get(i).value() == null) continue;
+			for (String config : looked.get(i).value().value().leftOut().keySet()) {
+				Map<String, List<String>> added = offered.get(i).value().value().byConfig().getOrDefault(config, Map.of());
+				if (dropped.get(i).add(config) && !added.isEmpty()) more = true;
+			}
+		}
+		return more;
+	}
+
+	/** What was found, without what goes past the limit on interfaces. */
+	private List<Checked> checked(List<Path> paths, List<String> owners, List<Fence.Outcome<Found<Checked>>> outcomes) {
 		List<Map.Entry<String, Map<String, List<String>>>> additions = new ArrayList<>();
 		for (int i = 0; i < paths.size(); i++) {
-			Found one = outcomes.get(i).value();
-			if (one != null) additions.add(Map.entry(owners.get(i), one.checked().additions()));
+			Found<Checked> one = outcomes.get(i).value();
+			if (one != null) additions.add(Map.entry(owners.get(i), one.value().additions()));
 		}
 		Set<String> excessive = Translator.givingTooManyInterfaces(additions);
 		List<Checked> checked = new ArrayList<>();
 		for (int i = 0; i < paths.size(); i++) {
-			Found one = outcomes.get(i).value();
+			Found<Checked> one = outcomes.get(i).value();
 			String problem = one == null ? outcomes.get(i).problem() : excessive.contains(owners.get(i)) ? Translator.TOO_MANY_INTERFACES : null;
-			if (problem != null) {
-				checked.add(Checked.failed(paths.get(i), problem));
-				continue;
-			}
-			if (one.draft() != null) cache.store(Translator.inRound(one.entry(), round), one.draft());
-			checked.add(one.checked());
+			checked.add(problem != null ? Checked.failed(paths.get(i), problem) : one.value());
 		}
 		return checked;
 	}
 
 	/** A library's jar is stored under its hash, and all else that can change what is found of it goes with that. */
-	private String entryName(Path library, String state, String contested) {
-		return TranslationCache.entryName("library",
+	private String entryName(String kind, Path library, String state, String contested) {
+		return TranslationCache.entryName(kind,
 				Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library), state, contested)));
 	}
 
@@ -195,26 +249,80 @@ public final class LibraryCheck {
 		return Hashing.sha256(contested.toString());
 	}
 
-	private Verifier verifier(World world) {
-		ClassIndex index = new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions());
+	private static ClassIndex index(World world) {
+		return new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions());
+	}
+
+	private Verifier verifier(World world, ClassIndex index) {
 		return new Verifier(platform, seams, EnumTable.EMPTY, index, world.packages(), parts.client());
 	}
 
-	/** The hash of what the platform and the Fabric mods open in the game and add to it, however they are ordered. */
+	private Verifier verifier(World world) {
+		return verifier(world, index(world));
+	}
+
+	/** The hash of what is opened in the game and added to it, however it is ordered. */
 	private String state(World world) {
 		Map<String, List<String>> added = new TreeMap<>();
 		world.additions().forEach((target, members) -> added.put(target, members.stream().distinct().sorted().toList()));
+		added.values().removeIf(List::isEmpty);
 		return Translator.state(added, world.tweaks(), platform.namespace());
 	}
 
-	private Found look(Path path, String state, int round, OpenJars jars, Verifier verifier, World world, Map<String, String> hashes) {
-		SafeArchive library = jars.get(path);
-		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, null, 0);
-		String name = entryName(path, state, contested(library, jars, world, hashes));
+	/** The entry the cache has for this round or an earlier one that still holds. */
+	private Optional<TranslationCache.Entry> known(String name, int round, World world, Map<String, String> hashes) {
 		for (int i = round; i >= 0; i--) {
 			TranslationCache.Entry entry = cache.lookup(Translator.inRound(name, i)).orElse(null);
-			if (entry != null && Translator.unchanged(entry, world, hashes)) return found(cached(path, entry), null, name, 0);
+			if (entry != null && Translator.unchanged(entry, world, hashes)) return Optional.of(entry);
 		}
+		return Optional.empty();
+	}
+
+	/** @param state of the world without what the libraries add */
+	private Found<Offers> offers(Path path, String state, int round, OpenJars jars, ClassIndex index, World world, Map<String, String> hashes) {
+		SafeArchive library = jars.get(path);
+		if (library == null) return new Found<>(new Offers(Map.of(), ""), null, null, 0);
+		String contested = contested(library, jars, world, hashes);
+		List<MixinConfig> configs = MixinConfigs.ofLibrary(library);
+		if (configs.isEmpty()) return new Found<>(new Offers(Map.of(), contested), null, null, 0);
+		String name = entryName("library-offers", path, state, contested);
+		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
+		if (entry.isPresent()) {
+			Offers offers = new Offers(byConfig(entry.get().metadata().get("offers")), contested);
+			return new Found<>(offers, null, name, Translator.size(offers.byConfig()));
+		}
+		Map<String, String> reads = new ConcurrentHashMap<>();
+		Consumer<String> outside = Translator.noting(world, hashes, reads, new AtomicLong());
+		Verifier verifier = verifier(world, index.view(Map.of(), type -> {
+			if (!library.contains(type + ".class")) outside.accept(type);
+		}));
+		Map<String, Map<String, List<String>>> byConfig = new LinkedHashMap<>();
+		for (MixinConfig config : configs) {
+			Map<String, List<String>> added = verifier.additions(library, List.of(), List.of(config));
+			added.values().removeIf(List::isEmpty);
+			byConfig.put(config.config(), added);
+		}
+		Map<String, Object> metadata = new LinkedHashMap<>();
+		metadata.put("offers", new TreeMap<>(byConfig));
+		metadata.put("reads", new TreeMap<>(reads));
+		return new Found<>(new Offers(byConfig, contested), TranslationCache.draft(Map.of(), metadata), name,
+				Translator.size(byConfig) + Translator.size(reads));
+	}
+
+	private static Map<String, Map<String, List<String>>> byConfig(Object value) {
+		Map<String, Map<String, List<String>>> byConfig = new LinkedHashMap<>();
+		if (value instanceof Map<?, ?> all) all.forEach((config, added) -> byConfig.put(String.valueOf(config), Translator.lists(added)));
+		return byConfig;
+	}
+
+	private Found<Checked> look(Path path, Fence.Outcome<Found<Offers>> offered, String state, int round, OpenJars jars, Verifier verifier,
+			World world, Map<String, String> hashes) {
+		if (offered.value() == null) return found(Checked.failed(path, offered.problem()), null, null, 0);
+		SafeArchive library = jars.get(path);
+		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, null, 0);
+		String name = entryName("library", path, state, offered.value().value().contested());
+		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
+		if (entry.isPresent()) return found(cached(path, entry.get()), null, name, 0);
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
@@ -230,8 +338,8 @@ public final class LibraryCheck {
 	}
 
 	/** @param more about how many bytes it holds besides the result */
-	private static Found found(Checked checked, TranslationCache.Draft draft, String entry, long more) {
-		return new Found(checked, draft, entry,
+	private static Found<Checked> found(Checked checked, TranslationCache.Draft draft, String entry, long more) {
+		return new Found<>(checked, draft, entry,
 				more + Translator.size(checked.triggers()) + Translator.size(checked.leftOut()) + Translator.size(checked.additions()));
 	}
 

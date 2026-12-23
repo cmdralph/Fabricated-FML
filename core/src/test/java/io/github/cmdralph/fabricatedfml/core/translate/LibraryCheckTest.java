@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -295,6 +296,69 @@ class LibraryCheckTest {
 		assertEquals(Set.of("a.json"), check(library).get(0).leftOut().keySet());
 		modJars.clear();
 		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
+	}
+
+	/** A mixin whose handler has to be injected into this method. */
+	private static byte[] injecting(String name, String target, String method) {
+		return mixin(name, List.of(target), writer -> {
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PRIVATE, "handler",
+					"(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, null);
+			AnnotationVisitor inject = code.visitAnnotation("Lorg/spongepowered/asm/mixin/injection/Inject;", true);
+			AnnotationVisitor methods = inject.visitArray("method");
+			methods.visit(null, method);
+			methods.visitEnd();
+			AnnotationVisitor ats = inject.visitArray("at");
+			AnnotationVisitor at = ats.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/injection/At;");
+			at.visit("value", "HEAD");
+			at.visitEnd();
+			ats.visitEnd();
+			inject.visit("require", 1);
+			inject.visitEnd();
+			code.visitCode();
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(0, 2);
+			code.visitEnd();
+		});
+	}
+
+	/** Applied after the others, as Mixin asks of one that injects into what another adds. */
+	private static String later(String mixinPackage, String mixin) {
+		return "{\"package\": \"" + mixinPackage + "\", \"required\": true, \"mixinPriority\": 2000, \"mixins\": [\"" + mixin + "\"]}";
+	}
+
+	private static TestJars adding(String... mixins) {
+		return jar("a.json", mixinAdding("lib/a/Adds", "game/Level", "added")).text("a.json", config("lib.a", mixins));
+	}
+
+	private static TestJars injectingIntoAdded() {
+		return jar("b.json", injecting("lib/b/Into", "game/Level", "added")).text("b.json", later("lib.b", "Into"));
+	}
+
+	@Test
+	void aConfigMayRelyOnWhatAnotherConfigOfItsLibraryAdds() throws IOException {
+		TestJars jar = jar("a.json,b.json", mixinAdding("lib/a/Adds", "game/Level", "added"), injecting("lib/b/Into", "game/Level", "added"))
+				.text("a.json", config("lib.a", "Adds")).text("b.json", later("lib.b", "Into"));
+		assertEquals(Map.of(), check(library(jar)).get(0).leftOut());
+	}
+
+	@Test
+	void aLibraryMayRelyOnWhatAnotherLibraryAdds() throws IOException {
+		Library adds = library(adding("Adds"));
+		Library injects = library(injectingIntoAdded());
+		assertEquals(Map.of(), check(injects, adds).get(0).leftOut());
+		// Without the other library the result is another.
+		assertEquals(Set.of("b.json"), check(injects).get(0).leftOut().keySet());
+		assertEquals(Map.of(), check(injects, adds).get(0).leftOut());
+	}
+
+	@Test
+	void whatAConfigThatIsLeftOutWouldAddDoesNotCount() throws IOException {
+		Library adds = library(adding("Adds", "Gone"));
+		Library injects = library(injectingIntoAdded());
+		List<Checked> checked = check(injects, adds);
+		assertEquals(Set.of("b.json"), checked.get(0).leftOut().keySet());
+		assertEquals(Set.of("a.json"), checked.get(1).leftOut().keySet());
+		assertEquals(checked, check(injects, adds));
 	}
 
 	@Test
