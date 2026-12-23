@@ -334,6 +334,25 @@ class TranslatorTest {
 		assertEquals(1, translate(user, adder("other")).get(0).verdict().broken().size());
 	}
 
+	/** A method that is final can't be overridden, unless a mixin of whichever mod puts one in its place that isn't. */
+	@Test
+	void aMethodThatOneModReplacesMayBeOverriddenByAnother() throws IOException {
+		game.put("game/Level", type("game/Level", null, writer -> writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "close", "()V", null, null).visitEnd()));
+		Path user = mod("user", null, TranslationFixture.type("user/Main", "game/Level", "Lapi/Mod;", writer -> close(writer)));
+		assertEquals(1, translate(user).get(0).verdict().broken().size());
+		byte[] overwriting = TranslationFixture.mixin("adder/Overwriting", List.of("game/Level"),
+				writer -> close(writer).visitAnnotation("Lorg/spongepowered/asm/mixin/Overwrite;", true).visitEnd());
+		assertEquals(List.of(), translate(user, adder(overwriting)).get(0).verdict().broken());
+	}
+
+	private static MethodVisitor close(ClassWriter writer) {
+		MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC, "close", "()V", null, null);
+		code.visitCode();
+		code.visitInsn(Opcodes.RETURN);
+		code.visitMaxs(0, 1);
+		return code;
+	}
+
 	/** What the mixins add decides on the other mod's result, so two different lists must never look the same. */
 	@Test
 	void aLineBreakInANameHidesNoChange() throws IOException {

@@ -263,7 +263,6 @@ public final class Settling {
 
 	private boolean needsOneOf(Candidate candidate, Set<Candidate> others) {
 		Set<String> ids = others.stream().filter(other -> other != candidate).flatMap(other -> other.file().mods().stream()).map(Mod::id).collect(Collectors.toSet());
-		candidate.file().mods().forEach(mod -> ids.remove(mod.id()));
 		return candidate.file().mods().stream().flatMap(mod -> mod.dependencies().stream()).anyMatch(dependency -> isNeeded(dependency) && ids.contains(dependency.id()));
 	}
 

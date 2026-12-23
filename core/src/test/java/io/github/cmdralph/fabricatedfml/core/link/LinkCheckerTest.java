@@ -836,6 +836,17 @@ class LinkCheckerTest {
 		assertEquals(List.of("ABSTRACT_METHOD lib/Task run()V", "INCOMPATIBLE_CLASS lib/Task run()V"), world.problems());
 	}
 
+	/** Java's compiler refuses such a name, the JVM doesn't. */
+	@Test
+	void anInterfaceTooLargeToLookIntoMayHaveAStaticMethodNamedAsOneOfObject() {
+		world.add(INTERFACE | PUBLIC, "lib/Large", OBJECT, List.of(), writer -> {
+			empty(writer, PUBLIC | STATIC, "notify", "()V");
+			fill(writer);
+		});
+		world.use(code -> code.visitMethodInsn(INVOKESTATIC, "lib/Large", "notify", "()V", true));
+		assertEquals(none(), world.problems());
+	}
+
 	@Test
 	void aNestHostTooLargeToLookIntoMayListTheClass() {
 		nest(true);

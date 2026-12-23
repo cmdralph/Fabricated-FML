@@ -157,6 +157,16 @@ class SettlingFoldersTest {
 		assertEquals(List.of("app-2.jar", "lib-1.jar"), settle());
 	}
 
+	/** Neither of the newer copies can go first. */
+	@Test
+	void newerCopiesThatNeedOneAnotherAreDroppedTogether() throws Exception {
+		add("app-1.jar", mod("app", "1", ""));
+		add("app-2.jar", mod("app", "2", needs("app", "lib", "")));
+		add("lib-1.jar", mod("lib", "1", ""));
+		add("lib-2.jar", mod("lib", "2", needs("lib", "app", "") + needs("lib", "gone", "")));
+		assertEquals(List.of("app-2.jar", "lib-1.jar"), settle());
+	}
+
 	/** By Maven its version is newer than the newer of the two others, and older than the older one. */
 	@Test
 	void aJarThatCannotLoadDoesNotDecideWhichCopyIsNewer() throws Exception {
