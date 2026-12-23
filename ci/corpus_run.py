@@ -133,7 +133,14 @@ def differences(platform, ours, path=()):
         one, other = collections.Counter(map(str, platform)), collections.Counter(map(str, ours))
         return [(kind, path, sorted(items.elements()))
                 for kind, items in (("lacks", one - other), ("extra", other - one)) if items]
+    if path[:1] == ("configs",) and listed(platform) and listed(platform) == listed(ours):
+        return []
     return [] if platform == ours else [("differs", path, ["%s -> %s" % (compact(platform), compact(ours))])]
+
+
+def listed(value):
+    """What a list in a config holds. Mods fill some from a set, in another order at each launch, on NeoForge too."""
+    return sorted(value[1:-1].split(", ")) if isinstance(value, str) and value[:1] + value[-1:] == "[]" else None
 
 
 def rank(difference):

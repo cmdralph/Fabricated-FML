@@ -195,6 +195,14 @@ class ProbeContentTest(unittest.TestCase):
         self.assertEqual(['extra items: one:c={"codec":"error: x"}', "lacks registries minecraft:block: one:b",
                           "differs tried blocks: 2 -> 1", "extra registries minecraft:block: one:c"], lines)
 
+    def test_the_order_of_a_list_in_a_config_is_no_difference(self):
+        def differing(one, other):
+            return corpus_run.differences(server(configs={"one-server.toml": {"most": one}}), server(configs={"one-server.toml": {"most": other}}))
+        self.assertEqual([], differing("[chest|1, barrel|2]", "[barrel|2, chest|1]"))
+        self.assertEqual(1, len(differing("[chest|1, barrel|2]", "[barrel|1, chest|1]")))
+        self.assertEqual(1, len(differing("[chest, chest]", "[chest]")))
+        self.assertEqual(1, len(differing("ab, c", "c, ab")))
+
     def test_a_part_that_is_absent_is_named_with_what_is_in_it(self):
         platform = server(registries=BLOCKS, advancements=["one:x", "one:x", "one:y"], data_maps={"m": {"one:a": "1"}})
         lines = corpus_run.described(corpus_run.differences(platform, server()))
