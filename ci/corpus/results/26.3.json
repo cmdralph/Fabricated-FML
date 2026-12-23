@@ -234,8 +234,11 @@
  },
  "fantasy-furniture": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "fantasy-furniture-warning",
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -583,22 +586,10 @@
   },
   "server": {
    "differences": [
-    "lacks blocks: securitycraft:crystal_quartz_pillar={\"ticked\":\"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\"}, securitycraft:crystal_quartz_stairs={\"ticked\":\"Block{minecraft:air}\"}",
-    "lacks blocks securitycraft:creaking_heart_mine: block_entity=securitycraft:creaking_heart_mine",
-    "extra blocks securitycraft:creaking_heart_mine: capabilities=error: java.lang.IllegalStateException: Invalid block entity minecraft:creaking_heart // net.geforcemods.securitycraft.blockentities.CreakingHeartM, place=error: java.lang.IllegalStateException: Invalid block entity minecraft:creaking_heart // net.geforcemods.securitycraft.blockentities.CreakingHeartMineBloc, saved=error: java.lang.IllegalStateException: Invalid block entity minecraft:creaking_heart // net.geforcemods.securitycraft.blockentities.CreakingHeartMineBloc (+2 more)",
-    "lacks blocks securitycraft:reinforced_acacia_shelf: block_entity=securitycraft:reinforced_shelf",
-    "extra blocks securitycraft:reinforced_acacia_shelf: place=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, saved=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, tick=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity stat",
-    "differs blocks securitycraft:reinforced_acacia_shelf capabilities: [\"items:none,down,up,north,south,west,east\"] -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.b",
-    "differs blocks securitycraft:reinforced_acacia_shelf used: \"Success\" -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEn",
-    "lacks blocks securitycraft:reinforced_bamboo_shelf: block_entity=securitycraft:reinforced_shelf",
-    "extra blocks securitycraft:reinforced_bamboo_shelf: place=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, saved=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity sta, tick=error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEntity stat",
-    "differs blocks securitycraft:reinforced_bamboo_shelf capabilities: [\"items:none,down,up,north,south,west,east\"] -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.b",
-    "differs blocks securitycraft:reinforced_bamboo_shelf used: \"Success\" -> \"error: java.lang.IllegalStateException: Invalid block entity minecraft:shelf // net.geforcemods.securitycraft.blockentities.ReinforcedShelfBlockEn",
-    "lacks blocks securitycraft:reinforced_birch_shelf: block_entity=securitycraft:reinforced_shelf",
-    "and 70 more differences"
+    "differs blocks securitycraft:chiseled_crystal_quartz ticked: \"Block{minecraft:air}\" -> \"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\""
    ],
    "result": "failed",
-   "why": "probe: lacks blocks: securitycraft:crystal_quartz_pillar={\"ticked\":\"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\"}, securitycraft:crystal_quartz_stairs={\"ticked\":\"Block{minecraft:air}\"}"
+   "why": "probe: differs blocks securitycraft:chiseled_crystal_quartz ticked: \"Block{minecraft:air}\" -> \"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\""
   },
   "version": "v1.10.2.1-beta4"
  },
@@ -642,12 +633,10 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "differs configs sophisticatedbackpacks-synced.toml entityBackpackAdditions.entityLootTableList: \"[minecraft:creeper|minecraft:chests/desert_pyramid, minecraft:drowned|minecraft:chests/shipwreck_treasure, minecraft:enderman|minecraft:chests/end_city_treasur",
-    "differs configs sophisticatedbackpacks-synced.toml stackUpgrade.nonStackableItems: \"[minecraft:bundle, minecraft:shulker_box, minecraft:white_shulker_box, minecraft:orange_shulker_box, minecraft:magenta_shulker_box, minecraft:light_blue_shulke"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: differs configs sophisticatedbackpacks-synced.toml entityBackpackAdditions.entityLootTableList: \"[minecraft:creeper|minecraft:chests/desert_pyramid, minecraft:drowned|minecraft:chests/shipwreck_treasure, minecraft:enderman|minecraft:chests/end_city_treasur"
+   "result": "passed"
   },
   "version": "26.3-3.26.30.2302"
  },
@@ -685,23 +674,10 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "differs configs sophisticatedstorage-synced.toml compressionUpgrade.additionalDecompressibleItems: \"[minecraft:glowstone=4xminecraft:glowstone_dust, minecraft:quartz_block=4xminecraft:quartz, minecraft:clay=4xminecraft:clay_ball, minecraft:snow_block=4xminecr",
-    "differs configs sophisticatedstorage-synced.toml maxUpgradesPerStorage: \"[barrel|jukebox_upgrades|1, barrel|furnace_upgrades|1, barrel|stack_upgrades|2, limited_barrel|furnace_upgrades|1, limited_barrel|jukebox_upgrades|1, chest|juk",
-    "differs configs sophisticatedstorage-synced.toml stackUpgrade.nonStackableItems: \"[minecraft:bundle, minecraft:shulker_box, minecraft:white_shulker_box, minecraft:orange_shulker_box, minecraft:magenta_shulker_box, minecraft:light_blue_shulke",
-    "extra blocks sophisticatedstorage:copper_shulker_box: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:copper_tank: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:diamond_shulker_box: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:diamond_tank: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:gold_shulker_box: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:gold_tank: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:iron_shulker_box: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:iron_tank: saved=is written differently once loaded",
-    "extra blocks sophisticatedstorage:netherite_shulker_box: saved=is written differently once loaded",
-    "and 2 more differences"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: differs configs sophisticatedstorage-synced.toml compressionUpgrade.additionalDecompressibleItems: \"[minecraft:glowstone=4xminecraft:glowstone_dust, minecraft:quartz_block=4xminecraft:quartz, minecraft:clay=4xminecraft:clay_ball, minecraft:snow_block=4xminecr"
+   "result": "passed"
   },
   "version": "26.3-1.5.147.2288"
  },

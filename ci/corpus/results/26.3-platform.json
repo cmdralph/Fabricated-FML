@@ -117,10 +117,14 @@
  },
  "better-modlist": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "better-modlist-title-button"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.3.0"
  },
@@ -217,17 +221,24 @@
  },
  "fallingleavesforge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "fallingleavesforge-particles"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.3-3.1.1-beta"
  },
  "fantasy-furniture": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "checks": [
+    "fantasy-furniture-warning",
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -369,10 +380,16 @@
  },
  "kotlin-lang-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-lang-forge-client"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "kotlin-lang-forge-server"
+   ],
+   "result": "passed"
   },
   "version": "2.21.0-k2.5.0-3.1+neoforge"
  },
@@ -700,7 +717,8 @@
    "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.0"
  }
