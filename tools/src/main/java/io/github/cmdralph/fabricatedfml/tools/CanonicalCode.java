@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import org.objectweb.asm.Handle;
@@ -53,6 +54,8 @@ public final class CanonicalCode {
 	private final Map<LabelNode, Integer> labels = new HashMap<>();
 	private final Map<Integer, Integer> emitted = new HashMap<>();
 	private final int parameters;
+	/** The instructions that read as nothing anyone else has; null when all are read, and lambdas into their makers. */
+	private Predicate<AbstractInsnNode> hidden;
 
 	private CanonicalCode(ClassNode owner, MethodNode method, boolean locals, Set<String> open) {
 		this.owner = owner;
@@ -79,6 +82,31 @@ public final class CanonicalCode {
 		return new CanonicalCode(owner, method, false, new HashSet<>()).read();
 	}
 
+	/**
+	 * The tokens without local variables of the instructions a recipe writes: each copied one reads as a token no other
+	 * method has, so no run of code goes over it. Lambdas aren't read into the method: theirs are recipes of their own.
+	 */
+	public static List<String> written(ClassNode owner, MethodNode method, Predicate<AbstractInsnNode> copied) {
+		CanonicalCode code = new CanonicalCode(owner, method, false, new HashSet<>());
+		code.hidden = copied;
+		return code.read();
+	}
+
+	/**
+	 * Puts a token for how the code goes on. After a hidden instruction it says nothing about what is written: else the many
+	 * handlers of one block would read as code.
+	 */
+	private void mark(String token) {
+		out.add(hidden != null && !out.isEmpty() && out.get(out.size() - 1).startsWith("copy ") ? "copy " + out.size() : token);
+	}
+
+	/** Puts the token of a hidden instruction and says so; false for any other. */
+	private boolean hide(AbstractInsnNode insn) {
+		if (hidden == null || !hidden.test(insn)) return false;
+		out.add("copy " + out.size());
+		return true;
+	}
+
 	private List<String> read() {
 		open.add(method.name + method.desc);
 		walk(0);
@@ -86,7 +114,7 @@ public final class CanonicalCode {
 		handlers.sort(Comparator.comparing((TryCatchBlockNode block) -> emitted.getOrDefault(labels.get(block.start), Integer.MAX_VALUE))
 				.thenComparing(block -> String.valueOf(block.type)));
 		for (TryCatchBlockNode block : handlers) {
-			out.add("catch " + name(String.valueOf(block.type)));
+			mark("catch " + name(String.valueOf(block.type)));
 			walk(labels.get(block.handler));
 		}
 		open.remove(method.name + method.desc);
@@ -101,7 +129,7 @@ public final class CanonicalCode {
 			while (at < code.length) {
 				Integer seen = emitted.get(at);
 				if (seen != null) {
-					if (!tail(at)) out.add(locals ? "continue at " + seen : "continue");
+					if (!tail(at)) mark(locals ? "continue at " + seen : "continue");
 					break;
 				}
 				emitted.put(at, out.size());
@@ -114,10 +142,10 @@ public final class CanonicalCode {
 				} else if (insn instanceof TableSwitchInsnNode table) {
 					List<Integer> keys = new ArrayList<>();
 					for (int key = table.min; key <= table.max; key++) keys.add(key);
-					cases(keys, table.labels, table.dflt, work);
+					cases(table, keys, table.labels, table.dflt, work);
 					break;
 				} else if (insn instanceof LookupSwitchInsnNode lookup) {
-					cases(lookup.keys, lookup.labels, lookup.dflt, work);
+					cases(lookup, lookup.keys, lookup.labels, lookup.dflt, work);
 					break;
 				} else {
 					emit(insn);
@@ -165,14 +193,14 @@ public final class CanonicalCode {
 			case Opcodes.IF_ACMPNE -> Opcodes.IF_ACMPEQ;
 			default -> Opcodes.IFNULL;
 		};
-		out.add("op" + canonical);
+		if (!hide(jump)) out.add("op" + canonical);
 		// The stack is read last in, first out: the path where the condition holds comes first.
 		work.push(inverted ? target : at + 1);
 		work.push(inverted ? at + 1 : target);
 	}
 
-	private void cases(List<Integer> keys, List<LabelNode> targets, LabelNode fallback, Deque<Integer> work) {
-		out.add("switch " + keys);
+	private void cases(AbstractInsnNode insn, List<Integer> keys, List<LabelNode> targets, LabelNode fallback, Deque<Integer> work) {
+		if (!hide(insn)) out.add("switch " + keys);
 		work.push(labels.get(fallback));
 		for (int i = targets.size() - 1; i >= 0; i--) work.push(labels.get(targets.get(i)));
 	}
@@ -187,6 +215,7 @@ public final class CanonicalCode {
 	}
 
 	private void emit(AbstractInsnNode insn) {
+		if (hide(insn)) return;
 		String op = "op" + insn.getOpcode();
 		if (insn instanceof VarInsnNode var) out.add(op + slot(var.var));
 		else if (insn instanceof IincInsnNode iinc) out.add(op + slot(iinc.var) + " " + iinc.incr);
@@ -210,6 +239,7 @@ public final class CanonicalCode {
 					: argument instanceof Object[] array ? Arrays.toString(array) : argument.toString());
 		}
 		out.add(name(token.toString()));
+		if (hidden != null) return;
 		for (MethodNode body : bodies) {
 			if (open.contains(body.name + body.desc)) continue;
 			CanonicalCode lambda = new CanonicalCode(owner, body, locals, open);

@@ -17,15 +17,15 @@ import org.objectweb.asm.tree.MultiANewArrayInsnNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 
 /** What a method's instructions refer to. */
-final class References {
+public final class References {
 	/** A use of a class, or of one of its members when {@code name} isn't null. */
-	record Reference(String owner, String name, String desc) {
+	public record Reference(String owner, String name, String desc) {
 	}
 
 	private References() {
 	}
 
-	static List<Reference> of(MethodNode method) {
+	public static List<Reference> of(MethodNode method) {
 		List<Reference> references = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn instanceof MethodInsnNode call) references.add(new Reference(call.owner, call.name, call.desc));

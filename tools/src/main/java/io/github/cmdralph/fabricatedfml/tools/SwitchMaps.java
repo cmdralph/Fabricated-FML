@@ -20,14 +20,14 @@ import org.objectweb.asm.tree.MethodNode;
  * Writes the table a compiler makes for switches over enums again, with only the enums asked for. One such class serves
  * every switch of a source file, so the platform's also lists what vanilla's own switches use.
  */
-final class SwitchMaps {
+public final class SwitchMaps {
 	private record Entry(String type, String constant, int number) {
 	}
 
 	private SwitchMaps() {
 	}
 
-	static byte[] only(ClassNode table, String name, Set<String> fields) {
+	public static byte[] only(ClassNode table, String name, Set<String> fields) {
 		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
 		writer.visit(table.version, Opcodes.ACC_SYNTHETIC | Opcodes.ACC_SUPER, name, null, "java/lang/Object", null);
 		for (String field : new TreeSet<>(fields)) {
@@ -41,6 +41,13 @@ final class SwitchMaps {
 		init.visitEnd();
 		writer.visitEnd();
 		return writer.toByteArray();
+	}
+
+	/** The case each constant has in one of a table's fields, as {@code TYPE.CONSTANT=number}: what two tables that agree share. */
+	public static Set<String> cases(ClassNode table, String field) {
+		Set<String> cases = new TreeSet<>();
+		entries(table, field).forEach(entry -> cases.add(entry.type() + "." + entry.constant() + "=" + entry.number()));
+		return cases;
 	}
 
 	/** Each {@code map[TYPE.CONSTANT.ordinal()] = number} the table's initialiser makes for one field. */

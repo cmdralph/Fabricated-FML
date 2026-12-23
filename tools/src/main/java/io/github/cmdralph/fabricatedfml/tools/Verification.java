@@ -36,11 +36,17 @@ public final class Verification {
 
 	/** Why the class doesn't verify, or null when it does. */
 	public String check(byte[] bytes) {
+		String failure = failure(bytes);
+		return failure == null ? null : brief(failure);
+	}
+
+	/** The same with all of the first line, which ends with the types that don't fit however long the method's name is. */
+	public String failure(byte[] bytes) {
 		try {
 			List<VerifyError> errors = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(hierarchy)).verify(bytes);
-			return errors.isEmpty() ? null : brief(errors.get(0).getMessage());
+			return errors.isEmpty() ? null : firstLine(errors.get(0).getMessage());
 		} catch (IllegalArgumentException e) {
-			return brief(e.getMessage());
+			return firstLine(e.getMessage());
 		}
 	}
 
@@ -55,8 +61,11 @@ public final class Verification {
 		return check(writer.toByteArray());
 	}
 
-	private static String brief(String message) {
-		String line = String.valueOf(message).lines().findFirst().orElse("");
+	private static String firstLine(String message) {
+		return String.valueOf(message).lines().findFirst().orElse("");
+	}
+
+	private static String brief(String line) {
 		return line.length() > 300 ? line.substring(0, 300) : line;
 	}
 }

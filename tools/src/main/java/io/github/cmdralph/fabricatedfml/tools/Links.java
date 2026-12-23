@@ -19,7 +19,7 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
  * field's first value or an added class. Dropping one can take away what another needs, so it repeats until nothing
  * changes.
  */
-final class Links {
+public final class Links {
 	private final Platform platform;
 	private final List<ClassMembers> classes;
 	private final AddedClasses added;
@@ -167,7 +167,7 @@ final class Links {
 	}
 
 	/** The class that declares the member, looked for from the owner up; null when no class that is known does. */
-	static String declarer(ClassIndex classes, String owner, String member) {
+	public static String declarer(ClassIndex classes, String owner, String member) {
 		ClassIndex.ClassInfo info = classes.get(owner);
 		if (info == null) return null;
 		boolean method = member.indexOf('(') >= 0;

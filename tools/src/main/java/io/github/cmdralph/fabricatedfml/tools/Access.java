@@ -21,25 +21,25 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
  * Whether taken code can reach what it names from the class it ends up in. The platform's source patches make things of
  * the game wider than its access transformers say; for those the class tweaker gets lines of our own.
  */
-final class Access {
+public final class Access {
 	/** The class code ends up in, with what gives it rights there: its name's package, its nest and the classes above. */
-	record From(String name, String nestHost, String superName) {
+	public record From(String name, String nestHost, String superName) {
 	}
 
 	/** What has to be opened for the code that passed. */
-	final ClassTweaks open = new ClassTweaks();
+	public final ClassTweaks open = new ClassTweaks();
 
 	private final Platform platform;
 	private final ClassIndex runtime;
 
 	/** @param runtime the game after the change, with the members that are taken */
-	Access(Platform platform, ClassIndex runtime) {
+	public Access(Platform platform, ClassIndex runtime) {
 		this.platform = platform;
 		this.runtime = runtime;
 	}
 
 	/** Code that a mixin or a constructor's carrier puts into a class of the game. */
-	From target(String name) {
+	public From target(String name) {
 		ClassIndex.ClassInfo info = runtime.get(name);
 		return new From(name, nestHost(name, info), info.superName());
 	}
@@ -58,7 +58,7 @@ final class Access {
 	}
 
 	/** Why the class can't be loaded there, for what it extends and implements; null when it can. */
-	String refusal(From from, ClassNode header) {
+	public String refusal(From from, ClassNode header) {
 		List<String> above = new ArrayList<>(header.interfaces);
 		if (header.superName != null) above.add(header.superName);
 		return above.stream().map(type -> type(from, type)).filter(Objects::nonNull).findFirst().orElse(null);
@@ -69,7 +69,7 @@ final class Access {
 	 *
 	 * @param carried the classes that go along with the code, as its instructions name them
 	 */
-	String refusal(From from, List<MethodNode> code, Set<String> carried) {
+	public String refusal(From from, List<MethodNode> code, Set<String> carried) {
 		for (MethodNode method : code) {
 			String why = references(from, method, carried);
 			if (why == null) why = finalWrites(from, method, carried);

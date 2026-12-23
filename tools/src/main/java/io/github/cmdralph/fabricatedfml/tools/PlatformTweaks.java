@@ -26,7 +26,7 @@ public final class PlatformTweaks {
 	private static final List<String> PACKAGES = List.of("net/minecraft/", "com/mojang/minecraft/", "com/mojang/rubydung/",
 			"com/mojang/blaze3d/", "com/mojang/renderpearl/", "com/mojang/math/", "com/mojang/realmsclient/");
 
-	static final Predicate<String> TWEAKABLE = name -> PACKAGES.stream().anyMatch(name::startsWith);
+	public static final Predicate<String> TWEAKABLE = name -> PACKAGES.stream().anyMatch(name::startsWith);
 
 	/** @param notes a line for each directive or interface that has no effect, or less effect than on the platform */
 	record Result(ClassTweaks tweaks, List<String> notes) {
