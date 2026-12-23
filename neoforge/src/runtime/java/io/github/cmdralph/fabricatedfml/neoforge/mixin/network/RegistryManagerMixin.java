@@ -3,6 +3,9 @@ package io.github.cmdralph.fabricatedfml.neoforge.mixin.network;
 import java.util.List;
 import java.util.function.Function;
 
+import com.mojang.logging.LogUtils;
+import net.fabricmc.fabric.impl.registry.sync.RemapException;
+import net.fabricmc.fabric.impl.registry.sync.RemappableRegistry;
 import net.fabricmc.fabric.impl.registry.sync.RemovableIdMapper;
 import net.minecraft.core.IdMapper;
 import net.minecraft.core.Registry;
@@ -14,6 +17,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -22,6 +26,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = RegistryManager.class, remap = false)
 abstract class RegistryManagerMixin {
+	/**
+	 * Fabric API puts back what it numbered for a server too, and tells Fabric's mods what each number becomes. It has to come
+	 * first: after NeoForge there is nothing left to change, and they would keep the server's numbers.
+	 */
+	@Inject(method = "revertToFrozen()V", at = @At("HEAD"))
+	private static void ffml$fabricFirst(CallbackInfo info) {
+		for (Registry<?> registry : BuiltInRegistries.REGISTRY) {
+			if (!(registry instanceof RemappableRegistry numbered)) continue;
+			try {
+				numbered.unmap();
+			} catch (RemapException e) {
+				LogUtils.getLogger().warn("Fabric's mods aren't told the numbers of {} after leaving a server", registry.key().identifier(), e);
+			}
+		}
+	}
+
 	@Inject(method = "applySnapshot(Ljava/util/Map;Z)Ljava/util/Set;", at = @At("RETURN"))
 	private static void ffml$states(CallbackInfoReturnable<?> info) {
 		ffml$number(BuiltInRegistries.BLOCK, Block.BLOCK_STATE_REGISTRY, block -> block.getStateDefinition().getPossibleStates());
