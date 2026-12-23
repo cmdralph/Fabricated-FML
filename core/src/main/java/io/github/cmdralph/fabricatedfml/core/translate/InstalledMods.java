@@ -17,11 +17,12 @@ import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
  */
 public final class InstalledMods {
 	/**
+	 * @param name         its id
 	 * @param mixinConfigs those for this side
 	 * @param tweaker      the path of its class tweaker or access widener, or null
 	 * @param files        a file of the mod by its path, or null where it has none
 	 */
-	public record Installed(List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
+	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
 	}
 
 	private InstalledMods() {

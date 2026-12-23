@@ -48,8 +48,9 @@ class InstalledModsTest {
 						no such line at all
 						accessible
 						""".getBytes(StandardCharsets.UTF_8));
-		List<Installed> mods = List.of(new Installed(List.of("lib.mixins.json", "gone.json"), "lib.classtweaker", files::get),
-				new Installed(List.of(), null, name -> null), new Installed(List.of(), "gone", name -> null));
+		List<Installed> mods = List.of(new Installed("lib", List.of("lib.mixins.json", "gone.json"), "lib.classtweaker", files::get),
+				new Installed("none", List.of(), null, name -> null),
+				new Installed("lost", List.of(), "gone", name -> null));
 		ClassIndex game = new ClassIndex(Map.of("game/Level", type("game/Level", false))::get);
 		assertEquals(Map.of("game/Level", List.of("added()V", "count:I")), sorted(InstalledMods.additions(mods, game, false)));
 		assertEquals("classTweaker\tv1\tofficial\naccessible\tmethod\tgame/Level\tsecret\t()V\ninject-interface\tgame/Level\tlib/Extension\n",
@@ -72,7 +73,7 @@ class InstalledModsTest {
 			writer.visitEnd();
 			Map<String, byte[]> files = Map.of("m.json", ("{\"package\": \"" + field + "\", \"mixins\": [\"M\"]}").getBytes(StandardCharsets.UTF_8),
 					field + "/M.class", writer.toByteArray());
-			return new Installed(List.of("m.json"), null, files::get);
+			return new Installed("m", List.of("m.json"), null, files::get);
 		};
 		ClassIndex game = new ClassIndex(Map.of("game/Level", type("game/Level", false))::get);
 		Map<String, List<String>> expected = Map.of("game/Level", List.of("a:I", "b:I", "shared:I"));

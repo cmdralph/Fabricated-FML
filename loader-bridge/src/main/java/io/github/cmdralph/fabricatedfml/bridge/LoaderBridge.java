@@ -141,7 +141,7 @@ public final class LoaderBridge {
 		List<Installed> mods = new ArrayList<>();
 		for (ModContainerImpl mod : loader.getModsInternal()) {
 			if (mod.getMetadata().getType().equals("builtin")) continue;
-			mods.add(new Installed(List.copyOf(mod.getMetadata().getMixinConfigs(loader.getEnvironmentType())), mod.getMetadata().getClassTweaker(), path -> {
+			mods.add(new Installed(mod.getMetadata().getId(), List.copyOf(mod.getMetadata().getMixinConfigs(loader.getEnvironmentType())), mod.getMetadata().getClassTweaker(), path -> {
 				try {
 					Path file = mod.findPath(path).orElse(null);
 					return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
@@ -157,6 +157,24 @@ public final class LoaderBridge {
 	/** The game's classes as they are before any transformation. They can't be loaded yet. */
 	public ClassBytesSource gameClasses() {
 		return roots(FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getRootPaths());
+	}
+
+	/** The jars, or folders, the game's classes are read from. */
+	public List<Path> gameJars() {
+		return FabricLoader.getInstance().getModContainer("minecraft").orElseThrow().getOrigin().getPaths();
+	}
+
+	/** The classes Fabric Loader patched itself, by their names with dots: what it loads instead of those of {@link #gameClasses}. */
+	public Map<String, byte[]> patchedByLoader() throws ReflectiveOperationException {
+		return GameClasses.patchedByLoader(loader.getGameProvider().getEntrypointTransformer());
+	}
+
+	/**
+	 * Puts the classes of a jar in place of the game's, for Fabric Loader to tweak and mix into as if they were the game's.
+	 * To be called before any of them is loaded.
+	 */
+	public void replaceGameClasses(Path jar) throws IOException, ReflectiveOperationException {
+		GameClasses.replace(loader.getGameProvider().getEntrypointTransformer(), jar, FabricLauncherBase.getLauncher()::isClassLoaded);
 	}
 
 	/** Whether the game has classes in a package, or in one below it. */
