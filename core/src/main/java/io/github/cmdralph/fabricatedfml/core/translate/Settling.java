@@ -243,9 +243,24 @@ public final class Settling {
 				if (used.contains(rejection.candidate()) && !kept.contains(rejection.candidate())) broken.put(rejection.candidate(), rejection.reason());
 			}
 			if (broken.isEmpty()) return resolution;
+			// One that is only out because of another of them may do with a copy that takes that one's place.
+			if (!broken.keySet().stream().allMatch(candidate -> needsOneOf(candidate, broken.keySet()))) {
+				Set<Candidate> all = Set.copyOf(broken.keySet());
+				broken.keySet().removeIf(candidate -> needsOneOf(candidate, all));
+			}
 			addTheirJars(broken, left, rounds);
 			left.removeAll(broken.keySet());
 		}
+	}
+
+	private boolean needsOneOf(Candidate candidate, Set<Candidate> others) {
+		Set<String> ids = others.stream().filter(other -> other != candidate).flatMap(other -> other.file().mods().stream()).map(Mod::id).collect(Collectors.toSet());
+		candidate.file().mods().forEach(mod -> ids.remove(mod.id()));
+		return candidate.file().mods().stream().flatMap(mod -> mod.dependencies().stream()).anyMatch(dependency -> isNeeded(dependency) && ids.contains(dependency.id()));
+	}
+
+	private boolean isNeeded(Dependency dependency) {
+		return dependency.type() == Type.REQUIRED && dependency.side().includes(environment.client());
 	}
 
 	/** @param broken gets those of the mods that can't be loaded together with the others, with the reason */
@@ -309,7 +324,7 @@ public final class Settling {
 		while (!open.isEmpty()) {
 			for (Mod mod : open.remove().file().mods()) {
 				for (Dependency dependency : mod.dependencies()) {
-					if (dependency.type() != Type.REQUIRED || !dependency.side().includes(environment.client()) || !there.add(dependency.id())) continue;
+					if (!isNeeded(dependency) || !there.add(dependency.id())) continue;
 					for (Candidate needed : byId.getOrDefault(dependency.id(), List.of())) {
 						if (all.add(needed)) open.add(needed);
 					}

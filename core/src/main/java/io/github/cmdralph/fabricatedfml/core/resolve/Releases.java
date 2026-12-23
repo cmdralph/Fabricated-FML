@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
@@ -14,9 +16,18 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 /**
  * Which copy of a mod is newer. By Maven's comparison some odd versions are newer than one another in a circle, so what is
  * better than what it replaces could be replaced by it again, for ever. Here the versions of each mod that are there stand in
- * one row, made once: Maven's order wherever its comparison is one.
+ * one row, made once: Maven's order wherever its comparison is one. The odd ones come into it last, so that a jar with such a
+ * version, which may never load, can't turn two others around.
  */
 public final class Releases {
+	/** Digits and dots, but for zeros only. */
+	private static final String NUMBER = "(?=[0.]*+[1-9])\\d++(?:\\.\\d++)*+";
+	/** Not one of the words that Maven takes for none at the end of a version. */
+	private static final String WORD = "(?!(?:final|ga|release)(?![a-z]))[a-z]++";
+	private static final String PART = WORD + "(?:\\.?+" + NUMBER + ")?+";
+	/** Versions of numbers and words among which Maven's comparison has no circles. Reads each character a few times at most. */
+	private static final Pattern ORDINARY = Pattern.compile("(?:" + NUMBER + "|" + PART + ")(?:[-+]?+" + PART + "|[-+]" + NUMBER + ")*+", Pattern.CASE_INSENSITIVE);
+
 	private final Map<String, Map<String, Integer>> places = new HashMap<>();
 
 	/** @param candidates all there are; one with a version too long to compare has no place, and is never used */
@@ -34,7 +45,8 @@ public final class Releases {
 	/** @param versions in an order that doesn't depend on where they were found */
 	private static Map<String, Integer> places(Set<String> versions) {
 		List<List<String>> row = new ArrayList<>();
-		for (String version : versions) {
+		List<String> odd = versions.stream().filter(version -> !isOrdinary(version)).toList();
+		for (String version : Stream.concat(versions.stream().filter(Releases::isOrdinary), odd.stream()).toList()) {
 			int low = 0;
 			int high = row.size();
 			List<String> same = null;
@@ -53,6 +65,10 @@ public final class Releases {
 			for (String version : row.get(i)) places.put(version, i);
 		}
 		return places;
+	}
+
+	static boolean isOrdinary(String version) {
+		return ORDINARY.matcher(version).matches();
 	}
 
 	/** Compares two versions of the same mod, both among those this was made of. */

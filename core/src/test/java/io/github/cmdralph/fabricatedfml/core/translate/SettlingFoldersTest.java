@@ -145,6 +145,25 @@ class SettlingFoldersTest {
 	}
 
 	@Test
+	void aNewerCopyIsUsedWithTheLibraryThatWorks() throws Exception {
+		add("app-1.jar", mod("app", "1", ""));
+		add("app-2.jar", mod("app", "2", needs("app", "lib", "")));
+		add("lib-1.jar", mod("lib", "1", needs("lib", "app", "type = \"incompatible\"\nversionRange = \"[1,2)\"")));
+		add("lib-2.jar", mod("lib", "2", needs("lib", "gone", "")));
+		assertEquals(List.of("app-2.jar", "lib-1.jar"), settle());
+	}
+
+	/** By Maven its version is newer than the newer of the two others, and older than the older one. */
+	@Test
+	void aJarThatCannotLoadDoesNotDecideWhichCopyIsNewer() throws Exception {
+		add("evil.jar", mod("lib", "01.a.", needs("lib", "gone", "")));
+		add("lib-1.jar", mod("lib", "1.0-beta", ""));
+		add("lib-2.jar", mod("lib", "1.0", ""));
+		add("user.jar", mod("user", "1", needs("user", "lib", "versionRange = \"[1.0,)\"")));
+		assertEquals(List.of("lib-2.jar", "user.jar"), settle());
+	}
+
+	@Test
 	void aBrokenModThatRulesOutAnotherIsNoReason() throws Exception {
 		add("addon.jar", mod("addon", "1", needs("addon", "base", "")));
 		add("base.jar", mod("base", "1", cantBeUsedWith("base", "evil")));
