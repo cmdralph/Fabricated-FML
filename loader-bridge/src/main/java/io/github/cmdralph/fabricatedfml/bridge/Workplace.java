@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
@@ -14,9 +15,15 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.patch.FabricEffects;
+import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
+import io.github.cmdralph.fabricatedfml.core.patch.HookClashes;
+import io.github.cmdralph.fabricatedfml.core.patch.PatchedGame;
 import io.github.cmdralph.fabricatedfml.core.translate.JarPool;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 import io.github.cmdralph.fabricatedfml.core.translate.World;
 
 /**
@@ -24,15 +31,23 @@ import io.github.cmdralph.fabricatedfml.core.translate.World;
  * for each that can't be loaded.
  */
 final class Workplace implements Closeable {
-	/** What the mixins of the installed Fabric mods add to the game's classes. */
-	interface FabricAdditions {
-		Map<String, List<String>> of(ClassBytesSource game) throws IOException, JsonException, ReflectiveOperationException;
+	/** What the installed Fabric mods do to the game. */
+	interface FabricLook {
+		/**
+		 * @param game   the game's classes before any change of ours
+		 * @param others the platform, the libraries and the mods
+		 */
+		FabricEffects of(GamePatches patches, ClassBytesSource game, ClassBytesSource others) throws IOException, ReflectiveOperationException;
 	}
 
 	private final LoaderBridge loader;
 	private final JarPool pool = new JarPool();
 	private final LoaderBridge.Libraries classPath;
 	private final OpenJars platform;
+	private final GamePatches patches;
+	/** The game's classes as Loader would load them without us. */
+	private final ClassBytesSource unpatched;
+	private final FabricEffects effects;
 	private final ClassBytesSource game;
 	private final ClassBytesSource fabricMods;
 	private final ClassTweaks tweaks;
@@ -40,7 +55,7 @@ final class Workplace implements Closeable {
 	private final Packages packages;
 
 	/** @param tweaks what the installed Fabric mods open in the game */
-	Workplace(LoaderBridge loader, Path runtime, ClassShapes shapes, ClassTweaks tweaks, FabricAdditions fabric)
+	Workplace(LoaderBridge loader, Path runtime, ClassShapes shapes, ClassTweaks tweaks, FabricLook fabric)
 			throws IOException, JsonException, ReflectiveOperationException {
 		this.loader = loader;
 		classPath = loader.libraries();
@@ -48,18 +63,43 @@ final class Workplace implements Closeable {
 			platform = open(List.of(runtime));
 			SafeArchive jar = platform.get(runtime);
 			if (jar == null) throw new IOException("Can't open " + runtime);
-			game = shapes.over(loader.gameClasses()).memoised();
 			fabricMods = loader.modClasses();
+			Map<String, byte[]> patchedByLoader = loader.patchedByLoader();
+			ClassBytesSource patchedBefore = name -> patchedByLoader.get(name.replace('/', '.'));
+			unpatched = patchedBefore.or(loader.gameClasses());
+			patches = new GamePatches(jar.entryNames(), jar::read, shapes);
+			effects = fabric.of(patches, unpatched, platform.or(classPath).or(fabricMods));
+			game = patches.over(unpatched, effects.kept()).memoised();
 			this.tweaks = ClassTweaks.read(jar.readText("fabricated-fml/runtime.classtweaker"));
 			this.tweaks.addAll(tweaks);
 			Map<String, List<String>> added = additions(Json.parseObject(jar.readText("fabricated-fml/additions.json"), Integer.MAX_VALUE));
-			fabric.of(game.or(classPath)).forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
+			effects.additions().forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
 			additions = shapes.withConstructors(added);
 			packages = new Packages(loader::gameHasPackage, () -> Stream.of(platform.names(), classPath.names()));
 		} catch (Throwable e) {
 			close();
 			throw e;
 		}
+	}
+
+	/** The methods of the game's that stay as they are for Fabric mods. */
+	List<HookClashes.Clash> clashes() {
+		return effects.clashes();
+	}
+
+	/** The methods that stay as they are, by class. */
+	Map<String, Set<String>> kept() {
+		return effects.kept();
+	}
+
+	/**
+	 * The classes the game gets for these mods.
+	 *
+	 * @param key what tells one game and build from another
+	 * @param hit what the loaded mods hit, as {@code Seams.collect} notes it
+	 */
+	PatchedGame patchedGame(TranslationCache cache, List<String> key, Seams seams, Set<String> hit) throws IOException {
+		return PatchedGame.of(cache, key, patches, unpatched, seams, hit, effects.kept());
 	}
 
 	OpenJars open(List<Path> jars) {
