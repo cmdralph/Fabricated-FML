@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
@@ -16,7 +18,9 @@ import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.tools.LaunchChanges;
+import io.github.cmdralph.fabricatedfml.tools.Main;
 import io.github.cmdralph.fabricatedfml.tools.seams.Compiled;
 
 /** What the platform's class processors change in the game goes into the hooks as its patches do. */
@@ -35,6 +39,8 @@ class LaunchChangesTest {
 				static final java.util.List<String> REDIRECTIONS = java.util.List.of("finalizeSpawn", "%s", "finalize_spawn_targets.json");
 			}
 			""".formatted(FINISH));
+
+	private static final String NAMED = "collector.add(new ReplaceFieldWithGetterAccess(\"net.minecraft.Pot\", Map.of(\"name\", \"getName\")));";
 
 	@TempDir
 	Path folder;
@@ -86,7 +92,14 @@ class LaunchChangesTest {
 					}
 					public String getName() { return this.name; }
 					public String named() { return this.name + "!"; }
+					public String plain() { return this.getName(); }
 					public static boolean emptyOne() { return new Pot("air").isEmpty(); }
+					public static String ownName() {
+						return new Pot("air") {
+							@Override
+							public String getName() { return "vase"; }
+						}.named();
+					}
 				}
 				""");
 	}
@@ -97,8 +110,37 @@ class LaunchChangesTest {
 				+ "Map.of(\"potted\", \"getPotted\", \"name\", \"getName\")));")).build(folder);
 		assertEquals(true, built.call("net/minecraft/Pot", "emptyOne"));
 		assertTrue(built.listed("net/minecraft/Pot").stream().anyMatch(method -> method.startsWith("isEmpty()Z")), "isEmpty has a hook");
-		// Its getter only returns the field, so asking it changes nothing.
-		assertTrue(built.listed("net/minecraft/Pot").stream().noneMatch(method -> method.startsWith("named")), "named has none");
+	}
+
+	@Test
+	void aSubclassWithItsOwnGetterIsAskedInPlaceOfTheField() throws Exception {
+		Built built = pot().nested("coremods.jar", jar(NAMED)).build(folder);
+		assertEquals("vase!", built.call("net/minecraft/Pot", "ownName"));
+		List<String> listed = built.listed("net/minecraft/Pot");
+		assertTrue(listed.stream().anyMatch(method -> method.startsWith("named()")), listed.toString());
+		assertTrue(listed.stream().noneMatch(method -> method.startsWith("plain()") || method.startsWith("getName()")), listed.toString());
+	}
+
+	@Test
+	void onlyAModWithItsOwnGetterLoadsWhatAsksIt() throws Exception {
+		Map<String, String> sources = Map.of("net/minecraft/Pot", """
+				package net.minecraft;
+				public class Pot {
+					private String name = "pot";
+					public String getName() { return this.name; }
+					public String named() { return this.name + "!"; }
+				}
+				""");
+		Path game = Compiled.jar(folder.resolve("game.jar"), Compiled.compile(sources, Map.of()));
+		Path platform = Compiled.jar(folder.resolve("platform.jar"), Map.of("META-INF/jarjar/coremods.jar", jar(NAMED)));
+		Path listing = Files.writeString(folder.resolve("listing.json"), Json.write(Map.of("classes", List.of(Map.of("class", "net/minecraft/Pot",
+				"side", "common", "methods", List.of(Map.of("method", "named()Ljava/lang/String;", "kind", "changed"))))), false));
+		Path out = folder.resolve("hooks.json");
+		Main.main(new String[] {"hookseams", "--vanilla", game.toString(), "--patched", game.toString(), "--platform", platform.toString(),
+				"--listing", listing.toString(), "--out", out.toString()});
+		Map<String, Object> built = Json.parseObject(Files.readString(out));
+		assertEquals(List.of("getName()Ljava/lang/String;"), built.get("triggers"));
+		assertEquals(List.of("override:Pot.getName"), Json.asList(built.get("seams")).stream().map(seam -> ((Map<?, ?>) seam).get("id")).toList());
 	}
 
 	@Test

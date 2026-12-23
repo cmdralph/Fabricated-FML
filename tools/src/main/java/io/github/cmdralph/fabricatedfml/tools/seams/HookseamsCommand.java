@@ -51,7 +51,7 @@ public final class HookseamsCommand {
 		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
 		platform.putAll(more);
 		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
-		return new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform).files(), platform);
+		return new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform), platform);
 	}
 
 	/** The triggers the files in the platform's jars hit. Its data maps repeat the values the game has without them. */

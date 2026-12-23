@@ -32,8 +32,11 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
  * the class or its superclass. Usually that is the call of the superclass's own. Where the platform's constructor makes
  * further objects of the class, the values would come late, or not at all if that is in a loop, so a method makes those
  * instead. One made right at the start, as the first value of a field, does no harm.
+ *
+ * @param getters as in {@link LaunchChanges}
+ * @param asked   as in {@link LaunchChanges}
  */
-public record PatchedClasses(Map<String, byte[]> files, Set<String> getters) {
+public record PatchedClasses(Map<String, byte[]> files, Set<String> getters, Map<String, Set<String>> asked) {
 	private static final String MAKER = "ffml$new$";
 
 	/**
@@ -47,7 +50,7 @@ public record PatchedClasses(Map<String, byte[]> files, Set<String> getters) {
 		vanilla.forEach((path, bytes) -> {
 			if (path.endsWith(".class") && files.containsKey(path)) files.computeIfPresent(path, (key, own) -> withMakers(bytes, own));
 		});
-		return new PatchedClasses(files, launched.getters());
+		return new PatchedClasses(files, launched.getters(), launched.asked());
 	}
 
 	private static byte[] withMakers(byte[] vanilla, byte[] patched) {

@@ -68,7 +68,7 @@ public final class References {
 	}
 
 	/** A method and the lambdas of its class that it makes, and theirs. */
-	static List<MethodNode> withLambdas(ClassNode owner, MethodNode method) {
+	public static List<MethodNode> withLambdas(ClassNode owner, MethodNode method) {
 		List<MethodNode> methods = new ArrayList<>(List.of(method));
 		for (int i = 0; i < methods.size(); i++) {
 			for (AbstractInsnNode insn : methods.get(i).instructions) {

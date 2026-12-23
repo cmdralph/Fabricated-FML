@@ -27,8 +27,10 @@ public final class Platform {
 	public final Map<String, byte[]> vanilla;
 	/** The patched game's files with what the platform changes at launch, anonymous classes under their vanilla names. */
 	public final Map<String, byte[]> patched;
-	/** The getters that the platform asks in place of a field, as {@code class.name(args)ret}. */
+	/** The getters of the platform's making that it asks in place of a field, as {@code class.name(args)ret}. */
 	public final Set<String> getters;
+	/** The methods that ask one of the game's own getters in place of the field it returns, as {@code class#name(args)ret}. */
+	public final Set<String> asking;
 	/** The classes the platform adds to the game that are neither anonymous nor local. */
 	final Set<String> addedClasses = new TreeSet<>();
 	/** The game at runtime for what both sides run, and for what only the client runs. */
@@ -73,6 +75,7 @@ public final class Platform {
 		PatchedClasses prepared = PatchedClasses.of(vanilla, patched, neoforge);
 		this.patched = NestedClasses.align(vanilla, prepared.files());
 		getters = prepared.getters();
+		asking = prepared.asked().keySet();
 		this.patches = patches;
 		for (String path : this.patched.keySet()) {
 			if (!path.endsWith(".class") || vanilla.containsKey(path)) continue;

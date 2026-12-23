@@ -23,6 +23,7 @@ import org.objectweb.asm.tree.analysis.AnalyzerException;
 import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
 import io.github.cmdralph.fabricatedfml.tools.CanonicalCode;
 import io.github.cmdralph.fabricatedfml.tools.CopiedCode;
+import io.github.cmdralph.fabricatedfml.tools.References;
 
 /** The recipes that make one of the game's classes the platform's. */
 final class ClassPatch {
@@ -186,7 +187,7 @@ final class ClassPatch {
 	private void pair(MethodNode method, MethodNode original, Alignment alignment, boolean itself) {
 		List<AbstractInsnNode> now = Recipe.code(method);
 		List<AbstractInsnNode> then = original == null ? List.of() : Recipe.code(original);
-		List<MethodNode> theirs = original == null ? List.of() : Selection.withLambdas(game, original).stream().skip(1).toList();
+		List<MethodNode> theirs = original == null ? List.of() : References.withLambdas(game, original).stream().skip(1).toList();
 		for (int i = 0; i < now.size(); i++) {
 			if (!(now.get(i) instanceof InvokeDynamicInsnNode dynamic)) continue;
 			for (int a = 0; a < dynamic.bsmArgs.length; a++) {

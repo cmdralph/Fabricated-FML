@@ -40,7 +40,7 @@ public final class SeamsCommand {
 		}
 		Map<String, byte[]> platformJars = Jars.read(options.paths("platform"));
 		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
-		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platformJars).files(), platformJars);
+		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platformJars), platformJars);
 		SeamsReport report = analyse(game, options.has("ours") ? Jars.read(List.of(options.path("ours"))) : Map.of(),
 				options.has("listing") ? HookseamsCommand.listing(options.path("listing")) : new Listing(List.of()),
 				options.has("mods") ? options.paths("mods") : List.of(),

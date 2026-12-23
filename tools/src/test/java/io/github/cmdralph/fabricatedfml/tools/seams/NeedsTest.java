@@ -15,6 +15,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
+
 /** What {@code needs.json} says each hook relies on, for each rule of it. */
 class NeedsTest {
 	private static final String WORLD = "net/minecraft/World";
@@ -283,8 +285,8 @@ class NeedsTest {
 	}
 
 	private static Map<String, List<List<String>>> needs(List<Listing.Method> methods) throws IOException {
-		Game game = new Game(Compiled.compile(Map.of(WORLD, side('-')), Map.of()), Compiled.compile(Map.of(WORLD, side('+')), Map.of()),
-				Map.of());
+		Game game = new Game(Compiled.compile(Map.of(WORLD, side('-')), Map.of()),
+				new PatchedClasses(Compiled.compile(Map.of(WORLD, side('+')), Map.of()), Set.of(), Map.of()), Map.of());
 		return HookSeams.of(game, new Listing(methods), Set.of(), Set.of()).needs();
 	}
 

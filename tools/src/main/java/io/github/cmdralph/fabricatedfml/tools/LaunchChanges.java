@@ -34,9 +34,11 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  * inside the platform's; what they change is read out of them, so a new one can't go unnoticed.
  *
  * @param classes the patched game with these changes
- * @param getters the getters now asked in place of a field, as {@code class.name(args)ret}
+ * @param getters the getters of the platform's making that are now asked in place of a field, as {@code class.name(args)ret}
+ * @param asked   the methods that now ask a getter that only returns the field, as {@code class#name(args)ret}, with those
+ *                getters as {@code name(args)ret}: that matters where a mod's subclass has its own
  */
-public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
+public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters, Map<String, Set<String>> asked) {
 	private static final String PROVIDERS = "META-INF/services/net.neoforged.neoforgespi.transformation.ClassProcessorProvider";
 	private static final String PACKAGE = "net/neoforged/neoforge/coremods/";
 	private static final String GETTERS = PACKAGE + "ReplaceFieldWithGetterAccess";
@@ -52,18 +54,17 @@ public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
 	 * @throws IOException if the platform changes something in a way that isn't known here
 	 */
 	public static LaunchChanges of(Map<String, byte[]> patched, Map<String, byte[]> platform) throws IOException {
-		Map<String, byte[]> classes = new TreeMap<>(patched);
-		Set<String> getters = new TreeSet<>();
+		LaunchChanges changes = new LaunchChanges(new TreeMap<>(patched), new TreeSet<>(), new TreeMap<>());
 		for (Map.Entry<String, byte[]> nested : platform.entrySet()) {
 			if (!nested.getKey().startsWith("META-INF/jarjar/") || !nested.getKey().endsWith(".jar")) continue;
 			Map<String, byte[]> files = unpack(nested.getValue());
 			if (!files.containsKey(PROVIDERS)) continue;
 			for (String provider : new String(files.get(PROVIDERS), StandardCharsets.UTF_8).split("\\R")) {
 				String name = provider.replaceFirst("#.*", "").strip().replace('.', '/');
-				if (!name.isEmpty()) apply(name, files, classes, getters);
+				if (!name.isEmpty()) changes.apply(name, files);
 			}
 		}
-		return new LaunchChanges(classes, getters);
+		return changes;
 	}
 
 	private static Map<String, byte[]> unpack(byte[] jar) throws IOException {
@@ -75,7 +76,7 @@ public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
 	}
 
 	/** Does what the processors do that a provider makes, each from the text it is made with. */
-	private static void apply(String provider, Map<String, byte[]> files, Map<String, byte[]> classes, Set<String> getters) throws IOException {
+	private void apply(String provider, Map<String, byte[]> files) throws IOException {
 		String making = null;
 		List<String> texts = new ArrayList<>();
 		for (AbstractInsnNode insn : code(files, provider, "createProcessors")) {
@@ -86,8 +87,8 @@ public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
 			} else if (insn instanceof LdcInsnNode constant) {
 				texts.add(String.valueOf(constant.cst));
 			} else if (insn instanceof MethodInsnNode call && call.name.equals("<init>")) {
-				if (GETTERS.equals(making) && texts.size() % 2 == 1) readThroughGetters(texts, classes, getters);
-				else if (CALLS.equals(making) && texts.isEmpty()) finishThroughEvent(files, classes);
+				if (GETTERS.equals(making) && texts.size() % 2 == 1) readThroughGetters(texts);
+				else if (CALLS.equals(making) && texts.isEmpty()) finishThroughEvent(files);
 				else throw unknown(provider, making + " with " + texts);
 				making = null;
 			}
@@ -105,12 +106,8 @@ public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
 		return new IOException("The platform changes the game at launch in a way that isn't known: " + type + ": " + what);
 	}
 
-	/**
-	 * A getter that does nothing but return the field is left alone: asking it matters only for a mod's class that overrides it.
-	 *
-	 * @param texts the class, then each field and its getter
-	 */
-	private static void readThroughGetters(List<String> texts, Map<String, byte[]> classes, Set<String> getters) throws IOException {
+	/** @param texts the class, then each field and its getter */
+	private void readThroughGetters(List<String> texts) throws IOException {
 		String name = texts.get(0).replace('.', '/');
 		byte[] bytes = classes.get(name + ".class");
 		if (bytes == null) throw unknown(name, "the game doesn't have it");
@@ -123,16 +120,17 @@ public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
 			String getter = texts.get(i + 1);
 			MethodNode asked = node.methods.stream().filter(one -> one.name.equals(getter) && one.desc.equals(desc)).findFirst()
 					.orElseThrow(() -> unknown(name, "it has no method " + getter + desc));
-			if (List.of(asked.instructions.toArray()).stream().filter(insn -> insn.getOpcode() >= 0).count() == 3 && reads(asked, name, field)) continue;
+			boolean plain = List.of(asked.instructions.toArray()).stream().filter(insn -> insn.getOpcode() >= 0).count() == 3 && reads(asked, name, field);
 			for (MethodNode method : node.methods) {
 				if (method == asked) continue;
 				for (ListIterator<AbstractInsnNode> code = method.instructions.iterator(); code.hasNext();) {
 					if (!isRead(code.next(), name, field)) continue;
 					code.set(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, name, getter, desc, false));
+					if (plain) this.asked.computeIfAbsent(name + "#" + method.name + method.desc, key -> new TreeSet<>()).add(getter + desc);
 					changed = true;
 				}
 			}
-			getters.add(name + "." + getter + desc);
+			if (!plain) getters.add(name + "." + getter + desc);
 		}
 		if (changed) classes.put(name + ".class", bytes(node));
 	}
@@ -148,7 +146,7 @@ public record LaunchChanges(Map<String, byte[]> classes, Set<String> getters) {
 		return insn instanceof FieldInsnNode read && read.getOpcode() == Opcodes.GETFIELD && read.owner.equals(type) && read.name.equals(field);
 	}
 
-	private static void finishThroughEvent(Map<String, byte[]> files, Map<String, byte[]> classes) throws IOException {
+	private void finishThroughEvent(Map<String, byte[]> files) throws IOException {
 		Set<String> texts = new HashSet<>();
 		for (AbstractInsnNode insn : code(files, CALLS, "<clinit>")) {
 			if (insn instanceof LdcInsnNode constant) texts.add(String.valueOf(constant.cst));

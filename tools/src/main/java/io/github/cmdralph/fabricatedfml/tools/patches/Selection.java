@@ -8,11 +8,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LineNumberNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -97,8 +95,9 @@ final class Selection {
 		if (CanonicalCode.of(game, original).equals(CanonicalCode.of(platform, method))) return;
 		// One that has to be the platform's is, whatever tells it from the game's.
 		boolean required = games.required(game.name).contains(method.name + method.desc);
-		List<MethodNode> code = withLambdas(platform, method);
-		if (!required && !lines.touches(lineNumbers(code)) && !lacks(code)) return;
+		List<MethodNode> code = References.withLambdas(platform, method);
+		boolean asking = code.stream().anyMatch(one -> games.platform().asking.contains(key(one)));
+		if (!required && !asking && !lines.touches(lineNumbers(code)) && !lacks(code)) return;
 		if ((original.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
 			if (!brought(method)) leftOut.add(new LeftOut(key(method), LeftOut.Reason.ABSTRACT_IN_GAME, null));
 		} else if ((original.access & Opcodes.ACC_STATIC) != (method.access & Opcodes.ACC_STATIC)) {
@@ -137,21 +136,6 @@ final class Selection {
 	private void pick(MethodNode method, MethodNode original, Kind kind) {
 		if (games.rules().game(key(method))) leftOut.add(new LeftOut(key(method), LeftOut.Reason.GAME_RULE, null));
 		else picked.add(new Picked(method, original, kind));
-	}
-
-	/** A method and the lambdas of its class that it makes, and theirs. */
-	static List<MethodNode> withLambdas(ClassNode owner, MethodNode method) {
-		List<MethodNode> methods = new ArrayList<>(List.of(method));
-		for (int i = 0; i < methods.size(); i++) {
-			for (AbstractInsnNode insn : methods.get(i).instructions) {
-				if (!(insn instanceof InvokeDynamicInsnNode dynamic)) continue;
-				for (Object argument : dynamic.bsmArgs) {
-					MethodNode lambda = argument instanceof Handle handle ? CanonicalCode.lambda(owner, handle) : null;
-					if (lambda != null && !methods.contains(lambda)) methods.add(lambda);
-				}
-			}
-		}
-		return methods;
 	}
 
 	private static Set<Integer> lineNumbers(List<MethodNode> code) {

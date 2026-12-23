@@ -20,6 +20,8 @@ import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
+import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
+import io.github.cmdralph.fabricatedfml.tools.References;
 
 /**
  * The game before and after the platform's patches, and the platform's own classes. The patched classes are under
@@ -40,12 +42,15 @@ final class Game {
 	private final Map<String, ClassNode> vanillaNodes = new HashMap<>();
 	/** The platform's extension interfaces the patches put on vanilla classes, and those classes. */
 	private final Map<String, Set<String>> extensions = new TreeMap<>();
+	/** The game's own getters that a method asks where vanilla's reads the field, by {@code class#name(args)ret}. */
+	private final Map<String, Set<String>> asked;
 	/** The game classes with an added method, by its {@code name(args)ret}; filled when first asked. */
 	private Map<String, Set<String>> overriding;
 
-	Game(Map<String, byte[]> vanilla, Map<String, byte[]> patched, Map<String, byte[]> platform) {
+	Game(Map<String, byte[]> vanilla, PatchedClasses patched, Map<String, byte[]> platform) {
 		this.vanilla = vanilla;
-		this.patched = NestedClasses.align(vanilla, patched);
+		this.patched = NestedClasses.align(vanilla, patched.files());
+		this.asked = patched.asked();
 		this.platform = platform;
 		this.before = new ClassIndex(name -> this.vanilla.get(name + ".class"));
 		this.after = new ClassIndex(this::bytes);
@@ -55,6 +60,16 @@ final class Game {
 	private byte[] bytes(String name) {
 		byte[] bytes = patched.get(name + ".class");
 		return bytes != null ? bytes : platform.get(name + ".class");
+	}
+
+	/**
+	 * The getters, as {@code name(args)ret}, that a method and the lambdas it makes ask where vanilla's reads the field.
+	 * They return just that, so it matters only for a mod's subclass that has its own.
+	 */
+	Set<String> asked(ClassNode owner, MethodNode method) {
+		Set<String> found = new TreeSet<>();
+		for (MethodNode one : References.withLambdas(owner, method)) found.addAll(asked.getOrDefault(owner.name + "#" + one.name + one.desc, Set.of()));
+		return found;
 	}
 
 	boolean isGame(String name) {

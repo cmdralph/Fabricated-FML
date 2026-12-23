@@ -180,6 +180,8 @@ final class HookTriggers {
 		}
 		for (String type : Refs.types(owner, method, game::addedAnonymous)) type(type, found);
 		modified(points, found);
+		game.asked(owner, method).forEach(getter -> put(found, getter,
+				"override:" + names.readable(owner.name) + "." + getter.substring(0, getter.indexOf('('))));
 		for (DataFiles files : DataFiles.values()) {
 			if (files.isReadIn(owner.name, method.name)) put(found, FileTriggers.PREFIX + files.trigger(), files.row());
 		}
