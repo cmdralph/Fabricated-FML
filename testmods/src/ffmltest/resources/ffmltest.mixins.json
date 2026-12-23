@@ -4,6 +4,6 @@
 	"plugin": "io.github.cmdralph.fabricatedfml.testmod.EarlyPlugin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": ["EntityMixin", "MinecraftServerMixin"],
-	"client": ["ClientLevelMixin", "GameModeAccess", "MinecraftMixin"],
+	"client": ["ClientLevelMixin", "GameModeAccess", "GameRendererAccess", "GuiRendererAccess", "MinecraftMixin"],
 	"injectors": {"defaultRequire": 1}
 }

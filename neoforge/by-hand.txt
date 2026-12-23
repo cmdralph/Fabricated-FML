@@ -59,3 +59,4 @@ net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#hasAttribute(
 net/minecraft/client/Minecraft#getBlockModelResolver()Lnet/minecraft/client/renderer/block/BlockModelResolver;
 net/minecraft/client/particle/ParticleResources#instantiateSpriteParticleRegistration(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleResources$SpriteParticleRegistration;)Lnet/minecraft/client/particle/ParticleProvider;
 net/minecraft/client/gui/components/Button#<init>(Lnet/minecraft/client/gui/components/Button$Builder;)V
+net/minecraft/client/gui/render/GuiRenderer#pictureInPictureRendererPools:Ljava/util/Map;

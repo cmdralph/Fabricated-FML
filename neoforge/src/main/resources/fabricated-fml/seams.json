@@ -92,7 +92,10 @@
       "pushGuiLayer(Lnet/minecraft/client/gui/screens/Screen;)V"
     ]},
     {"id": "picture-in-picture", "configs": ["fabricated-fml.picture.mixins.json"], "triggers": [
-      "net/neoforged/neoforge/client/event/RegisterPictureInPictureRenderersEvent"
+      "net/neoforged/neoforge/client/event/RegisterPictureInPictureRenderersEvent",
+      "net/neoforged/neoforge/client/gui/PictureInPictureRendererPool",
+      "net/neoforged/neoforge/client/gui/PictureInPictureRendererRegistration",
+      "@net/minecraft/client/gui/render/GuiRenderer"
     ]},
     {"id": "sound", "configs": ["fabricated-fml.sound.mixins.json"], "triggers": [
       "net/neoforged/neoforge/client/event/sound/PlaySoundEvent",

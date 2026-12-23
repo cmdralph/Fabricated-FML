@@ -1,6 +1,8 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
 import io.github.cmdralph.fabricatedfml.testmod.mixin.GameModeAccess;
+import io.github.cmdralph.fabricatedfml.testmod.mixin.GameRendererAccess;
+import io.github.cmdralph.fabricatedfml.testmod.mixin.GuiRendererAccess;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -12,9 +14,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.multiplayer.SessionSearchTrees;
+import net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
 import net.minecraft.client.resources.sounds.Sound;
@@ -130,6 +134,7 @@ public final class ScreenCheck {
 			}
 			case END -> {
 				Checks.report("pip", level, pictures());
+				Checks.report("pools", level, pools(minecraft));
 				Checks.report("sound", level, sounds());
 				minecraft.getSoundManager().stop(SUBSTITUTE);
 				minecraft.getSoundManager().stop(STREAM);
@@ -180,6 +185,18 @@ public final class ScreenCheck {
 			return RENDERERS.size() + " renderers were made for two pictures that stayed the same";
 		}
 		return CLOSED.containsAll(RENDERERS) ? null : CLOSED.size() + " of 2 renderers were closed once nothing used them";
+	}
+
+	/** NeoForge's own field, which mods read to make a renderer that draws what the game's does. */
+	private static @Nullable String pools(Minecraft minecraft) {
+		Set<?> known = ((GuiRendererAccess) ((GameRendererAccess) minecraft.gameRenderer).ffmltest$guiRenderer()).ffmltest$pools().keySet();
+		if (!known.containsAll(List.of(PipState.class, GuiEntityRenderState.class))) {
+			return "the game's renderer has pools for " + known;
+		}
+		try (GuiRenderer own = ScreenVersion.renderer(minecraft)) {
+			known = ((GuiRendererAccess) own).ffmltest$pools().keySet();
+			return known.equals(Set.of(PipState.class)) ? null : "a renderer made for one kind of picture has pools for " + known;
+		}
 	}
 
 	private static @Nullable String sounds() {

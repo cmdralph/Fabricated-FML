@@ -24,7 +24,7 @@ SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning
                                  "wrapped", "sleeping", "effects", "swimming", "gliding", "boat", "fishing", "picking")
 CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "transition", "button", "payload", "channel", "config",
                                  "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
-                                 "screen", "pip", "sound", "input", "digging", "search", "model")
+                                 "screen", "pip", "pools", "sound", "input", "digging", "search", "model")
 # What the server can only check once a client is there.
 JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
 
