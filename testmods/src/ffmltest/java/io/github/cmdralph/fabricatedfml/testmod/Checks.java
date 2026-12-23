@@ -114,6 +114,12 @@ public final class Checks {
 		report("added", level, problem);
 	}
 
+	/** A mod's mixin finds what NeoForge adds to the game's classes, as mixins on NeoForge do. */
+	public static void members(Level level) {
+		ItemEntity item = new ItemEntity(level, 0, 0, 0, new ItemStack(FfmlTest.TOKEN.get()));
+		report("members", level, ((AddedProbe) item).ffmltest$probe());
+	}
+
 	/**
 	 * The constants that META-INF/enumextensions.json adds to the game's enums: each is there under its name, counted
 	 * by its enum, and does what the game's own do. A server also sends a raid its first wave.

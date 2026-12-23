@@ -16,7 +16,7 @@ import smoke  # noqa: E402
 
 # A client that prints a line and then runs until it is stopped.
 STAYS = "import time; print('all done', flush=True); time.sleep(60)"
-SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "enums", "builders", "slide")
+SERVER_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "enums", "builders", "slide")
 CLIENT_CHECKS = SERVER_CHECKS[:-1] + ("pixel", "keys")
 
 
