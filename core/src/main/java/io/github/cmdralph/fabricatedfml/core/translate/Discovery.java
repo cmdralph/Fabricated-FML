@@ -448,14 +448,16 @@ public final class Discovery {
 	}
 
 	/**
-	 * Of a language's jar or one that no mod brings, as {@link #libraries} lists them beside these mods. The first jar that
-	 * brings it counts, of those that are there: a mod that isn't loaded brings nothing.
+	 * Of a library as {@link #libraries} lists them beside these mods. The first jar that brings it counts, of those that are
+	 * there: a mod that isn't loaded brings nothing. One that is there whatever loads goes before a mod's.
 	 */
 	public Origin origin(Path library, Collection<Candidate> loaded) {
 		return Stream.of(Stream.ofNullable(carriers.get(library)).map(name -> new Origin(name, name)),
 				offered(loaded).filter(offer -> offer.language().jar().equals(library))
 						.map(offer -> new Origin(offer.owner(), offer.language().source())),
-				bundled.all().filter(found -> found.handle().parent() == null && found.handle().path().equals(library))
+				bundled.all().filter(found -> found.handle().path().equals(library))
+						.filter(found -> found.handle().parent() == null || loaded.contains(found.handle().parent()))
+						.sorted(Comparator.comparing(found -> found.handle().parent() != null))
 						.map(found -> new Origin(found.owner(), found.source())))
 				.flatMap(Function.identity()).findFirst().orElseThrow();
 	}
