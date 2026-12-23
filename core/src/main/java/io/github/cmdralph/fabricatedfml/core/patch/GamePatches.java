@@ -16,6 +16,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
@@ -45,6 +46,9 @@ public final class GamePatches {
 	 */
 	public static final String NEEDS = "fabricated-fml/needs.json";
 
+	/** What Loader opens in the game for the platform, and the interfaces it gives the game's classes. */
+	public static final String TWEAKS = "fabricated-fml/runtime.classtweaker";
+
 	private final Collection<String> names;
 	private final Files files;
 	private final boolean moves;
@@ -53,17 +57,20 @@ public final class GamePatches {
 	private final Set<String> hooked = new TreeSet<>();
 	private final Set<String> membered = new TreeSet<>();
 	private final Map<String, Set<String>> brought;
+	private final Map<String, Map<String, String>> hidden;
 
 	/** @param names the paths of the library's files */
 	public GamePatches(Collection<String> names, Files files, ClassShapes shapes) {
-		this(names, files, shapes, Map.of());
+		this(names, files, shapes, Map.of(), Map.of());
 	}
 
-	private GamePatches(Collection<String> names, Files files, ClassShapes shapes, Map<String, Set<String>> brought) {
+	private GamePatches(Collection<String> names, Files files, ClassShapes shapes, Map<String, Set<String>> brought,
+			Map<String, Map<String, String>> hidden) {
 		this.names = names;
 		this.files = files;
 		this.shapes = shapes;
 		this.brought = brought;
+		this.hidden = hidden;
 		moves = names.contains(MOVED);
 		needs = names.contains(NEEDS);
 		for (String name : names) {
@@ -92,7 +99,22 @@ public final class GamePatches {
 	 * @param brought the added methods to leave out, by class
 	 */
 	public GamePatches without(Map<String, Set<String>> brought) {
-		return new GamePatches(names, files, shapes, brought);
+		return new GamePatches(names, files, shapes, brought, hidden);
+	}
+
+	/** The same with methods of the classes' own where a mixin hides what an interface gives them, as {@link HiddenDefaults#find} says. */
+	public GamePatches covering(Map<String, Map<String, String>> hidden) {
+		return new GamePatches(names, files, shapes, brought, hidden);
+	}
+
+	/** What {@link #covering} was given. */
+	Map<String, Map<String, String>> hidden() {
+		return hidden;
+	}
+
+	/** What {@link #TWEAKS} says. */
+	ClassTweaks tweaks() throws IOException {
+		return names.contains(TWEAKS) ? ClassTweaks.read(new String(files.read(TWEAKS), StandardCharsets.UTF_8)) : new ClassTweaks();
 	}
 
 	/** The added methods that are left out, by class. */
@@ -146,6 +168,7 @@ public final class GamePatches {
 		classes.addAll(shapes.superclasses().keySet());
 		classes.addAll(shapes.unsealed());
 		classes.addAll(shapes.nested().keySet());
+		classes.addAll(hidden.keySet());
 		for (String type : wanted) {
 			if (hooked.contains(type)) classes.add(type);
 		}
@@ -180,8 +203,9 @@ public final class GamePatches {
 				Map<String, String> missing = patcher.apply(ClassRecipes.read(members), method -> !left.contains(method));
 				if (!missing.isEmpty()) return asTheGames(game, String.join("; ", new TreeMap<>(missing).values()));
 			}
+			boolean covered = HiddenDefaults.cover(node, hidden.getOrDefault(type, Map.of()));
 			boolean shaped = shapes.apply(node);
-			return new Form(new Patched(shaped || patcher.changed() ? write(node) : game, refused, null), patcher);
+			return new Form(new Patched(covered || shaped || patcher.changed() ? write(node) : game, refused, null), patcher);
 		} catch (RuntimeException | StackOverflowError e) {
 			return asTheGames(game, "it can't be patched: " + e);
 		}

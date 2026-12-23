@@ -27,6 +27,12 @@ ffml-members-server	*	*	testmod testmod-client every-hook every-hook-client brok
 ffml-enums-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS enums SERVER\b	the constants a mod adds to the game's enums are there and do what the game's own do, a raid wave among them (server)
 ffml-builders-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS builders SERVER\b	a fence gate, an entity type and attributes made in ways NeoForge adds are as asked for (server)
 ffml-tags-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS tags SERVER\b	a tag file takes entries out of the tag again
+ffml-loot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS loot SERVER\b	loot tables are read as NeoForge reads them: conditions, their ids, and the event that can drop one (server)
+ffml-push-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
+ffml-underfoot-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
+ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
+ffml-section-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
+ffml-tint-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
 ffml-registry-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
 ffml-mixin-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
 ffml-access-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
@@ -53,9 +59,9 @@ ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-cl
 ffml-attachment-client	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	*	*	testmod	out#2	#11 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-joined	*	client	testmod-client	out#2	#15 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-client	*	client	testmod-client	out#2	#20 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-server	*	*	testmod	out#2	#14 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-joined	*	client	testmod-client	out#2	#18 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-client	*	client	testmod-client	out#2	#23 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly
@@ -66,6 +72,7 @@ broken-dep	*	server	broken	report	\[DISABLED\] ffmlbroken_dep\b.*\bnotinstalled\
 broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no disabled mod ran
 on-fabric-dependency	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dependency	a mod that requires Fabric API loads and finds it in NeoForge's mod list
 on-fabric-entity	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS entity	an item dropped into the world became the entity its class makes
+on-fabric-fluid	26.1.2,26.2,26.3	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid	a fluid that says no type, as a Fabric mod's, has that of water by the game's tag, or none
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API

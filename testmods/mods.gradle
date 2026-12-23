@@ -4,6 +4,15 @@
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/src"
+// What only some versions can do is in src/<mod>-<first>-<last> beside the mod's own folder.
+def line = minecraft.split('\\.')[0..1].join('.')
+def ranged = { String id ->
+	file(shared).listFiles().findAll { folder ->
+		def range = folder.name =~ /^(.+)-([\d.]+)-([\d.]+)$/
+		range && range[0][1] == id
+				&& [range[0][2], line, range[0][3]].collect { it.split('\\.')[1] as int }.with { it[0] <= it[1] && it[1] <= it[2] }
+	}
+}
 def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep',
 		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe', every: 'ffmlevery']
 
@@ -12,7 +21,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
 
 sourceSets {
 	main {
-		java.srcDirs = ["${shared}/ffmltest/java"]
+		java.srcDirs = ["${shared}/ffmltest/java"] + ranged('ffmltest').collect { "${it}/java" }
 		resources.srcDirs = ["${shared}/ffmltest/resources"]
 	}
 	// Declares a method Minecraft lacks, for ffmlbroken_link to compile against. It goes into no jar.
@@ -37,8 +46,8 @@ tasks.named('jar', Jar) {
 
 otherMods.each { setName, id ->
 	def set = sourceSets.create(setName) {
-		java.srcDirs = ["${shared}/${id}/java"]
-		resources.srcDirs = ["${shared}/${id}/resources"]
+		java.srcDirs = ["${shared}/${id}/java"] + ranged(id).collect { "${it}/java" }
+		resources.srcDirs = ["${shared}/${id}/resources"] + ranged(id).collect { "${it}/resources" }
 	}
 	neoForge.addModdingDependenciesTo(set)
 	def jar = tasks.register("${setName}Jar", Jar) {
