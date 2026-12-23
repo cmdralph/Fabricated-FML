@@ -83,6 +83,13 @@
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent",
       "net/neoforged/neoforge/event/entity/player/PlayerContainerEvent$Open",
       "shouldTriggerClientSideContainerClosingOnOpen()Z"
+    ]},
+    {"id": "screen", "configs": ["fabricated-fml.screen.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/client/event/ScreenEvent$Render$Pre",
+      "net/neoforged/neoforge/client/event/ScreenEvent$Render$Post",
+      "net/minecraft/client/gui/Gui.pushScreenLayer",
+      "net/neoforged/neoforge/client/ClientHooks.pushGuiLayer",
+      "pushGuiLayer(Lnet/minecraft/client/gui/screens/Screen;)V"
     ]}
   ]
 }
