@@ -9,6 +9,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 
 abstract class CreativeModeTabConstructor extends CreativeModeTab {
+	@SuppressWarnings("deprecation") // NeoForge gives up its own tabsImage in 26.2, and still fills it
 	private CreativeModeTabConstructor(Row row, int column, Type type, Component name, Supplier<ItemStack> icon, DisplayItemsGenerator items,
 			Identifier scrollerSpriteLocation, boolean hasSearchBar, int searchBarWidth, Identifier tabsImage, int labelColor, List<Identifier> tabsBefore, List<Identifier> tabsAfter) {
 		super(row, column, type, name, icon, items);
