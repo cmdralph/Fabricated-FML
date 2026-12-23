@@ -25,7 +25,9 @@ SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning
 CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "transition", "button", "payload", "channel", "config",
                                  "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
                                  "screen", "pip", "pools", "sound", "input", "digging", "search", "model", "outline", "baking",
-                                 "animation", "overlay", "stencil", "faces", "cracks", "sprites")
+                                 "animation", "overlay", "stencil", "faces", "cracks", "sprites", "particle")
+# What a client shows once it has left the server it joined.
+LEFT_CHECKS = ("numbers",)
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
 PLAIN_TOLD = "[x] (ffmlplain) ffmlplain sent a joining player what only a NeoForge client can read"
 PLAIN_READ = "[x] [System] [CHAT] ffmlplain sent everything"
@@ -299,6 +301,7 @@ class TestModChecksTest(unittest.TestCase):
             host = lines + ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             host += ["[x] (ffml-harness-net) HARNESS large arrived (server)"]
             lines = ["[x] (ffml-harness-net) HARNESS large arrived (client)", "[x] (ffml-harness-net) HARNESS tag arrived"]
+            lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in LEFT_CHECKS]
         if name in ("joined-plain", "joined-vanilla"):
             host.append(PLAIN_TOLD)
             lines.append(PLAIN_READ)
@@ -383,7 +386,7 @@ class TestModChecksTest(unittest.TestCase):
         self.assertEqual(["host-stopped", "ffml-host-no-fail"], self.check("joined", fail))
 
     def test_every_client_check_of_the_test_mod_counts_when_joining_too(self):
-        for check in CLIENT_CHECKS:
+        for check in CLIENT_CHECKS + LEFT_CHECKS:
             self.assertEqual(["ffml-%s-client" % check], self.without("joined", "out", "PASS %s CLIENT" % check), check)
 
     def test_a_missing_pass_line_fails(self):
@@ -415,18 +418,19 @@ class TestModChecksTest(unittest.TestCase):
     def test_the_mod_in_its_own_language_is_shown_to_run(self):
         def good(files):
             files["out"] += ["[ffmlin_lang] PASS constructed", "[ffmlin_lang] PASS item", "[ffmlin_lang] PASS library-mixin",
-                             "[ffmlin_lang] DONE"]
+                             "[ffmlin_lang] PASS resources", "[ffmlin_lang] DONE"]
             files["report"].append("Mod language: ffmllang 1 (ffmllang-1+26.3.jar)")
         self.assertEqual([], self.check("language", good))
-        self.assertEqual(["language-used", "language-constructed", "language-item", "language-library-mixin"], self.check("language"))
+        self.assertEqual(["language-used", "language-constructed", "language-item", "language-library-mixin", "language-resources"],
+                         self.check("language"))
 
     def test_the_real_platform_is_held_to_the_same_for_that_mod(self):
         def good(files):
             files["out"] = [line for line in files["out"] if "Fabric Loader" not in line]
             files["out"] += ["[ffmlin_lang] PASS constructed", "[ffmlin_lang] PASS item", "[ffmlin_lang] PASS library-mixin",
-                             "[ffmlin_lang] DONE"]
+                             "[ffmlin_lang] PASS resources", "[ffmlin_lang] DONE"]
         self.assertEqual([], self.check("language-reference", good))
-        self.assertEqual(["language-constructed", "language-item", "language-library-mixin"], self.check("language-reference"))
+        self.assertEqual(["language-constructed", "language-item", "language-library-mixin", "language-resources"], self.check("language-reference"))
 
     def test_a_retranslation_fails(self):
         def translate(files):
