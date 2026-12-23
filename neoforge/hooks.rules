@@ -97,8 +97,8 @@ game net/minecraft/world/level/block/Block#<clinit>()V
 # NeoForge leaves out the loop that numbers the block states, because its callback does that.
 game net/minecraft/world/level/block/Blocks#<clinit>()V
 
-# The same for fluid states, which only 26.4 takes from NeoForge. Vanilla's fluids keep the default extended
-# properties with these rules.
+# The same for fluid states, which only 26.4 takes from NeoForge. Our FluidsMixin gives the game's fluids the properties
+# that NeoForge has for them.
 game [26.4-26.4] net/minecraft/world/level/material/Fluid#<clinit>()V
 game [26.4-26.4] net/minecraft/world/level/material/Fluids#<clinit>()V
 
