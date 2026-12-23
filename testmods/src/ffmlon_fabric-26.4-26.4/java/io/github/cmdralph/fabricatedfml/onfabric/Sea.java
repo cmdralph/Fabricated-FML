@@ -92,6 +92,10 @@ public final class Sea {
 		report("falling-boat", BoatCheck::falls, level, pos);
 		report("dispensed-boat", BoatCheck::dispensed, level, pos);
 		report("silent-fluid", SilentFluidCheck::find, level, pos);
+		report("current", SilentFluidCheck::current, level, pos.south(16));
+		report("fluid-paths", SilentFluidCheck::paths, level, pos.north(16));
+		report("fluid-sound", SilentFluidCheck::sound, level, pos);
+		report("shared-answer", SilentFluidCheck::shared, level, pos);
 	}
 
 	private static void report(String name, Check check, ServerLevel level, BlockPos pos) {

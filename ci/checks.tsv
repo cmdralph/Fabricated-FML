@@ -123,6 +123,10 @@ on-fabric-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS boat	a boat
 on-fabric-falling-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS falling-boat	a boat that falls into a Fabric mod's water comes up again as in the game's
 on-fabric-dispensed-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dispensed-boat	a dispenser puts a boat on a Fabric mod's water
 on-fabric-silent-fluid	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS silent-fluid	a Fabric mod's fluid wets, extinguishes, is walked around and carries items as the game's tags say
+on-fabric-current	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS current	a Fabric mod's fluid that is neither water nor lava pushes what is in it as the game has it
+on-fabric-fluid-paths	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-paths	what a mod's fluid says of paths reaches the game's search for one
+on-fabric-fluid-sound	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-sound	a fluid with only a sound of its own keeps it
+on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS shared-answer	a fluid's answer from an interface of its mod's goes before ours
 on-fabric-fuel	26.1.2,26.2	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on

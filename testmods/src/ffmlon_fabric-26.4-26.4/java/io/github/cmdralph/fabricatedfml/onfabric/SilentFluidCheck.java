@@ -33,23 +33,27 @@ final class SilentFluidCheck {
 		String problem = as(level, pos.north(8), "brine", Blocks.WATER);
 		if (problem == null) problem = as(level, pos, "tar", Blocks.LAVA);
 		// Air is what the game takes a fluid without its tags for.
-		if (problem == null) problem = as(level, pos.south(8), "foam", Blocks.AIR);
-		if (problem == null) problem = current(level, pos.south(16));
-		if (problem == null) problem = paths(level, pos.north(16));
-		return problem == null ? brass(level) : problem;
+		return problem == null ? as(level, pos.south(8), "foam", Blocks.AIR) : problem;
 	}
 
-	/** One property is a word to NeoForge, and a mod's interface goes before what we answer. */
-	private static @Nullable String brass(ServerLevel level) {
-		Fluid brass = Sea.block("brass").defaultBlockState().getFluidState().getType();
-		SoundEvent sound = brass.getExtendedProperties().getSound(SoundActions.FLUID_VAPORIZE);
-		if (sound != SoundEvents.BELL_BLOCK) return "brass vaporizes with the sound " + sound;
+	/** One property is a word to NeoForge. */
+	static @Nullable String sound(ServerLevel level, BlockPos pos) {
+		SoundEvent sound = brass().getExtendedProperties().getSound(SoundActions.FLUID_VAPORIZE);
+		return sound == SoundEvents.BELL_BLOCK ? null : "brass vaporizes with the sound " + sound;
+	}
+
+	/** A mod's interface goes before what we answer. */
+	static @Nullable String shared(ServerLevel level, BlockPos pos) {
 		AbstractBoat boat = (AbstractBoat) BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("oak_boat")).create(level, EntitySpawnReason.COMMAND);
-		return brass.supportsBoating(boat) ? null : "what an interface of the mod says of boats on brass is lost";
+		return brass().supportsBoating(boat) ? null : "what an interface of the mod says of boats on brass is lost";
+	}
+
+	private static Fluid brass() {
+		return Sea.block("brass").defaultBlockState().getFluidState().getType();
 	}
 
 	/** The game has every fluid push what is in it by its flow scale, whatever its tags. */
-	private static @Nullable String current(ServerLevel level, BlockPos pos) {
+	static @Nullable String current(ServerLevel level, BlockPos pos) {
 		BlockState syrup = Sea.block("syrup").defaultBlockState();
 		level.setBlock(pos.west(), syrup, Block.UPDATE_CLIENTS);
 		level.setBlock(pos, syrup.setValue(LiquidBlock.LEVEL, 1), Block.UPDATE_CLIENTS);
@@ -61,7 +65,7 @@ final class SilentFluidCheck {
 	}
 
 	/** What a fluid says of paths has to reach the game's own search for one. */
-	private static @Nullable String paths(ServerLevel level, BlockPos pos) {
+	static @Nullable String paths(ServerLevel level, BlockPos pos) {
 		Sea.fill(level, pos, 1, 3, Sea.block("mud"));
 		BlockPos beside = pos.below().east(2);
 		level.setBlock(beside.below(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
