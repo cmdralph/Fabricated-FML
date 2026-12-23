@@ -246,6 +246,7 @@ game [26.1-26.1] net/minecraft/server/MinecraftServer#stopServer()V
 
 # The same for the server's players, commands and watchdog.
 game net/minecraft/server/dedicated/ServerWatchdog#createWatchdogCrashReport(Ljava/lang/String;J)Lnet/minecraft/CrashReport;
+game net/minecraft/server/dedicated/ServerWatchdog#run()V
 game net/minecraft/server/commands/EnchantCommand#enchant(Lnet/minecraft/commands/CommandSourceStack;Ljava/util/Collection;Lnet/minecraft/core/Holder;I)I
 game [26.1-26.3] net/minecraft/server/level/ServerPlayer#openMenu(Lnet/minecraft/world/MenuProvider;)Ljava/util/OptionalInt;
 game [26.1-26.2] net/minecraft/server/level/ServerPlayer#startSleepInBed(Lnet/minecraft/core/BlockPos;)Lcom/mojang/datafixers/util/Either;
