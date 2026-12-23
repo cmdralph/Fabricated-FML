@@ -25,6 +25,9 @@ NeoForge (LGPL-2.1-only), https://github.com/neoforged/NeoForge
 FancyModLoader (LGPL-2.1-only), https://github.com/neoforged/FancyModLoader
   The loader jar of each version, in the same place and way. neoforge/src/runtime/java/net/neoforged/fml/loading/FMLLoader
   and BuiltInLanguageLoader replace the classes of the same name and are adapted from them.
+  core/src/main/java/io/github/cmdralph/fabricatedfml/core/enums/EnumExtender and EnumFile are ported from
+  net/neoforged/fml/common/asm/enumextension/RuntimeEnumExtender and EnumPrototype of loader 12.0.17 (commit 3e564434),
+  with their messages, and EnumChecks makes the same checks before the game starts.
 Bus, MergeTool API and JarJar (LGPL-2.1-only), https://github.com/neoforged
 TypeTools (Apache-2.0), https://github.com/jhalterman/typetools
   As published, in the same place.
