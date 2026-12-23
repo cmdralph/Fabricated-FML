@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -99,12 +98,6 @@ record Target(String name, byte[] vanilla, ClassNode patched, Helpers helpers, L
 
 	/** The class's recipe file. */
 	byte[] file() {
-		byte[] file = ClassRecipes.write(game(), drafts().values().stream().map(ClassPatch.Draft::recipe).toList(), captured());
-		ClassNode node = Games.node(file, 0);
-		// Recipes that copy nothing and replace nothing leave the list of fingerprints empty, which the reader doesn't take.
-		if (node.invisibleAnnotations == null || !node.invisibleAnnotations.removeIf(annotation -> annotation.values == null)) return file;
-		ClassWriter writer = new ClassWriter(0);
-		node.accept(writer);
-		return writer.toByteArray();
+		return ClassRecipes.write(game(), drafts().values().stream().map(ClassPatch.Draft::recipe).toList(), captured());
 	}
 }

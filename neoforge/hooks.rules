@@ -2,6 +2,9 @@
 # gets the platform's version.
 #
 #   game [<first>-<last>] <class>#<name(args)ret>                      the method stays the game's
+#   always [<first>-<last>] <class>#<name(args)ret>                    the hook is there whatever the installed mods need
+#   variable [<first>-<last>] <class>#<name(args)ret> <variable>       the platform's method gets back a variable of the
+#                                                                      game's, a copy of a parameter, that a mixin names
 #   redirect [<first>-<last>] <owner>.<name(args)ret> <class>.<name>   a call in the added code goes to a static method
 
 # Fabric Loader starts the game and our runtime library loads the mods: NeoForge's client entry point would
@@ -310,6 +313,35 @@ redirect net/neoforged/neoforge/common/CommonHooks.getModDataPacks()Ljava/util/L
 
 # The same, where the list starts over.
 redirect net/neoforged/neoforge/common/CommonHooks.getModDataPacksWithVanilla()Ljava/util/List; io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.modDataPacksWithVanilla
+
+# NeoForge's swimming, gliding and flying read these attributes from every entity, whichever hook led there.
+always net/minecraft/world/entity/LivingEntity#createLivingAttributes()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;
+always net/minecraft/world/entity/player/Player#createAttributes()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;
+
+# Fabric API's event after an entity is hurt takes the damage before it was blocked by its name, which NeoForge 26.1 dropped.
+variable [26.1-26.1] net/minecraft/world/entity/LivingEntity#hurtServer(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;F)Z originalDamage
+
+# Fabric API draws the overlay of its fluids here and the game's fluids are drawn as before. Blocks of NeoForge
+# mods have no say in which faces of a fluid beside them are drawn.
+game net/minecraft/client/renderer/block/FluidRenderer#tesselate(Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/client/renderer/block/FluidRenderer$Output;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/material/FluidState;)V
+
+# These hand what NeoForge adds to a method of its own, past Fabric API's changes to the game's.
+game [26.1-26.1] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$RebuildTask#doTask(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$CompileTask$SectionTaskResult;
+game [26.2-26.4] net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$CompileTask#doTask(Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$SectionTask$SectionTaskResult;
+game [26.2-26.4] net/minecraft/client/resources/model/ModelManager#reload(Lnet/minecraft/server/packs/resources/PreparableReloadListener$SharedState;Ljava/util/concurrent/Executor;Lnet/minecraft/server/packs/resources/PreparableReloadListener$PreparationBarrier;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game [26.4-26.4] net/minecraft/world/entity/Entity#updateFluidInteraction()Z
+
+# Fabric API posts its events for loot tables from the game's lambda.
+game [26.1-26.2] net/minecraft/server/ReloadableServerRegistries#scheduleRegistryLoad(Lnet/minecraft/world/level/storage/loot/LootDataType;Lnet/minecraft/resources/RegistryOps;Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+
+# Fabric API puts the block's position into the particles that these make.
+game net/minecraft/world/entity/Entity#spawnSprintParticle()V
+game [26.1-26.3] net/minecraft/world/entity/LivingEntity#checkFallDamage(DZLnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V
+game [26.4-26.4] net/minecraft/world/entity/LivingEntity#checkFallDamage(ZLnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;)V
+
+# Data generators only.
+game [26.1-26.1] net/minecraft/data/tags/IntrinsicHolderTagsProvider#<init>(Lnet/minecraft/data/PackOutput;Lnet/minecraft/resources/ResourceKey;Ljava/util/concurrent/CompletableFuture;Ljava/util/concurrent/CompletableFuture;Ljava/util/function/Function;)V
+game [26.1-26.3] net/minecraft/data/tags/TagsProvider#<init>(Lnet/minecraft/data/PackOutput;Lnet/minecraft/resources/ResourceKey;Ljava/util/concurrent/CompletableFuture;)V
 
 # The game's tables post their events while Fabric's entry points run, before NeoForge mods exist.
 redirect net/neoforged/fml/ModLoader.postEvent(Lnet/neoforged/bus/api/Event;)V io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.postEvent

@@ -106,20 +106,7 @@ final class MemberRecipes {
 		for (Map.Entry<String, Map<ClassMembers.Insertion, MethodNode>> method : byMethod.entrySet()) {
 			all.add(initialised(members.gameMethod(method.getKey()), method.getValue()));
 		}
-		return readable(ClassRecipes.write(members.game(), all, members.fields));
-	}
-
-	/**
-	 * Where no method of the game's is changed there is none to fingerprint, and core writes a list of nothing that it can't
-	 * read back.
-	 */
-	private static byte[] readable(byte[] file) {
-		ClassNode node = new ClassNode();
-		new ClassReader(file).accept(node, ClassReader.EXPAND_FRAMES);
-		if (node.invisibleAnnotations == null || !node.invisibleAnnotations.removeIf(annotation -> annotation.values == null)) return file;
-		ClassWriter writer = new ClassWriter(0);
-		node.accept(writer);
-		return writer.toByteArray();
+		return ClassRecipes.write(members.game(), all, members.fields);
 	}
 
 	/**

@@ -120,19 +120,17 @@ public final class Hooks {
 	}
 
 	/**
-	 * A field that is there but never filled is worse than one that isn't, and a class with a new superclass can't keep a
-	 * constructor that calls the old one's.
+	 * A field that is there but never filled is worse than one that isn't, a class with a new superclass can't keep a
+	 * constructor that calls the old one's, and the rules ask for some.
 	 *
 	 * @throws IllegalStateException naming every method that has to have a hook and has none, with why
 	 */
 	private static void requireAll(Games games, Result result) {
-		Set<String> types = new TreeSet<>(games.members().filling().keySet());
-		types.addAll(games.platform().shapes.constructors().keySet());
 		List<String> missing = new ArrayList<>();
-		for (String type : types) {
+		for (String type : games.requiring()) {
 			ClassNode recipes = result.recipes().containsKey(type) ? Games.node(result.recipes().get(type), ClassReader.SKIP_CODE) : null;
 			for (String method : new TreeSet<>(games.required(type))) {
-				if (recipes != null && recipes.methods.stream().anyMatch(one -> (one.name + one.desc).equals(method))) continue;
+				if (has(recipes, method)) continue;
 				String key = type + "#" + method;
 				missing.add(key + " (" + ((List<?>) result.listing().get("left-out")).stream().map(one -> (Map<?, ?>) one)
 						.filter(one -> one.get("key").equals(key)).map(one -> String.valueOf(one.get("detail"))).findFirst()
@@ -140,9 +138,13 @@ public final class Hooks {
 			}
 		}
 		if (!missing.isEmpty()) {
-			throw new IllegalStateException("These methods have to get hooks, as they give added fields their values or call the constructor "
-					+ "of a new superclass, and don't; a rule that keeps one the game's leaves what needs it out: " + missing);
+			throw new IllegalStateException("These methods have to get hooks, as they give added fields their values, call the constructor "
+					+ "of a new superclass or are in the rules, and don't; a rule that keeps one the game's leaves what needs it out: " + missing);
 		}
+	}
+
+	private static boolean has(ClassNode recipes, String method) {
+		return recipes != null && recipes.methods.stream().anyMatch(one -> (one.name + one.desc).equals(method));
 	}
 
 	private static Unit unit(Games games, Path patches, String outer, List<String> classes, List<String> numbered)
@@ -162,6 +164,7 @@ public final class Hooks {
 			ClassNode after = helpers.normalised(name);
 			// Where the constructors are replaced by the platform's for the new superclass, they call that one's.
 			if (!games.platform().shapes.constructors().containsKey(name)) Helpers.gameSuperCalls(after, game.superName);
+			Variables.restore(game, after, games.rules());
 			List<Selection.Picked> picked = new Selection(games, game, after, lines, leftOut).pick();
 			if (picked.isEmpty()) continue;
 			if (copied == null) copied = new CopiedCode(games.platform().nest(name));

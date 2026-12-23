@@ -38,10 +38,21 @@ record Games(Platform platform, ClassIndex vanilla, Map<String, byte[]> neoforge
 	Set<String> required(String type) {
 		Set<String> required = new TreeSet<>(members.filling(type));
 		required.addAll(platform.shapes.constructors().getOrDefault(type, List.of()));
+		for (String key : rules.always()) {
+			if (key.startsWith(type + "#")) required.add(key.substring(type.length() + 1));
+		}
 		return required;
 	}
 
-		static ClassNode node(byte[] bytes, int parsingOptions) {
+	/** The classes that have a method which has to have a hook. */
+	Set<String> requiring() {
+		Set<String> types = new TreeSet<>(members.filling().keySet());
+		types.addAll(platform.shapes.constructors().keySet());
+		for (String key : rules.always()) types.add(key.substring(0, key.indexOf('#')));
+		return types;
+	}
+
+	static ClassNode node(byte[] bytes, int parsingOptions) {
 		ClassNode node = new ClassNode();
 		new ClassReader(bytes).accept(node, parsingOptions);
 		return node;

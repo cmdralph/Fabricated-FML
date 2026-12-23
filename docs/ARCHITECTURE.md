@@ -67,8 +67,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
 - A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
   each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`).
   The player is told. What Fabric API's mixins and ours clash with is decided at build time in
-  [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's, or a call that is redirected. The build stops at a
-  clash without a rule (`HookCheck`).
+  [`neoforge/hooks.rules`](../neoforge/hooks.rules): a hook that stays the game's or that always loads, a call that is redirected, or
+  a variable NeoForge dropped that a mixin names. The build stops at a clash without a rule (`HookCheck`).
 
 ## Enum constants
 Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`

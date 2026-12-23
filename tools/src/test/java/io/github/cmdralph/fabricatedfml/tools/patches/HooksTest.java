@@ -11,13 +11,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
 
@@ -401,6 +406,57 @@ class HooksTest {
 		IllegalStateException stale = assertThrows(IllegalStateException.class,
 				() -> built().add("net/minecraft/Ruled", source).rules("game net/minecraft/Ruled#gone()V").generate(folder.resolve("stale")));
 		assertTrue(stale.getMessage().contains("gone()V"));
+	}
+
+	@Test
+	void aRuleBringsBackAVariableAndAnotherAsksForAHook() throws Exception {
+		String source = """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Hurt {
+					public static float hurt(float damage) {
+				+		damage = Hook.larger(3, 4) + damage;
+						if (damage < 0) {
+							damage = 0;
+						}
+				-		float original = damage;
+						String item = item();
+						float left = damage - item.length();
+				-		return left > 0 ? left : original;
+				+		return left > 0 ? left : -1;
+					}
+					static String item() { return "item"; }
+				}
+				""";
+		String method = "net/minecraft/Hurt#hurt(F)F";
+		Built built = built().add("net/minecraft/Hurt", source).rules("variable " + method + " original\nalways " + method).generate(folder);
+
+		assertEquals(101F, built.call("net/minecraft/Hurt", "hurt", 5F));
+		assertEquals(List.of(Map.of("method", "hurt(F)F", "kind", "changed", "required", true)), required(built));
+		MethodNode hurt = built.cooked("net/minecraft/Hurt").methods.stream().filter(one -> one.name.equals("hurt")).findFirst().orElseThrow();
+		LocalVariableNode original = hurt.localVariables.stream().filter(one -> one.name.equals("original")).findFirst().orElseThrow();
+		List<AbstractInsnNode> code = Recipe.code(hurt);
+		int from = 0;
+		while (hurt.instructions.indexOf(code.get(from)) < hurt.instructions.indexOf(original.start)) from++;
+		assertEquals(Opcodes.INVOKESTATIC, code.get(from).getOpcode());
+		assertEquals(original.index, ((VarInsnNode) code.get(from - 1)).var);
+		assertEquals(0, ((VarInsnNode) code.get(from - 2)).var);
+		// The damage stays where the argument was, so that a mixin gets what it is now.
+		assertEquals(Set.of(0, original.index), code.stream().filter(VarInsnNode.class::isInstance).filter(one -> one.getOpcode() == Opcodes.FSTORE)
+				.map(one -> ((VarInsnNode) one).var).filter(slot -> slot <= original.index).collect(Collectors.toSet()));
+
+		for (String[] wrong : new String[][] {{"variable " + method + " gone", "has no variable gone"}, {"variable " + method + " left", "isn't a copy"},
+				{"always net/minecraft/Hurt#item()Ljava/lang/String;", "item()Ljava/lang/String;"}, {"variable net/minecraft/Hurt#gone()V a", "gone()V a"}}) {
+			IllegalStateException failed = assertThrows(IllegalStateException.class,
+					() -> built().add("net/minecraft/Hurt", source).rules(wrong[0]).generate(folder.resolve(Integer.toHexString(wrong[0].hashCode()))));
+			String message = failed.getMessage() + " " + failed.getCause();
+			assertTrue(message.contains(wrong[1]), message);
+		}
+	}
+
+	private static List<?> required(Built built) {
+		return ((List<?>) built.result.listing().get("classes")).stream().flatMap(one -> ((List<?>) ((Map<?, ?>) one).get("methods")).stream())
+				.filter(one -> ((Map<?, ?>) one).containsKey("required")).toList();
 	}
 
 	@Test

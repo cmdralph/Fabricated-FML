@@ -208,11 +208,13 @@ final class RecipeWriter {
 		Map<Integer, Map<Integer, Integer>> wishes = new TreeMap<>();
 		// What the first source says about a variable's slot counts before what the others say.
 		Map<Integer, Map<Integer, Integer>> others = new TreeMap<>();
+		Map<Integer, Integer> platforms = new HashMap<>();
 		for (int i = 0; i < code.size(); i++) {
 			AbstractInsnNode insn = code.get(i);
 			if (slot(insn) < 0 || stores(insn).isEmpty()) continue;
 			int variable = find(stores(insn).iterator().next());
 			wishes.computeIfAbsent(variable, key -> new TreeMap<>());
+			platforms.put(variable, slot(insn));
 			AbstractInsnNode original = original(i);
 			if (original != null) {
 				(matching.source()[i] == 0 ? wishes : others).computeIfAbsent(variable, key -> new TreeMap<>()).merge(slot(original), 1, Integer::sum);
@@ -224,6 +226,11 @@ final class RecipeWriter {
 		for (int slot = 0; slot < parameters; slot++) slots.put(find(-1 - slot), slot);
 		wishes.forEach((variable, wish) -> {
 			if (slots.containsKey(variable)) return;
+			// A parameter that gets another value stays where it is: mixins take the arguments from there.
+			if (platforms.get(variable) < parameters) {
+				slots.put(variable, platforms.get(variable));
+				return;
+			}
 			int slot = -1;
 			for (Map.Entry<Integer, Integer> entry : wish.entrySet()) {
 				// A parameter's slot is taken all along; the platform may have more parameters than the game.

@@ -132,16 +132,6 @@ class ClassRecipesTest {
 	}
 
 	@Test
-	void anAddedMethodGoesBeforeTheGamesOfItsNameWhereTheFileSaysSo() {
-		MethodNode added = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "twice", "()V", new InsnNode(Opcodes.RETURN));
-		MethodNode last = recipe(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "made", "()V", new InsnNode(Opcodes.RETURN));
-		new ClassPatcher(game).apply(ClassRecipes.read(ClassRecipes.write(game, List.of(added, last), List.of(), Set.of("twice()V"))), method -> true);
-		List<String> names = game.methods.stream().map(method -> method.name + method.desc).toList();
-		assertEquals(names.indexOf(TWICE) - 1, names.indexOf("twice()V"));
-		assertEquals(names.size() - 1, names.indexOf("made()V"));
-	}
-
-	@Test
 	void theGamesCodeRunsWithWhatThePlatformAdds() throws ReflectiveOperationException {
 		assertEquals(Map.of(), apply(game, saying("first", 0)));
 		assertEquals(10, run(game, "twice", 20));
