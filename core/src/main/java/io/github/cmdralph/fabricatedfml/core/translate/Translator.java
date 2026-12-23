@@ -202,9 +202,9 @@ public final class Translator {
 	 */
 	public List<Translated> translate(List<ModJar> mods, List<ModJar> checked, List<Library> libraries, OpenJars jars, World given, Set<String> loaded)
 			throws IOException {
-		// One that ran out before and is there again is tried beside others now.
+		// One that ran out before and is there again is beside others now, which are not to blame for what was there then.
 		fence.forget();
-		checked.forEach(mod -> fence.forgive(mod.candidate().jar()));
+		mods.forEach(mod -> fence.forgive(mod.candidate().jar()));
 		int round = rounds++;
 		for (int tries = 1; ; tries++) {
 			WatchedSource game = new WatchedSource(given.game());

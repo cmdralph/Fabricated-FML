@@ -48,6 +48,8 @@ public final class Fence {
 		T of(S shared, int part) throws IOException;
 	}
 
+	/** How often in all: a jar could be slow beside every other one that is tried. */
+	private static final int MAX_FORGIVEN = 3;
 	private static final long CHECK_MILLIS = 20;
 	/** How long the work that was stopped has to notice it and let go of its memory. */
 	private static final long STOP_MILLIS = 10_000;
@@ -55,6 +57,7 @@ public final class Fence {
 	private final Limits limits;
 	private final Map<Object, String> refused = new HashMap<>();
 	private final Set<Object> forgiven = new HashSet<>();
+	private final Map<Object, Integer> timesForgiven = new HashMap<>();
 	private final Map<Object, Long> spent = new HashMap<>();
 	private final Map<Object, Long> kept = new HashMap<>();
 
@@ -70,12 +73,14 @@ public final class Fence {
 
 	/** Lets a jar that ran out try once more: what was there beside it then may be what took so much. */
 	public void forgive(Object jar) {
-		if (refused.containsKey(jar) && forgiven.add(jar)) refused.remove(jar);
+		if (!refused.containsKey(jar) || !forgiven.add(jar)) return;
+		refused.remove(jar);
+		timesForgiven.merge(jar, 1, Integer::sum);
 	}
 
 	/** Those that did well once they were forgiven may run out again beside others, and be forgiven again. */
 	public void forget() {
-		forgiven.retainAll(refused.keySet());
+		forgiven.removeIf(jar -> !refused.containsKey(jar) && timesForgiven.get(jar) < MAX_FORGIVEN);
 	}
 
 	/** Why a jar gets no result, whatever its other parts gave; null when it may have one. */

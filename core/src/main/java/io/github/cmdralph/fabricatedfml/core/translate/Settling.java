@@ -18,11 +18,9 @@ import java.util.stream.Collectors;
 
 import io.github.cmdralph.fabricatedfml.core.config.Config;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
-import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
-import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
-import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
+import io.github.cmdralph.fabricatedfml.core.resolve.Needs;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.resolve.Releases;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolution;
@@ -41,6 +39,8 @@ public final class Settling {
 	 * bundle a thousand mods of which each breaks the next, and each round looks at all mods again.
 	 */
 	static final int PATIENCE = 3;
+	/** How often some of the copies that can't be loaded are dropped before the others. */
+	private static final int MAX_STEPS = 16;
 	private static final int MAX_NAMED = 3;
 
 	private final Discovery discovery;
@@ -134,6 +134,11 @@ public final class Settling {
 	private Outcome settle() throws IOException, JsonException, ReflectiveOperationException {
 		List<Candidate> first = mods.keySet().stream().filter(candidate -> !suspects.contains(candidate)).toList();
 		Outcome best = withOthers(attempt(null, first, true, faults).orElseThrow());
+		if (first.size() < mods.size()) {
+			// Those that only work together have not been there together.
+			Outcome more = attempt(best, mods.keySet(), true, new HashMap<>()).orElse(null);
+			if (more != null) best = withOthers(more);
+		}
 		// What was dropped on the way may have decided who had to go for whom.
 		List<Candidate> innocent = mods.keySet().stream().filter(candidate -> !faults.containsKey(candidate)).toList();
 		List<Candidate> expected = resolve(new LinkedHashSet<>(innocent), Set.of(), new HashMap<>()).loaded();
@@ -243,7 +248,7 @@ public final class Settling {
 
 	/** Resolves these, and drops from them what others give way to although it can't be loaded itself. */
 	private Resolution resolve(Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
-		while (true) {
+		for (int step = 0; ; step++) {
 			Resolution resolution = Resolver.resolve(List.copyOf(left), Map.of(), environment, releases);
 			Set<Candidate> used = new HashSet<>(resolution.replaced().values());
 			Map<Candidate, String> broken = new LinkedHashMap<>();
@@ -252,22 +257,14 @@ public final class Settling {
 			}
 			if (broken.isEmpty()) return resolution;
 			// One that is only out because of another of them may do with a copy that takes that one's place.
-			if (!broken.keySet().stream().allMatch(candidate -> needsOneOf(candidate, broken.keySet()))) {
-				Set<Candidate> all = Set.copyOf(broken.keySet());
-				broken.keySet().removeIf(candidate -> needsOneOf(candidate, all));
+			Set<Candidate> first = Needs.first(broken.keySet(), environment.client());
+			if (first.size() < broken.size() && step < MAX_STEPS) {
+				left.removeAll(first);
+				continue;
 			}
 			addTheirJars(broken, left, rounds);
 			left.removeAll(broken.keySet());
 		}
-	}
-
-	private boolean needsOneOf(Candidate candidate, Set<Candidate> others) {
-		Set<String> ids = others.stream().filter(other -> other != candidate).flatMap(other -> other.file().mods().stream()).map(Mod::id).collect(Collectors.toSet());
-		return candidate.file().mods().stream().flatMap(mod -> mod.dependencies().stream()).anyMatch(dependency -> isNeeded(dependency) && ids.contains(dependency.id()));
-	}
-
-	private boolean isNeeded(Dependency dependency) {
-		return dependency.type() == Type.REQUIRED && dependency.side().includes(environment.client());
 	}
 
 	/** @param broken gets those of the mods that can't be loaded together with the others, with the reason */
@@ -330,12 +327,9 @@ public final class Settling {
 		Set<Candidate> all = new LinkedHashSet<>(some);
 		Deque<Candidate> open = new ArrayDeque<>(some);
 		while (!open.isEmpty()) {
-			for (Mod mod : open.remove().file().mods()) {
-				for (Dependency dependency : mod.dependencies()) {
-					if (!isNeeded(dependency) || !there.add(dependency.id())) continue;
-					for (Candidate needed : byId.getOrDefault(dependency.id(), List.of())) {
-						if (all.add(needed)) open.add(needed);
-					}
+			for (String id : Needs.of(open.remove(), environment.client()).filter(there::add).toList()) {
+				for (Candidate needed : byId.getOrDefault(id, List.of())) {
+					if (all.add(needed)) open.add(needed);
 				}
 			}
 		}
