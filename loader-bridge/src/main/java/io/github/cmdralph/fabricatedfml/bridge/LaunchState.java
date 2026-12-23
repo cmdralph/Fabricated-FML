@@ -10,14 +10,16 @@ import java.util.Map;
  * @param runtime    the runtime library's own jar
  * @param mods       the original jars of the mods to load, in load order
  * @param fabricMods the installed Fabric mods, id to version, written as the platform does
+ * @param languages  the classes that are the mod languages the jars bring, one for each name
  */
 public record LaunchState(boolean client, Path gameDir, String minecraft, String platformVersion, Path runtime, List<Path> mods,
-		Map<String, String> fabricMods) {
+		Map<String, String> fabricMods, List<String> languages) {
 	private static volatile LaunchState current;
 
 	public LaunchState {
 		mods = List.copyOf(mods);
 		fabricMods = Map.copyOf(fabricMods);
+		languages = List.copyOf(languages);
 	}
 
 	static void set(LaunchState state) {

@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -271,6 +272,24 @@ public final class LoaderBridge {
 					throw new UncheckedIOException(e);
 				}
 			}
+		}
+	}
+
+	/**
+	 * Gives the packages of a jar that is to be on the class path the version its manifest names, which a mod language
+	 * reads of its own classes: Knot defines every package without one. To be called before a class of theirs is loaded.
+	 */
+	public void definePackages(Collection<String> packages, String version) throws ReflectiveOperationException {
+		definePackages(FabricLauncherBase.getLauncher().getTargetClassLoader(), packages, version);
+	}
+
+	static void definePackages(ClassLoader target, Collection<String> packages, String version) throws ReflectiveOperationException {
+		Method define = target.getClass().getDeclaredMethod("definePackageFwd", String.class, String.class, String.class, String.class,
+				String.class, String.class, String.class, URL.class);
+		define.setAccessible(true);
+		for (String name : packages) {
+			// One that another jar has too keeps what it was defined with.
+			if (target.getDefinedPackage(name) == null) define.invoke(target, name, null, null, null, null, version, null, null);
 		}
 	}
 

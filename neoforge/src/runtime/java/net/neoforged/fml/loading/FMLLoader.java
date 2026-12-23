@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 
 import com.mojang.logging.LogUtils;
 import io.github.cmdralph.fabricatedfml.bridge.LaunchState;
+import io.github.cmdralph.fabricatedfml.neoforge.LanguageLoaders;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.FMLVersion;
 import net.neoforged.fml.IBindingsProvider;
@@ -22,6 +23,7 @@ import net.neoforged.fml.loading.moddiscovery.locators.MinecraftFile;
 import net.neoforged.fml.loading.moddiscovery.readers.JarModsDotTomlModFileReader;
 import net.neoforged.fml.loading.modscan.BackgroundScanHandler;
 import net.neoforged.neoforgespi.ILaunchContext;
+import net.neoforged.neoforgespi.language.IModLanguageLoader;
 import net.neoforged.neoforgespi.locating.IModFile;
 import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
 import org.slf4j.Logger;
@@ -164,6 +166,7 @@ public final class FMLLoader implements AutoCloseable {
 
 		@Override
 		public <T> Stream<ServiceLoader.Provider<T>> loadServices(Class<T> service) {
+			if (service == IModLanguageLoader.class) return LanguageLoaders.of(service, state.languages(), getCurrentClassLoader());
 			return ServiceLoader.load(service, getCurrentClassLoader()).stream();
 		}
 
