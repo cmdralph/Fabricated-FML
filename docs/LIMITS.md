@@ -29,6 +29,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - Hoppers prefer a container entity to a block that only has a capability. While a mod with item capabilities is installed, an idle hopper
   makes one more search for entities.
 - Fluid types: no `LivingBreatheEvent` or `LivingDrownEvent` for an eye in a fluid that only a Fabric mod's tag makes one to drown in.
+- NeoForge's gliding attribute can make a player glide, but taking it away doesn't keep one with an elytra on the ground
+  (26.2 to 26.4).
 - Particles of sprinting and landing don't get NeoForge's block position. On 26.3 only the particles are skipped after a block's own
   landing effects, where NeoForge returns.
 

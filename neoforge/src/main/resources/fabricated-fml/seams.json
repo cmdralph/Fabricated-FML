@@ -107,6 +107,16 @@
     ]},
     {"id": "containers", "configs": ["fabricated-fml.containers.mixins.json"], "triggers": [
       "setItem(ILnet/minecraft/world/item/ItemStack;Z)V"
+    ]},
+    {"id": "movement", "configs": ["fabricated-fml.movement.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/fluids/FluidType",
+      "net/neoforged/neoforge/common/NeoForgeMod.GLIDING_FLIGHT",
+      "net/neoforged/neoforge/common/ItemAbilities.FISHING_ROD_CAST",
+      "canStartSwimming()Z",
+      "canSwimInFluidType(Lnet/neoforged/neoforge/fluids/FluidType;)Z",
+      "canBoatInFluid(Lnet/minecraft/world/level/material/FluidState;)Z",
+      "canBoatInFluid(Lnet/minecraft/core/Holder;)Z",
+      "net/neoforged/neoforge/fluids/ExtendedFluidProperties$Builder"
     ]}
   ]
 }
