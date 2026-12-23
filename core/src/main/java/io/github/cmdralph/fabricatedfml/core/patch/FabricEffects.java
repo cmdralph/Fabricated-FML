@@ -24,8 +24,10 @@ import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
  * @param additions as {@link InstalledMods#additions}
  * @param clashes   as {@link HookClashes#find}
  * @param brought   as {@link GamePatches#without} takes it
+ * @param hidden    as {@link GamePatches#covering} takes it
  */
-public record FabricEffects(Map<String, List<String>> additions, List<HookClashes.Clash> clashes, Map<String, Set<String>> brought) {
+public record FabricEffects(Map<String, List<String>> additions, List<HookClashes.Clash> clashes, Map<String, Set<String>> brought,
+		Map<String, Map<String, String>> hidden) {
 	/** Throws where something that was read could not be, so that what follows from it isn't kept. */
 	@FunctionalInterface
 	public interface Reads {
@@ -46,15 +48,17 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 			GamePatches patches, boolean client, Reads reads) throws IOException {
 		TranslationCache.Entry known = name == null ? null : cache.lookup(name).orElse(null);
 		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> additions
-				&& known.metadata().get("clashes") instanceof List<?> clashes && known.metadata().get("brought") instanceof Map<?, ?> brought) {
+				&& known.metadata().get("clashes") instanceof List<?> clashes && known.metadata().get("brought") instanceof Map<?, ?> brought
+				&& known.metadata().get("hidden") instanceof Map<?, ?> hidden) {
 			Map<String, Set<String>> left = new TreeMap<>();
 			additions(brought).forEach((type, methods) -> left.put(type, new TreeSet<>(methods)));
-			return new FabricEffects(additions(additions), clashes(clashes), left);
+			return new FabricEffects(additions(additions), clashes(clashes), left, hidden(hidden));
 		}
 		WatchedSource classes = new WatchedSource(game);
 		WatchedSource rest = new WatchedSource(others);
 		Map<String, Set<String>> brought = HookClashes.brought(mods, classes, patches, client);
-		GamePatches ours = patches.without(brought);
+		Map<String, Map<String, String>> hidden = HiddenDefaults.find(mods, classes, rest, patches, client);
+		GamePatches ours = patches.without(brought).covering(hidden);
 		List<HookClashes.Clash> clashes = HookClashes.find(mods, classes, ours, client);
 		ClassBytesSource patched = ours.over(classes, HookClashes.kept(clashes));
 		Map<String, List<String>> additions = InstalledMods.additions(mods, new ClassIndex(patched.or(rest)), client);
@@ -69,9 +73,20 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 			Map<String, Object> left = new TreeMap<>();
 			brought.forEach((type, methods) -> left.put(type, List.copyOf(methods)));
 			metadata.put("brought", left);
+			metadata.put("hidden", hidden);
 			cache.store(name, Map.of(), metadata);
 		}
-		return new FabricEffects(additions, clashes, brought);
+		return new FabricEffects(additions, clashes, brought, hidden);
+	}
+
+	private static Map<String, Map<String, String>> hidden(Map<?, ?> json) {
+		Map<String, Map<String, String>> hidden = new TreeMap<>();
+		json.forEach((type, methods) -> {
+			if (!(methods instanceof Map<?, ?> all)) return;
+			Map<String, String> own = hidden.computeIfAbsent(String.valueOf(type), key -> new TreeMap<>());
+			all.forEach((method, from) -> own.put(String.valueOf(method), String.valueOf(from)));
+		});
+		return hidden;
 	}
 
 	private static Map<String, List<String>> additions(Map<?, ?> json) {

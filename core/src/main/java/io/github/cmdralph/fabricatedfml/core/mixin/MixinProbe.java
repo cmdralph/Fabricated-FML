@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
@@ -103,6 +104,23 @@ public final class MixinProbe {
 			}
 		}
 		return writes;
+	}
+
+	/** The methods the mod's mixins add to a class for its own use, so not public, as {@code name(args)ret}. */
+	public Set<String> keeps(String target) {
+		Set<String> keeps = new TreeSet<>();
+		for (Config config : configs) {
+			for (MixinClass mixin : config.loaded().mixins()) {
+				if (!mixin.targets().contains(target)) continue;
+				List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
+				for (MethodNode method : mixin.node().methods) {
+					work.spend(1L + soft.size());
+					boolean isOpen = (method.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC)) != 0;
+					if (!isOpen && Additions.isAdded(method)) keeps.add(Additions.entry(mixin, soft, method, target, work));
+				}
+			}
+		}
+		return keeps;
 	}
 
 	/** @param world the game, with the class in the form to look at */

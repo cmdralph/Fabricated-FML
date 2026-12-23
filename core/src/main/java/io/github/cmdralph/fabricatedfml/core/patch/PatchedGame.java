@@ -89,7 +89,7 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 	public static PatchedGame of(TranslationCache cache, List<String> key, GamePatches patches, ClassBytesSource game, Seams seams,
 			Collection<String> hit, Map<String, Set<String>> kept) throws IOException {
 		String name = TranslationCache.entryName("game",
-				Hashing.sha256(Json.write(Arrays.asList(key, hit.stream().sorted().toList(), sorted(kept), sorted(patches.brought())), false)));
+				Hashing.sha256(Json.write(Arrays.asList(key, hit.stream().sorted().toList(), sorted(kept), sorted(patches.brought()), patches.hidden()), false)));
 		TranslationCache.Entry entry = cache.lookup(name, JAR).orElse(null);
 		// Which hooks that makes is only asked of the seams and the recipes when there is a jar to make.
 		if (entry == null) entry = make(cache, name, patches, game, wanted(patches, seams.methods(hit), Seams.mixed(hit), kept));
