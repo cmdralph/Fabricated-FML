@@ -12,19 +12,31 @@
  },
  "ageing-spawners": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "13.0.0"
  },
  "ai-improvements": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "0.5.5"
  },
@@ -63,27 +75,40 @@
  },
  "bad-wither-no-cookie": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "4.0.5"
  },
  "bagus-lib": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, drawn"
+   "result": "disabled",
+   "why": "mixin bagus_lib.mixins.json, baguchi/bagus_lib/mixin/client/FirstPersonHandsAndItemsRendererMixin into net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer: @Inject renderPlayerHand needs 1 injections (require) but finds 0"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at",
+    "extra entities bagus_lib:mini_bagu: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
+    "lacks entities bagus_lib:mini_bagu capabilities: items",
+    "differs items bagus_lib:mini_bagu_spawn_egg used_on_a_block: \"Success\" -> \"error: java.lang.NullPointerException: Cannot invoke \\\"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Hold"
+   ],
+   "result": "failed",
+   "why": "probe: lacks attributes: bagus_lib:mini_bagu={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:at"
   },
   "version": "26.3-28.5.0"
  },
  "better-modlist": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, drawn"
+   "result": "disabled",
+   "why": "mixin better_modlist.mixins.json, com/terraformersmc/modmenu/mixin/MixinTitleScreen into net/minecraft/client/gui/screens/TitleScreen: @WrapOperation addForgeButton needs 1 injections (require) but finds 0"
   },
   "server": {
    "result": "unchecked"
@@ -92,10 +117,17 @@
  },
  "beyonddimensions": {
   "client": {
-   "result": "unchecked"
+   "differences": [
+    "lacks key_mappings: key.beyonddimensions.cycle_primary_net_key=beyonddimensions:short_keys, key.beyonddimensions.main_hand_item_transfer_key=beyonddimensions:short_keys, key.beyonddimensions.open_gui=beyonddimensions:short_keys (+6 more)"
+   ],
+   "result": "failed",
+   "why": "probe: lacks key_mappings: key.beyonddimensions.cycle_primary_net_key=beyonddimensions:short_keys, key.beyonddimensions.main_hand_item_transfer_key=beyonddimensions:short_keys, key.beyonddimensions.open_gui=beyonddimensions:short_keys (+6 more)"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "0.7.32-26.3-neoforge"
  },
@@ -106,7 +138,7 @@
   },
   "server": {
    "result": "failed",
-   "why": "started, stopped"
+   "why": "started, no-exception"
   },
   "version": "0.4.2-alpha.0.110+26.3"
  },
@@ -149,7 +181,10 @@
    "why": "joined, stayed, client-exit, drawn"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.49+26.3"
  },
@@ -164,17 +199,22 @@
  },
  "fantasy-furniture": {
   "client": {
-   "result": "unchecked"
+   "result": "unchecked",
+   "why": "probe: no run of the platform to compare with"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "lacks creative_tabs: minecraft:functional_blocks={\"fantasyfurniture:furniture_station\":1}"
+   ],
+   "result": "failed",
+   "why": "probe: lacks creative_tabs: minecraft:functional_blocks={\"fantasyfurniture:furniture_station\":1}"
   },
   "version": "26.3.4"
  },
  "fastquit-forge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, drawn"
+   "result": "disabled",
+   "why": "Fastquit (fastquit) needs cloth_config 26.3.172 or later, before 26.5, which is not installed"
   },
   "server": {
    "result": "unchecked"
@@ -216,10 +256,20 @@
  },
  "gravestone-mod": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "lacks attributes: gravestone:player_ghost={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"2.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraf",
+    "lacks creative_tabs: minecraft:functional_blocks={\"gravestone:gravestone\":1}",
+    "extra entities gravestone:player_ghost: created=error: java.lang.RuntimeException: java.lang.reflect.InvocationTargetException, caused by java.lang.NullPointerException: Cannot invoke \"net.minecraft.w",
+    "lacks entities gravestone:player_ghost capabilities: items"
+   ],
+   "result": "failed",
+   "why": "probe: lacks attributes: gravestone:player_ghost={\"minecraft:air_drag_modifier\":\"1.0\",\"minecraft:armor\":\"2.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"3.0\",\"minecraf"
   },
   "version": "neoforge-1.0.41+26.3"
  },
@@ -251,7 +301,10 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3.7-alpha"
  },
@@ -312,10 +365,16 @@
  },
  "mob-sunscreen": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.3.0"
  },
@@ -369,7 +428,11 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "lacks data_maps: minecraft:block powah:heat_source={\"minecraft:magma_block\":\"{temperature:800}\",\"powah:blazing_crystal_block\":\"{temperature:2800}\"}, minecraft:fluid powah:fluid_coolant={\"minecraft:flowing_water\":\"{temperature:0}\",\"minecraft:water\":\"{temperature:0}\"}, minecraft:fluid powah:heat_source={\"minecraft:flowing_lava\":\"{temperature:1000}\",\"minecraft:lava\":\"{temperature:1000}\"} (+3 more)"
+   ],
+   "result": "failed",
+   "why": "probe: lacks data_maps: minecraft:block powah:heat_source={\"minecraft:magma_block\":\"{temperature:800}\",\"powah:blazing_crystal_block\":\"{temperature:2800}\"}, minecraft:fluid powah:fluid_coolant={\"minecraft:flowing_water\":\"{temperature:0}\",\"minecraft:water\":\"{temperature:0}\"}, minecraft:fluid powah:heat_source={\"minecraft:flowing_lava\":\"{temperature:1000}\",\"minecraft:lava\":\"{temperature:1000}\"} (+3 more)"
   },
   "version": "9.0.0-alpha-neoforge"
  },
@@ -386,19 +449,34 @@
  },
  "repurposed-structures-forge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "extra tags minecraft:worldgen/biome #repurposed_structures:has_structure/villages/cherry: minecraft:sunflower_plains",
+    "extra tags minecraft:worldgen/biome #repurposed_structures:has_structure/wells/cherry: minecraft:sunflower_plains"
+   ],
+   "result": "failed",
+   "why": "probe: extra tags minecraft:worldgen/biome #repurposed_structures:has_structure/villages/cherry: minecraft:sunflower_plains"
   },
   "version": "7.8.6+26.3-neoforge"
  },
  "revampedwolf": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "lacks creative_tabs: minecraft:combat={\"revampedwolf:copper_wolf_armor\":1,\"revampedwolf:diamond_wolf_armor\":1,\"revampedwolf:golden_wolf_armor\":1,\"revampedwolf:iron_wolf_armor\":1,\"re"
+   ],
+   "result": "failed",
+   "why": "probe: lacks creative_tabs: minecraft:combat={\"revampedwolf:copper_wolf_armor\":1,\"revampedwolf:diamond_wolf_armor\":1,\"revampedwolf:golden_wolf_armor\":1,\"revampedwolf:iron_wolf_armor\":1,\"re"
   },
   "version": "26.3.0-27.2.0"
  },
@@ -408,7 +486,10 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3-2.0.12"
  },
@@ -425,10 +506,16 @@
  },
  "silent-lib": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "13.0.0"
  },
@@ -438,7 +525,10 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3.2"
  },
@@ -470,7 +560,10 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.3-1.5.53.2547"
  },
@@ -480,7 +573,22 @@
    "why": "joined, stayed, client-exit, drawn, no-crash"
   },
   "server": {
-   "result": "unchecked"
+   "differences": [
+    "differs configs sophisticatedstorage-synced.toml maxUpgradesPerStorage: \"[barrel|jukebox_upgrades|1, barrel|furnace_upgrades|1, barrel|stack_upgrades|2, limited_barrel|furnace_upgrades|1, limited_barrel|jukebox_upgrades|1, chest|juk",
+    "extra blocks sophisticatedstorage:copper_shulker_box: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:copper_tank: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:diamond_shulker_box: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:diamond_tank: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:gold_shulker_box: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:gold_tank: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:iron_shulker_box: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:iron_tank: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:netherite_shulker_box: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:netherite_tank: saved=is written differently once loaded",
+    "extra blocks sophisticatedstorage:shulker_box: saved=is written differently once loaded"
+   ],
+   "result": "failed",
+   "why": "probe: differs configs sophisticatedstorage-synced.toml maxUpgradesPerStorage: \"[barrel|jukebox_upgrades|1, barrel|furnace_upgrades|1, barrel|stack_upgrades|2, limited_barrel|furnace_upgrades|1, limited_barrel|jukebox_upgrades|1, chest|juk"
   },
   "version": "26.3-1.5.147.2288"
  },
@@ -497,19 +605,19 @@
  },
  "tweakerge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "result": "fabric",
+   "why": "the jar is a Fabric mod too, so Fabric Loader runs it"
   },
   "server": {
-   "result": "failed",
-   "why": "the report doesn't name it"
+   "result": "fabric",
+   "why": "the jar is a Fabric mod too, so Fabric Loader runs it"
   },
   "version": "0.6.1+mc26.3"
  },
  "visuality-forge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, drawn"
+   "result": "disabled",
+   "why": "mixin visuality.mixins.json, plus/dragons/visuality/mixin/ParticleEngineMixin into net/minecraft/client/particle/ParticleEngine: @ModifyExpressionValue visuality$particleAlias needs 1 injections (require) but finds 0; mixin visuality.mixins.json, plus/dragons/visuality/mixin/ParticleResourcesMixin i"
   },
   "server": {
    "result": "unchecked"

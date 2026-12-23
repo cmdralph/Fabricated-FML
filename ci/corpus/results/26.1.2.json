@@ -38,9 +38,13 @@
   "version": "26.1.2"
  },
  "c2me-neoforge": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run c2me-neoforge-server has left no world: make it first"
+  },
   "server": {
    "result": "failed",
-   "why": "started, stopped"
+   "why": "started, no-exception"
   },
   "version": "0.4.0-alpha.0.103+26.1.2"
  },
@@ -186,6 +190,10 @@
   "version": "mc26.1.x-26.1.2.51-neoforge"
  },
  "lightmans-currency": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run lightmans-currency-server has left no world: make it first"
+  },
   "server": {
    "result": "failed",
    "why": "started"
@@ -213,9 +221,13 @@
   "version": "0.5.7+mc26.1.2"
  },
  "midnightcontrols": {
+  "client": {
+   "result": "fabric",
+   "why": "the jar is a Fabric mod too, so Fabric Loader runs it"
+  },
   "server": {
-   "result": "failed",
-   "why": "the report doesn't name it"
+   "result": "fabric",
+   "why": "the jar is a Fabric mod too, so Fabric Loader runs it"
   },
   "version": "1.12.1+26.1-neoforge"
  },

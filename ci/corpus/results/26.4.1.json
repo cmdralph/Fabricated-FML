@@ -45,9 +45,13 @@
   "version": "4.0.0"
  },
  "c2me-neoforge": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run c2me-neoforge-server has left no world: make it first"
+  },
   "server": {
    "result": "failed",
-   "why": "started, stopped"
+   "why": "started, no-exception"
   },
   "version": "0.4.2-alpha.0.117+26.4.1"
  },
@@ -108,9 +112,12 @@
   "version": "26.4-38.2.0"
  },
  "evilcraft": {
-  "server": {
+  "client": {
    "result": "failed",
-   "why": "started"
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
   },
   "version": "26.4.1-1.2.98-1281"
  },
@@ -171,30 +178,42 @@
   "version": "6.0.0"
  },
  "integrated-crafting": {
-  "server": {
+  "client": {
    "result": "failed",
-   "why": "started"
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
   },
   "version": "26.4.1-1.4.7-954"
  },
  "integrated-dynamics": {
-  "server": {
+  "client": {
    "result": "failed",
-   "why": "started"
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
   },
   "version": "26.4.1-1.33.4-2611"
  },
  "integrated-terminals": {
-  "server": {
+  "client": {
    "result": "failed",
-   "why": "started"
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
   },
   "version": "26.4.1-1.7.0-1175"
  },
  "integrated-tunnels": {
-  "server": {
+  "client": {
    "result": "failed",
-   "why": "started"
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
   },
   "version": "26.4.1-1.9.6-905"
  },
@@ -224,9 +243,12 @@
   "version": "neoforge-1.2.1+26.4.1"
  },
  "reliquary-reincarnations": {
-  "server": {
+  "client": {
    "result": "failed",
-   "why": "started"
+   "why": "joined, stayed, client-exit, drawn, no-crash"
+  },
+  "server": {
+   "result": "unchecked"
   },
   "version": "26.4.1-2.0.105.1621"
  },
@@ -300,16 +322,20 @@
   "version": "26.4.1-30.0.2.0"
  },
  "ultimate-car-mod": {
+  "client": {
+   "result": "unchecked"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "unchecked"
   },
   "version": "neoforge-1.0.52+26.4.1"
  },
  "ultimate-plane-mod": {
+  "client": {
+   "result": "unchecked"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "unchecked"
   },
   "version": "neoforge-1.5.10+26.4.1"
  },
