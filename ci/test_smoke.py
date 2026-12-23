@@ -27,7 +27,7 @@ CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "trans
                                  "screen", "pip", "pools", "sound", "input", "digging", "search", "model", "outline", "baking",
                                  "animation", "overlay", "stencil", "faces", "cracks", "sprites", "particle")
 # What a client shows once it has left the server it joined.
-LEFT_CHECKS = ("numbers",)
+LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
 PLAIN_TOLD = "[x] (ffmlplain) ffmlplain sent a joining player what only a NeoForge client can read"
 PLAIN_READ = "[x] [System] [CHAT] ffmlplain sent everything"

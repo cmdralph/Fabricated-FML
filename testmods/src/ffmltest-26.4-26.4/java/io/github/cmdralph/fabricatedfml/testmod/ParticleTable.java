@@ -7,6 +7,7 @@ import io.github.cmdralph.fabricatedfml.testmod.mixin.ParticleResourcesAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.registries.DependentDeferredRegister;
 import org.jspecify.annotations.Nullable;
@@ -30,5 +31,10 @@ public final class ParticleTable {
 	static @Nullable String problem() {
 		Map<?, ?> table = ((ParticleResourcesAccess) ((ParticleEngineAccess) Minecraft.getInstance().particleEngine).ffmltest$resources()).ffmltest$providers();
 		return table.get(ParticleCheck.SPARK.get()) == registered ? null : "the game has " + table.get(ParticleCheck.SPARK.get()) + " for the mod's particle";
+	}
+
+	/** The game's table goes by the types themselves. */
+	static Map<Identifier, Object> byNumber() {
+		return Map.of();
 	}
 }

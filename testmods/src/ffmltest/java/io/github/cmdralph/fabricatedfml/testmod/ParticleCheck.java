@@ -9,6 +9,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import org.jspecify.annotations.Nullable;
 
 /** A particle type of the mod's, made by what the mod registers for it. */
 public final class ParticleCheck {
@@ -33,8 +34,13 @@ public final class ParticleCheck {
 	}
 
 	public static void check(Level level) {
+		String problem = make();
+		Checks.report("particle", level, problem == null ? ParticleTable.problem() : problem);
+	}
+
+	static @Nullable String make() {
 		asked = 0;
 		Minecraft.getInstance().particleEngine.createParticle(SPARK.get(), 0, 0, 0, 0, 0, 0);
-		Checks.report("particle", level, asked == 1 ? ParticleTable.problem() : "what makes the mod's particle was asked " + asked + " times");
+		return asked == 1 ? null : "what makes the mod's particle was asked " + asked + " times";
 	}
 }

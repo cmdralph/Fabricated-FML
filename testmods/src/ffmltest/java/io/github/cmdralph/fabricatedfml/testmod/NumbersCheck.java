@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.testmod;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import io.netty.buffer.Unpooled;
@@ -37,18 +38,23 @@ final class NumbersCheck {
 	static void register() {
 		NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
 			// A world of the client's own has its server in the same game, with the same registries.
-			if (event.getConnection() != null && !left && !event.getConnection().isMemoryConnection()) leaving();
+			if (event.getConnection() != null && !left && !event.getConnection().isMemoryConnection()) {
+				leaving();
+				ParticleNumbersCheck.leaving();
+			}
 		});
 		NeoForge.EVENT_BUS.addListener(ClientStoppedEvent.class, event -> {
-			if (left) Checks.report("numbers", "CLIENT", problem == null ? afterwards() : problem);
+			if (!left) return;
+			Checks.report("numbers", "CLIENT", problem == null ? afterwards() : problem);
+			ParticleNumbersCheck.left();
 		});
 	}
 
 	private static void leaving() {
 		left = true;
 		custom = BuiltInRegistries.STAT_TYPE.getId(CUSTOM);
-		RegistryManager.applySnapshot(Map.of(BuiltInRegistries.BLOCK.key().identifier(), without(BuiltInRegistries.BLOCK, PROBE),
-				BuiltInRegistries.STAT_TYPE.key().identifier(), without(BuiltInRegistries.STAT_TYPE, CUSTOM)), false);
+		RegistryManager.applySnapshot(Map.of(BuiltInRegistries.BLOCK.key().identifier(), without(BuiltInRegistries.BLOCK, Set.of(PROBE)),
+				BuiltInRegistries.STAT_TYPE.key().identifier(), without(BuiltInRegistries.STAT_TYPE, Set.of(CUSTOM))), false);
 		if (isNumbered()) problem = "a block the server lacks has a number";
 		else problem = states("with the server's numbers");
 	}
@@ -79,10 +85,9 @@ final class NumbersCheck {
 		return null;
 	}
 
-	/** What a server sends of a registry in which an entry isn't there, and those after it have moved up. */
-	private static RegistrySnapshot without(Registry<?> registry, Identifier missing) {
-		List<Identifier> entries = registry.keySet().stream().filter(Predicate.not(missing::equals))
-				.sorted(Comparator.comparingInt(registry::getId)).toList();
+	/** What a server sends of a registry in which some entries aren't there, and those after them have moved up. */
+	static RegistrySnapshot without(Registry<?> registry, Set<Identifier> missing) {
+		List<Identifier> entries = left(registry, missing);
 		FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
 		buffer.writeVarInt(entries.size());
 		for (int i = 0; i < entries.size(); i++) {
@@ -91,5 +96,10 @@ final class NumbersCheck {
 		}
 		buffer.writeVarInt(0); // other names of entries
 		return RegistrySnapshot.STREAM_CODEC.decode(buffer);
+	}
+
+	/** The names of the other entries, in the order of their numbers. */
+	static List<Identifier> left(Registry<?> registry, Set<Identifier> missing) {
+		return registry.keySet().stream().filter(Predicate.not(missing::contains)).sorted(Comparator.comparingInt(registry::getId)).toList();
 	}
 }
