@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.objectweb.asm.Type;
-
 /**
  * A constant that a mod asks to be added to an enum, as its file writes it.
  *
@@ -36,11 +34,6 @@ public record EnumEntry(String mod, String target, String name, String construct
 	/** The descriptor of the constructor that is called, with the name and ordinal every enum constructor takes. */
 	public String descriptor() {
 		return "(Ljava/lang/String;I" + constructor.substring(1);
-	}
-
-	/** At least as many bytes as the code takes that adds it: a method can't hold more than 65535. */
-	int codeSize() {
-		return 40 + 24 * Type.getArgumentTypes(constructor).length;
 	}
 
 	/** The platform's order, which decides the ordinals: by mod id, then by name. */

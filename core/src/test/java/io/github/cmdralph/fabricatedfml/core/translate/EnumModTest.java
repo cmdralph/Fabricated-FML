@@ -137,14 +137,14 @@ class EnumModTest {
 	}
 
 	@Test
-	void leavesOutBothModsThatAddOneName() throws Exception {
+	void givesOneNameToTheModWithTheLongestIdThatFitsIt() throws Exception {
 		add("a", adding("abc", "game/Kind ABC_X ()V"));
 		add("b", adding("ab", "game/Kind ABC_X ()V"));
 		add("c", adding("other", "game/Kind OTHER_X ()V"));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("other"), loaded(outcome));
-		String reason = "Found duplicate field ABC_X for enum game/Kind, provided by mods ab and abc";
-		assertEquals(Map.of("ab", reason, "abc", reason), disabled(outcome));
+		assertEquals(List.of("abc", "other"), loaded(outcome));
+		assertEquals(Map.of("ab", "Found duplicate field ABC_X for enum game/Kind, provided by mods ab and abc; abc keeps it, as its id fits the name best"),
+				disabled(outcome));
 	}
 
 	private static byte[] colour(boolean withNumberConstructor) throws IOException {

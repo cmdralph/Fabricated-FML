@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.commons.CodeSizeEvaluator;
 import org.objectweb.asm.commons.GeneratorAdapter;
 import org.objectweb.asm.commons.Method;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -58,6 +59,25 @@ public final class EnumExtender {
 	public static void extend(ClassNode node, List<EnumEntry> entries, EnumInfo about, String api) {
 		about.patch().apply(node);
 		new EnumExtender(node, api).extend(entries, about);
+	}
+
+	/**
+	 * The bytes of code that adding the constant puts into the enum's static initialiser, at most a few more: measured
+	 * without knowing the enum, so as if a computed name were checked. What goes into the method that makes the array of
+	 * values is less for each constant, and so doesn't fill that first.
+	 */
+	static int size(EnumEntry entry) {
+		ClassNode node = new ClassNode();
+		node.name = entry.target();
+		EnumExtender extender = new EnumExtender(node, "");
+		EnumInfo about = new EnumInfo(Set.of(), Set.of(), Set.of(), -1, 0, null, EnumPatch.NONE);
+		CodeSizeEvaluator size = new CodeSizeEvaluator(null);
+		code(code -> {
+			extender.create(code, entry, Short.MAX_VALUE, about);
+			extender.give(code, entry);
+		}).accept(size);
+		// An ordinal may stand in for an argument, and takes up to two bytes more.
+		return size.getMaxSize() + 2;
 	}
 
 	/** Makes {@code getExtensionInfo} answer what {@link #extend} noted. */

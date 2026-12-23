@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.CodeSizeEvaluator;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -217,6 +218,27 @@ class EnumExtenderTest {
 		Class<?> colour = mods.named(COLOUR);
 		assertEquals(List.of("RED", "GREEN", "ALPHA_A"), names(colour));
 		assertEquals(10, field(values(colour)[2], "number"));
+	}
+
+	/** The bytes of a method as they are in the class file. */
+	private static int code(byte[] data, String name) {
+		CodeSizeEvaluator size = new CodeSizeEvaluator(null);
+		node(data).methods.stream().filter(method -> method.name.equals(name)).findFirst().orElseThrow().accept(size);
+		return size.getMinSize();
+	}
+
+	@Test
+	void measuresTheCodeThatAConstantAdds() {
+		List<EnumEntry> entries = new ArrayList<>();
+		for (int i = 0; i < 300; i++) {
+			entries.add(constants("alpha", COLOUR, "ALPHA_" + i, TEXT_NUMBER, "text" + i, 100_000 + i));
+			entries.add(new EnumEntry("alpha", COLOUR, "ALPHA_F" + i, TEXT_NUMBER, new EnumEntry.FromField(SOURCES, "COLOUR")));
+			entries.add(new EnumEntry("alpha", COLOUR, "ALPHA_M" + i, TEXT_NUMBER, new EnumEntry.FromMethod(SOURCES, "colour")));
+		}
+		byte[] extended = extend(bytes(COLOUR), entries.toArray(EnumEntry[]::new));
+		int real = code(extended, "<clinit>") - code(bytes(COLOUR), "<clinit>");
+		int measured = entries.stream().mapToInt(EnumExtender::size).sum();
+		assertTrue(measured >= real && measured <= real * 13 / 10, measured + " for " + real);
 	}
 
 	@Test

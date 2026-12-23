@@ -58,8 +58,11 @@ class EnumChecksTest {
 
 	@Test
 	void refusesOneNameTwiceInOneJar() {
-		assertEquals(List.of("Found duplicate field ALPHA_A for enum " + COLOUR + ", provided by mods alpha and alpha"),
+		assertEquals(List.of("Found duplicate field ALPHA_A for enum " + COLOUR + ", listed twice by mod alpha"),
 				problems(fromMethod(SOURCES, "colour"), fromMethod(SOURCES, "colour")));
+		// Two mods of one jar: both are named, each once.
+		assertEquals(List.of("Found duplicate field ONETWO_A for enum g/Kind, provided by mods one and onetwo"),
+				problems(constants("onetwo", GAME, "ONETWO_A", TEXT_NUMBER, "onetwo:a", 1), constants("one", GAME, "ONETWO_A", TEXT_NUMBER, "one:a", 1)));
 	}
 
 	@Test
@@ -163,26 +166,52 @@ class EnumChecksTest {
 	}
 
 	@Test
-	void leavesOutModsThatTakeOneName() {
+	void givesANameToTheModWithTheLongestIdThatFitsIt() {
 		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
 		mods.put("abc", List.of(constants("abc", GAME, "ABC_X", "()V")));
 		mods.put("fine", List.of(constants("fine", GAME, "FINE_X", "()V"), constants("fine", COLOUR, "ABC_X", "()V")));
 		mods.put("ab", List.of(constants("ab", GAME, "ABC_X", "()V")));
-		String reason = "Found duplicate field ABC_X for enum g/Kind, provided by mods ab and abc";
-		assertEquals(Map.of("abc", reason, "ab", reason), EnumChecks.clashes(mods));
+		assertEquals(Map.of("ab", "Found duplicate field ABC_X for enum g/Kind, provided by mods ab and abc; abc keeps it, as its id fits the name best"),
+				EnumChecks.clashes(mods));
 	}
 
 	@Test
-	void leavesOutTheModThatWouldFillTheMethodBeyondWhatItCanHold() {
+	void leavesAModThatLosesOnlyToOneThatLosesItself() {
 		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
-		for (String mod : List.of("a", "b", "c")) {
-			List<EnumEntry> entries = new ArrayList<>();
-			for (int i = 0; i < 100; i++) entries.add(constants(mod, GAME, mod + "_" + i, "(IIIIIIII)V"));
-			mods.put(mod, entries);
-		}
-		mods.put("d", List.of(constants("d", GAME, "D_X", "()V")));
-		Map<String, String> clashes = EnumChecks.clashes(mods);
-		assertEquals(Set.of("b", "c"), clashes.keySet());
-		assertEquals("it and the mods before it add more constants to g.Kind than an enum can take", clashes.get("b"));
+		mods.put("p", List.of(constants("ab", GAME, "ABC_X", "()V")));
+		mods.put("q", List.of(constants("abc", GAME, "ABC_X", "()V"), constants("de", GAME, "DEF_X", "()V")));
+		mods.put("r", List.of(constants("def", GAME, "DEF_X", "()V")));
+		assertEquals(Set.of("q"), EnumChecks.clashes(mods).keySet());
+		// Two jars that each lose to the other: the later one goes.
+		mods.clear();
+		mods.put("p", List.of(constants("ab", GAME, "ABC_X", "()V"), constants("def", GAME, "DEF_X", "()V")));
+		mods.put("q", List.of(constants("abc", GAME, "ABC_X", "()V"), constants("de", GAME, "DEF_X", "()V")));
+		assertEquals(Set.of("q"), EnumChecks.clashes(mods).keySet());
+	}
+
+	private static List<EnumEntry> many(String mod, String target, int count) {
+		List<EnumEntry> entries = new ArrayList<>();
+		for (int i = 0; i < count; i++) entries.add(constants(mod, target, mod + "_" + i, "(IIIIIIII)V", 100, 100, 100, 100, 100, 100, 100, 100));
+		return entries;
+	}
+
+	@Test
+	void leavesOutTheModThatUsesUpTheRoomAndNotWhicheverComesLater() {
+		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
+		mods.put("small", many("small", GAME, 1));
+		mods.put("huge", many("huge", GAME, 1900));
+		mods.put("later", many("later", GAME, 100));
+		assertEquals(Map.of("huge", "its constants take the most room in g.Kind, to which the mods add more than an enum can take"),
+				EnumChecks.clashes(mods));
+		// What goes for that takes no name from another mod.
+		mods.put("hu", List.of(constants("hu", GAME, "huge_0", "()V")));
+		assertEquals(Set.of("huge"), EnumChecks.clashes(mods).keySet());
+	}
+
+	@Test
+	void keepsModsWhoseConstantsAreFarFromFillingAnEnum() {
+		Map<String, List<EnumEntry>> mods = new LinkedHashMap<>();
+		for (String mod : List.of("aaa", "bbb", "ccc", "ddd")) mods.put(mod, many(mod, GAME, 250));
+		assertEquals(Map.of(), EnumChecks.clashes(mods));
 	}
 }

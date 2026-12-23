@@ -2,11 +2,11 @@ package io.github.cmdralph.fabricatedfml.core.enums;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 
 import org.objectweb.asm.ClassReader;
@@ -22,8 +22,11 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
  * class loads.
  */
 public final class EnumChecks {
-	/** What the constants of all mods may take of the one method that makes an enum's constants. */
-	private static final int MAX_CODE = 40_000;
+	/**
+	 * The bytes that the constants of all mods may add to the static initialiser of an enum. A method holds 65535; the
+	 * largest of the game's extensible enums takes 400 itself, and other mods' mixins may put code there too.
+	 */
+	static final int MAX_CODE = 60_000;
 
 	private final EnumTable table;
 	private final ClassIndex world;
@@ -43,10 +46,10 @@ public final class EnumChecks {
 	 * @param broken  is told why they can't be loaded
 	 */
 	public void check(List<EnumEntry> entries, Consumer<String> broken) {
-		Set<String> names = new HashSet<>();
+		Map<String, EnumEntry> names = new HashMap<>();
 		entries.stream().sorted().forEach(entry -> {
-			if (names.add(entry.target() + " " + entry.name())) return;
-			broken.accept(duplicate(entry, entry));
+			EnumEntry first = names.putIfAbsent(entry.target() + " " + entry.name(), entry);
+			if (first != null) broken.accept(duplicate(first, entry));
 		});
 		Map<String, List<EnumEntry>> byTarget = new LinkedHashMap<>();
 		entries.forEach(entry -> byTarget.computeIfAbsent(entry.target(), target -> new ArrayList<>()).add(entry));
@@ -100,6 +103,7 @@ public final class EnumChecks {
 
 	/** FML's message, naming the two mods in the order their entries are added in. */
 	private static String duplicate(EnumEntry one, EnumEntry other) {
+		if (one.mod().equals(other.mod())) return "Found duplicate field " + one.name() + " for enum " + one.target() + ", listed twice by mod " + one.mod();
 		boolean isFirst = one.compareTo(other) <= 0;
 		return "Found duplicate field " + one.name() + " for enum " + one.target() + ", provided by mods " + (isFirst ? one : other).mod() + " and "
 				+ (isFirst ? other : one).mod();
@@ -186,31 +190,92 @@ public final class EnumChecks {
 	}
 
 	/**
-	 * Those of the mods that can't be there together, with the reason. Mods that add a constant of the same name to one enum
-	 * stop the platform, so none of them is loaded; of mods that add more than an enum can take, the first are kept.
+	 * Those of the mods that can't be there together, with the reason. A constant's name starts with its mod's id, so of
+	 * mods that add one name to one enum, the one with the longest id has the best claim to it and the others are left out.
+	 * Where the mods add more to an enum than it can take, those that take the most of it are.
 	 *
-	 * @param mods the entries of each mod, in load order
+	 * @param mods the entries of each jar, in load order
 	 */
 	public static <K> Map<K, String> clashes(Map<K, List<EnumEntry>> mods) {
-		Map<K, String> clashes = new LinkedHashMap<>();
-		Map<String, Map.Entry<K, EnumEntry>> names = new HashMap<>();
-		Map<String, Integer> code = new HashMap<>();
+		Map<K, Map<String, Integer>> code = new HashMap<>();
 		mods.forEach((mod, entries) -> {
-			Map<String, Integer> more = new HashMap<>(code);
-			for (EnumEntry entry : entries) {
-				Map.Entry<K, EnumEntry> first = names.putIfAbsent(entry.target() + " " + entry.name(), Map.entry(mod, entry));
-				if (first != null && !first.getKey().equals(mod)) {
-					String reason = duplicate(entry, first.getValue());
-					clashes.put(first.getKey(), reason);
-					clashes.put(mod, reason);
-				}
-				if (more.merge(entry.target(), entry.codeSize(), Integer::sum) > MAX_CODE) {
-					clashes.putIfAbsent(mod, "it and the mods before it add more constants to " + Type.getObjectType(entry.target()).getClassName()
-							+ " than an enum can take");
-				}
-			}
-			if (!clashes.containsKey(mod)) code.putAll(more);
+			Map<String, Integer> own = new TreeMap<>();
+			entries.forEach(entry -> own.merge(entry.target(), EnumExtender.size(entry), Integer::sum));
+			code.put(mod, own);
 		});
-		return clashes;
+		Map<K, String> tooLarge = new LinkedHashMap<>();
+		while (true) {
+			Map<K, List<EnumEntry>> left = new LinkedHashMap<>(mods);
+			left.keySet().removeAll(tooLarge.keySet());
+			// Again each time: what goes for its size takes no name from another.
+			Map<K, String> clashes = sameNames(left);
+			left.keySet().removeAll(clashes.keySet());
+			if (!leaveOutLargest(left.keySet(), code, tooLarge)) {
+				clashes.putAll(tooLarge);
+				return clashes;
+			}
+		}
+	}
+
+	/** Puts the jar that takes the most of an overfull enum into {@code tooLarge}; false when no enum is overfull. */
+	private static <K> boolean leaveOutLargest(Set<K> mods, Map<K, Map<String, Integer>> code, Map<K, String> tooLarge) {
+		Map<String, Integer> total = new TreeMap<>();
+		mods.forEach(mod -> code.get(mod).forEach((target, bytes) -> total.merge(target, bytes, Integer::sum)));
+		for (Map.Entry<String, Integer> target : total.entrySet()) {
+			if (target.getValue() <= MAX_CODE) continue;
+			K largest = null;
+			int most = 0;
+			for (K mod : mods) {
+				int bytes = code.get(mod).getOrDefault(target.getKey(), 0);
+				if (bytes < most) continue;
+				largest = mod;
+				most = bytes;
+			}
+			tooLarge.put(largest, "its constants take the most room in " + Type.getObjectType(target.getKey()).getClassName()
+					+ ", to which the mods add more than an enum can take");
+			return true;
+		}
+		return false;
+	}
+
+	/** The mod that a name goes to, with the entry that claims it. */
+	private record Claim<K>(K mod, EnumEntry entry) {
+	}
+
+	/**
+	 * Those that lose a name to another. One only goes for one that stays itself; where each of them loses to another,
+	 * the last in load order goes, and the rest are looked at again.
+	 */
+	private static <K> Map<K, String> sameNames(Map<K, List<EnumEntry>> mods) {
+		Map<K, String> lost = new LinkedHashMap<>();
+		Map<K, List<EnumEntry>> left = new LinkedHashMap<>(mods);
+		while (true) {
+			Map<String, Claim<K>> owners = new HashMap<>();
+			left.forEach((mod, entries) -> entries.forEach(entry -> owners.merge(entry.target() + " " + entry.name(), new Claim<>(mod, entry),
+					(first, other) -> other.entry().mod().length() > first.entry().mod().length() ? other : first)));
+			Map<K, List<Map.Entry<EnumEntry, Claim<K>>>> losses = new LinkedHashMap<>();
+			left.forEach((mod, entries) -> entries.forEach(entry -> {
+				Claim<K> owner = owners.get(entry.target() + " " + entry.name());
+				if (!owner.mod().equals(mod)) losses.computeIfAbsent(mod, key -> new ArrayList<>()).add(Map.entry(entry, owner));
+			}));
+			if (losses.isEmpty()) return lost;
+			Map<K, String> out = new LinkedHashMap<>();
+			K last = null;
+			for (Map.Entry<K, List<Map.Entry<EnumEntry, Claim<K>>>> loser : losses.entrySet()) {
+				last = loser.getKey();
+				loser.getValue().stream().filter(loss -> !losses.containsKey(loss.getValue().mod())).findFirst()
+						.ifPresent(loss -> out.put(loser.getKey(), reason(loss.getKey(), loss.getValue().entry())));
+			}
+			if (out.isEmpty()) {
+				Map.Entry<EnumEntry, Claim<K>> loss = losses.get(last).get(0);
+				out.put(last, reason(loss.getKey(), loss.getValue().entry()));
+			}
+			lost.putAll(out);
+			left.keySet().removeAll(out.keySet());
+		}
+	}
+
+	private static String reason(EnumEntry lost, EnumEntry kept) {
+		return duplicate(lost, kept) + "; " + kept.mod() + " keeps it, as its id fits the name best";
 	}
 }
