@@ -88,6 +88,11 @@
       "net/neoforged/neoforge/event/AnvilUpdateEvent",
       "supportsEnchantment(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z",
       "createResultInternal()V"
+    ]},
+    {"id": "brewing", "configs": ["fabricated-fml.brewing.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/brewing/PotionBrewEvent",
+      "net/neoforged/neoforge/event/brewing/PotionBrewEvent$Pre",
+      "net/neoforged/neoforge/event/brewing/PotionBrewEvent$Post"
     ]}
   ]
 }
