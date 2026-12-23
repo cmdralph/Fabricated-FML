@@ -162,19 +162,27 @@
  },
  "defaultworldtype": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "defaultworldtype-presets"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.4.0"
  },
  "disable-accessibility-screen": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "disable-accessibility-screen-join"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "1.2.1+26.4-neoforge"
  },
@@ -260,10 +268,14 @@
  },
  "foodeffecttooltips": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "foodeffecttooltips-golden-apple"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "2.1.2+26.4"
  },
@@ -325,7 +337,10 @@
  },
  "head-in-the-clouds": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "head-in-the-clouds-rain-client"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -428,10 +443,12 @@
  },
  "kotlin-lang-forge": {
   "client": {
-   "result": "unchecked"
+   "result": "failed",
+   "why": "setup: The run corpus/kotlin-lang-forge-platform-server has left no world: make it first"
   },
   "server": {
-   "result": "unchecked"
+   "result": "failed",
+   "why": "started, stopped, no-crash"
   },
   "version": "2.21.0-k2.5.0-3.1+neoforge"
  },

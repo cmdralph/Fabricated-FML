@@ -585,11 +585,10 @@
    "result": "passed"
   },
   "server": {
-   "differences": [
-    "differs blocks securitycraft:chiseled_crystal_quartz ticked: \"Block{minecraft:air}\" -> \"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\""
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: differs blocks securitycraft:chiseled_crystal_quartz ticked: \"Block{minecraft:air}\" -> \"Block{minecraft:fire}[age=0,east=false,north=false,south=false,up=false,west=false]\""
+   "result": "passed"
   },
   "version": "v1.10.2.1-beta4"
  },
