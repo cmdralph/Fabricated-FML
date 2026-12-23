@@ -12,7 +12,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 /**
  * What the chosen mod languages add to the launch.
  *
- * @param classPath the jars besides the mods', in order: what redirects a language's calls, before the jar it is from
+ * @param classPath the jars behind the mods', in order: what redirects a language's calls, before the jar it is from
  * @param languages what the runtime library is told of them
  */
 record LanguageWiring(List<Path> classPath, List<LaunchState.Language> languages) {
@@ -27,14 +27,21 @@ record LanguageWiring(List<Path> classPath, List<LaunchState.Language> languages
 	 */
 	static LanguageWiring of(List<Discovery.Language> chosen, Function<Path, Path> overlays, List<Discovery.Library> libraries, Packages packages)
 			throws ReflectiveOperationException {
+		for (Discovery.Language language : chosen) {
+			if (language.packageVersion() != null) packages.define(language.packages(), language.packageVersion());
+		}
+		return new LanguageWiring(classPath(chosen, overlays, libraries), chosen.stream()
+				.map(language -> new LaunchState.Language(language.name(), language.version(), language.provider())).toList());
+	}
+
+	/** The {@link #classPath} of {@link #of}, for where nothing is to be defined yet. */
+	static List<Path> classPath(List<Discovery.Language> chosen, Function<Path, Path> overlays, List<Discovery.Library> libraries) {
 		Set<Path> classPath = new LinkedHashSet<>();
 		for (Discovery.Language language : chosen) {
 			Path overlay = overlays.apply(language.jar());
 			if (overlay != null) classPath.add(overlay);
-			if (language.packageVersion() != null) packages.define(language.packages(), language.packageVersion());
 		}
 		libraries.forEach(library -> classPath.add(library.path()));
-		return new LanguageWiring(List.copyOf(classPath), chosen.stream()
-				.map(language -> new LaunchState.Language(language.name(), language.version(), language.provider())).toList());
+		return List.copyOf(classPath);
 	}
 }

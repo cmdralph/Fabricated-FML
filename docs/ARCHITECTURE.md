@@ -134,13 +134,18 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   (`LanguageOverlay`, the `redirects` in `platform.json`). The redirects name methods of the JDK only, and apply to every
   language.
 - Its packages get the version in its manifest, which Knot leaves out.
+- The jars go on the class path in one order, which the checks read them in too (`ClassPath`): the runtime library, the mods
+  in load order, then the libraries, each language's after what redirects it. A class or file in several comes from the first,
+  so a mod sees its own before a library's.
 - The mixin configs that the manifest of a library names (`MixinConfigs`), a language's jar or not, are registered with
-  Fabric Loader. Those of a library that a mod brings are checked with that mod.
+  Fabric Loader. Those of a library that a mod brings are checked with that mod. Mixin reads a config by its name from the class
+  path, so one is left out, and the player told, where a mod or an earlier library has another file of that name.
 - A library that no mod brings (a language's jar, a jar in `mods/` that carries one, and what such a jar bundles) is looked
   at by itself (`LibraryCheck`), as no mod's check covers it: the seams its code and files need count like a mod's, a
   mixin config that can't be applied is left out and the player told, and what its other mixins add to classes is there
-  when the mods are checked. It is checked against the game, the platform and the Fabric mods, not against what the
-  platform's mods add or open. Its code is not linked.
+  when the mods are checked. It is checked against the game, the platform, the Fabric mods and what all such libraries add
+  to classes, not against what the platform's mods add or open. What only a left-out config would add doesn't count. Its
+  code is not linked.
 - FML is handed its own two loaders and the chosen ones (`LanguageLoaders`), not all that the class path lists. It catches
   nothing a jar's loader throws, so its calls of `loadMod` and `validate` go through ours, and a loader that can't be made, or
   isn't what was read, has a stand-in: only its own mods do nothing, which the player is told and the report and the world
@@ -169,8 +174,10 @@ anew, three times at most. Results are stored only once all mods of a look are c
 What takes time for a large one, writing and hashing its record, counts as work on the jar.
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, what a
-mod's covers for all mods alike, and what the platform and Fabric mods open and add; the classes of others that were looked
-at are listed with their hashes, as for a mod.
+mod's covers for all mods alike, what the platform, the Fabric mods and these libraries open and add, and other jars' copies
+of the library's own classes where theirs is the one used; the classes of others that were looked at are listed with their
+hashes, as for a mod. What its own configs add is kept in an entry of its own, which the others' don't change. A library
+that is refused for its interfaces or names has its entry too; the limit on interfaces is applied again to what the entries say.
 
 ## Damaged and crafted jars
 A jar may only lose itself: it never ends the launch, stalls it without end or turns off a mod that has nothing to do with it.

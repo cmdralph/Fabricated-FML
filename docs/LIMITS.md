@@ -67,9 +67,11 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - The text of the watchdog's message, which shows the stacks of threads as the game prints them.
 - The world guard says nothing for worlds played before it existed, or last played on NeoForge itself.
 
-## Libraries that no mod brings
-- Their mixins are checked without what NeoForge mods add to classes or open, so one that needs such a member may be left
-  out.
+## Libraries
+- All jars share one class path, the mods' before the libraries'. A library with its own copy of a class that a mod has too
+  sees the mod's, where on NeoForge a plain library keeps its own.
+- The mixins of the libraries that no mod brings are checked without what NeoForge mods add to classes or open, so one that
+  needs such a member may be left out.
 - Only a mixin config that certainly can't be applied is reported. Doubts about their mixins and code are not.
 
 ## Damaged and crafted jars

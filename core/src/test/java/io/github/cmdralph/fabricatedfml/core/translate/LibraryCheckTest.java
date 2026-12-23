@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -21,9 +22,11 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -50,6 +53,10 @@ class LibraryCheckTest {
 	private final Map<String, byte[]> mods = new HashMap<>();
 	/** Which jar in the mods folder brings a library, where it isn't one of its own. */
 	private final Map<Path, String> owners = new HashMap<>();
+	/** The files of the mods' jars by name, which the class path has before the libraries'. */
+	private final Map<String, String> modFiles = new HashMap<>();
+	/** The mods' jars that the class path has before the libraries. */
+	private final List<Path> modJars = new ArrayList<>();
 	/** How often a library was looked into: the seams are asked for then only. */
 	private final AtomicInteger looks = new AtomicInteger();
 	private final AtomicBoolean slow = new AtomicBoolean();
@@ -108,7 +115,8 @@ class LibraryCheckTest {
 		LibraryCheck check = new LibraryCheck(TestPlatform.PLATFORM, seams, cache, parts, limits);
 		try (JarPool pool = new JarPool()) {
 			OpenJars jars = open(pool, libraries);
-			World world = new World(game, ClassBytesSource.EMPTY, ((ClassBytesSource) mods::get).or(jars), fixture.tweaks, fixture.additions,
+			World world = new World(game, ClassBytesSource.EMPTY, ((ClassBytesSource) fixture.fabric::get).or(mods::get).or(jars), fixture.tweaks,
+					fixture.additions,
 					fixture::fabricHas, name -> {
 						while (slow.get() && name.equals("slow")) Fence.check();
 						return false;
@@ -123,14 +131,19 @@ class LibraryCheckTest {
 		return check(TestPlatform.parts(false), libraries);
 	}
 
-	private static OpenJars open(JarPool pool, Library... libraries) {
-		return new OpenJars(List.of(libraries).stream().map(Library::path).toList(), pool);
+	private OpenJars open(JarPool pool, Library... libraries) {
+		return new OpenJars(Stream.concat(modJars.stream(), List.of(libraries).stream().map(Library::path)).toList(), pool);
+	}
+
+	private LibraryCheck.Registration registration(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
+		try (JarPool pool = new JarPool()) {
+			return LibraryCheck.registered(List.of(libraries), checked, open(pool, libraries), taken,
+					name -> modFiles.containsKey(name) ? modFiles.get(name).getBytes(StandardCharsets.UTF_8) : null);
+		}
 	}
 
 	private List<String> registered(List<Checked> checked, Set<String> taken, Library... libraries) throws IOException {
-		try (JarPool pool = new JarPool()) {
-			return LibraryCheck.registered(List.of(libraries), checked, open(pool, libraries), taken);
-		}
+		return registration(checked, taken, libraries).configs();
 	}
 
 	@Test
@@ -160,6 +173,19 @@ class LibraryCheckTest {
 				+ "mixin bad.json, lib/bad/Gone: "), warnings.get(0));
 	}
 
+	/** A crafted library can list thousands, which would bury what else the report says. */
+	@Test
+	void aLibraryGetsOneWarningHoweverManyOfItsConfigsAreLeftOut() throws IOException {
+		TestJars jar = jar("a.json,b.json,c.json,d.json,e.json");
+		for (String name : List.of("a", "b", "c", "d", "e")) jar.text(name + ".json", config("lib." + name, "Gone"));
+		List<String> warnings = check(library(jar)).get(0).warnings("tools.jar", "Test Platform");
+		assertEquals(1, warnings.size(), warnings.toString());
+		assertTrue(warnings.get(0).startsWith("The mixin configs a.json, b.json, c.json and 2 others of the library tools.jar are left out, "
+				+ "as they can't be applied: mixin a.json, lib/a/Gone: "), warnings.get(0));
+		assertTrue(LibraryCheck.Registration.warning("tools.jar", List.of("a.json", "b.json", "c.json", "d.json"))
+				.startsWith("The mixin configs a.json, b.json, c.json and 1 other of the library tools.jar are left out, "));
+	}
+
 	/** The class path gives the first library's file to whoever asks for the name. */
 	@Test
 	void aNameIsRegisteredOnceAndForTheFirstLibraryThatHasIt() throws IOException {
@@ -167,7 +193,42 @@ class LibraryCheckTest {
 		Library fine = library(jar("shared.json,own.json,taken.json", mixinAdding("second/Adds", "game/Level", "added"))
 				.text("shared.json", config("second", "Adds")).text("own.json", config("second", "Adds")).text("taken.json", "{}"));
 		List<Checked> checked = check(broken, fine);
-		assertEquals(List.of("own.json"), registered(checked, Set.of("taken.json"), broken, fine));
+		LibraryCheck.Registration registration = registration(checked, Set.of("taken.json"), broken, fine);
+		assertEquals(List.of("own.json"), registration.configs());
+		assertEquals(Map.of(fine.path(), List.of("shared.json", "taken.json")), registration.shadowed());
+	}
+
+	@Test
+	void aConfigWhoseNameAModHasIsLeftToTheModAndThePlayerToldWhereTheyDiffer() throws IOException {
+		modFiles.put("differs.json", config("mod", "Adds"));
+		modFiles.put("same.json", config("lib.good", "Adds"));
+		Library library = library(jar("differs.json,same.json", mixinAdding("lib/good/Adds", "game/Level", "added"))
+				.text("differs.json", config("lib.good", "Adds")).text("same.json", config("lib.good", "Adds")));
+		LibraryCheck.Registration registration = registration(check(library), Set.of("differs.json", "same.json"), library);
+		assertEquals(List.of(), registration.configs());
+		assertEquals(Map.of(library.path(), List.of("differs.json")), registration.shadowed());
+		assertEquals("The mixin config differs.json of the library tools.jar is left out, as a file of that name in a mod or an earlier "
+				+ "library is the one that would be read", LibraryCheck.Registration.warning("tools.jar", registration.shadowed().get(library.path())));
+	}
+
+	/** Mixin asks the class path for a name, so a file that no mod registers goes before the library's too. */
+	@Test
+	void aConfigThatAnotherFileGoesBeforeIsNotRegistered() throws IOException {
+		modFiles.put("in-a-mod.json", "{}");
+		Library first = library(jar(null).text("in-a-library.json", "{}"));
+		Library second = library(jar("in-a-mod.json,in-a-library.json,own.json", mixinAdding("lib/good/Adds", "game/Level", "added"))
+				.text("in-a-mod.json", config("lib.good", "Adds")).text("in-a-library.json", config("lib.good", "Adds"))
+				.text("own.json", config("lib.good", "Adds")));
+		LibraryCheck.Registration registration = registration(check(first, second), Set.of(), first, second);
+		assertEquals(List.of("own.json"), registration.configs());
+		assertEquals(Map.of(second.path(), List.of("in-a-mod.json", "in-a-library.json")), registration.shadowed());
+	}
+
+	/** The runtime library's names are taken and no mod has a file of them. */
+	@Test
+	void aConfigOfATakenNameWithNoFileToCompareCountsAsDiffering() throws IOException {
+		Library library = library(jar("runtime.json", mixinAdding("lib/Adds", "game/Level", "added")).text("runtime.json", config("lib", "Adds")));
+		assertEquals(Map.of(library.path(), List.of("runtime.json")), registration(check(library), Set.of("runtime.json"), library).shadowed());
 	}
 
 	/** A mod's library is checked with the mod. */
@@ -213,6 +274,106 @@ class LibraryCheckTest {
 		assertEquals(2, looks.get());
 	}
 
+	/** A library with a class of its own, and a mixin that needs a method of it. */
+	private static TestJars mixinIntoItself() {
+		byte[] thing = type("lib/Thing", null, writer -> writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "present", "()V", null, null)
+				.visitEnd());
+		byte[] shadows = mixin("lib/mixin/Shadows", List.of("lib/Thing"), writer -> {
+			MethodVisitor shadow = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_NATIVE, "present", "()V", null, null);
+			shadow.visitAnnotation("Lorg/spongepowered/asm/mixin/Shadow;", true).visitEnd();
+			shadow.visitEnd();
+		});
+		return jar("a.json", thing, shadows).text("a.json", config("lib.mixin", "Shadows"));
+	}
+
+	/** The same class without the method. */
+	private static byte[] olderThing() {
+		return type("lib/Thing", null, writer -> { });
+	}
+
+	@Test
+	void aCopyOfALibrarysOwnClassThatAFabricModBringsCounts() throws IOException {
+		Library library = library(mixinIntoItself());
+		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
+		fixture.fabric.put("lib/Thing", olderThing());
+		assertEquals(Set.of("a.json"), check(library).get(0).leftOut().keySet());
+		fixture.fabric.remove("lib/Thing");
+		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
+		assertEquals(2, looks.get());
+	}
+
+	@Test
+	void aCopyOfALibrarysOwnClassThatAModHadStopsCountingWithTheMod() throws IOException {
+		Library library = library(mixinIntoItself());
+		modJars.add(library(TestJars.create().bytes("lib/Thing.class", olderThing())).path());
+		assertEquals(Set.of("a.json"), check(library).get(0).leftOut().keySet());
+		modJars.clear();
+		assertEquals(Set.of(), check(library).get(0).leftOut().keySet());
+	}
+
+	/** A mixin whose handler has to be injected into this method. */
+	private static byte[] injecting(String name, String target, String method) {
+		return mixin(name, List.of(target), writer -> {
+			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PRIVATE, "handler",
+					"(Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, null);
+			AnnotationVisitor inject = code.visitAnnotation("Lorg/spongepowered/asm/mixin/injection/Inject;", true);
+			AnnotationVisitor methods = inject.visitArray("method");
+			methods.visit(null, method);
+			methods.visitEnd();
+			AnnotationVisitor ats = inject.visitArray("at");
+			AnnotationVisitor at = ats.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/injection/At;");
+			at.visit("value", "HEAD");
+			at.visitEnd();
+			ats.visitEnd();
+			inject.visit("require", 1);
+			inject.visitEnd();
+			code.visitCode();
+			code.visitInsn(Opcodes.RETURN);
+			code.visitMaxs(0, 2);
+			code.visitEnd();
+		});
+	}
+
+	/** Applied after the others, as Mixin asks of one that injects into what another adds. */
+	private static String later(String mixinPackage, String mixin) {
+		return "{\"package\": \"" + mixinPackage + "\", \"required\": true, \"mixinPriority\": 2000, \"mixins\": [\"" + mixin + "\"]}";
+	}
+
+	private static TestJars adding(String... mixins) {
+		return jar("a.json", mixinAdding("lib/a/Adds", "game/Level", "added")).text("a.json", config("lib.a", mixins));
+	}
+
+	private static TestJars injectingIntoAdded() {
+		return jar("b.json", injecting("lib/b/Into", "game/Level", "added")).text("b.json", later("lib.b", "Into"));
+	}
+
+	@Test
+	void aConfigMayRelyOnWhatAnotherConfigOfItsLibraryAdds() throws IOException {
+		TestJars jar = jar("a.json,b.json", mixinAdding("lib/a/Adds", "game/Level", "added"), injecting("lib/b/Into", "game/Level", "added"))
+				.text("a.json", config("lib.a", "Adds")).text("b.json", later("lib.b", "Into"));
+		assertEquals(Map.of(), check(library(jar)).get(0).leftOut());
+	}
+
+	@Test
+	void aLibraryMayRelyOnWhatAnotherLibraryAdds() throws IOException {
+		Library adds = library(adding("Adds"));
+		Library injects = library(injectingIntoAdded());
+		assertEquals(Map.of(), check(injects, adds).get(0).leftOut());
+		// Without the other library the result is another.
+		assertEquals(Set.of("b.json"), check(injects).get(0).leftOut().keySet());
+		assertEquals(Map.of(), check(injects, adds).get(0).leftOut());
+	}
+
+	@Test
+	void whatAConfigThatIsLeftOutWouldAddDoesNotCount() throws IOException {
+		Library adds = library(adding("Adds", "Gone"));
+		Library injects = library(injectingIntoAdded());
+		List<Checked> checked = check(injects, adds);
+		assertEquals(Set.of("b.json"), checked.get(0).leftOut().keySet());
+		assertEquals(Set.of("a.json"), checked.get(1).leftOut().keySet());
+		assertEquals(checked, check(injects, adds));
+	}
+
 	@Test
 	void aLibraryThatTakesTooLongCostsOnlyTheJarThatBringsIt() throws IOException {
 		Library hostile = library(jar("slow.json").text("slow.json", config("slow", "Gone")));
@@ -235,17 +396,56 @@ class LibraryCheckTest {
 		assertNull(check(hostile, beside, good).get(0).problem());
 	}
 
+	/** A library that gives the level this many interfaces, and a method. */
+	private static TestJars giving(String in, int count) {
+		String[] interfaces = IntStream.range(0, count).mapToObj(i -> in + "/I" + i).toArray(String[]::new);
+		TestJars jar = jar("a.json", withInterfaces(mixin(in + "/mixin/Gives", List.of("game/Level"), writer -> { }), interfaces),
+				mixinAdding(in + "/mixin/Adds", "game/Level", "added")).text("a.json", config(in.replace('/', '.') + ".mixin", "Gives", "Adds"));
+		for (String name : interfaces) jar.bytes(name + ".class", anInterface(name));
+		return jar;
+	}
+
 	@Test
 	void aLibraryWhoseMixinsGiveTooManyInterfacesHasNoneApplied() throws IOException {
-		String[] interfaces = IntStream.range(0, 300).mapToObj(i -> "lib/I" + i).toArray(String[]::new);
-		TestJars jar = jar("a.json", withInterfaces(mixin("lib/mixin/Gives", List.of("game/Level"), writer -> { }), interfaces))
-				.text("a.json", config("lib.mixin", "Gives"));
-		for (String name : interfaces) jar.bytes(name + ".class", anInterface(name));
-		Library library = library(jar);
+		Library library = library(giving("lib", 300));
 		List<Checked> checked = check(library);
 		assertEquals("its mixins give classes more interfaces than can be kept track of", checked.get(0).problem());
 		assertEquals(Map.of(), checked.get(0).additions());
 		assertEquals(List.of(), registered(checked, Set.of(), library));
+		// The refusal holds without looking into the jar again.
+		assertEquals(checked, check(library));
+		assertEquals(1, looks.get());
+	}
+
+	@Test
+	void theLimitOnInterfacesIsForWhatTheLibrariesOfOneJarGiveTogether() throws IOException {
+		Library one = library(giving("one", 200));
+		Library two = library(giving("two", 200));
+		owners.put(one.path(), "many.jar");
+		owners.put(two.path(), "many.jar");
+		assertNull(check(one).get(0).problem());
+		assertEquals(2, check(one, two).stream().filter(checked -> checked.problem() != null).count());
+		assertNull(check(one).get(0).problem());
+		assertEquals(2, check(one, two).stream().filter(checked -> checked.problem() != null).count());
+		assertEquals(2, looks.get());
+	}
+
+	@Test
+	void whatARefusedLibraryWouldAddDoesNotCount() throws IOException {
+		List<Checked> checked = check(library(injectingIntoAdded()), library(giving("lib", 300)));
+		assertEquals(Set.of("b.json"), checked.get(0).leftOut().keySet());
+	}
+
+	@Test
+	void aRefusalForTooManyNamesIsKeptToo() throws IOException {
+		String[] mixins = IntStream.range(0, 6).mapToObj(i -> "M" + i).toArray(String[]::new);
+		byte[][] classes = IntStream.range(0, mixins.length).mapToObj(i -> mixin("lib/mixin/M" + i,
+				IntStream.range(0, 100).mapToObj(j -> "gone/C" + i + "_" + j + "x".repeat(8_000)).toList(), writer -> { })).toArray(byte[][]::new);
+		Library library = library(jar("a.json", classes).text("a.json", config("lib.mixin", mixins)));
+		List<Checked> checked = check(library);
+		assertEquals("it names more classes of other mods than can be kept track of", checked.get(0).problem());
+		assertEquals(checked, check(library));
+		assertEquals(1, looks.get());
 	}
 
 	@Test

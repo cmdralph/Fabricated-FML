@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
 import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
 import io.github.cmdralph.fabricatedfml.core.Lines;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -33,6 +34,7 @@ import io.github.cmdralph.fabricatedfml.core.patch.PatchedGame;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
+import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
@@ -201,10 +203,12 @@ final class Launch {
 	}
 
 	private List<Translated> translate(Workplace place, List<ModJar> mods, List<ModJar> checked, List<Library> libraries, Set<String> ids) throws IOException {
-		OpenJars jars = open(place, mods.stream().map(ModJar::path), libraries);
+		List<Candidate> loaded = mods.stream().map(ModJar::candidate).toList();
+		List<Path> libraryJars = LanguageWiring.classPath(discovery.languages(loaded), discovery::overlay, libraries);
+		OpenJars jars = place.open(ClassPath.jars(mods.stream().map(mod -> new ClassPath.Mod(null, mod.path(), List.of())).toList(), libraryJars));
 		World world = place.with(jars);
 		// What the libraries that no mod brings add to classes is there for the mods too.
-		World added = world.adding(check(libraries, jars, world).stream().map(LibraryCheck.Checked::additions).toList());
+		World added = world.adding(check(libraries, loaded, jars, world).stream().map(LibraryCheck.Checked::additions).toList());
 		List<Translated> result = translator.translate(mods, checked, libraries, jars, added, ids);
 		for (Translated one : result) {
 			if (!one.fromCache()) translated.add(one.mod().sha256());
@@ -213,12 +217,8 @@ final class Launch {
 		return result;
 	}
 
-	private static OpenJars open(Workplace place, Stream<Path> mods, List<Library> libraries) {
-		return place.open(Stream.concat(mods, libraries.stream().map(Library::path)).toList());
-	}
-
-	private List<LibraryCheck.Checked> check(List<Library> libraries, OpenJars jars, World world) throws IOException {
-		return libraryCheck.check(libraries, library -> discovery.origin(library).jar(), jars, world);
+	private List<LibraryCheck.Checked> check(List<Library> libraries, List<Candidate> loaded, OpenJars jars, World world) throws IOException {
+		return libraryCheck.check(libraries, library -> discovery.origin(library, loaded).jar(), jars, world);
 	}
 
 	/** What the Fabric mods do to the game, looked at again only when one of the mods changes. */
@@ -261,42 +261,38 @@ final class Launch {
 		if (outcome.mods().isEmpty()) return;
 		Set<String> triggers = new TreeSet<>(allHooks ? seams.triggers() : Set.of());
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
-		OpenJars opened = open(place, outcome.mods().stream().map(mod -> mod.mod().path()), outcome.libraries());
-		List<LibraryCheck.Checked> checked = check(outcome.libraries(), opened, place.with(opened));
-		for (LibraryCheck.Checked library : checked) {
-			triggers.addAll(library.triggers());
-			tell(library);
-		}
-		Map<String, Object> metadata = new LinkedHashMap<>(Json.parseObject(text("runtime.json")));
-		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
-		configs.addAll(seams.configs(triggers));
-		metadata.put("mixins", configs);
-
-		List<Addition> additions = new ArrayList<>();
-		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
-		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
-		additions.add(new Addition(Json.write(metadata, true), library.jars()));
 		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
 				loader::definePackages);
-		if (!languages.classPath().isEmpty()) {
-			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
-					"name", "Libraries of " + platform.name() + " mods", "depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())),
-					"mixins", libraryMixins(outcome, checked, opened)), true), languages.classPath()));
-		}
-		List<String> packs = new ArrayList<>(List.of((String) metadata.get("id")));
+		List<ClassPath.Mod> mods = new ArrayList<>();
+		List<String> packs = new ArrayList<>();
 		for (Translated mod : outcome.mods()) {
-			List<Path> jars = mod.overlay() == null ? List.of(mod.mod().path()) : List.of(mod.overlay(), mod.mod().path());
 			List<String> texts;
 			try {
 				texts = FabricMetadata.write(mod.mod().file(), platform, mod.tweaker(), outcome.ids());
 			} catch (MetadataException e) {
 				throw new IllegalStateException("Metadata that was fine before isn't now", e);
 			}
-			for (String text : texts) {
-				additions.add(new Addition(text, jars));
-				packs.add((String) Json.parseObject(text).get("id"));
-			}
+			mods.add(new ClassPath.Mod(mod.overlay(), mod.mod().path(), texts));
+			for (String text : texts) packs.add((String) Json.parseObject(text).get("id"));
 		}
+		OpenJars opened = place.open(ClassPath.jars(mods, languages.classPath()));
+		List<LibraryCheck.Checked> checked = check(outcome.libraries(), outcome.resolution().loaded(), opened, place.with(opened));
+		for (LibraryCheck.Checked library : checked) {
+			triggers.addAll(library.triggers());
+			tell(library, outcome.resolution().loaded());
+		}
+		Map<String, Object> metadata = new LinkedHashMap<>(Json.parseObject(text("runtime.json")));
+		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
+		configs.addAll(seams.configs(triggers));
+		metadata.put("mixins", configs);
+		packs.add(0, (String) metadata.get("id"));
+
+		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
+		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
+		String libraries = languages.classPath().isEmpty() ? null : Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries",
+				"version", platform.version(), "name", "Libraries of " + platform.name() + " mods",
+				"depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())), "mixins", libraryMixins(outcome, checked, opened)), true);
+		List<Addition> additions = ClassPath.additions(new Addition(Json.write(metadata, true), library.jars()), mods, libraries, languages.classPath());
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
 				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), packs, languages.languages(), library.enumPlan()));
 		loader.add(additions);
@@ -310,14 +306,38 @@ final class Launch {
 		for (Translated mod : outcome.mods()) {
 			MixinConfigs.applied(mod.mod().file(), outcome.ids()).forEach(config -> names.add(config.config()));
 		}
-		return LibraryCheck.registered(outcome.libraries(), checked, jars, names);
+		LibraryCheck.Registration registration = LibraryCheck.registered(outcome.libraries(), checked, jars, names,
+				name -> modFile(name, outcome, jars));
+		registration.shadowed().forEach((library, some) -> warn(
+				LibraryCheck.Registration.warning(discovery.origin(library, outcome.resolution().loaded()).source(), some)));
+		return registration.configs();
 	}
 
-	private void tell(LibraryCheck.Checked library) {
-		for (String warning : library.warnings(discovery.origin(library.path()).source(), platform.name())) {
-			LOGGER.warn("{}", Lines.clean(warning, 2000));
-			report.warning(warning);
+	/** The file of a name that a mod has, which the class path finds before any library's; null when no mod has one. */
+	private byte[] modFile(String name, Outcome outcome, OpenJars jars) {
+		for (Installed mod : fabric) {
+			byte[] data = mod.files().apply(name);
+			if (data != null) return data;
 		}
+		for (Translated mod : outcome.mods()) {
+			SafeArchive jar = jars.get(mod.mod().path());
+			if (jar == null || !jar.contains(name)) continue;
+			try {
+				return jar.read(name);
+			} catch (IOException e) {
+				return new byte[0]; // there, and like no file that can be read
+			}
+		}
+		return null;
+	}
+
+	private void tell(LibraryCheck.Checked library, List<Candidate> loaded) {
+		library.warnings(discovery.origin(library.path(), loaded).source(), platform.name()).forEach(this::warn);
+	}
+
+	private void warn(String warning) {
+		LOGGER.warn("{}", Lines.clean(warning, 2000));
+		report.warning(warning);
 	}
 
 	private void patchGame(Workplace place, Set<String> triggers) throws IOException, ReflectiveOperationException {

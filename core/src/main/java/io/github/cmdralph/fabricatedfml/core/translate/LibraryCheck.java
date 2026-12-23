@@ -3,15 +3,18 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -28,12 +31,19 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 
 /**
  * Looks at the libraries that no mod brings, which no mod's check covers: the seams they need, the mixin configs of theirs
- * that can't be applied, and what the others add to classes. A result is kept in the cache as a mod's is, with the classes
- * of others that were looked at.
+ * that can't be applied, and what the others add to classes. As for mods, what all of them add is there when each is
+ * checked. A result is kept in the cache as a mod's is, with the classes of others that were looked at.
  */
 public final class LibraryCheck {
 	/** Of what is kept of a library. */
-	private static final String FORMAT = "1";
+	private static final String FORMAT = "2";
+	/** How many configs a warning names: a crafted library can list thousands. */
+	private static final int NAMED = 3;
+	/**
+	 * How often the libraries are looked at until what only configs that are left out, and libraries that are refused, add
+	 * counts for nothing. Only a crafted chain of configs takes more, and each look at it costs the others time too.
+	 */
+	private static final int MAX_LOOKS = 3;
 
 	private final Platform platform;
 	private final Seams seams;
@@ -66,13 +76,54 @@ public final class LibraryCheck {
 				return List.of("Of " + library + " nothing is known: " + problem + ". Its mixins are left out, and what it needs of " + platform
 						+ " may be missing");
 			}
-			return new TreeMap<>(leftOut).entrySet().stream().map(one -> "The mixin config " + Lines.clean(one.getKey(), 100) + " of " + library
-					+ " is left out, as it can't be applied: " + Verdict.shorten(one.getValue())).toList();
+			if (leftOut.isEmpty()) return List.of();
+			Map<String, List<String>> sorted = new TreeMap<>(leftOut);
+			boolean one = sorted.size() == 1;
+			return List.of((one ? "The mixin config " : "The mixin configs ") + named(List.copyOf(sorted.keySet())) + " of " + library
+					+ (one ? " is left out, as it" : " are left out, as they") + " can't be applied: "
+					+ Verdict.shorten(sorted.values().stream().flatMap(List::stream).toList()));
 		}
 	}
 
-	/** @param draft what is to be kept of it; null where the cache has it, or nothing may be */
-	private record Found(Checked checked, TranslationCache.Draft draft, long size) {
+	/**
+	 * Which mixin configs of the libraries are registered.
+	 *
+	 * @param shadowed by library, those of its configs that aren't, as another file of their name comes before its own on
+	 *                 the class path
+	 */
+	public record Registration(List<String> configs, Map<Path, List<String>> shadowed) {
+		/** What the player is to be told of a library's shadowed configs. */
+		public static String warning(String source, List<String> names) {
+			boolean one = names.size() == 1;
+			return (one ? "The mixin config " : "The mixin configs ") + named(names) + " of the library " + Lines.clean(source, 200)
+					+ (one ? " is left out, as a file of that name in a mod or an earlier library is the one that would be read"
+							: " are left out, as files of those names in mods or earlier libraries are the ones that would be read");
+		}
+	}
+
+	/** A few of the names, and how many others there are. */
+	private static String named(List<String> names) {
+		String shown = names.stream().limit(NAMED).map(name -> Lines.clean(name, 100)).collect(Collectors.joining(", "));
+		int others = names.size() - NAMED;
+		return others <= 0 ? shown : shown + " and " + others + (others == 1 ? " other" : " others");
+	}
+
+	/**
+	 * What one of the two looks at a library gave.
+	 *
+	 * @param draft what is to be kept of it; null where the cache has it, or nothing may be
+	 * @param entry the name to keep it under
+	 */
+	private record Found<T>(T value, TranslationCache.Draft draft, String entry, long size) {
+	}
+
+	/**
+	 * What the mixin configs of a library would add to classes, whether or not they can be applied.
+	 *
+	 * @param byConfig  what each adds, by target
+	 * @param contested the hash of {@link #contested}
+	 */
+	private record Offers(Map<String, Map<String, List<String>>> byConfig, String contested) {
 	}
 
 	/** @param parts the translator's, with what tells the game */
@@ -105,109 +156,271 @@ public final class LibraryCheck {
 		WatchedSource game = new WatchedSource(world.game());
 		WatchedSource base = new WatchedSource(world.base());
 		World watched = new World(game, base, world.mods(), world.tweaks(), world.additions(), world.fabric(), world.packages());
-		String state = state(world);
+		String without = state(watched);
 		Map<String, String> hashes = new ConcurrentHashMap<>();
 		fence.restart();
-		List<Fence.Outcome<Found>> outcomes = fence.run(owners, () -> verifier(watched),
-				(verifier, i) -> look(paths.get(i), entryName(paths.get(i), state), round, jars, verifier, watched, hashes), Found::size);
-		// What a disk that failed once gave must not be kept.
-		game.check();
-		base.check();
-		return keep(paths, owners, outcomes, round, state);
+		List<Fence.Outcome<Found<Offers>>> offered = fence.run(owners, () -> index(watched),
+				(index, i) -> offers(paths.get(i), without, round, jars, index, watched, hashes), Found::size);
+		List<Set<String>> dropped = paths.stream().<Set<String>>map(path -> new HashSet<>()).toList();
+		for (int looks = 1;; looks++) {
+			World added = watched.adding(additions(offered, dropped));
+			String state = state(added);
+			List<Fence.Outcome<Found<Checked>>> looked = fence.run(owners, () -> verifier(added),
+					(verifier, i) -> look(paths.get(i), offered.get(i), state, round, jars, verifier, added, hashes), Found::size);
+			// What a disk that failed once gave must not be kept.
+			game.check();
+			base.check();
+			store(offered, round);
+			store(looked, round);
+			Set<String> excessive = excessive(owners, looked);
+			if (!drop(owners, excessive, offered, looked, dropped) || looks == MAX_LOOKS) return checked(paths, owners, excessive, looked);
+		}
 	}
 
-	/** Keeps what was found, and leaves out what goes past the limit on interfaces. */
-	private List<Checked> keep(List<Path> paths, List<String> owners, List<Fence.Outcome<Found>> outcomes, int round, String state) {
-		List<Map.Entry<String, Map<String, List<String>>>> additions = new ArrayList<>();
-		for (int i = 0; i < paths.size(); i++) {
-			Found one = outcomes.get(i).value();
-			if (one != null) additions.add(Map.entry(owners.get(i), one.checked().additions()));
+	private <T> void store(List<Fence.Outcome<Found<T>>> outcomes, int round) throws IOException {
+		for (Fence.Outcome<Found<T>> outcome : outcomes) {
+			Found<T> one = outcome.value();
+			if (one != null && one.draft() != null) cache.store(Translator.inRound(one.entry(), round), one.draft());
 		}
-		Set<String> excessive = Translator.givingTooManyInterfaces(additions);
+	}
+
+	/** What the configs add, without those that are dropped. */
+	private static List<Map<String, List<String>>> additions(List<Fence.Outcome<Found<Offers>>> offered, List<Set<String>> dropped) {
+		List<Map<String, List<String>>> additions = new ArrayList<>();
+		for (int i = 0; i < offered.size(); i++) {
+			if (offered.get(i).value() == null) continue;
+			Set<String> without = dropped.get(i);
+			offered.get(i).value().value().byConfig().forEach((config, added) -> {
+				if (!without.contains(config)) additions.add(added);
+			});
+		}
+		return additions;
+	}
+
+	/** The jars in the mods folder whose libraries go past the limit on interfaces. */
+	private static Set<String> excessive(List<String> owners, List<Fence.Outcome<Found<Checked>>> looked) {
+		List<Map.Entry<String, Map<String, List<String>>>> additions = new ArrayList<>();
+		for (int i = 0; i < looked.size(); i++) {
+			Found<Checked> one = looked.get(i).value();
+			if (one != null) additions.add(Map.entry(owners.get(i), one.value().additions()));
+		}
+		return Translator.givingTooManyInterfaces(additions);
+	}
+
+	/**
+	 * Drops the configs that turned out to be left out, those of a refused library among them.
+	 *
+	 * @return whether one of them added something, so that all has to be looked at again
+	 */
+	private static boolean drop(List<String> owners, Set<String> excessive, List<Fence.Outcome<Found<Offers>>> offered,
+			List<Fence.Outcome<Found<Checked>>> looked, List<Set<String>> dropped) {
+		boolean more = false;
+		for (int i = 0; i < looked.size(); i++) {
+			if (offered.get(i).value() == null) continue;
+			Map<String, Map<String, List<String>>> byConfig = offered.get(i).value().value().byConfig();
+			Found<Checked> one = looked.get(i).value();
+			boolean refused = one == null || one.value().problem() != null || excessive.contains(owners.get(i));
+			for (String config : refused ? byConfig.keySet() : one.value().leftOut().keySet()) {
+				if (dropped.get(i).add(config) && !byConfig.getOrDefault(config, Map.of()).isEmpty()) more = true;
+			}
+		}
+		return more;
+	}
+
+	/** What was found, without what goes past the limit on interfaces. */
+	private static List<Checked> checked(List<Path> paths, List<String> owners, Set<String> excessive,
+			List<Fence.Outcome<Found<Checked>>> looked) {
 		List<Checked> checked = new ArrayList<>();
 		for (int i = 0; i < paths.size(); i++) {
-			Found one = outcomes.get(i).value();
-			String problem = one == null ? outcomes.get(i).problem() : excessive.contains(owners.get(i)) ? Translator.TOO_MANY_INTERFACES : null;
-			if (problem != null) {
-				checked.add(Checked.failed(paths.get(i), problem));
-				continue;
-			}
-			if (one.draft() != null) cache.store(Translator.inRound(entryName(paths.get(i), state), round), one.draft());
-			checked.add(one.checked());
+			Found<Checked> one = looked.get(i).value();
+			String problem = one == null ? looked.get(i).problem() : excessive.contains(owners.get(i)) ? Translator.TOO_MANY_INTERFACES : null;
+			checked.add(problem != null ? Checked.failed(paths.get(i), problem) : one.value());
 		}
 		return checked;
 	}
 
 	/** A library's jar is stored under its hash, and all else that can change what is found of it goes with that. */
-	private String entryName(Path library, String state) {
-		return TranslationCache.entryName("library", Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library), state)));
+	private String entryName(String kind, Path library, String state, String contested) {
+		return TranslationCache.entryName(kind,
+				Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library), state, contested)));
 	}
 
-	private Verifier verifier(World world) {
-		ClassIndex index = new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions());
+	/**
+	 * The hash of the classes of which a library has a copy that isn't the one used, each with the one that is: the checks
+	 * read the one in use, so what they find holds for that one only. As for a mod, there are hardly ever any.
+	 */
+	private static String contested(SafeArchive library, OpenJars jars, World world, Map<String, String> hashes) {
+		Map<String, String> contested = new TreeMap<>();
+		Consumer<String> used = Translator.noting(world, hashes, contested, new AtomicLong());
+		Map<String, Boolean> inFabric = new HashMap<>();
+		for (String entry : library.classEntryNames()) {
+			Fence.check();
+			String name = entry.substring(0, entry.length() - ".class".length());
+			String folder = name.substring(0, Math.max(0, name.lastIndexOf('/')));
+			if (jars.from(name) == library
+					&& !inFabric.computeIfAbsent(folder, one -> one.isEmpty() || world.fabric().test(one.replace('/', '.')))) continue;
+			used.accept(name);
+			byte[] own = read(library, entry);
+			if (own != null && Hashing.sha256(own).equals(contested.get(name))) contested.remove(name);
+		}
+		return Hashing.sha256(contested.toString());
+	}
+
+	private static ClassIndex index(World world) {
+		return new ClassIndex(world.game().or(world.base()).or(world.mods()), world.tweaks(), world.additions());
+	}
+
+	private Verifier verifier(World world, ClassIndex index) {
 		return new Verifier(platform, seams, EnumTable.EMPTY, index, world.packages(), parts.client());
 	}
 
-	/** The hash of what the platform and the Fabric mods open in the game and add to it, however they are ordered. */
+	private Verifier verifier(World world) {
+		return verifier(world, index(world));
+	}
+
+	/** The hash of what is opened in the game and added to it, however it is ordered. */
 	private String state(World world) {
 		Map<String, List<String>> added = new TreeMap<>();
 		world.additions().forEach((target, members) -> added.put(target, members.stream().distinct().sorted().toList()));
+		added.values().removeIf(List::isEmpty);
 		return Translator.state(added, world.tweaks(), platform.namespace());
 	}
 
-	private Found look(Path path, String name, int round, OpenJars jars, Verifier verifier, World world, Map<String, String> hashes) {
+	/** The entry the cache has for this round or an earlier one that still holds. */
+	private Optional<TranslationCache.Entry> known(String name, int round, World world, Map<String, String> hashes) {
 		for (int i = round; i >= 0; i--) {
 			TranslationCache.Entry entry = cache.lookup(Translator.inRound(name, i)).orElse(null);
-			if (entry != null && Translator.unchanged(entry, world, hashes)) return found(cached(path, entry), null, 0);
+			if (entry != null && Translator.unchanged(entry, world, hashes)) return Optional.of(entry);
 		}
+		return Optional.empty();
+	}
+
+	/** @param state of the world without what the libraries add */
+	private Found<Offers> offers(Path path, String state, int round, OpenJars jars, ClassIndex index, World world, Map<String, String> hashes) {
 		SafeArchive library = jars.get(path);
-		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, 0);
+		if (library == null) return new Found<>(new Offers(Map.of(), ""), null, null, 0);
+		String contested = contested(library, jars, world, hashes);
+		List<MixinConfig> configs = MixinConfigs.ofLibrary(library);
+		if (configs.isEmpty()) return new Found<>(new Offers(Map.of(), contested), null, null, 0);
+		String name = entryName("library-offers", path, state, contested);
+		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
+		if (entry.isPresent()) {
+			Offers offers = new Offers(byConfig(entry.get().metadata().get("offers")), contested);
+			return new Found<>(offers, null, name, Translator.size(offers.byConfig()));
+		}
+		Map<String, String> reads = new ConcurrentHashMap<>();
+		Consumer<String> outside = Translator.noting(world, hashes, reads, new AtomicLong());
+		Verifier verifier = verifier(world, index.view(Map.of(), type -> {
+			if (!library.contains(type + ".class")) outside.accept(type);
+		}));
+		Map<String, Map<String, List<String>>> byConfig = new LinkedHashMap<>();
+		for (MixinConfig config : configs) {
+			Map<String, List<String>> added = verifier.additions(library, List.of(), List.of(config));
+			added.values().removeIf(List::isEmpty);
+			byConfig.put(config.config(), added);
+		}
+		Map<String, Object> metadata = new LinkedHashMap<>();
+		metadata.put("offers", new TreeMap<>(byConfig));
+		metadata.put("reads", new TreeMap<>(reads));
+		return new Found<>(new Offers(byConfig, contested), TranslationCache.draft(Map.of(), metadata), name,
+				Translator.size(byConfig) + Translator.size(reads));
+	}
+
+	private static Map<String, Map<String, List<String>>> byConfig(Object value) {
+		Map<String, Map<String, List<String>>> byConfig = new LinkedHashMap<>();
+		if (value instanceof Map<?, ?> all) all.forEach((config, added) -> byConfig.put(String.valueOf(config), Translator.lists(added)));
+		return byConfig;
+	}
+
+	private Found<Checked> look(Path path, Fence.Outcome<Found<Offers>> offered, String state, int round, OpenJars jars, Verifier verifier,
+			World world, Map<String, String> hashes) {
+		if (offered.value() == null) return found(Checked.failed(path, offered.problem()), null, null, 0);
+		SafeArchive library = jars.get(path);
+		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, null, 0);
+		String name = entryName("library", path, state, offered.value().value().contested());
+		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
+		if (entry.isPresent()) return found(cached(path, entry.get()), null, name, 0);
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
 		Verifier.Looked looked = verifier.look(library, Translator.noting(world, hashes, reads, length), members::addAndGet);
-		if (length.get() > Translator.MAX_READS) return found(Checked.failed(path, Translator.TOO_MANY_READS), null, 0);
-		Checked checked = new Checked(path, looked.triggers(), looked.leftOut(), looked.additions(), null);
+		// Kept too, or a jar that is refused for it would be looked into at every launch.
+		Checked checked = length.get() > Translator.MAX_READS ? Checked.failed(path, Translator.TOO_MANY_READS)
+				: new Checked(path, looked.triggers(), looked.leftOut(), looked.additions(), null);
 		Map<String, Object> metadata = new LinkedHashMap<>();
-		metadata.put("triggers", looked.triggers().stream().sorted().toList());
-		metadata.put("leftOut", new TreeMap<>(looked.leftOut()));
-		metadata.put("additions", new TreeMap<>(looked.additions()));
+		if (checked.problem() != null) metadata.put("problem", checked.problem());
+		metadata.put("triggers", checked.triggers().stream().sorted().toList());
+		metadata.put("leftOut", new TreeMap<>(checked.leftOut()));
+		metadata.put("additions", new TreeMap<>(checked.additions()));
 		metadata.put("reads", new TreeMap<>(reads));
-		return found(checked, TranslationCache.draft(Map.of(), metadata), members.get() + Translator.size(reads));
+		return found(checked, TranslationCache.draft(Map.of(), metadata), name, members.get() + Translator.size(reads));
 	}
 
 	/** @param more about how many bytes it holds besides the result */
-	private static Found found(Checked checked, TranslationCache.Draft draft, long more) {
-		return new Found(checked, draft,
+	private static Found<Checked> found(Checked checked, TranslationCache.Draft draft, String entry, long more) {
+		return new Found<>(checked, draft, entry,
 				more + Translator.size(checked.triggers()) + Translator.size(checked.leftOut()) + Translator.size(checked.additions()));
 	}
 
 	private static Checked cached(Path path, TranslationCache.Entry entry) {
+		Object problem = entry.metadata().get("problem");
+		if (problem != null) return Checked.failed(path, String.valueOf(problem));
 		return new Checked(path, Set.copyOf(Translator.strings(entry.metadata().get("triggers"))), Translator.lists(entry.metadata().get("leftOut")),
 				Translator.lists(entry.metadata().get("additions")), null);
 	}
 
 	/**
 	 * The mixin configs to register for the libraries, those the mods bring included: not one that can't be applied, nor a
-	 * name that is taken. The first library with a name keeps it even where its config is left out, as the class path gives
-	 * its file to whoever asks for that name.
+	 * name that is taken. Mixin asks the class path for a name, so a config is left out too where the file found there first,
+	 * a mod's or an earlier library's, says something else. The first library with a name keeps it even where its config is
+	 * left out.
 	 *
 	 * @param libraries in the order of the class path
 	 * @param checked   what {@link #check} found
 	 * @param taken     the names of the configs that are registered already
+	 * @param mods      the file of a name that the class path has in a mod, so before all libraries; null when no mod has one
 	 */
-	public static List<String> registered(List<Library> libraries, List<Checked> checked, OpenJars jars, Set<String> taken) {
+	public static Registration registered(List<Library> libraries, List<Checked> checked, OpenJars jars, Set<String> taken,
+			Function<String, byte[]> mods) {
 		Map<Path, Checked> byPath = checked.stream().collect(Collectors.toMap(Checked::path, Function.identity()));
 		Set<String> names = new HashSet<>(taken);
 		List<String> configs = new ArrayList<>();
+		Map<Path, List<String>> shadowed = new LinkedHashMap<>();
 		for (Library library : libraries) {
 			SafeArchive jar = jars.get(library.path());
 			if (jar == null) continue;
 			Checked one = byPath.get(library.path());
 			for (MixinConfig config : MixinConfigs.ofLibrary(jar)) {
-				if (names.add(config.config()) && (one == null || one.uses(config.config()))) configs.add(config.config());
+				String name = config.config();
+				boolean free = names.add(name);
+				if (one != null && !one.uses(name)) continue; // what is told of the library says so
+				byte[] first = mods.apply(name);
+				// A taken name that no mod has a file of is one of the runtime library's.
+				if (first == null && !taken.contains(name)) first = firstOf(libraries, jars, name);
+				if (first == null || !Arrays.equals(first, read(jar, name))) {
+					shadowed.computeIfAbsent(library.path(), path -> new ArrayList<>()).add(name);
+				} else if (free) {
+					configs.add(name);
+				}
 			}
 		}
-		return configs;
+		return new Registration(configs, shadowed);
+	}
+
+	private static byte[] firstOf(List<Library> libraries, OpenJars jars, String name) {
+		for (Library library : libraries) {
+			SafeArchive jar = jars.get(library.path());
+			if (jar != null && jar.contains(name)) return read(jar, name);
+		}
+		return null;
+	}
+
+	/** Null for what can't be read. */
+	private static byte[] read(SafeArchive jar, String name) {
+		try {
+			return jar.read(name);
+		} catch (IOException e) {
+			return null;
+		}
 	}
 }
