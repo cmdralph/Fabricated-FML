@@ -21,6 +21,9 @@ final class CheckContext {
 	private final Function<String, MixinClass> mixins;
 	private final Listed listed;
 
+	/** What the injectors pick, where someone asks; null otherwise. */
+	private PointNotes notes;
+
 	/** @param listed what all the mod's configs say */
 	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, MixinClass> mixins, Listed listed) {
 		this.world = world;
@@ -62,6 +65,14 @@ final class CheckContext {
 	List<String> mixinTargets(String name) {
 		MixinClass mixin = mixin(name);
 		return mixin == null ? List.of() : mixin.targets();
+	}
+
+	PointNotes notes() {
+		return notes;
+	}
+
+	void note(PointNotes notes) {
+		this.notes = notes;
 	}
 
 	ClassIndex world() {

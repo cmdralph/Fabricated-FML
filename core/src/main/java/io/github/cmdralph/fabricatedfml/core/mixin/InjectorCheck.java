@@ -158,6 +158,8 @@ final class InjectorCheck {
 			return;
 		}
 		InjectionPoints points = new InjectionPoints(method, mixin::resolve, context.budget());
+		PointNotes notes = context.notes();
+		if (notes != null) notes.injector(mixin.name(), handler, injector, type, method);
 		// Mixin injects once at an instruction, however many points pick it.
 		Set<AbstractInsnNode> found = new LinkedHashSet<>();
 		if (type == InjectorType.WRAP_METHOD) {
@@ -165,12 +167,18 @@ final class InjectorCheck {
 		} else if (type == InjectorType.MODIFY_CONSTANT) {
 			List<AnnotationNode> constants = Annotations.annotations(injector, "constant");
 			if (constants.isEmpty()) count.unknown = true;
-			for (AnnotationNode constant : constants) add(found, points.constant(constant, slices()), count);
+			for (int i = 0; i < constants.size(); i++) {
+				List<AbstractInsnNode> picked = points.constant(constants.get(i), slices());
+				if (notes != null) notes.point(mixin.name(), handler, method, i, constants.get(i), picked);
+				add(found, picked, count);
+			}
 		} else {
 			List<AnnotationNode> ats = Annotations.annotations(injector, "at");
 			if (ats.isEmpty()) count.unknown = true;
-			for (AnnotationNode at : ats) {
-				add(found, type.hasSliceIds() ? points.at(at, slices()) : points.atInOnlySlice(at, slices()), count);
+			for (int i = 0; i < ats.size(); i++) {
+				List<AbstractInsnNode> picked = type.hasSliceIds() ? points.at(ats.get(i), slices()) : points.atInOnlySlice(ats.get(i), slices());
+				if (notes != null) notes.point(mixin.name(), handler, method, i, ats.get(i), picked);
+				add(found, picked, count);
 			}
 		}
 		if (found.isEmpty()) return;

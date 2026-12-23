@@ -64,7 +64,7 @@ final class MixinStubs {
 		sources.add(extras("injector.wrapoperation", "WrapOperation"));
 		sources.add(annotation(EXTRAS + ".injector.wrapmethod", "WrapMethod", "String[] method(); " + COUNTS));
 		sources.add("package " + EXTRAS + ".injector.wrapoperation; public interface Operation<R> { R call(Object... args); }");
-		sources.add(annotation(EXTRAS + ".sugar", "Local", ""));
+		sources.add(annotation(EXTRAS + ".sugar", "Local", "boolean argsOnly() default false; int ordinal() default -1; int index() default -1;"));
 		return sources;
 	}
 

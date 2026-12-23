@@ -1,0 +1,114 @@
+package io.github.cmdralph.fabricatedfml.core.mixin;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+
+/**
+ * What one mod's mixins make of one class of the game, for comparing two forms of it: what Mixin would find wrong, which
+ * instructions its injectors would pick, and which of its methods the mixins replace.
+ */
+public final class MixinProbe {
+	/** For all looks at one mod's mixins; a large mod's, at many forms of many classes, need a small part of it. */
+	public static final long WORK = 1_000_000_000L;
+
+	/** What of a method a point stands for. */
+	public enum Kind {
+		/** Some instructions, of which those of the game have to stay the same. */
+		PICKED,
+		/** The method as a whole: a mixin replaces it, or which instructions are picked can't be told. */
+		WHOLE,
+		/** All loads or stores of a kind, which an ordinal counts. */
+		VARIABLES,
+		/** A local variable that is found by its type. */
+		LOCAL
+	}
+
+	/**
+	 * @param handler the handler with its descriptor, empty for a method the mixin puts into the class itself
+	 * @param method  the method of the class, as {@code name(args)ret}
+	 * @param index   tells the points of a handler apart; -1 says only that it goes into the method
+	 */
+	public record Key(String mixin, String handler, String method, int index) {
+	}
+
+	/**
+	 * @param positions the places of the instructions among the method's real ones
+	 * @param type      the descriptor of a variable's type, null where it may be any
+	 */
+	public record Point(Kind kind, List<Integer> positions, String type) {
+	}
+
+	/** @param complete false where there was too much to look through */
+	public record Look(Set<MixinProblem> problems, Map<Key, Point> points, boolean complete) {
+	}
+
+	private record Config(String name, MixinChecker.Loaded loaded) {
+	}
+
+	private final MixinChecker checker;
+	private final List<Config> configs = new ArrayList<>();
+	private final Set<String> targets = new TreeSet<>();
+	private final Budget work;
+
+	/**
+	 * @param game  the game's classes
+	 * @param files a file of the mod by its path, or null
+	 * @param limit what all looks may take together, as {@link #WORK}
+	 */
+	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit) {
+		work = new Budget(limit);
+		checker = new MixinChecker(new ClassIndex(game), name -> files.apply(name + ".class"), name -> false, client);
+		for (String name : names) checker.expect(files.apply(name));
+		for (String name : names) {
+			MixinChecker.Loaded loaded = checker.load(name, files.apply(name), files);
+			if (loaded == null) continue;
+			configs.add(new Config(name, loaded));
+			loaded.mixins().forEach(mixin -> mixin.targets().stream().filter(target -> !target.startsWith("java/")).forEach(targets::add));
+		}
+	}
+
+	/** The classes the mod's mixins go into. */
+	public Set<String> targets() {
+		return targets;
+	}
+
+	/** @param world the game, with the class in the form to look at */
+	public Look look(String target, ClassIndex world) {
+		Set<MixinProblem> problems = new LinkedHashSet<>();
+		Map<Key, Point> points = new LinkedHashMap<>();
+		PointNotes notes = new PointNotes(points, work);
+		for (Config config : configs) {
+			List<MixinClass> into = config.loaded().mixins().stream().filter(mixin -> mixin.targets().contains(target)).toList();
+			if (into.isEmpty()) continue;
+			MixinConfig settings = config.loaded().config();
+			Findings findings = new Findings(config.name(), settings.isRequired(), settings.plugin());
+			CheckContext context = checker.context(world, findings, work);
+			context.note(notes);
+			List<MixinClass> used = new ArrayList<>();
+			for (MixinClass mixin : into) {
+				MixinChecker.guard(findings, mixin.name(), "", () -> {
+					if (checker.collectAdditions(context, mixin)) used.add(mixin);
+				});
+			}
+			InjectorGroups groups = new InjectorGroups();
+			for (MixinClass mixin : used) {
+				MixinChecker.guard(findings, mixin.name(), target, () -> {
+					notes.declared(mixin, target);
+					checker.checkTarget(context, settings, groups, mixin, target);
+				});
+			}
+			groups.validate(findings);
+			problems.addAll(findings.problems());
+		}
+		return new Look(problems, points, !work.isSpent());
+	}
+}

@@ -1,0 +1,238 @@
+package io.github.cmdralph.fabricatedfml.core.patch;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
+import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
+
+class HookClashesTest {
+	private static final String WORLD = "game/World";
+
+	private static final Map<String, byte[]> GAME = MixinFixture.classes("""
+			package game;
+			public class World {
+				public void tick() { step("a"); step("b"); }
+				public void save() { step("save"); }
+				public void move() { int speed = 1; use(speed); }
+				public void spawn() { Runnable r = () -> step("spawn"); r.run(); }
+				public void left() { step("left"); }
+				public void right() { step("right"); }
+				public void rest() { step("rest"); }
+				public void step(String what) { }
+				public void use(int what) { }
+			}
+			""");
+
+	private static final Map<String, byte[]> PLATFORM = MixinFixture.classes("""
+			package game;
+			public class World {
+				public void tick() { step("first"); step("a"); step("b"); }
+				public void save() { use(0); step("save"); }
+				public void move() { int speed = 1; int extra = 2; use(speed); use(extra); }
+				public void spawn() { step("spawned"); }
+				public void left() { step("left"); step("also"); }
+				public void right() { step("right"); step("also"); }
+				public void rest() { step("rest"); }
+				public void added() { use(1); }
+				public void step(String what) { }
+				public void use(int what) { }
+			}
+			""");
+
+	private static final List<String> HOOKED = List.of("tick()V", "save()V", "move()V", "spawn()V", "left()V", "right()V", "added()V");
+
+	private static final String STEP = "target = \"Lgame/World;step(Ljava/lang/String;)V\"";
+
+	@TempDir
+	Path folder;
+
+	private static GamePatches patches() {
+		byte[] file = TestRecipes.file(GAME.get(WORLD), PLATFORM.get(WORLD), HOOKED);
+		String path = ClassRecipes.HOOKS + WORLD + ClassRecipes.SUFFIX;
+		return new GamePatches(List.of(path), name -> name.equals(path) ? file : null, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+	}
+
+	private static ClassBytesSource game() {
+		return GAME::get;
+	}
+
+	/** A Fabric mod whose mixins into the world these are, each a class body. */
+	private static Installed mod(String name, String... bodies) {
+		List<String> sources = new ArrayList<>();
+		List<String> mixins = new ArrayList<>();
+		for (int i = 0; i < bodies.length; i++) {
+			sources.add(MixinFixture.source("@Mixin(World.class)\nabstract class M" + i + " {\n" + bodies[i] + "\n}\n"));
+			mixins.add("M" + i);
+		}
+		sources.add("package game; public class World { public void step(String what) { } }");
+		Map<String, byte[]> files = new HashMap<>();
+		MixinFixture.classes(sources.toArray(String[]::new)).forEach((type, data) -> files.put(type + ".class", data));
+		files.put(name + ".json", ("{\"required\": true, \"package\": \"mod\", \"mixins\": [" + mixins.stream().map(one -> '"' + one + '"')
+				.collect(Collectors.joining(",")) + "], \"injectors\": {\"defaultRequire\": 1}}").getBytes(StandardCharsets.UTF_8));
+		return new Installed(name, List.of(name + ".json"), null, files::get);
+	}
+
+	private static String inject(String method, String at) {
+		return "@Inject(method = " + method + ", at = " + at + ") private void h" + Integer.toHexString((method + at).hashCode())
+				+ "(CallbackInfo info) { }";
+	}
+
+	/** By method, the reason it stays the game's. */
+	private static Map<String, String> clashes(Installed... mods) throws IOException {
+		Map<String, String> clashes = new LinkedHashMap<>();
+		for (HookClashes.Clash clash : HookClashes.find(List.of(mods), game(), patches(), true)) {
+			assertEquals(WORLD, clash.type());
+			clashes.put(clash.method(), clash.reason());
+		}
+		return clashes;
+	}
+
+	private static void assertClash(Map<String, String> clashes, String method, String reason) {
+		assertEquals(Set.of(method), clashes.keySet(), clashes.toString());
+		assertTrue(clashes.get(method).contains(reason), clashes.get(method));
+	}
+
+	@Test
+	void anOrdinalThatWouldCountThePlatformsCall() throws IOException {
+		List<HookClashes.Clash> found = HookClashes.find(List.of(mod("sodium",
+				inject("\"tick\"", "@At(value = \"INVOKE\", " + STEP + ", ordinal = 1)"))), game(), patches(), true);
+		assertEquals(1, found.size(), found.toString());
+		assertEquals(new HookClashes.Clash(WORLD, "tick()V", "sodium", "mod/M0", "it would pick other instructions of tick()V"), found.get(0));
+	}
+
+	@Test
+	void whatStillPicksTheGamesInstructionsKeepsNoHookAway() throws IOException {
+		assertEquals(Map.of(), clashes(mod("fine", inject("\"tick\"", "@At(value = \"INVOKE\", " + STEP + ")"), inject("\"save\"", "@At(\"HEAD\")"),
+				inject("\"save\"", "@At(\"RETURN\")"), inject("\"tick\"", "@At(\"TAIL\")"), inject("\"rest\"", "@At(\"HEAD\")"))));
+	}
+
+	@Test
+	void aCallThatIsGone() throws IOException {
+		Map<String, String> found = clashes(mod("m", inject("\"spawn\"", "@At(value = \"INVOKE\", target = \"Ljava/lang/Runnable;run()V\")")));
+		assertClash(found, "spawn()V", "finds 0");
+	}
+
+	@Test
+	void aLambdaThatNothingWouldRunAnyMore() throws IOException {
+		assertClash(clashes(mod("m", inject("\"lambda$spawn$0\"", "@At(\"HEAD\")"))), "spawn()V", "would no longer be run");
+	}
+
+	@Test
+	void anOverwriteOfAHookedMethod() throws IOException {
+		assertClash(clashes(mod("m", "@Overwrite public void save() { }")), "save()V", "it replaces save()V");
+	}
+
+	@Test
+	void aMethodTheModAddsItself() throws IOException {
+		assertClash(clashes(mod("m", "public void added() { }")), "added()V", "it adds added()V itself");
+		assertEquals(Map.of(), clashes(mod("unique", "@Unique private void added() { }")));
+	}
+
+	@Test
+	void aLocalThatWouldNoLongerBeTheOnlyOneOfItsType() throws IOException {
+		String taking = "@Inject(method = \"move\", at = @At(\"RETURN\")) private void at(CallbackInfo info, "
+				+ "@com.llamalad7.mixinextras.sugar.Local%s value) { }";
+		assertClash(clashes(mod("m", taking.formatted(" int"))), "move()V", "another variable");
+		assertEquals(Map.of(), clashes(mod("other", taking.formatted(" String"))));
+		assertEquals(Map.of(), clashes(mod("placed", taking.formatted("(index = 1) int"))));
+	}
+
+	@Test
+	void whatOnlyTwoHooksTogetherBreakKeepsBothAway() throws IOException {
+		Map<String, String> found = clashes(mod("m",
+				"@Inject(method = {\"left\", \"right\"}, at = @At(value = \"INVOKE\", " + STEP + "), allow = 3) private void at(CallbackInfo info) { }"));
+		assertEquals(Set.of("left()V", "right()V"), found.keySet(), found.toString());
+	}
+
+	/** However little of a mod's mixins could be looked through, it ends, and no hook is taken to be safe. */
+	@Test
+	void mixinsThatTakeTooMuchToLookThroughKeepEveryHookAway() throws IOException {
+		Installed mod = mod("m", inject("\"tick\"", "@At(value = \"INVOKE\", " + STEP + ")"), "@Overwrite public void save() { }");
+		for (long work : new long[] {0, 10, 100, 300, 1000, 3000}) {
+			Set<String> kept = assertTimeoutPreemptively(Duration.ofSeconds(30),
+					() -> HookClashes.kept(HookClashes.find(List.of(mod), game(), patches(), true, work)).getOrDefault(WORLD, Set.of()), "work " + work);
+			assertTrue(kept.contains("save()V"), work + ": " + kept);
+		}
+		assertEquals(Set.copyOf(HOOKED), HookClashes.kept(HookClashes.find(List.of(mod), game(), patches(), true, 10)).get(WORLD));
+	}
+
+	@Test
+	void eachModIsToldApartAndAClassWithoutHooksIsNotLookedAt() throws IOException {
+		Installed overwriting = mod("a", "@Overwrite public void save() { }");
+		Installed elsewhere = new Installed("b", List.of("b.json"), null, mod("b", "@Overwrite public void rest() { }").files());
+		List<HookClashes.Clash> found = HookClashes.find(List.of(elsewhere, overwriting, mod("c", "@Overwrite public void save() { }")), game(),
+				patches(), true);
+		assertEquals(List.of("a", "c"), found.stream().map(HookClashes.Clash::mod).toList());
+		assertEquals(Map.of(WORLD, Set.of("save()V")), HookClashes.kept(found));
+		assertEquals(List.of(), HookClashes.find(List.of(overwriting), game(), new GamePatches(List.of(), name -> null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of())), true));
+	}
+
+	@Test
+	void aModOfThePlatformMeetsAMethodThatStaysAsTheGameHasIt() throws IOException {
+		Installed neoforge = mod("n", inject("\"tick\"", "@At(value = \"INVOKE\", " + STEP + ", ordinal = 2)"));
+		assertEquals(List.of(), problems(neoforge, Map.of()));
+		List<MixinProblem> kept = problems(neoforge, Map.of(WORLD, Set.of("tick()V")));
+		assertEquals(1, kept.stream().filter(MixinProblem::broken).count(), kept.toString());
+	}
+
+	private static List<MixinProblem> problems(Installed mod, Map<String, Set<String>> kept) {
+		ClassBytesSource patched = patches().over(game(), kept);
+		MixinChecker checker = new MixinChecker(new ClassIndex(patched), name -> mod.files().apply(name + ".class"), name -> false, true);
+		return checker.check("n.json", mod.files().apply("n.json"), mod.files()).problems();
+	}
+
+	@Test
+	void whatTheFabricModsDoIsOnlyFoundAnewUnderAnotherName() throws IOException {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		List<Installed> mods = List.of(mod("m", "@Overwrite public void save() { }", "public void more() { }"));
+		FabricEffects first = FabricEffects.of(cache, "fabric-mods-1", mods, game(), ClassBytesSource.EMPTY, patches(), true, () -> { });
+		assertEquals(Map.of(WORLD, Set.of("save()V")), first.kept());
+		assertTrue(first.additions().get(WORLD).contains("more()V"), first.additions().toString());
+		ClassBytesSource untouchable = name -> {
+			throw new AssertionError("read " + name);
+		};
+		GamePatches none = new GamePatches(List.of(), name -> {
+			throw new AssertionError("read " + name);
+		}, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		assertEquals(first, FabricEffects.of(cache, "fabric-mods-1", mods, untouchable, untouchable, none, true, () -> { }));
+		assertEquals(Map.of(), FabricEffects.of(cache, "fabric-mods-2", List.of(), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
+	}
+
+	@Test
+	void nothingIsKeptOfALookThatCouldNotReadEverything() throws IOException {
+		TranslationCache cache = new TranslationCache(folder, true, true);
+		List<Installed> mods = List.of(mod("m", "@Overwrite public void save() { }"));
+		try {
+			FabricEffects.of(cache, "fabric-mods-3", mods, game(), ClassBytesSource.EMPTY, patches(), true, () -> {
+				throw new IOException("the disk failed");
+			});
+		} catch (IOException e) {
+			assertEquals("the disk failed", e.getMessage());
+		}
+		assertTrue(cache.lookup("fabric-mods-3").isEmpty());
+	}
+}
