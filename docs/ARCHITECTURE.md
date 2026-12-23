@@ -60,7 +60,8 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   the platform's own are not replaced. A jar of which one language is replaced is not used for its others either, as its older
   class might be the one that runs. The resolver checks `modLoader` and `loaderVersion` against these.
 - Before mods are settled, each language class is linked against all it will run with (`LanguageCheck`). One that can't be
-  loaded, or is no `IModLanguageLoader`, is left out with a reason, so that only mods written in it are.
+  loaded, or is no `IModLanguageLoader`, is left out with a reason, so that only mods written in it are. It may need a
+  class of a library that another mod bundles; should that mod not load, it gets a stand-in as the game starts.
 - Which languages there are depends on the mods that load, and is settled with them: what a mod bundles goes with it, so a
   mod that is turned off or left out has no say in a language's or a library's version. What a jar that is no mod bundles is
   always there. Of the bundled copies of one library one is used, chosen as for any other, whether or not a copy brings a

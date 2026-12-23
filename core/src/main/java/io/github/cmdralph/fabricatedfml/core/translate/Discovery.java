@@ -305,7 +305,10 @@ public final class Discovery {
 		}
 	}
 
-	/** A language's jar and all that may be on the class path with it, the jar first. */
+	/**
+	 * A language's jar and all that may be on the class path with it, the jar first. What other mods bundle goes last: it is
+	 * there only when they load, and a language that then can't be made gets a stand-in as the game starts.
+	 */
 	private List<Path> classPath(Path jar) {
 		Set<Candidate> parents = languages.stream().filter(offer -> offer.language().jar().equals(jar)).map(ModLanguages.Offer::parent)
 				.filter(Objects::nonNull).collect(Collectors.toSet());
@@ -314,7 +317,8 @@ public final class Discovery {
 				languages.stream().filter(offer -> beside.test(offer.parent())).map(offer -> offer.language().jar()),
 				carriers.stream(),
 				bundled.stream().filter(found -> beside.test(found.handle().parent())).map(found -> found.handle().path()),
-				mods.stream().map(ModJar::path)).flatMap(Function.identity()).distinct().toList();
+				mods.stream().map(ModJar::path),
+				bundled.stream().map(found -> found.handle().path())).flatMap(Function.identity()).distinct().toList();
 	}
 
 	/** What goes before a language's jar on the class path, as {@link #checkLanguages} made it; null when nothing does. */

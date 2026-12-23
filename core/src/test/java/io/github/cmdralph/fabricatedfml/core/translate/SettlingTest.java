@@ -397,6 +397,19 @@ class SettlingTest {
 		while (threads.getCurrentThreadCpuTime() < end) Fence.check();
 	}
 
+	/** When the game runs, all the loaded mods bundle is on the class path, so a language may build on any of it. */
+	@Test
+	void aLanguageMayNeedALibraryThatAnotherModBundles() throws Exception {
+		TestJars base = TestJars.create().bytes("lib/Base.class", TranslationFixture.withInterfaces(
+				TranslationFixture.type("lib/Base", null, writer -> constructor(writer, "java/lang/Object")), "api/Language"));
+		add("other", bundling(TranslationFixture.mod("other", ""), "base", "1", "[1,)", base));
+		add("language", languageExtending("lib/Base", "2"));
+		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
+		Settling.Outcome outcome = settle();
+		assertEquals(Map.of(), disabled(outcome));
+		assertEquals(List.of("other", "user"), loaded(outcome).stream().sorted().toList());
+	}
+
 	/** A dedicated server doesn't have the game's classes for the client, and runs none of the code for them. */
 	@Test
 	void aLanguageMayNameWhatOnlyTheClientHas() throws Exception {
