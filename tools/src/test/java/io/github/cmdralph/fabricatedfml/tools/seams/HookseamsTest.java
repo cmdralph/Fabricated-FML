@@ -49,7 +49,8 @@ class HookseamsTest {
 				"count()V", "both()V", "onlyA()V", "deepen()V", "load()V", "heard()V", "marked()V", "tagged()V", "configured()V", "receive()V", "menu()V",
 				"slide(Lnet/minecraft/Block;)V", "slideFar(Lnet/minecraft/Block;)V", "shear(Ljava/lang/Object;)V",
 				"spawn(Ljava/lang/Object;)V", "thing()V", "managed()V", "command()V", "loot()V", "capture()V", "change()V", "drop(Lnet/minecraft/Block;)V", "make()V",
-				"makeOther()V", "use()V")) {
+				"makeOther()V", "use()V", "climate(Lnet/minecraft/world/level/biome/Biome;)V",
+				"climateTold(Lnet/minecraft/world/level/biome/Biome;)V", "climateAndMore(Lnet/minecraft/world/level/biome/Biome;)V")) {
 			methods.put(method, "changed");
 		}
 		methods.put("extra()V", "added");
@@ -155,6 +156,19 @@ class HookseamsTest {
 	void loadsEveryHookThatFillsWhatAReaderReadsAlsoThroughAnAddedMethod() {
 		assertEquals(Set.of("fillMade", "make", "makeOther", "use"), added(event("Use")));
 		assertEquals(Set.of("fillMade", "make"), added(event("Make")), "who only fills it brings no reader");
+	}
+
+	/** The platform asks a getter at launch where the game read a field, which its biome modifiers change. */
+	@Test
+	void loadsAHookThatAsksForWhatModifiersChangeOnlyForAModThatHasModifiers() {
+		Set<String> modifiers = Set.of("file:data/neoforge/biome_modifier", API + "common/world/BiomeModifier",
+				API + "common/world/ModifiableBiomeInfo");
+		assertEquals(modifiers, triggersLoading("climate"));
+		assertFalse(loaded().contains("climate"));
+		assertTrue(triggersLoading("climateTold").containsAll(modifiers), triggersLoading("climateTold").toString());
+		assertTrue(added(event("Climate")).contains("climateTold"), added(event("Climate")).toString());
+		// What else it does can't be told, so it stays.
+		assertTrue(loaded().contains("climateAndMore"), loaded().toString());
 	}
 
 	@Test

@@ -17,7 +17,7 @@ final class HookGame {
 	/** The events, each a plain subclass of the bus's. */
 	private static final String[] PLAIN = {"Write", "Read", "Helper", "Push", "Pop", "CacheFill", "CacheUse", "MarkOne", "MarkTwo", "Enter",
 			"Leave", "Set", "Record", "Lookup", "Count", "A", "B", "Tag", "Depth", "Capture", "Change", "Receive", "Menu", "Heard", "Marked",
-			"Make", "MakeOther", "Use"};
+			"Make", "MakeOther", "Use", "Climate"};
 
 	private static String post(String event) {
 		return "net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event." + event + "Event());";
@@ -208,6 +208,12 @@ final class HookGame {
 				public class Slime extends Block {
 				+	@Override
 				+	public float getFriction(World world) { return 2; }
+				}
+				""");
+		sources.put("net/minecraft/world/level/biome/Biome", """
+				package net.minecraft.world.level.biome;
+				public final class Biome {
+				+	public String getModifiedClimateSettings() { return "x"; }
 				}
 				""");
 		sources.put("net/minecraft/server/packs/repository/Pack", """
@@ -429,11 +435,25 @@ final class HookGame {
 					public void loot() {
 				+		net.neoforged.neoforge.common.Hooks.loot();
 					}
+
+					public void climate(net.minecraft.world.level.biome.Biome biome) {
+				+		biome.getModifiedClimateSettings();
+					}
+
+					public void climateTold(net.minecraft.world.level.biome.Biome biome) {
+				+		%s
+				+		biome.getModifiedClimateSettings();
+					}
+
+					public void climateAndMore(net.minecraft.world.level.biome.Biome biome) {
+				+		biome.getModifiedClimateSettings();
+				+		net.neoforged.neoforge.common.State.mark();
+					}
 				}
 				""".formatted(post("Make"), post("MakeOther"), post("Use"), post("Write"), post("Read"), post("Helper"), post("Push"), post("Pop"), post("CacheFill"), post("CacheUse"),
 				post("MarkOne"), post("MarkTwo"), post("Enter"), post("Leave"), post("Set"), post("Record"), post("Lookup"), post("Count"),
 				post("A"), post("B"), post("A"), post("Depth"), post("Heard"), post("Marked"), post("Tag"), post("Receive"), post("Menu"), post("Capture"),
-				post("Change")));
+				post("Change"), post("Climate")));
 		return sources;
 	}
 

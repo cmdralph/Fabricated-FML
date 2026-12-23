@@ -34,6 +34,13 @@ final class HookTriggers {
 	private static final List<String> SHOWN = List.of("net/minecraft/client/gui/screens/Screen",
 			"net/minecraft/client/gui/components/AbstractWidget");
 
+	/** The getters the platform asks at launch where the game read a field, and the files whose modifiers change what they give. */
+	private static final Map<String, DataFiles> MODIFIED = Map.of(
+			"net/minecraft/world/level/biome/Biome.getModifiedClimateSettings", DataFiles.BIOME_MODIFIERS,
+			"net/minecraft/world/level/biome/Biome.getModifiedSpecialEffects", DataFiles.BIOME_MODIFIERS,
+			"net/minecraft/world/level/biome/Biome.getModifiedEnvironmentAttributes", DataFiles.BIOME_MODIFIERS,
+			"net/minecraft/world/level/levelgen/structure/Structure.getModifiedStructureSettings", DataFiles.STRUCTURE_MODIFIERS);
+
 	/**
 	 * @param triggers each with the ids of the seams it belongs to
 	 * @param always   whether the method must load whatever the mods do, since what needs it can't be seen
@@ -117,10 +124,29 @@ final class HookTriggers {
 			}
 		}
 		for (String type : Refs.types(owner, method, game::addedAnonymous)) type(type, found);
+		modified(points, found);
 		for (DataFiles files : DataFiles.values()) {
 			if (files.isReadIn(owner.name, method.name)) put(found, FileTriggers.PREFIX + files.trigger(), files.row());
 		}
 		return new Found(found, always);
+	}
+
+	/**
+	 * Asking a getter the modifiers change matters to mods that have modifiers, in data files or in code. That is all that
+	 * tells of a hook only where it is all the hook does: anything else it does may serve a mod these don't tell of.
+	 */
+	private void modified(List<HookPoint> points, Map<String, Set<String>> found) {
+		if (found.isEmpty() && !points.stream().allMatch(point -> MODIFIED.containsKey(key(point.hook())))) return;
+		for (HookPoint point : points) {
+			DataFiles files = MODIFIED.get(key(point.hook()));
+			if (files == null) continue;
+			put(found, FileTriggers.PREFIX + files.trigger(), files.row());
+			files.readers().forEach(reader -> put(found, reader, names.api(reader, null)));
+		}
+	}
+
+	private static String key(Ref ref) {
+		return ref.owner() + "." + ref.name();
 	}
 
 	/** Whether it is an event that the platform listens to for a feature of its own, which may serve mods that have data files only. */

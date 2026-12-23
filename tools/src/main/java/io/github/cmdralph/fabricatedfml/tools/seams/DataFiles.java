@@ -15,8 +15,9 @@ import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
 enum DataFiles {
 	DATA_MAPS("data_maps", "data/data_maps", "registries/datamaps/DataMapType"),
 	LOOT_MODIFIERS("loot_modifiers", "data/loot_modifiers", "common/loot/LootModifierManager"),
-	BIOME_MODIFIERS("biome_modifier", "data/neoforge/biome_modifier", "common/world/BiomeModifier"),
-	STRUCTURE_MODIFIERS("structure_modifier", "data/neoforge/structure_modifier", "common/world/StructureModifier"),
+	BIOME_MODIFIERS("biome_modifier", "data/neoforge/biome_modifier", "common/world/BiomeModifier", "common/world/ModifiableBiomeInfo"),
+	STRUCTURE_MODIFIERS("structure_modifier", "data/neoforge/structure_modifier", "common/world/StructureModifier",
+			"common/world/ModifiableStructureInfo"),
 	CONDITIONS("conditions", "data#neoforge:conditions", "common/conditions/ICondition"),
 	INGREDIENTS("ingredients", "data#neoforge:ingredient_type", "common/crafting/IngredientCodecs"),
 	HOLDER_SETS("holder_sets", "data#neoforge:any|neoforge:and|neoforge:or|neoforge:not", "registries/holdersets/ICustomHolderSet"),
