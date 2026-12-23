@@ -90,12 +90,12 @@ public final class NestedJars {
 					.thenComparing(c -> c.jar().path())
 					.thenComparing(c -> c.jar().range()));
 			if (copies.size() == 1) chosen.add(copies.get(0));
-			else choose(name, copies, memory, chosen, unmet);
+			else choose(name, copies, memory.of(name), chosen, unmet);
 		});
 		return new Selection<>(chosen, unmet);
 	}
 
-	private static <T> void choose(String name, List<Found<T>> all, VersionMemory memory, List<Found<T>> chosen, List<Unmet<T>> unmet) {
+	private static <T> void choose(String name, List<Found<T>> all, VersionMemory.Library memory, List<Found<T>> chosen, List<Unmet<T>> unmet) {
 		Map<String, Long> wishes = all.stream().map(c -> List.of(c.owner(), c.jar().version(), c.jar().range())).distinct()
 				.collect(Collectors.groupingBy(wish -> wish.get(0), Collectors.counting()));
 		List<Found<T>> copies = new ArrayList<>();
@@ -113,17 +113,14 @@ public final class NestedJars {
 			copies.forEach(c -> unmet.add(new Unmet<>(c, "too many different versions of " + name + " are bundled")));
 			return;
 		}
+		long[] held = memory.count(ranges, versions);
 		String best = null;
 		long most = 0;
-		for (String version : versions) {
-			long held = 0;
-			for (Map.Entry<String, Long> range : ranges.entrySet()) {
-				if (memory.holds(range.getKey(), version)) held += range.getValue();
-			}
+		for (int i = 0; i < held.length; i++) {
 			// Maven's comparison is no order for odd versions, so they can't be sorted by it first.
-			if (held > most || held == most && best != null && memory.isNewer(version, best)) {
-				best = version;
-				most = held;
+			if (held[i] > most || held[i] == most && best != null && memory.isNewer(versions.get(i), best)) {
+				best = versions.get(i);
+				most = held[i];
 			}
 		}
 		for (Found<T> copy : copies) {

@@ -168,4 +168,15 @@ class NestedJarsTest {
 		assertEquals(400, selection.unmet().size());
 		assertTrue(selection.unmet().stream().allMatch(unmet -> unmet.reason().equals("evil bundles too many different versions of g:a")));
 	}
+
+	/** A crafted jar of a few kilobytes can list a thousand. */
+	@Test
+	void manyLibrariesInAFewVersionsEachTakeLittleMemory() {
+		List<Found<String>> copies = new ArrayList<>();
+		for (int i = 0; i < 120_000; i++) {
+			String source = "m" + i / 1024 + " > " + i;
+			copies.add(new Found<>(new NestedJar("g", "a" + i / 2, "[1," + (2_000_000 + i) + ")", "" + (1_000_000 + i), "a.jar"), source, "m" + i / 1024, source));
+		}
+		assertEquals(60_000, NestedJars.select(copies, new VersionMemory()).chosen().size());
+	}
 }
