@@ -138,6 +138,9 @@ class GamePatchesTest {
 		assertEquals(10, run(level, "first"));
 		assertEquals(2, run(level, "second"));
 		assertEquals(40, run(level, "hooked"));
+		// What is added is there for every check, whatever stays the game's: nothing else has to list it.
+		assertEquals(30, run(patches().over(GAME::get, Map.of(LEVEL, Set.of("first()I", "second()I", "hooked()I"))).read(LEVEL), "more"));
+		assertEquals("added", TestRecipes.node(level).fields.get(0).name);
 		assertNull(source.read("game/Absent"));
 		assertArrayEquals(GAME.get("game/Sky"), source.read("game/Sky"));
 	}

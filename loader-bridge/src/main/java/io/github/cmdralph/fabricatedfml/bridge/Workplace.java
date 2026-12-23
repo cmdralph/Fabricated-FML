@@ -72,9 +72,9 @@ final class Workplace implements Closeable {
 			game = patches.over(unpatched, effects.kept()).memoised();
 			this.tweaks = ClassTweaks.read(jar.readText("fabricated-fml/runtime.classtweaker"));
 			this.tweaks.addAll(tweaks);
-			Map<String, List<String>> added = additions(Json.parseObject(jar.readText("fabricated-fml/additions.json"), Integer.MAX_VALUE));
-			effects.additions().forEach((target, members) -> added.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
-			additions = shapes.withConstructors(added);
+			// What the platform itself adds is in the patched classes; these are only what mixins add, ours and Fabric mods'.
+			additions = additions(Json.parseObject(jar.readText("fabricated-fml/additions.json"), Integer.MAX_VALUE));
+			effects.additions().forEach((target, members) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(members));
 			packages = new Packages(loader::gameHasPackage, () -> Stream.of(platform.names(), classPath.names()));
 		} catch (Throwable e) {
 			close();
