@@ -213,7 +213,7 @@ class SeamsTest {
 	}
 
 	@Test
-	void namesAModThatAddsEnumValuesAsOneItCantTranslate() throws Exception {
+	void takesAModThatAddsEnumValuesAsOneItCanTranslate() throws Exception {
 		Path library = Compiled.jar(folder.resolve("enum-library.jar"), Map.of("META-INF/neoforge.mods.toml", toml("enumExtensions = \"e.json\"")));
 		Path outer = Compiled.jar(folder.resolve("enum-outer.jar"), Map.of(
 				"META-INF/neoforge.mods.toml", toml(""),
@@ -223,9 +223,7 @@ class SeamsTest {
 
 		Map<String, Object> found = seams(List.of(library, outer, plain), "enums");
 
-		List<String> reason = List.of("it adds values to enums, which isn't supported yet");
-		assertEquals(List.of(Map.of("mod", "enum-library.jar", "reasons", reason), Map.of("mod", "enum-outer.jar", "reasons", reason)),
-				found.get("unsupported"));
+		assertEquals(List.of(), found.get("unsupported"));
 	}
 
 	private static byte[] toml(String line) {

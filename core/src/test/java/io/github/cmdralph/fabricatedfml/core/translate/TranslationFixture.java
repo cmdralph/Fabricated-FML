@@ -24,6 +24,7 @@ import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
@@ -48,6 +49,9 @@ class TranslationFixture {
 	}
 
 	Fence.Limits limits = Fence.Limits.DEFAULT;
+
+	/** The game's enums that mods may add constants to. */
+	EnumTable enums = EnumTable.EMPTY;
 
 	/** The classes of mods that were read by name. */
 	final Set<String> read = ConcurrentHashMap.newKeySet();
@@ -172,7 +176,7 @@ class TranslationFixture {
 				read.add(name);
 				return ((ClassBytesSource) fabric::get).or(open).read(name);
 			}, tweaks, additions, this::fabricHas, packages::contains);
-			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), cache, parts, limits);
+			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), enums, cache, parts, limits);
 			List<ModJar> left = new ArrayList<>(discovery.mods());
 			while (!left.isEmpty()) {
 				List<Translator.Translated> found = translator.translate(left, left, libraries, open, world, Set.of());

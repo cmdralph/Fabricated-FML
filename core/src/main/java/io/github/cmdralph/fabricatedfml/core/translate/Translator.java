@@ -41,6 +41,7 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
@@ -96,6 +97,11 @@ public final class Translator {
 
 		static Translated replaced(ModJar mod) {
 			return new Translated(mod, REPLACED, false, true);
+		}
+
+		/** One that can't be there with another mod, whatever each is like alone. */
+		static Translated clashing(ModJar mod, String reason) {
+			return new Translated(mod, reason, false, false);
 		}
 	}
 
@@ -166,6 +172,7 @@ public final class Translator {
 
 	private final Platform platform;
 	private final Seams seams;
+	private final EnumTable enums;
 	private final TranslationCache cache;
 	private final KeyParts parts;
 	private final boolean client;
@@ -175,11 +182,22 @@ public final class Translator {
 	/** How often this launch has translated: once more each time a mod turned out broken. */
 	private int rounds;
 
+	/** For a platform that has no extensible enums of the game. */
 	public Translator(Platform platform, Seams seams, TranslationCache cache, KeyParts parts) {
-		this(platform, seams, cache, parts, Fence.Limits.DEFAULT);
+		this(platform, seams, EnumTable.EMPTY, cache, parts);
+	}
+
+	/** @param enums the game's enums that mods may add constants to */
+	public Translator(Platform platform, Seams seams, EnumTable enums, TranslationCache cache, KeyParts parts) {
+		this(platform, seams, enums, cache, parts, Fence.Limits.DEFAULT);
 	}
 
 	Translator(Platform platform, Seams seams, TranslationCache cache, KeyParts parts, Fence.Limits limits) {
+		this(platform, seams, EnumTable.EMPTY, cache, parts, limits);
+	}
+
+	Translator(Platform platform, Seams seams, EnumTable enums, TranslationCache cache, KeyParts parts, Fence.Limits limits) {
+		this.enums = enums;
 		this.fence = new Fence(limits);
 		this.platform = platform;
 		this.seams = seams;
@@ -409,7 +427,7 @@ public final class Translator {
 	}
 
 	private Verifier verifier(World world, ClassTweaks tweaks, Map<String, List<String>> additions) {
-		return new Verifier(platform, seams, new ClassIndex(world.game().or(world.base()).or(world.mods()), tweaks, additions), world.packages(), client);
+		return new Verifier(platform, seams, enums, new ClassIndex(world.game().or(world.base()).or(world.mods()), tweaks, additions), world.packages(), client);
 	}
 
 	/**
@@ -566,7 +584,7 @@ public final class Translator {
 			if (!inBase(world, type) && reads.put(type, hash(world, type, hashes)) == null) length.addAndGet(type.length());
 		};
 		AtomicLong members = new AtomicLong();
-		Verdict found = verifier.verify(job.jar(), job.libraries(), job.configs(), note, members::addAndGet);
+		Verdict found = verifier.verify(job.jar(), job.mod().file(), job.libraries(), job.configs(), note, members::addAndGet);
 		List<String> broken = new ArrayList<>(one.broken());
 		broken.addAll(found.broken());
 		if (length.get() > MAX_READS) broken.add("it names more classes of other mods than can be kept track of");

@@ -62,8 +62,10 @@ public final class ShapePlugin implements IMixinConfigPlugin {
 	/** Before any mixin is merged: Mixin puts the first values of the fields it adds into these constructors too. */
 	@Override
 	public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
-		try (InputStream in = ShapePlugin.class.getClassLoader().getResourceAsStream(AddedConstructors.carrier(targetClass.name) + ".class")) {
-			if (in == null) return;
+		String name = shapes.carrier(targetClass.name);
+		if (name == null) return;
+		try (InputStream in = ShapePlugin.class.getClassLoader().getResourceAsStream(name + ".class")) {
+			if (in == null) throw new IOException(name + " is missing");
 			ClassNode carrier = new ClassNode();
 			new ClassReader(in.readAllBytes()).accept(carrier, 0);
 			AddedConstructors.add(targetClass, carrier);

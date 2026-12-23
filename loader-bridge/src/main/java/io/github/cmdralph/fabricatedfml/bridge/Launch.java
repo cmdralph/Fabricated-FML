@@ -23,6 +23,8 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.WatchedSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
@@ -97,7 +99,8 @@ final class Launch {
 		seams = Seams.parse(text("seams.json"));
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
 				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
-		translator = new Translator(platform, seams, cache, keyParts);
+		EnumTable enums = EnumTable.parse(text("enums.json"));
+		translator = new Translator(platform, seams, enums, cache, keyParts);
 		fabric = loader.mods();
 
 		discovery = new Discovery(platform, cache);
@@ -105,8 +108,8 @@ final class Launch {
 		environment = environment.askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricAdditions)) {
-			outcome = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs()).settle(config.config().disabledMods(),
-					(mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
+			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs(), enums);
+			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 		}
 		add(outcome);
 		write(outcome);
@@ -213,7 +216,9 @@ final class Launch {
 		metadata.put("mixins", configs);
 
 		List<Addition> additions = new ArrayList<>();
-		additions.add(new Addition(Json.write(metadata, true), List.of(runtime)));
+		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
+		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
+		additions.add(new Addition(Json.write(metadata, true), library.jars()));
 		if (!outcome.libraries().isEmpty()) {
 			additions.add(new Addition(Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries", "version", platform.version(),
 					"name", "Libraries of " + platform.name() + " mods"), true), outcome.libraries().stream().map(Library::path).toList()));
@@ -229,7 +234,7 @@ final class Launch {
 			for (String text : texts) additions.add(new Addition(text, jars));
 		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods()));
+				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), library.enumPlan()));
 		loader.add(additions);
 	}
 

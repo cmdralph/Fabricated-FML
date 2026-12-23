@@ -7,6 +7,7 @@ modId="ffmltest"
 version="1"
 displayName="FFML Test"
 description="Proves in the log what a NeoForge mod can do."
+enumExtensions="META-INF/enumextensions.json"
 
 [[mixins]]
 config="ffmltest.mixins.json"

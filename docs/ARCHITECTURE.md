@@ -52,6 +52,22 @@ The build stops at a clash that none settles (`DefaultClashes`).
 Ours compiles against stubs of the patched classes, so a mixin can name what another one adds. Sources are in `neoforge/src/runtime`,
 and in `runtime-<first>-<last>` for a range of Minecraft versions.
 
+## Enum constants
+Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`
+checks each entry on bytes against the enum and the mod's classes (`EnumChecks`), as a fault would stop the game when the
+enum's class loads. What the game's extensible enums allow is in `fabricated-fml/enums.json`, which the build writes from
+NeoForge's patched game. A few enums are abstract in the game and not in NeoForge's: the table says what the patch does to
+them (`EnumPatch`: the methods' bodies, and the constructor and field where nothing else adds them), and an enum for which
+the build can't read this takes no constants. The launcher puts an empty mixin for each enum in a jar beside the runtime
+library and hands the list of constants over in memory (`EnumPlan`, `LaunchState`): a file of it on the class path could be
+any mod's. `EnumPlugin` writes the code FML's `RuntimeEnumExtender` writes into the class (`EnumExtender`), so names,
+ordinals, arguments and `getExtensionInfo` are NeoForge's. What mods add to one enum is weighed by jar in the mods folder
+(`EnumClashes`), in one pass, as nothing stops it after a time. Where they add more code to an enum than its initialiser can
+hold, those that add the most are left out. A constant's name starts with its mod's id, so of the others that add one name,
+the one with the longest id keeps it, unless it can't be there without another of them, which then does. Entries for an
+enum that nobody has count for nothing. Where the game's own code can't take a constant it didn't make, a mixin of ours does
+what NeoForge's patch does.
+
 ## The world guard
 `fabricated-fml-mods.json` in a world's folder lists the translated mods it was last played with (`WorldRecord`). New ones are added
 as its server starts, missing ones leave the list once the world has loaded (`WorldRecorder`). Before a world is opened, or optimized,

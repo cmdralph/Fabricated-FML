@@ -23,17 +23,19 @@ ffml-event-server	*	*	testmod testmod-client broken testmod-reference testmod-re
 ffml-friction-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS friction SERVER\b	Minecraft asked the block for its friction (server)
 ffml-slide-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS slide SERVER\b	the friction changed how far an item slid (server)
 ffml-added-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS added SERVER\b	members NeoForge adds to the game's classes give what they should (server)
+ffml-enums-server	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS enums SERVER\b	the constants a mod adds to the game's enums are there and do what the game's own do, a raid wave among them (server)
 ffml-registry-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
 ffml-mixin-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
 ffml-access-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
 ffml-event-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS event CLIENT\b	EntityJoinLevelEvent came for the item of the mod (client)
 ffml-friction-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS friction CLIENT\b	Minecraft asked the block for its friction (client)
 ffml-added-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS added CLIENT\b	members NeoForge adds to the game's classes give what they should (client)
+ffml-enums-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS enums CLIENT\b	the constants a mod adds to the game's enums are there and do what the game's own do (client)
 ffml-pixel-client	*	client	testmod-client testmod-reference-client	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method NeoForge adds reads what the game keeps private
 ffml-no-fail	*	*	testmod testmod-client broken testmod-reference testmod-reference-client	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	*	*	testmod testmod-client	out#2	#7 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-client	*	client	testmod-client	out#2	#7 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-server	*	*	testmod testmod-client	out#2	#8 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-client	*	client	testmod-client	out#2	#8 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly

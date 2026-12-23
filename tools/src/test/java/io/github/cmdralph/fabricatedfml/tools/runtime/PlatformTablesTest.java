@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -19,6 +20,9 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
+import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
@@ -84,6 +88,50 @@ class PlatformTablesTest {
 		assertTrue(mixin.methods.isEmpty());
 		assertEquals(0, mixin.access & Opcodes.ACC_INTERFACE);
 		assertTrue((new ClassReader(files.get("io/github/cmdralph/fabricatedfml/neoforge/shapes/g_Face.class")).getAccess() & Opcodes.ACC_INTERFACE) != 0);
+	}
+
+	private static final String ENUMS = "net/neoforged/fml/common/asm/enumextension/";
+
+	/** An enum with one constant and these constructors; the platform's is extensible and names its first parameter. */
+	private static byte[] kind(boolean extensible, String... constructors) {
+		ClassWriter writer = new ClassWriter(0);
+		writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_ENUM | Opcodes.ACC_SUPER, "g/Kind", null, "java/lang/Enum",
+				extensible ? new String[] {ENUMS + "IExtensibleEnum"} : null);
+		if (extensible) {
+			writer.visitAnnotation("L" + ENUMS + "NamedEnum;", false).visitEnd();
+			AnnotationVisitor network = writer.visitAnnotation("L" + ENUMS + "NetworkedEnum;", true);
+			network.visitEnum("value", "L" + ENUMS + "NetworkedEnum$NetworkCheck;", "CLIENTBOUND");
+			network.visitEnd();
+		}
+		int constant = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_ENUM;
+		writer.visitField(constant, "FIRST", "Lg/Kind;", null, null).visitEnd();
+		for (String descriptor : constructors) {
+			MethodVisitor method = writer.visitMethod(Opcodes.ACC_PRIVATE, "<init>", descriptor, null, null);
+			if (descriptor.endsWith("J)V")) method.visitAnnotation("L" + ENUMS + "ReservedConstructor;", false).visitEnd();
+			method.visitEnd();
+		}
+		writer.visitEnd();
+		return writer.toByteArray();
+	}
+
+	@Test
+	void listsTheExtensibleEnumsWithTheConstructorsThatAreThere() throws JsonException {
+		Map<String, byte[]> game = new TreeMap<>();
+		add(game, "g/Other", "java/lang/Object", "()V");
+		game.put("g/Kind.class", kind(false, "(Ljava/lang/String;I)V"));
+		Map<String, byte[]> patched = new TreeMap<>(game);
+		patched.put("g/Kind.class", kind(true, "(Ljava/lang/String;I)V", "(Ljava/lang/String;ILjava/lang/String;)V", "(Ljava/lang/String;II)V",
+				"(Ljava/lang/String;IZ)V", "(Ljava/lang/String;IJ)V"));
+		String answer = "g/Kind#getExtensionInfo()L" + ENUMS + "ExtensionInfo;";
+		String listing = "{\"classes\": [{\"target\": \"g/Kind\", \"methods\": [\"" + answer + "\"], "
+				+ "\"constructors\": [\"g/Kind#<init>(Ljava/lang/String;ILjava/lang/String;)V\"]}], "
+				+ "\"left-out\": [{\"key\": \"g/Kind#<init>(Ljava/lang/String;IZ)V\", \"reason\": \"by-hand\"}]}";
+		EnumTable table = PlatformTables.enums(game, Jars.classes(patched), listing);
+		assertEquals(new EnumTable(ENUMS, Map.of("g/Kind", new EnumInfo(Set.of("FIRST"),
+				Set.of("(Ljava/lang/String;I)V", "(Ljava/lang/String;ILjava/lang/String;)V", "(Ljava/lang/String;IZ)V"), Set.of("(Ljava/lang/String;II)V"),
+				-1, 0, "CLIENTBOUND", EnumPatch.NONE))), table);
+		assertThrows(IllegalStateException.class,
+				() -> PlatformTables.enums(game, Jars.classes(patched), "{\"classes\": [], \"left-out\": []}"));
 	}
 
 	@Test

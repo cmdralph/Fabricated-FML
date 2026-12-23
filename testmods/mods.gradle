@@ -53,6 +53,9 @@ tasks.withType(ProcessResources).configureEach {
 	def values = [minecraft: minecraft, neoforge: pin.platform_version]
 	inputs.properties(values)
 	filesMatching('META-INF/neoforge.mods.toml') { expand(values) }
+	// MobCategory's constructor also takes a short name from 26.2 on. Not expand(), for which the file has too many $.
+	def shortName = minecraft == '26.1.2' ? '' : 'Ljava/lang/String;'
+	filesMatching('META-INF/enumextensions.json') { filter { it.replace('@shortName@', shortName) } }
 }
 
 tasks.withType(JavaCompile).configureEach {

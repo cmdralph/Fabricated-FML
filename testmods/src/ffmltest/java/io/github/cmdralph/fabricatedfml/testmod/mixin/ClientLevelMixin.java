@@ -32,6 +32,7 @@ abstract class ClientLevelMixin {
 			Checks.registry(level);
 			Checks.access(level);
 			Checks.added(level);
+			Checks.enums(level);
 			SpriteCheck.pixel(level);
 		}
 		JoinCheck.clientTick();
