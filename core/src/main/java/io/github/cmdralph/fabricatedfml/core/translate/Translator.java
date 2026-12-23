@@ -122,24 +122,26 @@ public final class Translator {
 	}
 
 	/**
+	 * @param own       the hash of each jar it bundles, with the configs of that which are shadowed
 	 * @param access    the hashes of its access transformers
 	 * @param known     what the cache has for the mod among its present neighbours
 	 * @param additions what its mixins add to other classes; null until that is known
 	 * @param cached    the one of {@code known} that also holds with what all mixins add; null when it has to be redone
 	 */
-	private record Job(ModJar mod, SafeArchive jar, List<SafeArchive> libraries, Set<Candidate> copied, List<MixinConfig> configs, List<String> access,
-			String key, List<TranslationCache.Entry> known, Map<String, List<String>> additions, TranslationCache.Entry cached) {
+	private record Job(ModJar mod, SafeArchive jar, List<Verifier.Bundled> libraries, List<String> own, Set<Candidate> copied,
+			List<MixinConfig> configs, List<String> access, String key, List<TranslationCache.Entry> known, Map<String, List<String>> additions, TranslationCache.Entry cached) {
 		Job in(String state) {
 			TranslationCache.Entry fitting = known.stream().filter(entry -> state.equals(entry.metadata().get(ADDED))).findFirst().orElse(null);
-			return new Job(mod, jar, libraries, copied, configs, access, key, known, additions, fitting);
+			return new Job(mod, jar, libraries, own, copied, configs, access, key, known, additions, fitting);
 		}
 
 		Job knowing(List<TranslationCache.Entry> entries) {
-			return new Job(mod, jar, libraries, copied, configs, access, key, entries, entries.isEmpty() ? null : Translator.additions(entries.get(0)), null);
+			return new Job(mod, jar, libraries, own, copied, configs, access, key, entries,
+					entries.isEmpty() ? null : Translator.additions(entries.get(0)), null);
 		}
 
 		Job adding(Map<String, List<String>> found) {
-			return new Job(mod, jar, libraries, copied, configs, access, key, known, found, null);
+			return new Job(mod, jar, libraries, own, copied, configs, access, key, known, found, null);
 		}
 	}
 
@@ -157,11 +159,12 @@ public final class Translator {
 	 * What a mod does to the game, which each mod's checks need of every other.
 	 *
 	 * @param configs the mixin configs it was found with
+	 * @param own     as in {@link Job}
 	 * @param access  the hashes of its access transformers
 	 * @param targets the classes its mixins go into that aren't the game's, there or not, each with its hash
 	 * @param entry   the one that holds what the access transformers open
 	 */
-	private record Effects(List<MixinConfig> configs, List<String> access, Map<String, List<String>> additions, Map<String, String> targets,
+	private record Effects(List<MixinConfig> configs, List<String> own, List<String> access, Map<String, List<String>> additions, Map<String, String> targets,
 			TranslationCache.Entry entry) {
 		ClassTweaks tweaks() throws IOException {
 			return ClassTweaks.read(Files.readString(entry.file(TWEAKS)));
@@ -286,21 +289,28 @@ public final class Translator {
 		fence.restart();
 		Map<ModJar, List<MixinConfig>> applied = new HashMap<>();
 		for (ModJar mod : all) applied.put(mod, MixinConfigs.applied(mod.file(), loaded));
+		// What each mod bundles, with the mixin configs of it that will be registered: another mod's file may shadow one.
+		Map<Candidate, List<String>> own = libraries.stream().filter(library -> library.parent() != null).collect(Collectors.groupingBy(Library::parent,
+				Collectors.mapping(library -> TranslationCache.nestedSha(library.path()) + library.shadowed(), Collectors.toList())));
 		List<Effects> others = new ArrayList<>();
 		List<ModJar> mods = new ArrayList<>();
 		for (ModJar mod : all) {
 			Effects known = checked.contains(mod) ? null : effects.get(mod);
-			if (known != null && known.configs().equals(applied.get(mod)) && isAsIn(known.targets(), world, hashes)) others.add(known);
+			if (known != null && known.configs().equals(applied.get(mod)) && known.own().equals(own.getOrDefault(mod.candidate(), List.of()))
+					&& isAsIn(known.targets(), world, hashes)) others.add(known);
 			else mods.add(mod);
 		}
-		Map<Candidate, List<SafeArchive>> bundled = new HashMap<>();
+		Map<Candidate, List<Verifier.Bundled>> bundled = new HashMap<>();
 		Map<SafeArchive, Candidate> owners = new HashMap<>();
 		Map<SafeArchive, String> files = new HashMap<>();
 		for (Library library : libraries) {
-			bundled.computeIfAbsent(library.parent(), parent -> new ArrayList<>()).add(jars.get(library.path()));
-			files.put(jars.get(library.path()), TranslationCache.nestedSha(library.path()));
+			SafeArchive jar = jars.get(library.path());
+			files.put(jar, TranslationCache.nestedSha(library.path()));
+			if (library.parent() == null || jar == null) continue;
+			bundled.computeIfAbsent(library.parent(), parent -> new ArrayList<>())
+					.add(new Verifier.Bundled(jar, MixinConfigs.ofLibrary(jar, library.shadowed())));
 		}
-		bundled.forEach((parent, some) -> some.forEach(library -> owners.putIfAbsent(library, parent)));
+		bundled.forEach((parent, some) -> some.forEach(library -> owners.putIfAbsent(library.jar(), parent)));
 		for (ModJar mod : all) {
 			owners.put(jars.get(mod.path()), mod.candidate());
 			files.put(jars.get(mod.path()), mod.sha256());
@@ -308,9 +318,10 @@ public final class Translator {
 
 		List<Surroundings> surroundings = fenced(mods, mod -> mod, () -> null, (none, mod) -> {
 			List<String> access = accessTransformers(mod, jars.get(mod.path())).texts().stream().map(Hashing::sha256).toList();
-			List<SafeArchive> own = Stream.concat(Stream.of(jars.get(mod.path())), bundled.getOrDefault(mod.candidate(), List.of()).stream()).toList();
+			List<SafeArchive> with = Stream.concat(Stream.of(jars.get(mod.path())),
+					bundled.getOrDefault(mod.candidate(), List.of()).stream().map(Verifier.Bundled::jar)).toList();
 			Set<Candidate> copied = new HashSet<>();
-			String contested = contested(own, jars, files, world, hashes, from -> copied.add(owners.get(from)));
+			String contested = contested(with, jars, files, world, hashes, from -> copied.add(owners.get(from)));
 			copied.remove(mod.candidate());
 			copied.remove(null); // a language, or a library that no mod brings
 			return new Surroundings(access, contested, copied);
@@ -323,12 +334,11 @@ public final class Translator {
 		for (int i = 0; i < mods.size(); i++) {
 			ModJar mod = mods.get(i);
 			List<MixinConfig> configs = applied.get(mod);
-			List<String> own = libraries.stream().filter(library -> mod.candidate().equals(library.parent())).map(Library::path)
-					.map(TranslationCache::nestedSha).toList();
-			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(), own.toString(),
+			List<String> its = own.getOrDefault(mod.candidate(), List.of());
+			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(), its.toString(),
 					surroundings.get(i).contested()));
-			jobs.add(new Job(mod, jars.get(mod.path()), bundled.getOrDefault(mod.candidate(), List.of()), surroundings.get(i).copied(), configs, surroundings.get(i).access(),
-					TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key), List.of(), null, null));
+			jobs.add(new Job(mod, jars.get(mod.path()), bundled.getOrDefault(mod.candidate(), List.of()), its, surroundings.get(i).copied(), configs,
+					surroundings.get(i).access(), TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key), List.of(), null, null));
 		}
 		List<Job> looked = fenced(jobs, Job::mod, () -> null, (none, job) -> job.knowing(known(job.key(), round, world, hashes)),
 				job -> job.additions() == null ? 0 : size(job.additions()), refused);
@@ -431,7 +441,7 @@ public final class Translator {
 		for (String target : job.additions().keySet()) {
 			if (!inBase(world, target)) targets.put(target, hash(world, target, hashes));
 		}
-		return new Effects(job.configs(), job.access(), job.additions(), targets, entry);
+		return new Effects(job.configs(), job.own(), job.access(), job.additions(), targets, entry);
 	}
 
 	private Verifier verifier(World world, ClassTweaks tweaks, Map<String, List<String>> additions) {

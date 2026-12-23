@@ -145,7 +145,8 @@ neither metadata nor type) that lists an `IModLanguageLoader`. NeoForge looks no
   so a mod sees its own before a library's.
 - The mixin configs that the manifest of a library names (`MixinConfigs`), a language's jar or not, are registered with
   Fabric Loader. Those of a library that a mod brings are checked with that mod. Mixin reads a config by its name from the class
-  path, so one is left out, and the player told, where a mod or an earlier library has another file of that name.
+  path, so one is left out, and the player told, where a mod or an earlier library has another file of that name. That is known
+  before anything is checked (`LibraryCheck.shadowing`), so such a config is neither checked nor counted.
 - A library that no mod brings (a language's jar, a jar in `mods/` that carries one, and what such a jar bundles) is looked
   at by itself (`LibraryCheck`), as no mod's check covers it: the seams its code and files need count like a mod's, a
   mixin config that can't be applied is left out and the player told, and what its other mixins add to classes is there
@@ -171,16 +172,16 @@ the build checks that.
 
 ## The cache
 `.fabricated-fml/cache/` in the game folder. An entry's key covers the jar, this build, all versions, the launcher's
-libraries, the settings, the side, every mod's access transformers, the bundled libraries, and other mods' copies of the jar's own
-classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
+libraries, the settings, the side, every mod's access transformers, the bundled libraries with those of their mixin configs that
+are shadowed, and other mods' copies of the jar's own classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
 mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
 be read. A jar that is replaced or written over while the game starts is left out of that launch with all it holds, and the settling
 begins again without it. One whose bytes are the same as before may only have got a link or other rights, so the mods are looked at
 anew, three times at most. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
 What takes time for a large one, writing and hashing its record, counts as work on the jar.
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
-A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, what a
-mod's covers for all mods alike, what the platform, the Fabric mods and these libraries open and add, and other jars' copies
+A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, which of its
+configs are shadowed, what a mod's covers for all mods alike, what the platform, the Fabric mods and these libraries open and add, and other jars' copies
 of the library's own classes where theirs is the one used; the classes of others that were looked at are listed with their
 hashes, as for a mod. What its own configs add is kept in an entry of its own, which the others' don't change. A library
 that is refused for its interfaces or names has its entry too; the limit on interfaces is applied again to what the entries say.

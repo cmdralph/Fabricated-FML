@@ -140,18 +140,20 @@ public final class LibraryCheck {
 	}
 
 	/**
-	 * Looks at those of the libraries that no mod brings. Whatever in one takes too much time or memory costs only the jar
+	 * Looks at those of the libraries that no mod brings, but not at the mixin configs of theirs that are shadowed: what
+	 * those would add or need counts for nothing. Whatever in one takes too much time or memory costs only the jar
 	 * in the mods folder that brings it.
 	 *
-	 * @param libraries all that are used
+	 * @param libraries all that are used, as {@link #shadowing} gives them
 	 * @param owner     the name of the jar in the mods folder that brings one
 	 * @param jars      the libraries, open
 	 * @param world     what they are checked against: the game, the platform, the Fabric mods and the jars of all others
 	 */
 	public List<Checked> check(List<Library> libraries, Function<Path, String> owner, OpenJars jars, World world) throws IOException {
 		int round = rounds++;
-		List<Path> paths = libraries.stream().filter(library -> library.parent() == null).map(Library::path).toList();
-		if (paths.isEmpty()) return List.of();
+		List<Library> alone = libraries.stream().filter(library -> library.parent() == null).toList();
+		if (alone.isEmpty()) return List.of();
+		List<Path> paths = alone.stream().map(Library::path).toList();
 		List<String> owners = paths.stream().map(owner).toList();
 		WatchedSource game = new WatchedSource(world.game());
 		WatchedSource base = new WatchedSource(world.base());
@@ -160,13 +162,13 @@ public final class LibraryCheck {
 		Map<String, String> hashes = new ConcurrentHashMap<>();
 		fence.restart();
 		List<Fence.Outcome<Found<Offers>>> offered = fence.run(owners, () -> index(watched),
-				(index, i) -> offers(paths.get(i), without, round, jars, index, watched, hashes), Found::size);
+				(index, i) -> offers(alone.get(i), without, round, jars, index, watched, hashes), Found::size);
 		List<Set<String>> dropped = paths.stream().<Set<String>>map(path -> new HashSet<>()).toList();
 		for (int looks = 1;; looks++) {
 			World added = watched.adding(additions(offered, dropped));
 			String state = state(added);
 			List<Fence.Outcome<Found<Checked>>> looked = fence.run(owners, () -> verifier(added),
-					(verifier, i) -> look(paths.get(i), offered.get(i), state, round, jars, verifier, added, hashes), Found::size);
+					(verifier, i) -> look(alone.get(i), offered.get(i), state, round, jars, verifier, added, hashes), Found::size);
 			// What a disk that failed once gave must not be kept.
 			game.check();
 			base.check();
@@ -240,9 +242,9 @@ public final class LibraryCheck {
 	}
 
 	/** A library's jar is stored under its hash, and all else that can change what is found of it goes with that. */
-	private String entryName(String kind, Path library, String state, String contested) {
-		return TranslationCache.entryName(kind,
-				Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library), state, contested)));
+	private String entryName(String kind, Library library, String state, String contested) {
+		return TranslationCache.entryName(kind, Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library.path()),
+				library.shadowed().toString(), state, contested)));
 	}
 
 	/**
@@ -296,13 +298,13 @@ public final class LibraryCheck {
 	}
 
 	/** @param state of the world without what the libraries add */
-	private Found<Offers> offers(Path path, String state, int round, OpenJars jars, ClassIndex index, World world, Map<String, String> hashes) {
-		SafeArchive library = jars.get(path);
+	private Found<Offers> offers(Library one, String state, int round, OpenJars jars, ClassIndex index, World world, Map<String, String> hashes) {
+		SafeArchive library = jars.get(one.path());
 		if (library == null) return new Found<>(new Offers(Map.of(), ""), null, null, 0);
 		String contested = contested(library, jars, world, hashes);
-		List<MixinConfig> configs = MixinConfigs.ofLibrary(library);
+		List<MixinConfig> configs = MixinConfigs.ofLibrary(library, one.shadowed());
 		if (configs.isEmpty()) return new Found<>(new Offers(Map.of(), contested), null, null, 0);
-		String name = entryName("library-offers", path, state, contested);
+		String name = entryName("library-offers", one, state, contested);
 		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
 		if (entry.isPresent()) {
 			Offers offers = new Offers(byConfig(entry.get().metadata().get("offers")), contested);
@@ -332,18 +334,20 @@ public final class LibraryCheck {
 		return byConfig;
 	}
 
-	private Found<Checked> look(Path path, Fence.Outcome<Found<Offers>> offered, String state, int round, OpenJars jars, Verifier verifier,
+	private Found<Checked> look(Library one, Fence.Outcome<Found<Offers>> offered, String state, int round, OpenJars jars, Verifier verifier,
 			World world, Map<String, String> hashes) {
+		Path path = one.path();
 		if (offered.value() == null) return found(Checked.failed(path, offered.problem()), null, null, 0);
 		SafeArchive library = jars.get(path);
 		if (library == null) return found(Checked.failed(path, "it can't be opened"), null, null, 0);
-		String name = entryName("library", path, state, offered.value().value().contested());
+		String name = entryName("library", one, state, offered.value().value().contested());
 		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
 		if (entry.isPresent()) return found(cached(path, entry.get()), null, name, 0);
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
-		Verifier.Looked looked = verifier.look(library, Translator.noting(world, hashes, reads, length), members::addAndGet);
+		Verifier.Looked looked = verifier.look(library, MixinConfigs.ofLibrary(library, one.shadowed()),
+				Translator.noting(world, hashes, reads, length), members::addAndGet);
 		// Kept too, or a jar that is refused for it would be looked into at every launch.
 		Checked checked = length.get() > Translator.MAX_READS ? Checked.failed(path, Translator.TOO_MANY_READS)
 				: new Checked(path, looked.triggers(), looked.leftOut(), looked.additions(), null);
@@ -370,15 +374,39 @@ public final class LibraryCheck {
 	}
 
 	/**
-	 * The mixin configs to register for the libraries, those the mods bring included: not one that can't be applied, nor a
-	 * name that is taken. Mixin asks the class path for a name, so a config is left out too where the file found there first,
-	 * a mod's or an earlier library's, says something else. The first library with a name keeps it even where its config is
-	 * left out.
+	 * The libraries, each with those of its mixin configs that are left out because another file of their name comes before
+	 * its own on the class path: Mixin asks the class path for a name, so that one would be read, a mod's or an earlier
+	 * library's. This depends on names and files only, so it is known before anything is checked, and then what such a config
+	 * would add or need counts for nothing.
 	 *
 	 * @param libraries in the order of the class path
-	 * @param checked   what {@link #check} found
 	 * @param taken     the names of the configs that are registered already
 	 * @param mods      the file of a name that the class path has in a mod, so before all libraries; null when no mod has one
+	 */
+	public static List<Library> shadowing(List<Library> libraries, OpenJars jars, Set<String> taken, Function<String, byte[]> mods) {
+		List<Library> all = new ArrayList<>();
+		for (Library library : libraries) {
+			SafeArchive jar = jars.get(library.path());
+			Set<String> shadowed = new HashSet<>();
+			for (MixinConfig config : jar == null ? List.<MixinConfig>of() : MixinConfigs.ofLibrary(jar)) {
+				String name = config.config();
+				byte[] first = mods.apply(name);
+				// A taken name that no mod has a file of is one of the runtime library's.
+				if (first == null && !taken.contains(name)) first = firstOf(libraries, jars, name);
+				if (first == null || !Arrays.equals(first, read(jar, name))) shadowed.add(name);
+			}
+			all.add(new Library(library.path(), library.parent(), shadowed));
+		}
+		return all;
+	}
+
+	/**
+	 * The mixin configs to register for the libraries, those the mods bring included: not one that can't be applied, one that
+	 * is {@link #shadowing shadowed}, nor a name that is taken. The first library with a name keeps it even where its config
+	 * is left out.
+	 *
+	 * @param libraries as for {@link #shadowing}, and so are {@code taken} and {@code mods}
+	 * @param checked   what {@link #check} found
 	 */
 	public static Registration registered(List<Library> libraries, List<Checked> checked, OpenJars jars, Set<String> taken,
 			Function<String, byte[]> mods) {
@@ -386,7 +414,7 @@ public final class LibraryCheck {
 		Set<String> names = new HashSet<>(taken);
 		List<String> configs = new ArrayList<>();
 		Map<Path, List<String>> shadowed = new LinkedHashMap<>();
-		for (Library library : libraries) {
+		for (Library library : shadowing(libraries, jars, taken, mods)) {
 			SafeArchive jar = jars.get(library.path());
 			if (jar == null) continue;
 			Checked one = byPath.get(library.path());
@@ -394,10 +422,7 @@ public final class LibraryCheck {
 				String name = config.config();
 				boolean free = names.add(name);
 				if (one != null && !one.uses(name)) continue; // what is told of the library says so
-				byte[] first = mods.apply(name);
-				// A taken name that no mod has a file of is one of the runtime library's.
-				if (first == null && !taken.contains(name)) first = firstOf(libraries, jars, name);
-				if (first == null || !Arrays.equals(first, read(jar, name))) {
+				if (library.shadowed().contains(name)) {
 					shadowed.computeIfAbsent(library.path(), path -> new ArrayList<>()).add(name);
 				} else if (free) {
 					configs.add(name);

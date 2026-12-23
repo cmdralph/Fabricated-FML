@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -60,8 +61,21 @@ public final class Discovery {
 		}
 	}
 
-	/** @param parent the jar that bundles it; null for one that no mod does */
-	public record Library(Path path, Candidate parent) {
+	/**
+	 * @param parent   the jar that bundles it; null for one that no mod does
+	 * @param shadowed those of its mixin configs that aren't registered, as another file of their name comes before its own,
+	 *                 as {@link LibraryCheck#shadowing} finds them
+	 */
+	public record Library(Path path, Candidate parent, Set<String> shadowed) {
+		public Library {
+			// In one order, as it goes into the cache's keys.
+			shadowed = Collections.unmodifiableSet(new TreeSet<>(shadowed));
+		}
+
+		/** One of which no config is known to be shadowed. */
+		public Library(Path path, Candidate parent) {
+			this(path, parent, Set.of());
+		}
 	}
 
 	/**
