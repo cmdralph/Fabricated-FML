@@ -1,5 +1,11 @@
 {
   "seams": [
-    {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]}
+    {"id": "lifecycle", "configs": ["fabricated-fml.lifecycle.mixins.json"]},
+    {"id": "breathing", "configs": ["fabricated-fml.breathing.mixins.json"], "triggers": [
+      "net/neoforged/neoforge/event/entity/living/LivingBreatheEvent",
+      "net/neoforged/neoforge/event/entity/living/LivingDrownEvent",
+      "net/neoforged/neoforge/fluids/FluidType",
+      "canDrownInFluidType(Lnet/neoforged/neoforge/fluids/FluidType;)Z"
+    ]}
   ]
 }
