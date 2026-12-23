@@ -57,6 +57,21 @@ class LanguageInstancesTest {
 		}
 	}
 
+	/** What a Kotlin {@code object} is: one whose class makes it as it is first used. */
+	private static final class Helper {
+		private static final Object ONLY = make();
+
+		private static Object make() {
+			throw new IllegalStateException("no");
+		}
+	}
+
+	public static class BrokenHelper extends Kotlin {
+		public BrokenHelper() {
+			Helper.ONLY.hashCode();
+		}
+	}
+
 	public static class Older extends Kotlin {
 		@Override
 		public String version() {
@@ -106,7 +121,8 @@ class LanguageInstancesTest {
 	void whatAConstructorOrItsClassThrowsIsPassedOnItself() {
 		make("kotlin", BrokenConstructor.class.getName());
 		make("kotlin", LanguageInstancesTest.class.getName() + "$BrokenOnce");
-		assertEquals(List.of("java.lang.IllegalStateException: no", "java.lang.IllegalStateException: no"),
+		make("kotlin", BrokenHelper.class.getName());
+		assertEquals(List.of("java.lang.IllegalStateException: no", "java.lang.IllegalStateException: no", "java.lang.IllegalStateException: no"),
 				problems.stream().map(Throwable::toString).toList());
 		assertThrows(OutOfMemoryError.class, () -> make("kotlin", FullConstructor.class.getName()));
 	}
@@ -137,11 +153,18 @@ class LanguageInstancesTest {
 		}
 	}
 
+	@Test
+	void whatFailedInACallIsToldWithoutWhatWrapsIt() {
+		assertEquals("failed", call(new ExceptionInInitializerError(new IllegalArgumentException("no"))));
+		assertEquals("java.lang.IllegalArgumentException: no", problems.get(0).toString());
+	}
+
 	/** The platform's own report of a mod that fails to load, and what no loader is to blame for. */
 	@Test
 	void thePlatformsOwnErrorsAndFullMemoryPass() {
 		assertThrows(IllegalStateException.class, () -> call(new IllegalStateException()));
 		assertThrows(OutOfMemoryError.class, () -> call(new OutOfMemoryError()));
+		assertThrows(OutOfMemoryError.class, () -> call(new ExceptionInInitializerError(new OutOfMemoryError())));
 		assertEquals(List.of(), problems);
 	}
 }

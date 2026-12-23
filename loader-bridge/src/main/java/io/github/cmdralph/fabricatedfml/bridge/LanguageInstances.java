@@ -28,11 +28,7 @@ public final class LanguageInstances {
 			if (!said.equals(read)) throw new IllegalStateException("it says it is " + said + ", but was read as " + read);
 			return made;
 		} catch (Throwable e) {
-			// By reflection, what a constructor or the class's initializer throws comes wrapped.
-			Throwable thrown = (e instanceof InvocationTargetException || e instanceof ExceptionInInitializerError) && e.getCause() != null
-					? e.getCause() : e;
-			if (thrown instanceof OutOfMemoryError full) throw full;
-			return standIn.apply(thrown);
+			return standIn.apply(thrown(e));
 		}
 	}
 
@@ -45,11 +41,19 @@ public final class LanguageInstances {
 	public static <R> R call(Supplier<R> call, Class<? extends RuntimeException> passed, Function<Throwable, R> failed) {
 		try {
 			return call.get();
-		} catch (OutOfMemoryError e) {
-			throw e;
 		} catch (Throwable e) {
 			if (passed.isInstance(e)) throw passed.cast(e);
-			return failed.apply(e);
+			return failed.apply(thrown(e));
 		}
+	}
+
+	/** What was thrown first: reflection and the initializers of classes, one in another, wrap it. That memory ran out is nobody's fault. */
+	private static Throwable thrown(Throwable caught) {
+		Throwable thrown = caught;
+		while ((thrown instanceof InvocationTargetException || thrown instanceof ExceptionInInitializerError) && thrown.getCause() != null) {
+			thrown = thrown.getCause();
+		}
+		if (thrown instanceof OutOfMemoryError full) throw full;
+		return thrown;
 	}
 }

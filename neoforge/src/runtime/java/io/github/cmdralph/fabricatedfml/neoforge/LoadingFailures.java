@@ -25,6 +25,6 @@ public final class LoadingFailures {
 	}
 
 	static void add(IModInfo mod, Object problem) {
-		LateFailures.add(mod.getModId(), "NeoForge ends the launch because it failed: " + problem);
+		LateFailures.add(mod.getModId(), "it failed while NeoForge loaded it: " + problem);
 	}
 }
