@@ -197,8 +197,8 @@ class HookClashesTest {
 	@Test
 	void whatIsKeptIsNotUsedForAModThatRunsByOtherRules() throws IOException {
 		TranslationCache cache = new TranslationCache(folder, true, true);
-		Installed mod = mod("m", "@Inject(method = \"move\", at = @At(\"RETURN\")) private void at(CallbackInfo info, "
-				+ "@com.llamalad7.mixinextras.sugar.Local(name = \"speed\") int value) { }");
+		Installed mod = mod("m", "@Inject(method = \"move\", at = @At(value = \"INVOKE:LAST\", shift = At.Shift.AFTER, "
+				+ STEP + ")) private void at(CallbackInfo info) { }");
 		Installed old = new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), true);
 		assertEquals(Map.of(), FabricEffects.of(cache, "fabric-mods", List.of(mod), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
 		assertEquals(Map.of(WORLD, Set.of("move()V")),

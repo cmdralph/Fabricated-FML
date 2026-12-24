@@ -71,8 +71,7 @@ final class PointNotes {
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
 		List<LocalWant> wants = LocalWant.of(mixin, target, handler, injector, method);
 		LocalWant changed = LocalWant.changed(mixin, target, handler, injector);
-		// Those rules find the variables otherwise than MixinLocals does, and lose one for good where a frame drops it.
-		if (oldMixin && (!wants.isEmpty() || changed != null && !changed.isArgsOnly())) {
+		if (oldMixin && forgetsSpecifier(at, injector)) {
 			put(key, Kind.WHOLE, List.of());
 			return;
 		}
@@ -150,8 +149,8 @@ final class PointNotes {
 			nodes.add(node);
 		}
 		int ordinal = Annotations.number(at, "ordinal", -1);
-		// A slice, which isn't looked for here, bounds what an ordinal counts.
-		boolean counted = changed != null && ordinal >= 0 && Annotations.annotations(injector, "slice").isEmpty();
+		// A slice, which isn't looked for here, bounds what an ordinal counts; the old rules look through the whole method.
+		boolean counted = changed != null && ordinal >= 0 && (oldMixin || Annotations.annotations(injector, "slice").isEmpty());
 		// The variable it changes is used somewhere in a method it works on: not finding that says it can't be told.
 		if (changed != null && (found.isEmpty() || counted && ordinal >= found.size())) {
 			put(key, Kind.WHOLE, List.of());
@@ -185,6 +184,25 @@ final class PointNotes {
 			budget.spend(1L + places.size());
 			points.put(own, new Point(want.isNamed() ? Kind.NAMED : Kind.LOCAL, places, taken, guessed, missing));
 		}
+	}
+
+	/**
+	 * Whether an {@code @At} that picks one of several by a specifier picks another by the old rules: from 0.16.5 on a shifted
+	 * one keeps its specifier, before that it takes all, and as the end of a slice the first.
+	 */
+	private static boolean forgetsSpecifier(AnnotationNode at, AnnotationNode injector) {
+		if (isShifted(at) && Annotations.string(at, "value", "").matches(".*:(FIRST|LAST|ONE)")) return true;
+		for (AnnotationNode slice : Annotations.annotations(injector, "slice")) {
+			for (String end : new String[] {"from", "to"}) {
+				if (Annotations.value(slice, end) instanceof AnnotationNode bound && isShifted(bound)
+						&& Annotations.string(bound, "value", "").endsWith(":LAST")) return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isShifted(AnnotationNode at) {
+		return !Annotations.constant(at, "shift", "NONE").equals("NONE");
 	}
 
 	/** The instruction, label or frame that Mixin injects at, which an {@code @At} may move away from the one picked. */
@@ -223,7 +241,7 @@ final class PointNotes {
 		for (AbstractInsnNode insn : compact.instructions) {
 			if (insn instanceof FrameNode frame) frames.add(frame);
 		}
-		found = new MixinLocals(target, full, frames, budget);
+		found = new MixinLocals(target, full, frames, budget, oldMixin);
 		locals.put(name, found);
 		return found;
 	}
