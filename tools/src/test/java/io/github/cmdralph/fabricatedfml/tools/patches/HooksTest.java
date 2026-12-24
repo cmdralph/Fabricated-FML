@@ -762,8 +762,8 @@ class HooksTest {
 				}
 				""").clientOnly("net/minecraft/Reader").generate(folder);
 
-		List<?> tweaks = (List<?>) built.result.listing().get("tweaks");
-		assertTrue(tweaks.stream().anyMatch(line -> line.toString().contains("hidden")), tweaks.toString());
+		String tweaks = built.opened();
+		assertTrue(tweaks.contains("accessible\tmethod\tnet/minecraft/Secret\thidden\t()I"), tweaks);
 		Map<?, ?> entry = (Map<?, ?>) ((List<?>) built.result.listing().get("classes")).get(0);
 		assertEquals("net/minecraft/Reader", entry.get("class"));
 		assertEquals("client", entry.get("side"));

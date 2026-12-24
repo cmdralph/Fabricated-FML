@@ -49,9 +49,14 @@ def pinned_mod(name):
     return path
 
 
+def filled(pattern, minecraft):
+    """A file pattern of ci/runs.tsv for one version."""
+    return pattern.format(mc=minecraft, platform=game.VERSIONS["versions"][minecraft]["platform"])
+
+
 def build_command(pattern, minecraft):
     """What builds the jars a run's file pattern names."""
-    if pattern.startswith("neoforge/"):
+    if pattern.startswith("{platform}/"):
         return "scripts/build.sh %s" % minecraft
     return "scripts/heavy.sh scripts/testmods.sh :%s:build" % minecraft
 
@@ -81,10 +86,10 @@ def resolve_mods(minecraft, spec, options):
         if word in HARNESS_JARS:
             build_harness(minecraft)
         pattern = HARNESS_JARS.get(word) or word.partition(":")[2]
-        found = [p for p in glob.glob(os.path.join(game.ROOT, pattern.format(mc=minecraft)))
+        found = [p for p in glob.glob(os.path.join(game.ROOT, filled(pattern, minecraft)))
                  if not p.endswith("-sources.jar")]
         if not found:
-            raise game.GameError("Nothing matches %s: build it first (%s)" % (pattern, build_command(pattern, minecraft)))
+            raise game.GameError("Nothing matches %s: build it first (%s)" % (filled(pattern, minecraft), build_command(pattern, minecraft)))
         paths.extend(found)
     return paths
 

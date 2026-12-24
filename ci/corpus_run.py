@@ -31,8 +31,7 @@ import smoke  # noqa: E402
 RESULTS = os.path.join(corpus.PINS, "results")
 PROBES = os.path.join(corpus.PINS, "probe")
 PROBE_MOD = "file:testmods/{mc}/build/libs/ffmlprobe-*.jar"
-# Our mod's jar in NeoForge's module; Forge's module is laid out the same under its own name.
-OURS = "file:neoforge/{mc}/build/libs/*.jar fabric-api"
+OURS = "file:{platform}/{mc}/build/libs/*.jar fabric-api"
 # Where a jar describes its mods, for NeoForge and for Forge: the "metadata" of each platform.json.
 DESCRIPTIONS = ("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
 LINE = re.compile(r"\[([A-Z]+)\] (.*?) \((.*?)\)(?:: (.*))?$")
@@ -49,7 +48,7 @@ TOML_MOD_ID = re.compile(r"""\s*modId\s*=\s*["']([^"']+)["']""")
 NOT_CONTENT = ("side", "errors", "tried", "commands")
 # What a row of ci/corpus-checks.tsv can need of its run, as words name=value in its column "needs".
 NEEDS = ("look", "option", "setting", "language")
-SETTING = re.compile(r"([\w.-]+\.toml):(\w+=.+)")
+SETTING = re.compile(r"([\w.-]+\.toml):([\w.]+=.+)")
 MOD_LOADER = re.compile(rb"""(?m)^modLoader[ \t]*=[ \t]*(?:"[^"\n]*"|'[^'\n]*')""")
 
 
@@ -352,12 +351,11 @@ def run_side(minecraft, item, pinned, side, rows, options):
     probe = options.probe or asked["look"] or asked["language"]
     # The platform's recordings are of the probe as a javafml mod; in another language only the checks read its run.
     compared = options.probe and not asked["language"]
-    mod_jar = OURS.replace("neoforge", game.VERSIONS["versions"][minecraft]["platform"])
     # A server is told to stop only once the probe is through; the platform's client has nothing else that stops it.
     first = ["wait PROBE done"] if compared and side == "server" else []
     run = {"run": os.path.join("corpus", name + "-" + side), "side": side, "on": options.on, "config": "",
            "until": "PROBE done" if options.probe and side == "client" and not ours else "",
-           "mods": " ".join(filter(None, [mod_jar if ours else "", "harness" if side == "client" and ours else "",
+           "mods": " ".join(filter(None, [OURS if ours else "", "harness" if side == "client" and ours else "",
                                           PROBE_MOD if probe else ""])),
            "world": os.path.join("corpus", name + "-server") if side == "client" else "",
            "commands": " ; ".join(filter(None, first + [row["commands"] for row in rows]))}

@@ -47,52 +47,186 @@ game net/minecraft/class_761#method_22710(Lnet/minecraft/class_4587;FJZLnet/mine
 game net/minecraft/class_757#method_3192(FJZ)V
 game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
 
-# Where Forge's version of a method calls a private, static or final one of the game's no more, a mixin of Fabric API's in
-# that one never runs. Each rule below keeps such a caller the game's, or says why the method may go without its call.
-
-# registry.sync's BootstrapMixin registers Fabric API's trackers where the standard streams are wrapped. Forge's version
-# calls GameData.vanillaSnapshot and NetworkHooks.init instead, which our own start has to call.
+# Start-up. Forge changes these to start itself and its mods: they stay the game's, as Fabric API's and Fabric mods' mixins
+# go there, and our lifecycle mixins do what Forge does in them (see forge/src/runtime, mixin/lifecycle).
+game net/minecraft/class_310#<init>(Lnet/minecraft/class_542;)V
+game net/minecraft/server/Main#main([Ljava/lang/String;)V
 game net/minecraft/class_2966#method_12851()V
+game net/minecraft/class_3176#method_3823()Z
+# The thread that stops the server is made in the main method, which fills the game's field for it and not Forge's.
+game net/minecraft/server/Main$1#run()V
+# Forge reads the console through libraries of its own, which a Fabric server doesn't have.
+game net/minecraft/class_3176$1#run()V
+# Forge hands the window over from the one it draws while loading, which there is none of here.
+game net/minecraft/class_1041#<init>(Lnet/minecraft/class_3678;Lnet/minecraft/class_323;Lnet/minecraft/class_543;Ljava/lang/String;Ljava/lang/String;)V
+game net/minecraft/class_1041#method_4483()V
+# What every launch with a mod needs, whatever the mods call: the server's start and stop events, which open it to logins
+# among other things, and the translations of mods' own language files.
+always net/minecraft/class_1132#method_3823()Z
+always net/minecraft/class_2477#method_29429()Lnet/minecraft/class_2477;
+always net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V
+always net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V
+always net/minecraft/class_6306#method_3823()Z
+always net/minecraft/server/MinecraftServer#method_29741()V
 
-# The transfer API's HopperBlockEntityMixin hands items to Fabric storages in ejectItems, which Forge's hopper replaces.
-# Item handlers that are no container get nothing from hoppers then.
-game net/minecraft/class_2614#method_11243(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_2614;Ljava/util/function/BooleanSupplier;)Z
-
-# LootManagerMixin applies Fabric API's resource conditions in the loop over the loot tables, which Forge moved into a
-# method of its own. Forge's own conditions are not applied to them then.
+# Registries and data.
+# Forge's versions make the game's registries its own wrappers, which would hand every entry back to the game's registry
+# through VanillaForgeRegistry, and freeze them by its own rules. Fabric API binds values as they are registered, and
+# MappedRegistryMixin marks the registries with entries.
+game net/minecraft/class_7923#<clinit>()V
+game net/minecraft/class_7923#method_47483(Lnet/minecraft/class_2378;)V
+game net/minecraft/class_2370#method_40276()Lnet/minecraft/class_2378;
+game net/minecraft/class_2370#method_46744(ILnet/minecraft/class_5321;Ljava/lang/Object;Lcom/mojang/serialization/Lifecycle;)Lnet/minecraft/class_6880$class_6883;
+# The maps of block states, items by block and points of interest are the game's, which VanillaForgeRegistry gives to Forge:
+# Forge's versions would ask it for each while the game is still making it. Forge's delegates differ from the items only
+# where an entry is replaced, which isn't supported, and both getters are called all the time.
+game net/minecraft/class_2248#<clinit>()V
+game net/minecraft/class_2248#method_8389()Lnet/minecraft/class_1792;
+game net/minecraft/class_1792#<clinit>()V
+game net/minecraft/class_7477#<clinit>()V
+game net/minecraft/class_7477#method_43989(Lnet/minecraft/class_2680;)Ljava/util/Optional;
+game net/minecraft/class_7477#method_43990(Lnet/minecraft/class_6880;Ljava/util/Set;)V
+game net/minecraft/class_1799#method_7909()Lnet/minecraft/class_1792;
+game net/minecraft/class_1799#method_7960()Z
+# Fabric API's DynamicRegistries, which gets those of Forge's mods too (DataPackRegistriesHooksMixin), has the list of the
+# registries read from data packs and sent to clients, and puts the mod's namespace in their folders.
+game net/minecraft/class_7655#method_45119(Lnet/minecraft/class_2960;)Ljava/lang/String;
+game net/minecraft/class_7237#method_42098(Lnet/minecraft/class_7237$class_6906;Lnet/minecraft/class_7237$class_6907;Lnet/minecraft/class_7237$class_7239;Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/class_7782#<clinit>()V
+# Fabric API removes entries from tags itself, with fields and methods of the same names (TagFileMixin of both).
+game net/minecraft/class_7475#<clinit>()V
+game net/minecraft/class_7475#<init>(Ljava/util/List;Z)V
+game net/minecraft/class_7475#equals(Ljava/lang/Object;)Z
+game net/minecraft/class_7475#hashCode()I
+game net/minecraft/class_7475#toString()Ljava/lang/String;
+game net/minecraft/class_3503#method_18242(Ljava/util/Map;)Ljava/util/Map;
+game net/minecraft/class_3503#method_33174(Lnet/minecraft/class_3300;)Ljava/util/Map;
+game net/minecraft/class_3503#method_43952(Lnet/minecraft/class_3497$class_7474;Ljava/util/List;)Lcom/mojang/datafixers/util/Either;
+# Fabric API's load conditions: LootManagerMixin of fabric-resource-conditions-api-v1.
 game net/minecraft/class_60#method_51194(Lnet/minecraft/class_8490;Lnet/minecraft/class_3300;Ljava/util/concurrent/Executor;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
+# Forge holds the entries of a brewing recipe by delegate, which tells only where an entry is replaced. Fabric API adds its
+# recipes with the game's constructor, after which Forge's fields would be empty for Forge's versions.
+game net/minecraft/class_1845#method_20361(Lnet/minecraft/class_1842;)Z
+game net/minecraft/class_1845#method_8070(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_1845#method_8071(Lnet/minecraft/class_1792;Lnet/minecraft/class_1792;Lnet/minecraft/class_1792;)V
+game net/minecraft/class_1845#method_8074(Lnet/minecraft/class_1842;Lnet/minecraft/class_1792;Lnet/minecraft/class_1842;)V
+game net/minecraft/class_1845#method_8075(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_1845#method_8078(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Lnet/minecraft/class_1799;
 
-# Indigo draws Fabric's models in tesselateBlock's old form (BlockModelRendererMixin), which Forge keeps but calls no
-# more. Forge's model data and render types are not asked for the breaking overlay, pistons and falling blocks.
-game net/minecraft/class_776#method_23071(Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_1920;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;)V
-game net/minecraft/class_776#method_3355(Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_1920;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;ZLnet/minecraft/class_5819;)V
-game net/minecraft/class_835#method_3575(Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_4587;Lnet/minecraft/class_4597;Lnet/minecraft/class_1937;ZI)V
-game net/minecraft/class_901#method_3965(Lnet/minecraft/class_1540;FFLnet/minecraft/class_4587;Lnet/minecraft/class_4597;I)V
+# Gameplay: methods that stay the game's for Fabric API, with mixins of ours for what Forge changes in them.
+# Fabric API's redirect of the END in a change of dimension, and its event there: EntityMixin of dimensions and events.
+game net/minecraft/class_1297#method_5731(Lnet/minecraft/class_3218;)Lnet/minecraft/class_1297;
+# Going to sleep and waking up, as Fabric API's sleep events take their places in the game's code: LivingEntityMixin.
+game net/minecraft/class_1309#method_18400()V
+game net/minecraft/class_1309#method_18403(Lnet/minecraft/class_2338;)V
+# The furnace's tick, where Fabric API's item remainders are: AbstractFurnaceBlockEntityMixin of items.
+game net/minecraft/class_2609#method_31651(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_2609;)V
+# Fabric API's block entity unload events: WorldChunkMixin.
+game net/minecraft/class_2818#method_12201(Lnet/minecraft/class_2338;Lnet/minecraft/class_2818$class_2819;)Lnet/minecraft/class_2586;
+# Hoppers: Fabric API's transfer injects into what Forge's version no longer calls, and Forge's version asks its item
+# handler before the block's own container, which loses the sides of a Fabric mod's container.
+game net/minecraft/class_2614#method_11241(Lnet/minecraft/class_1937;Lnet/minecraft/class_2615;)Z
+game net/minecraft/class_2614#method_11243(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_2614;Ljava/util/function/BooleanSupplier;)Z
+# Droppers, for the same sides of a container as with hoppers: DropperBlockMixin.
+game net/minecraft/class_2325#method_10012(Lnet/minecraft/class_3218;Lnet/minecraft/class_2338;)V
+# An armor's knockback resistance, which Fabric API's mixin already gives every material: with Forge's version it is there twice.
+game net/minecraft/class_1738#<init>(Lnet/minecraft/class_1741;Lnet/minecraft/class_1738$class_8051;Lnet/minecraft/class_1792$class_1793;)V
 
+# Client, key mappings, settings and input: our mixins do beside the game's methods what Forge's would do in place of them,
+# so that the game's tables stay the ones in use and Fabric API's screen events still run.
+game net/minecraft/class_304#<init>(Ljava/lang/String;Lnet/minecraft/class_3675$class_307;ILjava/lang/String;)V
+game net/minecraft/class_304#method_1416(Lnet/minecraft/class_3675$class_306;Z)V
+game net/minecraft/class_304#method_1420(Lnet/minecraft/class_3675$class_306;)V
+game net/minecraft/class_304#method_1426()V
+game net/minecraft/class_309#method_1466(JIIII)V
+game net/minecraft/class_312#method_1601(JIII)V
+game net/minecraft/class_315#method_1636()V
+# Forge's modifiers have to work, be shown and be saved whatever the mods do, since the player can give any key one.
+always net/minecraft/class_304#method_1427()Z
+always net/minecraft/class_304#method_1430(Lnet/minecraft/class_304;)I
+always net/minecraft/class_304#method_1434()Z
+always net/minecraft/class_304#method_1435(Lnet/minecraft/class_304;)Z
+always net/minecraft/class_304#method_16007()Lnet/minecraft/class_2561;
+always net/minecraft/class_4666#method_23481(Z)V
+always net/minecraft/class_6599#method_16803(III)Z
+always net/minecraft/class_6599#method_25404(III)Z
+always net/minecraft/class_315#<init>(Lnet/minecraft/class_310;Ljava/io/File;)V
+always net/minecraft/class_315#method_33666(Lnet/minecraft/class_315$class_5823;)V
+# Forge's draws particles of every render type, so that a mod's own type is drawn at all.
+always net/minecraft/class_702#method_3049(Lnet/minecraft/class_4587;Lnet/minecraft/class_4597$class_4598;Lnet/minecraft/class_765;Lnet/minecraft/class_4184;F)V
+
+# Client, tables that both loaders add to: colors, fluids' render types and dimension effects stay in the game's, which
+# Fabric API writes, and our mixins put Forge's entries there.
+game net/minecraft/class_324#method_1690(Lnet/minecraft/class_322;[Lnet/minecraft/class_2248;)V
+game net/minecraft/class_324#method_1691(Lnet/minecraft/class_2680;Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;)I
+game net/minecraft/class_324#method_1697(Lnet/minecraft/class_2680;Lnet/minecraft/class_1920;Lnet/minecraft/class_2338;I)I
+game net/minecraft/class_325#method_1704(Lnet/minecraft/class_1799;I)I
+game net/minecraft/class_325#method_1708(Lnet/minecraft/class_326;[Lnet/minecraft/class_1935;)V
+game net/minecraft/class_4696#method_23680(Lnet/minecraft/class_3610;)Lnet/minecraft/class_1921;
+game net/minecraft/class_5294#method_28111(Lnet/minecraft/class_2874;)Lnet/minecraft/class_5294;
+
+# Client, screens: Fabric API pages the creative tabs, and Forge's screen would page them a second time. The title screen
+# stays the game's, without Forge's version lines.
+game net/minecraft/class_481#method_2389(Lnet/minecraft/class_332;FII)V
+game net/minecraft/class_481#method_2468(Lnet/minecraft/class_332;Lnet/minecraft/class_1761;)V
+game net/minecraft/class_481#method_25394(Lnet/minecraft/class_332;IIF)V
+game net/minecraft/class_481#method_25402(DDI)Z
+game net/minecraft/class_481#method_25406(DDI)Z
+game net/minecraft/class_481#method_25426()V
+game net/minecraft/class_481#method_47422(Lnet/minecraft/class_1761;)I
+game net/minecraft/class_481#method_47423(Lnet/minecraft/class_1761;)I
+game net/minecraft/class_442#method_25394(Lnet/minecraft/class_332;IIF)V
+
+# Client, shaders: Fabric API gives shaders and their imports namespaces in the game's methods, which does for the names
+# mods give them what Forge's versions do.
+game net/minecraft/class_5944#<init>(Lnet/minecraft/class_5912;Ljava/lang/String;Lnet/minecraft/class_293;)V
+game net/minecraft/class_5944$1#method_34233(ZLjava/lang/String;)Ljava/lang/String;
+
+# Fabric API already offers every mod's files as packs, so there are none of Forge's to enable.
+redirect net/minecraftforge/common/ForgeHooks.getModPacks()Ljava/util/List; io/github/cmdralph/fabricatedfml/forge/PacksFromFabric.getPackNames
+
+# Networking. Forge negotiates at login in a state of its own, which its changes to these four methods enter and leave.
+# Ours is one required mixin instead (LoginNegotiationMixin), so that no half of the negotiation can be there without
+# the other: a state that only half knows makes every player wait until the login times out.
+game net/minecraft/class_3248#method_18784()V
+game net/minecraft/class_3248#method_12641(Lnet/minecraft/class_2915;)V
+game net/minecraft/class_3248#method_12640(Lnet/minecraft/class_2913;)V
+game net/minecraft/class_3248$1#run()V
+
+# Forge's only change here is the thread group of the thread that asks Mojang who the player is, which the mixin gives
+# as well. Its form passes what the thread needs to a constructor of Forge's, into a field that the game's run() does
+# not read: every player of a server in online mode would be turned away.
+game net/minecraft/class_3248#method_12642(Lnet/minecraft/class_2917;)V
+
+# A mod's entity data serializer is numbered past the game's. The mod's needs don't show that it has one: it may only
+# register it, and nothing of its own calls what the hooks' seams look for.
+always net/minecraft/class_2943#method_12719(Lnet/minecraft/class_2941;)I
+always net/minecraft/class_2943#method_12721(I)Lnet/minecraft/class_2941;
+
+# Where Forge's version of a method no longer calls a private, static or final one of the game's, or one that nothing
+# overrides, a mixin of Fabric API's in that one never runs. Each rule here keeps such a caller the game's, or says why the
+# method may go without its call. Bootstrap's, the hopper's and the loot tables' callers are kept above.
 # content-registries answers isFuel with Fabric API's fuels; these two ask the stack instead. The fuel time is the game's
 # already (method_11200 above), so Forge's answer would only let in what does not burn.
 game net/minecraft/class_1720#method_16945(Lnet/minecraft/class_1799;)Z
 game net/minecraft/class_2609#method_5437(ILnet/minecraft/class_1799;)Z
-
 # rendering's ArmorFeatureRendererMixin reads armor textures with a namespace in the material's name. Forge's
 # getArmorResource does that itself.
 uncalled net/minecraft/class_970#method_4174(Lnet/minecraft/class_1738;ZLjava/lang/String;)Lnet/minecraft/class_2960;
+# Indigo draws Fabric's models in the game's way to draw a block, which Forge keeps and calls no more. Our mixins call it
+# for such a model where Forge draws a single block, a falling one or one that a piston moves (FabricModels).
+uncalled net/minecraft/class_778#method_3374(Lnet/minecraft/class_1920;Lnet/minecraft/class_1087;Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;ZLnet/minecraft/class_5819;JI)V
 
 # A constructor of the game's stays beside Forge's, for Fabric mods and the game's own code that makes objects with it.
 # Each line says why it may leave a field of Forge's unset.
-
 # A pose without a transform, as every pose of the game's is.
 unfilled net/minecraft/class_572$class_573#<init>(Ljava/lang/String;IZ)V forgeArmPose:Lnet/minecraftforge/client/IArmPoseTransformer;
-
 # The display contexts of the game's are not a mod's and fall back to none.
 unfilled net/minecraft/class_811#<init>(Ljava/lang/String;IILjava/lang/String;)V isModded:Z
 unfilled net/minecraft/class_811#<init>(Ljava/lang/String;IILjava/lang/String;)V fallback:Lnet/minecraft/class_811;
-
 # A pool without a name, as one that data names none for.
 unfilled net/minecraft/class_55#<init>([Lnet/minecraft/class_79;[Lnet/minecraft/class_5341;[Lnet/minecraft/class_117;Lnet/minecraft/class_5658;Lnet/minecraft/class_5658;)V name:Ljava/lang/String;
-
-# Open: the runtime for 1.20.1 has to fill these, with mixins that are not written yet. Until then they stay unset, and
-# Forge's code that reads them fails on such an object.
+# CreativeModeTabMixin fills these.
 unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V backgroundLocation:Lnet/minecraft/class_2960;
 unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V hasSearchBar:Z
 unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V labelColor:I
@@ -101,6 +235,5 @@ unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;IL
 unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsAfter:Ljava/util/List;
 unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsBefore:Ljava/util/List;
 unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsImage:Lnet/minecraft/class_2960;
-unfilled net/minecraft/class_1845$class_1846#<init>(Ljava/lang/Object;Lnet/minecraft/class_1856;Ljava/lang/Object;)V field_8961:Lnet/minecraft/class_6880$class_6883;
-unfilled net/minecraft/class_1845$class_1846#<init>(Ljava/lang/Object;Lnet/minecraft/class_1856;Ljava/lang/Object;)V field_8962:Lnet/minecraft/class_6880$class_6883;
+# ServerStatusMixin answers for this one where it is unset.
 unfilled net/minecraft/class_2926#<init>(Lnet/minecraft/class_2561;Ljava/util/Optional;Ljava/util/Optional;Ljava/util/Optional;Z)V forgeData:Ljava/util/Optional;

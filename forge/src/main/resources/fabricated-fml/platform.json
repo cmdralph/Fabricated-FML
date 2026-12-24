@@ -12,7 +12,7 @@
   "mixinLevels": {"0.9.2": "0.11.0"},
   "defaultMixin": "0.9.2",
   "modMarkers": ["Lnet/minecraftforge/fml/common/Mod;"],
-  "hookMarkers": ["Lnet/minecraftforge/fml/common/Mod$EventBusSubscriber;"],
+  "hookMarkers": ["Lnet/minecraftforge/fml/common/Mod\u0024EventBusSubscriber;"],
   "tweakable": ["net/minecraft/", "com/mojang/minecraft/", "com/mojang/rubydung/", "com/mojang/blaze3d/", "com/mojang/math/",
     "com/mojang/realmsclient/"],
   "clientPackages": ["net/minecraft/client/", "net/minecraft/realms/", "com/mojang/blaze3d/", "com/mojang/realmsclient/",
@@ -28,6 +28,18 @@
   "languageService": "net.minecraftforge.forgespi.language.IModLanguageProvider",
   "languageBase": "",
   "versionLookup": "net/minecraftforge/fml/loading/JarVersionLookupHandler.getImplementationVersion(Ljava/lang/Class;)Ljava/util/Optional;",
-  "redirects": {},
-  "typeChecks": {}
+  "requiredHooks": [
+    "net/minecraft/class_1132#method_3823()Z",
+    "net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V",
+    "net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V",
+    "net/minecraft/server/MinecraftServer#method_29741()V"
+  ],
+  "redirects": {
+    "java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "io/github/cmdralph/fabricatedfml/forge/Layers.findModule",
+    "java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class;": "io/github/cmdralph/fabricatedfml/forge/Layers.forName"
+  },
+  "typeChecks": {
+    "cpw/mods/cl/ModuleClassLoader": "io/github/cmdralph/fabricatedfml/forge/GameLoader.is",
+    "cpw/mods/modlauncher/TransformingClassLoader": "io/github/cmdralph/fabricatedfml/forge/GameLoader.is"
+  }
 }

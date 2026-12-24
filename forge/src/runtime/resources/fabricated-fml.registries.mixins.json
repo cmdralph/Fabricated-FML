@@ -1,0 +1,36 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.forge.mixin.registries",
+  "compatibilityLevel": "JAVA_17",
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "mixins": [
+    "BiomeAccess",
+    "BrewingMixMixin",
+    "CraftingHelperAccess",
+    "CraftingHelperMixin",
+    "CreativeModeTabMixin",
+    "DataPackRegistriesHooksMixin",
+    "DataPackRegistryDataAccess",
+    "FluidMixin",
+    "IngredientMixin",
+    "IntrinsicHolderTagsProviderMixin",
+    "LootDataManagerMixin",
+    "LootDataTypeMixin",
+    "LootTableAccess",
+    "LootTableMixin",
+    "MappedRegistryAccess",
+    "MappedRegistryMixin",
+    "ModResourcePackUtilMixin",
+    "ModifiableBiomeInfoMixin",
+    "PoiTypesAccess",
+    "RegistryManagerMixin",
+    "StructuresBecomeConfiguredFixMixin",
+    "TagAppenderMixin",
+    "TagFileMixin",
+    "TagsProviderAccess",
+    "TagsProviderMixin"
+  ]
+}

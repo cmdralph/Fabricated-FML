@@ -1,0 +1,31 @@
+modLoader="ffmllang"
+loaderVersion="[1,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlin_lang"
+version="1"
+displayName="FFML In Its Own Language"
+description="Written in the test mod language, which its own loader makes."
+
+[[dependencies.ffmlin_lang]]
+modId="forge"
+mandatory=true
+versionRange="[${forge},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.ffmlin_lang]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraft}]"
+ordering="NONE"
+side="BOTH"
+
+# Its resources replace that mod's, though its id comes first.
+[[dependencies.ffmlin_lang]]
+modId="ffmlplain"
+mandatory=true
+versionRange="[1,)"
+ordering="AFTER"
+side="BOTH"

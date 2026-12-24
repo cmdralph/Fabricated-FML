@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 
 class PlatformTweaksTest {
@@ -24,7 +29,7 @@ class PlatformTweaksTest {
 			""").vanilla();
 
 	private static PlatformTweaks.Result read(String transformer, String interfaces) throws IOException, MetadataException {
-		return PlatformTweaks.read(VANILLA, Fixtures.platformJar(Map.of(), transformer, interfaces));
+		return PlatformTweaks.read(PlatformKind.NEOFORGE, VANILLA, Map.of(), Fixtures.platformJar(Map.of(), transformer, interfaces));
 	}
 
 	@Test
@@ -54,9 +59,32 @@ class PlatformTweaksTest {
 		assertEquals(2, result.notes().size(), result.notes().toString());
 	}
 
+	/** The generators open nothing of their own that they find in here. */
+	@Test
+	void theFileHasWhatTheGeneratorsTakeToBeOpen(@TempDir Path folder) throws Exception {
+		Map<String, byte[]> patched = Fixtures.compile(Map.of("net/minecraft/t/Tag",
+				"package net.minecraft.t;\npublic class Tag<T> {\n\tpublic int count;\n}"), Map.of());
+		Map<String, byte[]> neoforge = Fixtures.platformJar(Map.of(), "", "{}");
+		Path out = folder.resolve("out.classtweaker");
+
+		PlatformTweaks.run(Options.parse(List.of("--vanilla", jar(folder, "vanilla", VANILLA), "--patched", jar(folder, "patched", patched),
+				"--neoforge", jar(folder, "neoforge", neoforge), "--out", out.toString()), Set.of("vanilla", "patched", "neoforge", "out")));
+
+		String text = Files.readString(out);
+		assertTrue(text.contains("accessible\tfield\tnet/minecraft/t/Tag\tcount\tI"), text);
+		Platform platform = new Platform(VANILLA, VANILLA.keySet(), patched, neoforge, folder, method -> false);
+		assertEquals(platform.tweaks().write("official"), text);
+	}
+
+	private static String jar(Path folder, String name, Map<String, byte[]> files) throws IOException {
+		Path jar = folder.resolve(name + ".jar");
+		DeterministicJarWriter.write(jar, files);
+		return jar.toString();
+	}
+
 	@Test
 	void rejectsAPlatformJarItCannotRead() {
-		assertThrows(MetadataException.class, () -> PlatformTweaks.read(VANILLA, Map.of()));
+		assertThrows(MetadataException.class, () -> PlatformTweaks.read(PlatformKind.NEOFORGE, VANILLA, Map.of(), Map.of()));
 		assertThrows(MetadataException.class, () -> read("", "not json"));
 	}
 

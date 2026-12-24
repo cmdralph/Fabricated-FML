@@ -176,7 +176,7 @@ class GameTest(unittest.TestCase):
                  for kind in ("singleplayer", "multiplayer")]
         version = {"libraries": [], "assetIndex": {"id": "1"}, "arguments": {"game": rules}}
         patches = {"vanilla": lambda m: version, "fetch_all": lambda items: None, "install_assets": lambda g: None,
-                   "game_jar": lambda m, side: "client.jar", "java": lambda v: "java"}
+                   "named_game": lambda m, profile: "client.jar", "java": lambda v: "java"}
         with mock.patch.multiple(game, **patches):
             command = game.client_command("26.3", {"id": "p", "libraries": [], "mainClass": "Main"}, "root", "dir", [],
                                           **where)

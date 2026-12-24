@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -37,6 +38,7 @@ import io.github.cmdralph.fabricatedfml.core.patch.FabricEffects;
 import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 import io.github.cmdralph.fabricatedfml.core.patch.HookClashes;
 import io.github.cmdralph.fabricatedfml.core.patch.PatchedGame;
+import io.github.cmdralph.fabricatedfml.core.patch.RequiredHooks;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
@@ -217,6 +219,8 @@ final class Launch {
 		Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs, enums);
 		Outcome outcome = settling.settle(disabled, (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
 		keptForFabric(place.clashes());
+		Optional<String> refusal = RequiredHooks.parse(text("platform.json")).refusal(place.clashes(), platform.name());
+		if (refusal.isPresent()) throw new IllegalStateException(refusal.get());
 		return outcome;
 	}
 

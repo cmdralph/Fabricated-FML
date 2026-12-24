@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "fabricated-fml",
+  "version": "${version}",
+  "name": "Fabricated-FML",
+  "description": "Runs Forge mods on Fabric.",
+  "authors": ["Ralph Turner"],
+  "contact": {
+    "sources": "https://github.com/cmdralph/Fabricated-FML",
+    "issues": "https://github.com/cmdralph/Fabricated-FML/issues"
+  },
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "languageAdapters": {
+    "fabricated-fml": "io.github.cmdralph.fabricatedfml.bridge.EntryAdapter"
+  },
+  "entrypoints": {
+    "main": ["io.github.cmdralph.fabricatedfml.guard.WorldRecorder"],
+    "client": ["io.github.cmdralph.fabricatedfml.guard.ClientClosing"]
+  },
+  "mixins": ["fabricated-fml.guard.mixins.json"],
+  "depends": {
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabricloader": ">=${loader_min}",
+    "fabric-api": "*"
+  }
+}

@@ -1,0 +1,13 @@
+{
+	"required": true,
+	"minVersion": "0.8.7",
+	"package": "io.github.cmdralph.fabricatedfml.forge.mixin.hud",
+	"compatibilityLevel": "JAVA_17",
+	"client": [
+		"DebugTextMixin",
+		"GuiMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

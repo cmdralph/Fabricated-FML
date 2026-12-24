@@ -1,0 +1,15 @@
+# What the check of the hooks' soundness finds and is right as it is, each with its reason, one a line:
+#   [<first>-<last>] <package>/ | <class>#<name> | <owner>.<field> | <missing class>
+# The range of Minecraft versions is optional. A line that nothing is found for fails the check.
+
+# The language that the game makes stands under our ModLanguage, which answers for both maps itself.
+net/minecraft/locale/Language$1.val$componentMap
+net/minecraft/locale/Language$1.val$loadedData
+# Read where a mod asks a stack whether it can be repaired by combining, or the game's repair hooks do; each of them brings
+# the constructor's hook, which fills it.
+net/minecraft/world/item/Item.canCombineRepair
+# Read by NeoForge's manager of decoration renderers, which only the drawing hook of the same seam and mods call.
+[26.4-26.4] net/minecraft/client/renderer/state/MapRenderState$MapDecorationRenderState.type
+# Read by NeoForge's data generation only, which no game runs.
+[26.3-26.4] net/minecraft/core/RegistrySetBuilder$BootstrappedRegistryState.conditions
+[26.3-26.4] net/minecraft/core/RegistrySetBuilder$PatchedRegistries.conditionsByRegistry

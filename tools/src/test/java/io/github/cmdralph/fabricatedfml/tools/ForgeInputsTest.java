@@ -198,6 +198,28 @@ class ForgeInputsTest {
 		assertTrue(result.notes().stream().anyMatch(note -> note.contains("java/lang/Runnable")), result.notes().toString());
 	}
 
+	/** As with Forge's Raid.RaiderType, which only its patch makes public, together with a method to add to it. */
+	@Test
+	void whatAPatchMakesPublicIsPublicWithoutAnAccessTransformer() throws Exception {
+		String game = """
+				package net.minecraft;
+				public class Thing {
+					%s static class Kind { %s int count; %s void grow() {} %s Kind(int count) {} }
+					%s void kept() {}
+				}
+				""";
+		Map<String, byte[]> vanilla = Fixtures.compile(Map.of("net/minecraft/Thing", game.formatted("", "private", "", "private", "public")), Map.of());
+		Map<String, byte[]> patched = Fixtures.compile(Map.of("net/minecraft/Thing", game.formatted("public", "public", "protected", "", "protected")),
+				Map.of());
+		PlatformKind kind = PlatformKind.forge(NAMES);
+
+		String written = PlatformTweaks.read(kind, vanilla, patched, Map.of("META-INF/accesstransformer.cfg", new byte[0])).tweaks()
+				.write(kind.namespace());
+
+		assertEquals(List.of("accessible\tclass\tnet/minecraft/Thing$Kind", "accessible\tfield\tnet/minecraft/Thing$Kind\tcount\tI",
+				"accessible\tmethod\tnet/minecraft/Thing$Kind\tgrow\t()V"), written.lines().skip(1).sorted().toList());
+	}
+
 	@Test
 	void lambdasAndSwitchTablesAreKnownByMoreThanTheirNames() {
 		MethodNode bridge = lambda("method_3", "()V");

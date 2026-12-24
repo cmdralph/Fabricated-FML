@@ -1,0 +1,298 @@
+// The build of the mod for a version with Forge: the shared modules, and the Forge runtime library it hands to Fabric
+// Loader when a Forge mod is installed. The counterpart of neoforge/neoforge.gradle.
+//
+// Players' games run in Intermediary's names, and so does everything scripts/build.sh generates. Our sources are in Mojang's:
+// what they are compiled against is remapped to those, and what comes out is remapped back.
+def game = project.name
+def pin = rootProject.pins.versions[game]
+// Written by scripts/build.sh.
+def generated = file("${rootDir}/.cache/generated/${game}")
+if (!file("${generated}/.stamp").exists()) {
+    throw new GradleException("Nothing is generated for ${game} yet: build with scripts/build.sh ${game}")
+}
+// The game in Intermediary's names, and Forge's jars in them.
+def games = files("${generated}/games/client.jar", "${generated}/games/server.jar")
+def pieces = files(file("${generated}/pieces").readLines())
+def tables = "${generated}/tables/data"
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven {
+        url = 'https://maven.minecraftforge.net/'
+        content { includeGroupByRegex '(net\\.minecraftforge|cpw\\.mods).*' }
+    }
+    mavenCentral()
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+tasks.withType(JavaCompile).configureEach { options.release = pin.java as int }
+
+sourceSets {
+    main {
+        java.srcDirs = ["${rootDir}/forge/src/main/java"]
+        resources.srcDirs = ["${rootDir}/forge/src/main/resources"]
+    }
+    runtime {
+        java.srcDirs = ["${rootDir}/forge/src/runtime/java"]
+        resources.srcDirs = ["${rootDir}/forge/src/runtime/resources"]
+    }
+}
+
+configurations {
+    // What the runtime library is made of besides Forge's own jars, taken as published.
+    libraries { transitive = false }
+    // Fabric API as players have it, for the checks of the build.
+    apiAsPublished
+    // The shared modules' classes, which go into the jar itself.
+    shaded { transitive = false }
+    tools
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${game}"
+    // With the names of lambdas, which mixins of ours go into.
+    mappings loom.layered { officialMojangMappings { nameSyntheticMembers = true } }
+    modImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}"
+    apiAsPublished("net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}") { exclude group: 'net.fabricmc', module: 'fabric-loader' }
+
+    libraries "cpw.mods:modlauncher:${pin.libraries.modlauncher}"
+    libraries "cpw.mods:securejarhandler:${pin.libraries.securejarhandler}"
+    libraries "net.minecraftforge:mergetool:${pin.libraries.mergetool}:api"
+    libraries "net.minecraftforge:unsafe:${pin.libraries.unsafe}"
+    libraries "net.jodah:typetools:${pin.libraries.typetools}"
+
+    shaded project(':core')
+    shaded project(':loader-bridge')
+    compileOnly project(':core')
+    compileOnly project(':loader-bridge')
+    runtimeCompileOnly project(':core')
+    runtimeCompileOnly project(':loader-bridge')
+    include "com.electronwill.night-config:core:${nightconfig_version}"
+    include "com.electronwill.night-config:toml:${nightconfig_version}"
+    include "org.apache.maven:maven-artifact:${maven_artifact_version}"
+    runtimeCompileOnly "com.electronwill.night-config:toml:${nightconfig_version}"
+    runtimeCompileOnly "org.apache.maven:maven-artifact:${maven_artifact_version}"
+
+    tools project(':tools')
+}
+
+def program = { JavaExec task, String name ->
+    task.javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    task.classpath = configurations.tools
+    task.mainClass = "io.github.cmdralph.fabricatedfml.tools.${name}"
+}
+
+// The game's classes as our code sees them: with the added members, opened, and with Forge's interfaces and superclasses.
+def compileStubs = tasks.register('compileStubs', JavaExec) {
+    def out = layout.buildDirectory.dir('stubs')
+    def members = "${generated}/members"
+    def tweaks = "${generated}/resources/fabricated-fml/runtime.classtweaker"
+    def patched = "${generated}/games/patched.jar"
+    inputs.files(members, tweaks, "${tables}/shapes.json", patched, games, pieces)
+    outputs.dir(out)
+    program(it, 'runtime.CompileStubs')
+    argumentProviders.add({
+        ['--tweaks', tweaks, '--shapes', "${tables}/shapes.json", '--patched', patched, '--forge', pieces.files*.path.join(','),
+         out.get().asFile.path, "${members}/members.json", "${members}/recipes", "${members}/classes"]*.toString() + (games + pieces).files*.path
+    } as CommandLineArgumentProvider)
+}
+def stubs = tasks.register('stubsJar', Jar) {
+    from(compileStubs)
+    archiveBaseName = 'stubs'
+    destinationDirectory = layout.buildDirectory.dir('intermediary')
+}
+def platform = tasks.register('platformJar', Jar) {
+    from(pieces.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
+    archiveBaseName = 'platform'
+    destinationDirectory = layout.buildDirectory.dir('intermediary')
+}
+// A script that is applied doesn't see the classes of the plugins that the project has.
+def remapTask = loom.class.classLoader.loadClass('net.fabricmc.loom.task.RemapJarTask')
+def named = { String name, TaskProvider<Jar> input, others ->
+    tasks.register(name, remapTask) {
+        inputFile = input.flatMap { it.archiveFile }
+        sourceNamespace = 'intermediary'
+        targetNamespace = 'named'
+        classpath.setFrom(others)
+        addNestedDependencies = false
+        archiveBaseName = input.flatMap { it.archiveBaseName }
+        destinationDirectory = layout.buildDirectory.dir('named')
+    }
+}
+def namedStubs = named('namedStubs', stubs, files(platform, games))
+def namedPlatform = named('namedPlatform', platform, files(stubs, games))
+// Ahead of Loom's game, so that the stubs stand for the classes they are of.
+sourceSets.runtime.compileClasspath = files(namedStubs, namedPlatform) + configurations.libraries + sourceSets.runtime.compileClasspath + sourceSets.main.compileClasspath
+
+def runtimeNamed = tasks.register('runtimeNamedJar', Jar) {
+    from(sourceSets.runtime.output)
+    archiveBaseName = 'runtime'
+    destinationDirectory = layout.buildDirectory.dir('named')
+}
+def runtimeRemapped = tasks.register('remapRuntime', remapTask) {
+    inputFile = runtimeNamed.flatMap { it.archiveFile }
+    classpath.setFrom(sourceSets.runtime.compileClasspath)
+    addNestedDependencies = false
+    archiveBaseName = 'runtime'
+    destinationDirectory = layout.buildDirectory.dir('intermediary')
+}
+def runtimeClasses = tasks.register('runtimeIntermediary', Sync) {
+    from(runtimeRemapped.map { zipTree(it.archiveFile) }) { exclude 'META-INF/MANIFEST.MF' }
+    into layout.buildDirectory.dir('runtime-classes')
+}
+
+processResources {
+    def values = [version: version, minecraft: game, java: pin.java, platform: pin.platform_version, loader_min: pin.loader_min]
+    inputs.properties(values)
+    // A dollar sign that is no value of ours is \u0024 in them, which has to come out as it is.
+    filesMatching(['fabric.mod.json', '*.mixins.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) { escapeBackslash = true } }
+    from(tables) { into 'fabricated-fml' }
+    // Declared as files too: a missing one would be left out of the jar without a word.
+    ['tables/data/shapes.json', 'tables/data/enums.json', 'tables/data/calls.json', 'tables/data/bundled.json', 'hooks/hooks.json', 'names.txt'].each { inputs.file("${generated}/${it}") }
+    from(["${generated}/hooks/hooks.json", "${generated}/names.txt"]) { into 'fabricated-fml' }
+    // The jar gets it with the hooks each seam needs, from ownSeams.
+    exclude 'fabricated-fml/seams.json'
+}
+
+// Which generated hooks our own mixins rely on.
+def ownSeams = tasks.register('ownSeams', JavaExec) {
+    def out = layout.buildDirectory.file('own-seams/seams.json')
+    def seams = file("${rootDir}/forge/src/main/resources/fabricated-fml/seams.json")
+    def hooks = file("${generated}/hooks")
+    def jars = file("${generated}/jars")
+    inputs.files(seams, hooks, jars, runtimeClasses)
+    outputs.file(out)
+    program(it, 'Main')
+    argumentProviders.add({
+        ['ownseams', '--listing', "${hooks}/listing.json", '--hooks', "${hooks}/hooks.json", '--ours', files(runtimeClasses).files*.path.join(','),
+         '--seams', seams.path, '--out', out.get().asFile.path]*.toString() + jars.readLines()
+    } as CommandLineArgumentProvider)
+}
+
+// Forge's classes with ours, as forge/runtime.rules says, and what is generated for the game's classes.
+def runtimeJar = tasks.register('runtimeLibrary', JavaExec) {
+    def out = layout.buildDirectory.file('runtime/runtime.jar')
+    def rules = file("${rootDir}/forge/runtime.rules")
+    def folders = files(runtimeClasses, "${generated}/resources", "${generated}/members/classes", "${generated}/hooks/classes")
+    // Recipes go where the launcher looks for them.
+    def recipes = [members: file("${generated}/members/recipes"), hooks: file("${generated}/hooks/recipes")]
+    def listings = files("${generated}/members/members.json", "${generated}/hooks/listing.json")
+    def jars = pieces + configurations.libraries
+    inputs.files(rules, listings, folders, recipes.values(), games, jars)
+    outputs.file(out)
+    program(it, 'runtime.RuntimeJar')
+    argumentProviders.add({
+        def entries = folders.files*.path + recipes.collect { kind, folder -> "fabricated-fml/${kind}/=${folder.path}".toString() }
+        [out.get().asFile.path, rules.path, listings.files*.path.join(','), entries.join(','), games.files*.path.join(',')] + jars.files*.path
+    } as CommandLineArgumentProvider)
+}
+
+// A default method that a class of the game gets from both Forge and Fabric API fails when it is called.
+def defaultClashes = tasks.register('defaultClashes', JavaExec) {
+    def out = layout.buildDirectory.file('default-clashes')
+    def others = games + configurations.apiAsPublished
+    inputs.files(runtimeJar, others)
+    outputs.file(out)
+    program(it, 'runtime.DefaultClashes')
+    argumentProviders.add({ [out.get().asFile.path] + files(runtimeJar).files*.path + others.files*.path } as CommandLineArgumentProvider)
+}
+
+// A launch leaves a hook out that a Fabric mod's mixin doesn't fit. For Fabric API's mixins and our own that is decided here.
+def hookCheck = tasks.register('hookCheck', JavaExec) {
+    def out = layout.buildDirectory.file('hook-check')
+    def others = games + configurations.apiAsPublished
+    inputs.files(runtimeJar, "${tables}/shapes.json", others)
+    outputs.file(out)
+    program(it, 'runtime.HookCheck')
+    argumentProviders.add({
+        ['--rules', 'forge/hooks.rules', out.get().asFile.path] + files(runtimeJar).files*.path + ["${tables}/shapes.json".toString()] + others.files*.path
+    } as CommandLineArgumentProvider)
+}
+
+// Fails where Forge calls something in a method of the game's that ours calls nowhere, unless forge/lost.txt says why.
+def lostCalls = tasks.register('lostCalls', JavaExec) {
+    def out = layout.buildDirectory.file('lost-calls')
+    def reasons = file("${rootDir}/forge/lost.txt")
+    def rules = file("${rootDir}/forge/hooks.rules")
+    def jars = file("${generated}/jars")
+    inputs.files(reasons, rules, jars, runtimeJar)
+    outputs.file(out)
+    program(it, 'runtime.LostCalls')
+    argumentProviders.add({
+        def options = jars.readLines().collate(2).collectEntries()
+        ['--platform', 'forge', out.get().asFile.path, reasons.path, rules.path, game] + files(runtimeJar).files*.path + options['--patched'] + options['--vanilla'].split(',').toList()
+    } as CommandLineArgumentProvider)
+}
+
+// The game has the names of Intermediary: for ownMixins the mod's own classes get them as remapJar gives them, ahead of the jar.
+def mainNamed = tasks.register('mainNamedJar', Jar) {
+    from(sourceSets.main.output)
+    archiveBaseName = 'main'
+    destinationDirectory = layout.buildDirectory.dir('named')
+}
+def mainRemapped = tasks.register('remapMain', remapTask) {
+    inputFile = mainNamed.flatMap { it.archiveFile }
+    classpath.setFrom(sourceSets.main.compileClasspath)
+    addNestedDependencies = false
+    archiveBaseName = 'main'
+    destinationDirectory = layout.buildDirectory.dir('intermediary')
+}
+
+// A mixin of ours that doesn't apply shows in the game only when its target class is loaded: each is looked at here.
+def ownMixins = tasks.register('ownMixins', JavaExec) {
+    def out = layout.buildDirectory.file('own-mixins')
+    def client = "${generated}/games/client.jar".toString()
+    def server = "${generated}/games/server.jar".toString()
+    def others = configurations.apiAsPublished + sourceSets.main.compileClasspath
+    inputs.files(mainRemapped, ownSeams, runtimeJar, client, server, others)
+    outputs.file(out)
+    program(it, 'runtime.OwnMixinCheck')
+    argumentProviders.add({
+        ['--mod', files(mainRemapped).files*.path.join(','), '--seams', files(ownSeams).singleFile.path, '--client', client, '--server', server,
+         out.get().asFile.path] + files(runtimeJar).files*.path + others.files*.path
+    } as CommandLineArgumentProvider)
+}
+
+// A class that a hook uses and a side doesn't have, or a field of ours that is read and never written, shows in the game only
+// when the code runs: both are looked for on either side, with what a Fabric install of that side has.
+def hookSoundness = tasks.register('hookSoundness', JavaExec) {
+    def out = layout.buildDirectory.file('hook-soundness')
+    def client = "${generated}/games/client.jar".toString()
+    def server = "${generated}/games/server.jar".toString()
+    def cache = System.getenv('FFML_CACHE') ?: "${rootDir}/.cache"
+    def bundle = file("${cache}/versions/${game}/server.jar")
+    def manifest = file("${cache}/meta/vanilla-${game}.json")
+    def allowed = file("${rootDir}/forge/unsound.txt")
+    // What is nested in the mod's jar.
+    def nested = configurations.detachedConfiguration(configurations.include.dependencies.toArray(new Dependency[0]))
+    nested.transitive = false
+    def others = configurations.apiAsPublished + sourceSets.main.compileClasspath + configurations.shaded + nested
+    inputs.files(mainRemapped, ownSeams, runtimeJar, client, server, others, bundle, manifest, allowed)
+    outputs.file(out)
+    program(it, 'runtime.HookSoundness')
+    argumentProviders.add({
+        ['--mod', files(mainRemapped).files*.path.join(','), '--seams', files(ownSeams).singleFile.path, '--client', client, '--server', server,
+         '--allow', allowed.path, '--minecraft', game, '--server-bundle', bundle.path, '--client-manifest', manifest.path,
+         out.get().asFile.path] + files(runtimeJar).files*.path + others.files*.path
+    } as CommandLineArgumentProvider)
+}
+
+def guardedClasses = tasks.register('guardedClasses') {
+    def classes = files(sourceSets.main.java.classesDirectory)
+    inputs.files(classes)
+    doLast {
+        classes.asFileTree.files.findAll { it.getText('ISO-8859-1') =~ 'net/minecraftforge/' }.each {
+            throw new GradleException("${it.name} uses Forge, which isn't there when no Forge mod is installed")
+        }
+    }
+}
+
+jar {
+    dependsOn defaultClashes, hookCheck, lostCalls, ownMixins, hookSoundness, guardedClasses
+    from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
+    from(runtimeJar) { into 'META-INF/fabricated-fml' }
+    from(ownSeams) { into 'fabricated-fml' }
+    from("${rootDir}/LICENSE", "${rootDir}/NOTICE")
+}
+remapJar { archiveBaseName = "fabricated-fml-${game}" }

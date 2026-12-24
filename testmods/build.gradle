@@ -1,4 +1,5 @@
 // Loaded once, for the version projects to share.
 plugins {
 	id 'net.neoforged.moddev' apply false
+	id 'net.neoforged.moddev.legacyforge' apply false
 }

@@ -1,0 +1,139 @@
+# What Forge calls in methods that stay the game's and nothing of ours does, each with the reason why that is well, in the
+# form of neoforge/lost.txt and in Intermediary's names. What a mod or a player can notice of these is in docs/LIMITS.md.
+
+# Start-up.
+# Fabric Loader starts the game, and there is no window of Forge's to keep drawing until it has.
+net/minecraft/client/main/Main#main
+# The window is the game's own, as the window that Forge makes is when its early window is turned off.
+net/minecraft/class_1041#<init>
+net/minecraft/class_1041#method_4483
+# The loading screen is the game's, which is what Forge shows without its early window.
+net/minecraftforge/fml/loading/ImmediateWindowHandler.loadingOverlay
+# The game's name stays as Fabric mods expect it, and no server is told that Forge is what runs here.
+net/minecraft/client/ClientBrandRetriever#getClientModName
+net/minecraft/server/MinecraftServer#getServerModName
+# Data generation and game tests are a developer's tools and run on Forge itself.
+net/minecraft/data/Main#main
+net/minecraft/server/Main#main
+# The console is the game's: the completion and colours of Forge's need libraries that a Fabric server doesn't have.
+net/minecraft/class_3176$1#run
+
+# Registries and data.
+# The registries and their maps are the game's, which VanillaForgeRegistry shows to Forge; Forge's versions make its own.
+net/minecraft/class_7923#<clinit>
+net/minecraft/class_2248#<clinit>
+net/minecraft/class_1792#<clinit>
+net/minecraft/class_7477#<clinit>
+net/minecraft/class_7477#method_43989
+
+# Forge holds and compares the entry by a delegate, which differs from the entry only where one is replaced; that isn't
+# supported.
+net/minecraft/class_1799#method_7909
+net/minecraft/class_1799#method_7960
+net/minecraft/class_2248#method_8389
+net/minecraft/class_1845#method_20361
+net/minecraft/class_1845#method_8070
+net/minecraft/class_1845#method_8071
+net/minecraft/class_1845#method_8074
+net/minecraft/class_1845#method_8075
+net/minecraft/class_1845#method_8078
+net/minecraft/class_1845$class_1846#<init>
+
+# Fabric API's DynamicRegistries, which gets the registries of Forge's mods too (DataPackRegistriesHooksMixin), lists the
+# registries read from data packs and sent to clients, and names their folders.
+net/minecraft/class_7237#method_42098
+net/minecraft/class_7782#<clinit>
+net/minecraft/class_7655#method_45119
+
+# Fabric API's RegistryCodecsMixin puts a codec there that skips what can't be read, as Forge's LenientUnboundedMapCodec does.
+net/minecraft/class_6895#method_45947
+# Fabric API's StructuresToConfiguredStructuresFixMixin passes every unknown structure through, so none is refused for its
+# namespace. StructuresBecomeConfiguredFixMixin asks for the conversions of mods.
+net/minecraft/class_7046#method_41022
+# The game's loot reader goes through LootDataType.deserialize, which LootDataTypeMixin passes to Forge's.
+net/minecraft/class_60#method_51194
+
+# Gameplay.
+
+# The game's name and version lines stay as Fabric mods expect them, and Forge is not named there.
+
+# Data generation is a developer's tool and runs on Forge itself.
+net/minecraft/data/
+
+# The hooks that use this table of numbers have a copy with Forge's constants in it.
+net/minecraft/class_1665$1#<clinit>
+
+# Our mixin does the two steps of this call, with the game's and Fabric API's fuel value where Forge takes its table's.
+net/minecraft/class_2609#method_11195
+net/minecraft/class_2609#method_11200
+
+# Our mixin does what Forge's removal does, and leaves the call after it to the game, where Fabric API's event is.
+net/minecraft/class_3225.removeBlock
+
+# The game's tryMoveItems calls the game's ejectItems, where our mixin inserts as Forge's does.
+net/minecraft/class_2614#method_11243
+
+# Our mixin calls changeDimension itself, through a shadow, which this check doesn't see as the entity's.
+net/minecraft/class_1297#method_5731
+
+# The registry's output goes in where the game mixes each bottle, which is what brewPotions does.
+net/minecraftforge/common/brewing/BrewingRecipeRegistry.brewPotions
+
+# The method without the stack asks the sorted tiers itself in Forge's version, which a mod with such a tier gets.
+net/minecraft/class_1766#isCorrectToolForDrops
+
+# Client.
+
+# Our loader starts the game, with no early window of Forge's to keep alive while it does.
+
+# The brand the client tells a server stays Fabric's: this is a Fabric game.
+
+# The title screen stays the game's for Fabric API: no Forge version lines and no mark for mod updates on it.
+net/minecraft/class_442#method_25394
+
+# The game's load() is what reads the settings, and Forge's added load(boolean) is given by OptionsMixin with it. That
+# mixin reads the key mappings as Forge's private processOptionsForge does.
+net/minecraft/class_315#method_1636
+net/minecraft/class_315#load
+
+# The colors and render layers stay in the game's maps by block, item and fluid, which Fabric API writes to. Forge's
+# events and setters write the same maps, so nothing needs a registry's delegate.
+net/minecraft/class_324#method_1690
+net/minecraft/class_324#method_1691
+net/minecraft/class_324#method_1697
+net/minecraft/class_325#method_1704
+net/minecraft/class_325#method_1708
+net/minecraft/class_4696#method_23680
+
+# Forge's effects of a dimension are copied into the game's map once they are registered.
+net/minecraft/class_5294#method_28111
+
+# Fabric API pages and places the creative tabs, in place of Forge's pages and its order of the tabs.
+net/minecraft/class_481#method_2389
+net/minecraft/class_481#method_2468
+net/minecraft/class_481#method_25394
+net/minecraft/class_481#method_25402
+net/minecraft/class_481#method_25406
+net/minecraft/class_481#method_25426
+net/minecraft/class_481#method_47422
+net/minecraft/class_481#method_47423
+
+# ForgeFluidLook tells Fabric API's renderer registry Forge's sprites and tint, and LiquidBlockRendererMixin writes the
+# tint's opacity and asks about the overlay.
+net/minecraft/class_775#method_3347
+
+# Fabric API's ShaderProgramImportProcessorMixin finds a mod's import as Forge does.
+net/minecraft/class_5944$1#method_34233
+
+# Fabric API's OverlayVertexConsumerMixin picks the direction as Forge's getNearestStable does.
+net/minecraft/class_4583#method_1344
+
+# Forge leaves out block entities and particles outside the view by their boxes, which only spares drawing them.
+# BreakingOverlayMixin draws the breaking overlay with the model data.
+net/minecraft/class_761#method_22710
+
+# RebuildTaskMixin draws a Forge model with its data and layers. Other models stay Fabric API's to draw.
+net/minecraft/class_846$class_851$class_4578#method_22785
+
+# ModelBakerMixin sends Forge's bake with the usual textures to this one.
+net/minecraft/class_1088$class_7778#method_45873
