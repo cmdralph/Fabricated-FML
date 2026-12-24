@@ -53,7 +53,9 @@ public final class OtherClients {
 
 	/** By the namespace: Forge and the mods it has loaded. The game and Fabric's mods are in Forge's list of mods too. */
 	public static boolean isForgesOrItsMods(ResourceLocation id) {
-		return ModList.get().isLoaded(id.getNamespace()) && !OTHERS.contains(id.getNamespace());
+		// There is no list yet while Fabric's mods start, and none of Forge's has made anything then.
+		ModList mods = ModList.get();
+		return mods != null && mods.isLoaded(id.getNamespace()) && !OTHERS.contains(id.getNamespace());
 	}
 
 	/**

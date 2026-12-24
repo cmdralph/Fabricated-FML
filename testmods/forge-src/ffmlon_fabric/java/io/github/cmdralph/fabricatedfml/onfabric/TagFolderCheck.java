@@ -1,14 +1,17 @@
 package io.github.cmdralph.fabricatedfml.onfabric;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.tags.TagManager;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -49,7 +52,31 @@ final class TagFolderCheck {
 		}
 	}
 
+	/**
+	 * A Fabric mod's initializer may ask for a client tag of its own registry, and it runs before Forge has a list of its
+	 * mods. No Forge mod can run then, so the list is put aside for one question.
+	 */
+	private static @Nullable String early() {
+		try {
+			Field list = ModList.class.getDeclaredField("INSTANCE");
+			list.setAccessible(true);
+			Object kept = list.get(null);
+			list.set(null, null);
+			try {
+				String folder = TagManager.getTagDir(SPELLS);
+				return "tags/spell".equals(folder) ? null : "before Forge's mod list, the registry's tags are read from " + folder;
+			} catch (RuntimeException e) {
+				return "before Forge's mod list, asking for the folder of the registry's tags ends with " + e;
+			} finally {
+				list.set(null, kept);
+			}
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	private static void started() {
+		OnFabric.report("early-tagfolder", early());
 		TagKey<String> known = TagKey.create(SPELLS, ResourceLocation.fromNamespaceAndPath(OnFabric.ID, "known"));
 		boolean found = false;
 		for (Holder<String> each : spells.getTagOrEmpty(known)) {
