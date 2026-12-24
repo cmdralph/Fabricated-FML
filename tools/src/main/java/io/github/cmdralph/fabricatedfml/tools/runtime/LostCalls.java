@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,9 +34,9 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
 
 /**
  * Finds what the platform's version of a method of the game's calls and ours doesn't, of the platform's own methods and of
- * those it adds to the game's classes: neither the method with our hooks names it, nor any code of our own, nor a method of the
- * platform's that such code calls and that is generated. Each must have its reason in a file, where {@code #} starts a comment
- * and a line is one of
+ * those it adds to the game's classes: neither the method with our hooks names it, nor any code of our own, nor a method that
+ * the platform adds and either of them calls. Each must have its reason in a file, where {@code #} starts a comment and a line
+ * is one of
  *
  * <pre>
  * [&lt;first&gt;-&lt;last&gt;] &lt;package&gt;/         whatever the game's classes under it call
@@ -82,13 +83,14 @@ public final class LostCalls {
 		GamePatches patches = new GamePatches(library.keySet(), library::get, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
 		Map<String, ClassNode> read = new HashMap<>();
 		Function<String, ClassNode> nodes = name -> read.computeIfAbsent(name, one -> MovedCalls.node(game.get(one + ".class")));
-		ours.addAll(generated(ours, library, patches, game, nodes));
+		Map<String, ClassNode> made = new HashMap<>();
+		Function<String, ClassNode> ready = name -> made.computeIfAbsent(name, one -> patched(patches, one, game.get(one + ".class")));
+		ours.addAll(ofAdded(ours, library, nodes, ready));
 		Map<String, Set<String>> lost = new TreeMap<>();
 		for (Map.Entry<String, byte[]> file : NestedClasses.align(game, patched).entrySet()) {
 			byte[] before = game.get(file.getKey());
 			if (before == null || !file.getKey().endsWith(".class")) continue;
 			ClassNode theirs = MovedCalls.node(file.getValue());
-			ClassNode after = null;
 			for (MethodNode method : theirs.methods) {
 				// What a lambda calls counts for the method that makes it.
 				if ((method.access & Opcodes.ACC_SYNTHETIC) != 0) continue;
@@ -100,26 +102,35 @@ public final class LostCalls {
 					if ((call.startsWith(PLATFORM) || added(call, nodes)) && !ours.contains(call) && !redirected(rules, call)) calls.add(call);
 				}
 				if (calls.isEmpty()) continue;
-				if (after == null) after = MovedCalls.node(patches.patch(theirs.name, before, one -> true).bytes());
-				Map<String, Integer> left = MovedCalls.calls(after, key);
-				if (left != null) calls.removeAll(left.keySet());
+				Map<String, Integer> left = MovedCalls.calls(ready.apply(theirs.name), key);
+				if (left != null) {
+					calls.removeAll(left.keySet());
+					calls.removeAll(ofAdded(left.keySet(), library, nodes, ready));
+				}
 				if (!calls.isEmpty()) lost.put(theirs.name + "#" + key, calls);
 			}
 		}
 		return lost;
 	}
 
-	/** What the generated methods call that these calls lead to, and those that these call in turn. */
-	private static Set<String> generated(Set<String> from, Map<String, byte[]> library, GamePatches patches, Map<String, byte[]> game,
-			Function<String, ClassNode> nodes) throws IOException {
+	private static ClassNode patched(GamePatches patches, String type, byte[] vanilla) {
+		try {
+			return MovedCalls.node(patches.patch(type, vanilla, one -> true).bytes());
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** What the added methods call that are among these calls, and those that these call in turn. */
+	private static Set<String> ofAdded(Set<String> from, Map<String, byte[]> library, Function<String, ClassNode> game, Function<String, ClassNode> ready) {
 		Set<String> calls = new HashSet<>();
 		Deque<String> waiting = new ArrayDeque<>(from);
 		while (!waiting.isEmpty()) {
 			String call = waiting.poll();
 			String type = call.substring(0, call.indexOf('#'));
 			String method = call.substring(call.indexOf('#') + 1);
-			if (!library.containsKey(ClassRecipes.MEMBERS + type + ClassRecipes.SUFFIX) || MovedCalls.calls(nodes.apply(type), method) != null) continue;
-			Map<String, Integer> next = MovedCalls.calls(MovedCalls.node(patches.patch(type, game.get(type + ".class"), one -> true).bytes()), method);
+			if (!library.containsKey(ClassRecipes.MEMBERS + type + ClassRecipes.SUFFIX) || MovedCalls.calls(game.apply(type), method) != null) continue;
+			Map<String, Integer> next = MovedCalls.calls(ready.apply(type), method);
 			if (next == null) continue;
 			for (String one : next.keySet()) {
 				if (calls.add(one)) waiting.add(one);

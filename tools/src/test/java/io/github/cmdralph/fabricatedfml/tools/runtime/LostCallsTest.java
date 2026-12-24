@@ -100,9 +100,9 @@ class LostCallsTest {
 		assertEquals(Set.of(ANVIL + "#create(I)I"), lost(library(), "redirect " + EVENTS + ".after(I)I io/github/Ours.after").keySet());
 	}
 
-	/** Code of ours may leave it to a method that the platform adds, which is generated. */
+	/** Code of ours, and a method that is there with other code than the platform's, may leave it to one that the platform adds. */
 	@Test
-	void whatAGeneratedMethodCallsForOursIsNotLost() throws Exception {
+	void whatAnAddedMethodCallsIsNotLost() throws Exception {
 		Map<String, String> sources = new TreeMap<>(PLATFORM);
 		sources.put(ANVIL, """
 				package net.minecraft;
@@ -120,6 +120,16 @@ class LostCallsTest {
 		library.put("io/github/cmdralph/Ours.class", compiled.get("io/github/cmdralph/Ours.class"));
 		assertEquals(Set.of(ANVIL + "#create(I)I", ANVIL + "#take(I)I"), lost(library, "").keySet());
 
+		library.put(ClassRecipes.MEMBERS + ANVIL + ClassRecipes.SUFFIX, ClassRecipes.write(MovedCalls.node(GAME.get(ANVIL + ".class")),
+				List.of(method(compiled, "forge"), method(compiled, "strike")), List.of()));
+		assertEquals(Set.of(ANVIL + "#take(I)I"), lost(library, "").keySet());
+
+		library = library("create");
+		sources.put(ANVIL, sources.get(ANVIL).replace("create(int x) { return x;", "create(int x) { return forge(x);"));
+		Map<String, byte[]> leaving = Compiled.compile(sources, Map.of());
+		library.put(ClassRecipes.HOOKS + ANVIL + ClassRecipes.SUFFIX, ClassRecipes.write(MovedCalls.node(GAME.get(ANVIL + ".class")),
+				List.of(method(leaving, "create")), List.of()));
+		assertEquals(Set.of(ANVIL + "#create(I)I", ANVIL + "#take(I)I"), lost(library, "").keySet());
 		library.put(ClassRecipes.MEMBERS + ANVIL + ClassRecipes.SUFFIX, ClassRecipes.write(MovedCalls.node(GAME.get(ANVIL + ".class")),
 				List.of(method(compiled, "forge"), method(compiled, "strike")), List.of()));
 		assertEquals(Set.of(ANVIL + "#take(I)I"), lost(library, "").keySet());
