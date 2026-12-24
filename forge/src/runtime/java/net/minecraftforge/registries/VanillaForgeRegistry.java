@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * The checks and messages of add, addAlias and loadIds follow ForgeRegistry in Forge (LGPL-2.1-only), and are here under the
+ * GPL-3.0 as NOTICE says.
+ */
 package net.minecraftforge.registries;
 
 import java.util.AbstractCollection;
