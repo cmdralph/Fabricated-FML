@@ -94,7 +94,8 @@ https://maven.apache.org
   As published, in META-INF/jars.
 
 Mixin (MIT), https://github.com/FabricMC/Mixin, version 0.17.5 (commit 499e381dc9ec06b996683996863d176991989b4f)
-  core/src/main/java/io/github/cmdralph/fabricatedfml/core/mixin/MixinLocals is ported from
+  core/src/main/java/io/github/cmdralph/fabricatedfml/core/mixin/MixinLocals and OldMixinLocals are
+  ported from
   org/spongepowered/asm/util/Locals.
 
   Copyright (c) SpongePowered <https://www.spongepowered.org>
