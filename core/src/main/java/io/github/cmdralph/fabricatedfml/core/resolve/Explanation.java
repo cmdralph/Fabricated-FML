@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
@@ -27,6 +28,7 @@ final class Explanation {
 	private static final int MAX_TRIED = 64;
 	/** How often a wish is held against a mod. For those that are left the resolver has a reason, if a less exact one. */
 	private static final int MAX_COMPARISONS = 100_000;
+	private static final int MAX_NAMED = 3;
 
 	private record Need(Candidate candidate, Mod mod, Dependency dependency) {
 	}
@@ -258,9 +260,9 @@ final class Explanation {
 		beside.disabled().forEach(one -> rejected.put(one.candidate(), one.reason()));
 		String hurt = loaded.stream().filter(rejected::containsKey).findFirst()
 				.map(one -> "beside it " + one.file().first().id() + " can't be loaded: " + rejected.get(one)).orElse("it doesn't work together with those that are loaded");
-		Map<String, Candidate> broken = new HashMap<>();
+		Map<String, List<Candidate>> broken = new HashMap<>();
 		for (Candidate candidate : out) {
-			if (reasons.containsKey(candidate)) broken.putIfAbsent(candidate.jar(), candidate);
+			if (reasons.containsKey(candidate)) broken.computeIfAbsent(candidate.jar(), jar -> new ArrayList<>()).add(candidate);
 		}
 		for (Candidate candidate : left) {
 			String leftover = leftover(candidate);
@@ -268,13 +270,20 @@ final class Explanation {
 				reasons.put(candidate, leftover);
 				continue;
 			}
-			Candidate other = broken.get(candidate.jar());
+			List<Candidate> others = broken.get(candidate.jar());
 			String reason = rejected.get(candidate);
-			if (reason == null && other != null) reason = Resolver.alsoHolding(other, reasons.get(other));
+			if (reason == null && others != null) reason = alsoHolding(others);
 			given(candidate, reason);
 		}
 		follow();
 		for (Candidate candidate : left) reasons.putIfAbsent(candidate, hurt);
+	}
+
+	/** Which of several it can't do without isn't known. */
+	private String alsoHolding(List<Candidate> broken) {
+		if (broken.size() == 1) return Resolver.alsoHolding(broken.get(0), reasons.get(broken.get(0)));
+		String named = broken.stream().limit(MAX_NAMED).map(one -> one.file().first().id()).collect(Collectors.joining(", "));
+		return "its jar also holds mods that can't be loaded: " + named + (broken.size() > MAX_NAMED ? " and " + (broken.size() - MAX_NAMED) + " more" : "");
 	}
 
 	/** What the mods that are there advise against, and those that are there more than once. */

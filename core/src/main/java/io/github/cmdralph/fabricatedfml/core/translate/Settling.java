@@ -205,52 +205,77 @@ public final class Settling {
 	 */
 	private Map<Candidate, String> ownReasons(Outcome best) throws IOException, JsonException, ReflectiveOperationException {
 		Map<Candidate, String> reasons = new HashMap<>();
-		Map<String, Integer> looks = new HashMap<>();
+		Map<String, Set<Candidate>> again = new LinkedHashMap<>();
 		for (Map.Entry<Candidate, Own> one : own.entrySet()) {
 			Candidate candidate = one.getKey();
 			if (!mods.containsKey(candidate) || best.loaded().contains(candidate)) continue;
-			boolean holds = one.getValue().beside().containsAll(best.loaded());
-			// Without a look nothing is said of what is wrong with it by itself.
-			String reason = holds ? one.getValue().reason()
-					: looks.merge(candidate.jar(), 1, Integer::sum) <= PATIENCE ? lookAgain(candidate, best) : null;
-			if (reason != null) reasons.put(candidate, reason);
+			if (one.getValue().beside().containsAll(best.loaded())) reasons.put(candidate, one.getValue().reason());
+			else again.computeIfAbsent(candidate.jar(), jar -> new LinkedHashSet<>()).add(candidate);
+		}
+		for (Set<Candidate> broken : again.values()) {
+			// Where what it needs can't be there beside those that are, that is the reason.
+			broken.removeIf(one -> !resolveAlone(Set.of(one), best).loaded().contains(one));
+			// Each look may take all the time that a jar is given. Of those it doesn't come to, nothing is said of what is wrong with them.
+			for (int looks = 0; looks < PATIENCE && !broken.isEmpty(); looks++) broken.removeAll(lookAgain(broken, best, reasons));
 		}
 		return reasons;
 	}
 
-	/**
-	 * What is wrong with a mod by itself where it would load: beside those that are there, but for a copy that it would take
-	 * the place of, with what it bundles and what it needs. Null when nothing is, or when what it needs can't be there beside
-	 * them, which is the reason then. Changes nothing about which mods load.
-	 */
-	private String lookAgain(Candidate candidate, Outcome best) throws IOException, JsonException, ReflectiveOperationException {
-		Set<String> taken = candidate.file().mods().stream().map(mod -> mod.id()).collect(Collectors.toSet());
-		// One with a mod that it hasn't stays: the class that is missing may be that one's.
-		Set<Candidate> some = best.loaded().stream().filter(there -> !there.file().mods().stream().allMatch(mod -> taken.contains(mod.id())))
+	/** Those that are there, but for the copies that one of these mods would take the place of. */
+	private static Set<Candidate> staying(Set<Candidate> broken, Outcome best) {
+		Set<String> taken = broken.stream().flatMap(one -> one.file().mods().stream()).map(mod -> mod.id()).collect(Collectors.toSet());
+		// One with a mod that none of them has stays: the class that is missing may be that one's.
+		return best.loaded().stream().filter(there -> !there.file().mods().stream().allMatch(mod -> taken.contains(mod.id())))
 				.collect(Collectors.toCollection(LinkedHashSet::new));
+	}
+
+	/** With what they need only: what others say of these mods isn't asked here, only which copies they can be with. */
+	private Resolution resolveAlone(Set<Candidate> broken, Outcome best) {
+		Set<Candidate> staying = staying(broken, best);
 		Map<String, List<Candidate>> offered = byId(mods.keySet());
-		offered.putAll(byId(some));
-		// By themselves: what others say of the mod isn't asked here, only which copies it can be with.
-		Set<Candidate> needed = withWhatTheyNeed(Set.of(candidate), new HashSet<>(), offered);
-		some.stream().filter(offering::contains).forEach(needed::add);
-		Resolution together = resolveBeside(needed);
-		if (!together.loaded().contains(candidate)) return null;
+		offered.putAll(byId(staying));
+		Set<Candidate> needed = withWhatTheyNeed(broken, new HashSet<>(), offered);
+		staying.stream().filter(offering::contains).forEach(needed::add);
+		return resolveBeside(needed);
+	}
+
+	/**
+	 * Finds what is wrong with mods of one jar by themselves where they would load: beside those that are there, but for copies
+	 * that they would take the place of, with what they bundle and what they need. Changes nothing about which mods load.
+	 *
+	 * @param broken  each of which can be there with what it needs
+	 * @param reasons gets those of the mods with which something is wrong
+	 * @return those that were looked at, one at least
+	 */
+	private Set<Candidate> lookAgain(Set<Candidate> broken, Outcome best, Map<Candidate, String> reasons)
+			throws IOException, JsonException, ReflectiveOperationException {
+		Set<String> there = byId(best.loaded()).keySet();
+		// One that takes the place of another is looked at alone: the rest of them would be there beside that other one.
+		Set<Candidate> looked = broken.stream().filter(one -> one.file().mods().stream().noneMatch(mod -> there.contains(mod.id())))
+				.collect(Collectors.toCollection(LinkedHashSet::new));
+		Resolution together = resolveAlone(looked, best);
+		looked.retainAll(together.loaded());
+		if (looked.isEmpty()) {
+			looked.add(broken.iterator().next());
+			together = resolveAlone(looked, best);
+		}
+		Set<Candidate> some = staying(looked, best);
 		some.addAll(together.loaded());
 		Set<String> ids = ids(best.resolution());
 		some.forEach(one -> one.file().mods().forEach(mod -> ids.add(mod.id())));
 		for (Candidate part : mods.keySet()) {
-			boolean isBundled = Stream.iterate(part.parent(), Objects::nonNull, Candidate::parent).anyMatch(candidate::equals);
+			boolean isBundled = Stream.iterate(part.parent(), Objects::nonNull, Candidate::parent).anyMatch(looked::contains);
 			if (isBundled && part.file().mods().stream().noneMatch(mod -> ids.contains(mod.id()))) some.add(part);
 		}
 		some.forEach(one -> one.file().mods().forEach(mod -> ids.add(mod.id())));
 		// Which of the libraries can't be there together is for the resolution to say.
 		List<Library> libraries = discovery.libraries(List.copyOf(some), new HashMap<>());
-		for (Translated one : translation.translate(some.stream().map(mods::get).toList(), List.of(mods.get(candidate)), libraries, ids)) {
-			if (one.mod().candidate().equals(candidate) && !one.lost() && !one.ranOut() && one.copied().isEmpty() && !one.verdict().broken().isEmpty()) {
-				return reason(one);
+		for (Translated one : translation.translate(some.stream().map(mods::get).toList(), looked.stream().map(mods::get).toList(), libraries, ids)) {
+			if (looked.contains(one.mod().candidate()) && !one.lost() && !one.ranOut() && one.copied().isEmpty() && !one.verdict().broken().isEmpty()) {
+				reasons.put(one.mod().candidate(), reason(one));
 			}
 		}
-		return null;
+		return looked;
 	}
 
 	/** What is there besides these mods: with the mod languages that they bring, or that are there whatever loads. */
