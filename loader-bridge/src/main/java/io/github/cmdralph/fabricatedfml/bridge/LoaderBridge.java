@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -66,6 +67,13 @@ public final class LoaderBridge {
 	private List<Path> modRoots;
 	/** Why a file of a mod in {@link #mods} could not be read, if one couldn't. */
 	private volatile IOException unreadable;
+	/** How a Fabric mod's jar is opened: another only in the tests, which count. */
+	Opening opening = path -> SafeArchive.open(path, ArchiveLimits.DEFAULTS);
+
+	/** As {@link SafeArchive#open}. */
+	interface Opening {
+		SafeArchive open(Path jar) throws IOException;
+	}
 
 	public boolean isClient() {
 		return loader.getEnvironmentType() == EnvType.CLIENT;
@@ -166,27 +174,48 @@ public final class LoaderBridge {
 		};
 		LoaderModMetadata metadata = mod.getMetadata();
 		return new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(side)), metadata.getClassTweaker(), files, isOldMixin(metadata),
-				name -> onClassPath(mod, name, files));
+				onClassPath(mod, files));
 	}
 
 	/**
-	 * A file of a mod as Java's class loader gives it: from a multi-release jar, the copy for this version of Java.
+	 * A mod's files as Java's class loader gives them: from a multi-release jar, the copy for this version of Java. Which have
+	 * one is worked out when a file is first asked for, and the mod's jar is opened again only for those, as that takes a
+	 * while.
 	 *
-	 * @param plain the file as Fabric Loader reads it, which is the same from any other jar
+	 * @param plain a file as Fabric Loader reads it, which is the same for all others
 	 */
-	private static byte[] onClassPath(ModContainerImpl mod, String name, Function<String, byte[]> plain) {
-		// Only a jar with such copies is opened, which takes a while.
-		if (mod.findPath("META-INF/versions").isPresent()) {
-			for (Path path : mod.getCodeSourcePaths()) {
-				if (!Files.isRegularFile(path)) continue;
-				try (SafeArchive jar = SafeArchive.open(path, ArchiveLimits.DEFAULTS)) {
-					if (jar.isOnClassPath(name)) return jar.readFromClassPath(name);
-				} catch (IOException e) {
-					// A jar that Loader takes and we don't: it goes by what Loader reads.
+	private Function<String, byte[]> onClassPath(ModContainerImpl mod, Function<String, byte[]> plain) {
+		AtomicReference<Set<String>> versioned = new AtomicReference<>();
+		return name -> {
+			Set<String> names = versioned.get();
+			if (names == null) versioned.set(names = versioned(mod));
+			if (names.contains(name)) {
+				for (Path path : mod.getCodeSourcePaths()) {
+					if (!Files.isRegularFile(path)) continue;
+					try (SafeArchive jar = opening.open(path)) {
+						if (jar.isOnClassPath(name)) return jar.readFromClassPath(name);
+					} catch (IOException e) {
+						// As below.
+					}
 				}
 			}
+			return plain.apply(name);
+		};
+	}
+
+	/** The names under which Java takes another copy than the plain one out of one of the mod's jars. */
+	private Set<String> versioned(ModContainerImpl mod) {
+		Set<String> names = new HashSet<>();
+		if (mod.findPath("META-INF/versions").isEmpty()) return names;
+		for (Path path : mod.getCodeSourcePaths()) {
+			if (!Files.isRegularFile(path)) continue;
+			try (SafeArchive jar = opening.open(path)) {
+				names.addAll(jar.versionedNames());
+			} catch (IOException e) {
+				// A jar that Loader takes and we don't: it goes by what Loader reads.
+			}
 		}
-		return plain.apply(name);
+		return names;
 	}
 
 	/**

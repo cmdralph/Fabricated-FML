@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -135,11 +136,47 @@ class LoaderBridgeTest {
 		assertArrayEquals(plain, installed(jarWith(folder.resolve("odd.jar"), entries), folder).onClassPath().apply("mod.mixins.json"));
 	}
 
+	/** Each name the checks ask for is asked of every Fabric mod, and opening a large jar takes milliseconds. */
+	@Test
+	void aModsJarIsOpenedOnlyForTheFilesJavaTakesAnotherCopyOf(@TempDir Path folder) throws Exception {
+		Map<String, byte[]> entries = new LinkedHashMap<>();
+		entries.put("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+		entries.put("mod.mixins.json", new byte[] {1});
+		entries.put("META-INF/versions/17/mod.mixins.json", new byte[] {2});
+		entries.put("same.mixins.json", new byte[] {3});
+		LoaderBridge bridge = new LoaderBridge();
+		AtomicInteger opened = new AtomicInteger();
+		LoaderBridge.Opening open = bridge.opening;
+		bridge.opening = jar -> {
+			opened.incrementAndGet();
+			return open.open(jar);
+		};
+		Installed mod = installed(bridge, jarWith(folder.resolve("versions.jar"), entries), folder);
+		assertEquals(0, opened.get(), "not before something is asked for");
+		for (int asked = 0; asked < 3; asked++) {
+			assertArrayEquals(new byte[] {3}, mod.onClassPath().apply("same.mixins.json"));
+			assertNull(mod.onClassPath().apply("lib.mixins.json"));
+		}
+		assertEquals(1, opened.get(), "once, to see which files have other copies");
+		assertArrayEquals(new byte[] {2}, mod.onClassPath().apply("mod.mixins.json"));
+		assertEquals(2, opened.get());
+
+		entries.remove("META-INF/MANIFEST.MF");
+		opened.set(0);
+		Installed plain = installed(bridge, jarWith(folder.resolve("plain.jar"), entries), folder);
+		for (int asked = 0; asked < 3; asked++) assertArrayEquals(new byte[] {1}, plain.onClassPath().apply("mod.mixins.json"));
+		assertEquals(1, opened.get(), "a jar whose manifest doesn't speak of versions has none");
+	}
+
 	private static Installed installed(Path jar, Path config) throws Exception {
+		return installed(new LoaderBridge(), jar, config);
+	}
+
+	private static Installed installed(LoaderBridge bridge, Path jar, Path config) throws Exception {
 		Method create = ModCandidateImpl.class.getDeclaredMethod("createPlain", List.class, LoaderModMetadata.class, boolean.class, Collection.class);
 		create.setAccessible(true);
 		ModContainerImpl mod = new ModContainerImpl((ModCandidateImpl) create.invoke(null, List.of(jar), metadata("{}", config), false, List.of()));
-		return new LoaderBridge().installed(mod, EnvType.CLIENT);
+		return bridge.installed(mod, EnvType.CLIENT);
 	}
 
 	private static Path jarWith(Path jar, Map<String, byte[]> entries) throws IOException {

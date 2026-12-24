@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -330,6 +331,11 @@ public final class SafeArchive implements Closeable {
 		return Stream.concat(entries.keySet().stream(), copies.keySet().stream().filter(name -> !entries.containsKey(name)))
 				.filter(n -> n.endsWith(CLASS) && !n.startsWith("META-INF/") && !n.endsWith("module-info.class"))
 				.toList();
+	}
+
+	/** The names under which Java takes another copy than the entry of that name: of a multi-release jar, for its version. */
+	public Set<String> versionedNames() {
+		return Collections.unmodifiableSet(copies.keySet());
 	}
 
 	public boolean contains(String name) {
