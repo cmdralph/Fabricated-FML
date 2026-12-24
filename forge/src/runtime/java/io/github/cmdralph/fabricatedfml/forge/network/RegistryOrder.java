@@ -11,17 +11,22 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * Numbers Forge's own entries after those of all mods, in the registries that Fabric API syncs. Then a client without
- * Forge numbers what it has as the server does ({@link OtherClients#registries}).
+ * Numbers what a client without Forge isn't sent after all else, in the registries that Fabric API syncs. Then such a
+ * client numbers what it has as the server does ({@link OtherClients#registries}).
  */
 public final class RegistryOrder {
+	private static boolean potionsForForge;
+
 	private RegistryOrder() {
 	}
 
 	/** Once every mod has registered and before anything goes by the numbers: while the registries are still open. */
 	public static void arrange() {
+		syncPotions();
 		for (Registry<?> registry : BuiltInRegistries.REGISTRY) {
 			if (registry instanceof MappedRegistry<?> mapped
 					&& RegistryAttributeHolder.get(registry.key()).hasAttribute(RegistryAttribute.SYNCED)) {
@@ -30,14 +35,32 @@ public final class RegistryOrder {
 		}
 	}
 
+	/**
+	 * Fabric API leaves potions numbered as each side registered them, but Forge's mods send them by number. Where one of
+	 * them adds a potion, Fabric API syncs them as well, and turns away a client with Forge that lacks one.
+	 */
+	private static void syncPotions() {
+		RegistryAttributeHolder potions = RegistryAttributeHolder.get(BuiltInRegistries.POTION.key());
+		if (potions.hasAttribute(RegistryAttribute.SYNCED)) return;
+		if (ForgeRegistries.POTIONS.getKeys().stream().noneMatch(OtherClients::isForgesOrItsMods)) return;
+		potions.addAttribute(RegistryAttribute.SYNCED);
+		potionsForForge = true;
+	}
+
+	/** Whether potions are synced for Forge's mods alone, which a client without Forge doesn't have. */
+	static boolean syncsPotionsForForge() {
+		return potionsForForge;
+	}
+
 	@SuppressWarnings("unchecked")
 	private static <T> void moveToEnd(MappedRegistry<T> registry) {
 		MappedRegistryAccess<T> access = (MappedRegistryAccess<T>) (Object) registry;
 		ObjectList<Holder.Reference<T>> byNumber = access.ffml$byId();
 		List<Holder.Reference<T>> ordered = new ArrayList<>(byNumber.size());
 		List<Holder.Reference<T>> forges = new ArrayList<>();
+		ResourceLocation name = registry.key().location();
 		for (Holder.Reference<T> entry : byNumber) {
-			(entry != null && OtherClients.isForges(entry.key().location()) ? forges : ordered).add(entry);
+			(entry != null && OtherClients.isLeftOut(name, entry.key().location()) ? forges : ordered).add(entry);
 		}
 		if (forges.isEmpty()) return;
 		ordered.addAll(forges);

@@ -147,4 +147,9 @@ Networking:
 - A client on Forge itself can't join a server with Fabricated-FML, nor a client with it a server on Forge. Both are refused as
   they log in.
 - Players without Forge get none of the attributes and command arguments of Forge and its mods, no tags of the registries that
-  these made, and none of Forge's own entries in tags and in Fabric API's list of registries.
+  these made, and none of Forge's own entries in tags and in Fabric API's list of registries, where the argument types of
+  Forge's mods are left out too.
+- Potions are synced only where a Forge mod adds one. A client with Forge mods that lacks a potion of the server's, a Fabric
+  mod's too, is then turned away, where with Fabric alone a Fabric mod's potion wouldn't keep it out.
+- A client that lacks a recipe serializer of the server's isn't turned away by name as it logs in: it fails as it reads the
+  recipes.

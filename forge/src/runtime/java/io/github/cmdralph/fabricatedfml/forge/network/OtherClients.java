@@ -19,6 +19,7 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.TestClassNameArgument;
 import net.minecraft.gametest.framework.TestFunctionArgument;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
@@ -52,26 +53,35 @@ public final class OtherClients {
 	}
 
 	/** By the namespace: Forge and the mods it has loaded. The game and Fabric's mods are in Forge's list of mods too. */
-	private static boolean isForgesOrItsMods(ResourceLocation id) {
+	static boolean isForgesOrItsMods(ResourceLocation id) {
 		return ModList.get().isLoaded(id.getNamespace()) && !OTHERS.contains(id.getNamespace());
 	}
 
 	/**
-	 * Fabric's map of the registries without Forge's own entries, and without a registry where only the game's are left
-	 * then. A client gives the entries it is sent their numbers and counts its own on from the highest, so entries can
-	 * only be left out at the end, where {@link RegistryOrder} has put them: a registry that would be left with a gap
-	 * stays whole, and Fabric API refuses the client for it.
+	 * Whether a client without Forge isn't sent an entry of a registry: Forge's own, and the argument types of Forge's mods
+	 * as well, since it is sent none of their arguments.
+	 */
+	static boolean isLeftOut(ResourceLocation registry, ResourceLocation id) {
+		return registry.equals(Registries.COMMAND_ARGUMENT_TYPE.location()) ? isForgesOrItsMods(id) : isForges(id);
+	}
+
+	/**
+	 * Fabric's map of the registries without the entries that are left out, and without a registry where only the game's
+	 * are left then, or one that is synced only for Forge's mods. A client gives the entries it is sent their numbers and
+	 * counts its own on from the highest, so entries can only be left out at the end, where {@link RegistryOrder} has put
+	 * them: a registry that would be left with a gap stays whole, and Fabric API refuses the client for it.
 	 */
 	public static Map<ResourceLocation, Object2IntMap<ResourceLocation>> registries(
 			Map<ResourceLocation, Object2IntMap<ResourceLocation>> all) {
 		Map<ResourceLocation, Object2IntMap<ResourceLocation>> result = new LinkedHashMap<>();
 		all.forEach((registry, entries) -> {
+			if (RegistryOrder.syncsPotionsForForge() && registry.equals(Registries.POTION.location())) return;
 			Object2IntMap<ResourceLocation> others = new Object2IntLinkedOpenHashMap<>();
 			boolean modded = false;
 			boolean gap = false;
 			for (Object2IntMap.Entry<ResourceLocation> entry : entries.object2IntEntrySet()) {
 				ResourceLocation id = entry.getKey();
-				if (isForges(id)) continue;
+				if (isLeftOut(registry, id)) continue;
 				others.put(id, entry.getIntValue());
 				modded |= !id.getNamespace().equals("minecraft") && !id.getNamespace().equals("brigadier");
 			}
