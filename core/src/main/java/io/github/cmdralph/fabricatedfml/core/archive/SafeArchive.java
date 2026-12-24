@@ -174,10 +174,13 @@ public final class SafeArchive implements Closeable {
 	 * a class path. Java itself is asked, for a file that is there; so it looks nowhere else, whatever that class path names.
 	 */
 	private void checkJavaUsesIt() throws ArchiveException {
-		String manifest = entries.keySet().stream().filter(name -> name.equalsIgnoreCase(JarFile.MANIFEST_NAME)).findFirst().orElse(null);
-		if (manifest == null) return;
+		List<ZipEntry> manifests = entries.values().stream().filter(entry -> entry.getName().equalsIgnoreCase(JarFile.MANIFEST_NAME)).toList();
+		if (manifests.isEmpty()) return;
+		// Which one of several Java takes is up to it.
+		for (ZipEntry manifest : manifests) ManifestCheck.check(manifest.getName(), read(manifest));
+		String name = manifests.get(0).getName();
 		try (URLClassLoader loader = new URLClassLoader(new URL[] { path.toUri().toURL() }, null)) {
-			if (loader.findResource(manifest) == null) throw new ArchiveException("Java can't make sense of its " + manifest + ", and would find no class of it");
+			if (loader.findResource(name) == null) throw new ArchiveException("Java can't make sense of its " + name + ", and would find no class of it");
 		} catch (ArchiveException e) {
 			throw e;
 		} catch (IOException e) {

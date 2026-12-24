@@ -28,6 +28,8 @@ import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 
 import org.junit.jupiter.api.Test;
@@ -58,7 +60,7 @@ class SafeArchiveTest {
 			"META-INF/MANIFEST.MF|Multi-Release: false", "META-INF/MANIFEST.MF|Name: x", "META-INF/manifest.mf|Multi-Release: true", "META-INF/other|Multi-Release: true"})
 	void readsTheCopyOfAClassThatJavaLoads(String manifest) throws Exception {
 		String[] parts = manifest.split("\\|");
-		for (String filler : List.of("", ("X-Filler: " + "x".repeat(60) + "\n").repeat(1000))) {
+		for (String filler : List.of("", repeated(1000, "X-Filler-%d: " + "x".repeat(60) + "\n"))) {
 			Path jar = Files.createTempFile(tmp, "versions", ".jar");
 			TestJars made = TestJars.create().text(parts[0], "Manifest-Version: 1.0\n" + filler + parts[1] + "\n\n").text("a/B.class", "own").text("a/B.txt", "own")
 					.text("META-INF/versions/x/a/B.class", "x");
@@ -397,6 +399,39 @@ class SafeArchiveTest {
 			ArchiveException refused = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
 			assertTrue(refused.getMessage().contains("META-INF/MANIFEST.MF"), refused.getMessage());
 		}
+	}
+
+	/** Java parses it each time the jar is opened, warns of each repeated name and looks in all places of a class path for each class. */
+	@ParameterizedTest
+	@ValueSource(strings = {"long class path", "much else", "a name again and again", "a section again and again", "many versions"})
+	void refusesAManifestThatCostsJavaTooMuch(String what) throws Exception {
+		String manifest = switch (what) {
+			case "long class path" -> "class-path: " + repeated(40_000, "a%d.jar\n  ") + "a.jar\n\n";
+			case "much else" -> "Class-Path: a.jar\n\n" + repeated(300_000, "Name: a/C%d.class\n\n");
+			case "a name again and again" -> "Class-Path: a.jar\n\nName: a\n" + repeated(200, "Same: %d\n") + "\n";
+			case "a section again and again" -> "Class-Path: a.jar\n\n" + repeated(200, "Name: a\nSealed: true\n\n");
+			default -> repeated(200, "Multi-Release: true\n") + "\n";
+		};
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + manifest).write(tmp.resolve("costly.jar"));
+		ArchiveException refused = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
+		assertTrue(refused.getMessage().startsWith("Its META-INF/MANIFEST.MF "), refused.getMessage());
+		// One that Java doesn't parse costs nothing.
+		String other = manifest.replaceAll("(?i)class-path|multi-release", "Other");
+		Path without = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + other).write(tmp.resolve("without.jar"));
+		SafeArchive.open(without, ArchiveLimits.DEFAULTS).close();
+	}
+
+	/** A name of more than seventy bytes goes on in the next line, and many begin alike. */
+	@Test
+	void opensASignedJarWithAClassPath() throws Exception {
+		String manifest = "Manifest-Version: 1.0\r\nClass-Path: a.jar b.jar\r\n\r\n"
+				+ repeated(5_000, "Name: " + "a/".repeat(32) + "\r\n Type%d.class\r\nSHA-256-Digest: abc\r\n\r\n");
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", manifest).write(tmp.resolve("signed.jar"));
+		SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close();
+	}
+
+	private static String repeated(int count, String text) {
+		return IntStream.range(0, count).mapToObj(text::formatted).collect(Collectors.joining());
 	}
 
 	/** Signed jars have manifests of several MB, a line or more for each of their files. */
