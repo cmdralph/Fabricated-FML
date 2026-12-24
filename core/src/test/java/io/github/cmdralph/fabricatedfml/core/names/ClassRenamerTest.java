@@ -19,6 +19,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 class ClassRenamerTest {
 	private static final Names NAMES = Names.parse("""
@@ -54,6 +55,23 @@ class ClassRenamerTest {
 		assertEquals("Lgame/class_1;Ljava/util/function/Function<Lgame/class_1;Lmod/B;>;", node.signature);
 		assertEquals("Ljava/util/List<Lgame/class_1;>;", node.fields.get(0).signature);
 		assertEquals("method_1(Lgame/class_1;)Lmod/A;", node.methods.get(0).name + node.methods.get(0).desc);
+	}
+
+	/** Compilers write these for any annotated parameter, seen at runtime or not. */
+	@Test
+	void aMethodWithAnnotatedParametersIsRenamedAndKeepsThem() {
+		ClassWriter writer = type();
+		MethodVisitor method = writer.visitMethod(0, "m_1_", "(Lgame/Side;I)V", null, null);
+		method.visitParameterAnnotation(0, "Lmod/Seen;", true).visitEnd();
+		method.visitParameterAnnotation(1, "Lmod/Unseen;", false).visitEnd();
+		method.visitCode();
+		method.visitInsn(Opcodes.RETURN);
+		method.visitMaxs(0, 3);
+		method.visitEnd();
+		MethodNode renamed = renamed(writer).methods.get(0);
+		assertEquals("method_1(Lgame/class_1;I)V", renamed.name + renamed.desc);
+		assertEquals("Lmod/Seen;", renamed.visibleParameterAnnotations[0].get(0).desc);
+		assertEquals("Lmod/Unseen;", renamed.invisibleParameterAnnotations[1].get(0).desc);
 	}
 
 	@Test

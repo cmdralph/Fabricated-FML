@@ -70,11 +70,20 @@ public final class ClassRenamer {
 	ClassVisitor renaming(ClassVisitor next, Consumer<String> doubts) {
 		Mapper mapper = new Mapper(doubts);
 		return new ClassRemapper(Opcodes.ASM9, next, mapper) {
+			/** Of the method that is being visited: a tree of its code has to know it to count its parameters. */
+			private String descriptor;
+
+			@Override
+			public MethodVisitor visitMethod(int access, String name, String method, String signature, String[] exceptions) {
+				descriptor = method;
+				return super.visitMethod(access, name, method, signature, exceptions);
+			}
+
 			@Override
 			protected MethodVisitor createMethodRemapper(MethodVisitor visitor) {
 				Code code = new Code(visitor, remapper);
 				// A method is read as a whole first, as a switch says what it compares only further down.
-				return new MethodNode(Opcodes.ASM9) {
+				return new MethodNode(Opcodes.ASM9, 0, null, descriptor, null, null) {
 					@Override
 					public void visitEnd() {
 						if (!StringSwitches.rekey(this, mapper::constant)) {
