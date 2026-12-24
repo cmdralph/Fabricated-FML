@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.names;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,9 +32,15 @@ public final class Names {
 		List<String> of(String type);
 	}
 
+	/** A method that has a name of its own in one owner. */
+	private record Overload(String owner, String descriptor, String target) {
+	}
+
 	private final Map<String, String> classes = new HashMap<>();
 	private final Map<String, String> members = new HashMap<>();
 	private final Map<String, Map<String, String>> byOwner = new HashMap<>();
+	/** The rows of {@link #byOwner} for methods, by name alone. */
+	private final Map<String, List<Overload>> methods = new HashMap<>();
 
 	private Names() {
 	}
@@ -52,6 +59,7 @@ public final class Names {
 				default -> throw new IllegalArgumentException("no line of a table of names: " + line);
 			};
 			if (!isNew) throw new IllegalArgumentException("named twice: " + line);
+			if (words.length == 5) names.methods.computeIfAbsent(words[2], name -> new ArrayList<>()).add(new Overload(words[1], words[3], words[4]));
 		}
 		return names;
 	}
@@ -82,6 +90,21 @@ public final class Names {
 
 	public String method(String owner, String name, String descriptor, Supertypes supertypes) {
 		return member(owner, name, name + descriptor, supertypes);
+	}
+
+	/**
+	 * What a method is called that is named without its whole descriptor, as a mixin's selector may. The nearest class
+	 * above that has a row for the name decides, where all its rows that fit agree.
+	 *
+	 * @param parameters as much of the descriptor as is written, from its start; empty where none is
+	 */
+	public String methodStarting(String owner, String name, String parameters, Supertypes supertypes) {
+		Map<String, String> owners = new HashMap<>();
+		for (Overload overload : methods.getOrDefault(name, List.of())) {
+			if (overload.descriptor().startsWith(parameters)) owners.merge(overload.owner(), overload.target(), (one, other) -> one.equals(other) ? one : "");
+		}
+		String found = owners.isEmpty() ? null : find(owner, owners, supertypes);
+		return found == null || found.isEmpty() ? member(name) : found;
 	}
 
 	public String field(String owner, String name, Supertypes supertypes) {

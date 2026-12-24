@@ -76,6 +76,28 @@ class NamesTest {
 	}
 
 	@Test
+	void aMethodNamedWithoutItsWholeDescriptorTakesTheNearestRow() {
+		assertEquals("method_30", NAMES.methodStarting("game/Ash", "m_3_", "", NamesTest::above));
+		assertEquals("method_31", NAMES.methodStarting("game/Smoke", "m_3_", "(Lgame/Side;)", NamesTest::above));
+		assertEquals("method_30", NAMES.methodStarting("mod/Mine", "m_3_", "", NamesTest::above));
+		assertEquals("method_3", NAMES.methodStarting("game/Smoke", "m_3_", "(I)", NamesTest::above));
+		assertEquals("method_2", NAMES.methodStarting("game/Smoke", "m_2_", "", NamesTest::above));
+		assertEquals("ofTheMod", NAMES.methodStarting("game/Smoke", "ofTheMod", "", NamesTest::above));
+	}
+
+	@Test
+	void rowsOfOneOwnerThatDisagreeDecideNothing() {
+		Names names = Names.parse("""
+				names 1
+				m m_1_ method_1
+				o game/Box m_1_ (I)V method_10
+				o game/Box m_1_ (J)V method_11
+				""");
+		assertEquals("method_1", names.methodStarting("game/Box", "m_1_", "", type -> List.of()));
+		assertEquals("method_11", names.methodStarting("game/Box", "m_1_", "(J)", type -> List.of()));
+	}
+
+	@Test
 	void classesAreRenamedInDescriptors() {
 		assertEquals("([Lgame/class_1;ILmod/L;)Lgame/class_3$class_5;", NAMES.descriptor("([Lgame/Side;ILmod/L;)Lgame/Ash$Kind;"));
 		assertThrows(IllegalArgumentException.class, () -> NAMES.descriptor("(Lgame/Side"));

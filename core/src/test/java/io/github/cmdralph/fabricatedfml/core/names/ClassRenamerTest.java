@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.names;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -13,6 +14,7 @@ import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
@@ -71,6 +73,23 @@ class ClassRenamerTest {
 		assertEquals("(Lgame/class_1;)V", ((Type) lambda.bsmArgs[0]).getDescriptor());
 		assertEquals("method_1", ((Handle) lambda.bsmArgs[1]).getName());
 		assertEquals("m_2_", ((InvokeDynamicInsnNode) node.methods.get(0).instructions.get(1)).name);
+	}
+
+	@Test
+	void aShadowsPrefixStaysAndAKeptStringIsWrittenAsItIs() {
+		ClassWriter writer = type();
+		writer.visitMethod(Opcodes.ACC_ABSTRACT, "shadow$m_1_", "()V", null, null).visitEnd();
+		ClassNode node = new ClassNode();
+		new ClassReader(writer.toByteArray()).accept(node, 0);
+		AnnotationNode annotation = new AnnotationNode("Lmod/Note;");
+		annotation.values = new ArrayList<>(List.of("value", new ClassRenamer.Kept("m_1_"), "other", "m_1_"));
+		node.visibleAnnotations = new ArrayList<>(List.of(annotation));
+		ClassWriter renamed = new ClassWriter(0);
+		node.accept(new ClassRenamer(NAMES, type -> List.of(), (owner, name, descriptor) -> name.startsWith("shadow$") ? "shadow$" : "").renaming(renamed));
+		ClassNode written = new ClassNode();
+		new ClassReader(renamed.toByteArray()).accept(written, 0);
+		assertEquals("shadow$method_1", written.methods.get(0).name);
+		assertEquals(List.of("value", "m_1_", "other", "method_1"), written.visibleAnnotations.get(0).values);
 	}
 
 	@Test
