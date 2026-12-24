@@ -13,6 +13,7 @@
     "MinecraftRunMixin"
   ],
   "server": [
+    "DedicatedServerMixin",
     "MainMixin"
   ],
   "injectors": {

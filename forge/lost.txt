@@ -15,6 +15,8 @@ net/minecraft/server/MinecraftServer#getServerModName
 # Data generation and game tests are a developer's tools and run on Forge itself.
 net/minecraft/data/Main#main
 net/minecraft/server/Main#main
+# The console is the game's: the completion and colours of Forge's need libraries that a Fabric server doesn't have.
+net/minecraft/class_3176$1#run
 
 # Registries and data.
 # The registries and their maps are the game's, which VanillaForgeRegistry shows to Forge; Forge's versions make its own.
