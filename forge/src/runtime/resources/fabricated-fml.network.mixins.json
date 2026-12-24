@@ -4,9 +4,11 @@
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.network",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "ChannelListMixin",
     "CommandTreeMixin",
     "FabricInstallChannelMixin",
     "FakePlayerNetworkingMixin",
+    "HostNameMixin",
     "LoginNegotiationMixin",
     "MappedRegistryAccess",
     "NetworkHooksMixin",
