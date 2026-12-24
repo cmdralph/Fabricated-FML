@@ -23,10 +23,15 @@ import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.LookupSwitchInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TableSwitchInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
@@ -39,6 +44,7 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
  * into such a method never runs. Only methods count that nothing reaches but by naming them: private and static ones,
  * constructors, and final ones and those of final classes that no supertype declares. A method counts as called where code
  * that can run calls it or hands it on, the game's or the platform's, so one that only uncalled methods call is uncalled too.
+ * What runs only while the game is developed, such as its self-tests, is called by neither side.
  *
  * <p>An {@code uncalled} rule of the hooks takes a method off the list, and fails the build where neither side has it.
  *
@@ -46,6 +52,10 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
  * folders of generated classes separated by commas, the game's patched jar, the client's jar, then the server's.
  */
 public final class UncalledMethods {
+	/** The flags by which the game does something only while it is developed, 26.x's and 1.20.1's, as {@code owner.name}. */
+	private static final Set<String> DEVELOPMENT = Set.of("net/minecraft/SharedConstants.IS_RUNNING_IN_IDE",
+			"net/minecraft/util/DevUtil.IS_RUNNING_IN_IDE", "net/minecraft/class_155.field_1125");
+
 	/** A side's methods by {@code class#name(args)ret}, each with those of the game's it calls or hands on. */
 	private record Calls(Map<String, Set<String>> from, Map<String, Set<String>> to) {
 		static Calls none() {
@@ -290,7 +300,7 @@ public final class UncalledMethods {
 	/** The methods of the game's that a method calls or hands on, by the class that declares each. */
 	private static void callees(MethodNode method, Map<String, ClassNode> game, Function<String, ClassNode> lookup,
 			Consumer<String> callees) {
-		for (AbstractInsnNode insn : method.instructions) {
+		for (AbstractInsnNode insn : played(method)) {
 			if (insn instanceof MethodInsnNode call) {
 				callee(call.owner, call.name + call.desc, game, lookup, callees);
 			} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
@@ -301,6 +311,35 @@ public final class UncalledMethods {
 				callee(handle, game, lookup, callees);
 			}
 		}
+	}
+
+	/**
+	 * The instructions of a method that a player's game may run: not those straight behind the check of a development flag, up
+	 * to the first place that a jump leads to.
+	 */
+	private static List<AbstractInsnNode> played(MethodNode method) {
+		Set<LabelNode> entered = new HashSet<>();
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof JumpInsnNode jump) entered.add(jump.label);
+			if (insn instanceof TableSwitchInsnNode table) {
+				entered.add(table.dflt);
+				entered.addAll(table.labels);
+			}
+			if (insn instanceof LookupSwitchInsnNode lookup) {
+				entered.add(lookup.dflt);
+				entered.addAll(lookup.labels);
+			}
+		}
+		method.tryCatchBlocks.forEach(block -> entered.add(block.handler));
+		List<AbstractInsnNode> played = new ArrayList<>();
+		for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+			played.add(insn);
+			if (insn.getOpcode() == Opcodes.IFEQ && insn.getPrevious() instanceof FieldInsnNode flag
+					&& DEVELOPMENT.contains(flag.owner + "." + flag.name)) {
+				while (insn.getNext() != null && !entered.contains(insn.getNext())) insn = insn.getNext();
+			}
+		}
+		return played;
 	}
 
 	private static void callee(Handle handle, Map<String, ClassNode> game, Function<String, ClassNode> lookup,

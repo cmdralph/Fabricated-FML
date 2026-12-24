@@ -39,6 +39,7 @@ class UncalledMethodsTest {
 
 	private static Map<String, byte[]> compile(String world) {
 		Map<String, String> sources = new TreeMap<>(OTHERS);
+		sources.putAll(FLAGS);
 		sources.put("g/World", "package g; public class World { " + world + " }");
 		return Compiled.compile(sources, Map.of());
 	}
@@ -52,6 +53,13 @@ class UncalledMethodsTest {
 	private static MethodNode method(Map<String, byte[]> classes, String name) {
 		return node(classes.get("g/World.class")).methods.stream().filter(method -> method.name.equals(name)).findFirst().orElseThrow();
 	}
+
+	/** The game's flag for what it does only while it is developed, as 26.x and 1.20.1 name it; not a constant, as there. */
+	private static final Map<String, String> FLAGS = Map.of("net/minecraft/SharedConstants",
+			"package net.minecraft; public class SharedConstants { public static boolean IS_RUNNING_IN_IDE; public static boolean other; }",
+			"net/minecraft/util/DevUtil",
+			"package net.minecraft.util; public class DevUtil { public static boolean IS_RUNNING_IN_IDE; }",
+			"net/minecraft/class_155", "package net.minecraft; public class class_155 { public static boolean field_1125; }");
 
 	/** What is uncalled when these methods of the world get the platform's code, with code of the platform's besides. */
 	private static Map<String, Set<String>> uncalled(String game, String platform, List<ClassNode> code, String... hooks) throws Exception {
@@ -195,6 +203,28 @@ class UncalledMethodsTest {
 	void aMethodThatTheGameNeverCallsSaysNothingOfTheHooks() throws Exception {
 		String rest = "private void a() { b(); } private void b() { }";
 		assertEquals(Map.of(), uncalled("public void tick() { } " + rest, "public void tick() { System.gc(); } " + rest, "tick"));
+	}
+
+	/** As the game's self-tests, which no player's game runs with the hooks or without them. */
+	@Test
+	void whatTheGameRunsOnlyWhileItIsDevelopedSaysNothing() throws Exception {
+		String rest = "private void check() { deep(); } private static void more() { } private void deep() { more(); shown(); } public void shown() { }";
+		for (String flag : List.of("net.minecraft.SharedConstants.IS_RUNNING_IN_IDE", "net.minecraft.util.DevUtil.IS_RUNNING_IN_IDE",
+				"net.minecraft.class_155.field_1125")) {
+			assertEquals(Map.of(), uncalled("public void tick() { if (" + flag + ") check(); } " + rest, "public void tick() { } " + rest, "tick"), flag);
+		}
+	}
+
+	/** Only what needs the flag is left out: not what runs without it, beside it or by another flag. */
+	@Test
+	void whatRunsForAPlayerCounts() throws Exception {
+		String flag = "net.minecraft.SharedConstants.IS_RUNNING_IN_IDE";
+		String rest = "private void a() { }";
+		for (String game : List.of("if (!" + flag + ") a();", "if (" + flag + ") System.gc(); a();", "if (net.minecraft.SharedConstants.other) a();",
+				"if (" + flag + ") System.gc(); else a();", "if (net.minecraft.SharedConstants.other || " + flag + ") a();")) {
+			assertEquals(by("a()V", "g/World#tick()V"), uncalled("public void tick() { " + game + " } " + rest, "public void tick() { } " + rest, "tick"),
+					game);
+		}
 	}
 
 	@Test
