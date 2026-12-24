@@ -108,3 +108,22 @@ game net/minecraft/class_1845#method_8071(Lnet/minecraft/class_1792;Lnet/minecra
 game net/minecraft/class_1845#method_8074(Lnet/minecraft/class_1842;Lnet/minecraft/class_1792;Lnet/minecraft/class_1842;)V
 game net/minecraft/class_1845#method_8075(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Z
 game net/minecraft/class_1845#method_8078(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Lnet/minecraft/class_1799;
+
+# Gameplay: methods that stay the game's for Fabric API, with mixins of ours for what Forge changes in them.
+# Fabric API's redirect of the END in a change of dimension, and its event there: EntityMixin of dimensions and events.
+game net/minecraft/class_1297#method_5731(Lnet/minecraft/class_3218;)Lnet/minecraft/class_1297;
+# Going to sleep and waking up, as Fabric API's sleep events take their places in the game's code: LivingEntityMixin.
+game net/minecraft/class_1309#method_18400()V
+game net/minecraft/class_1309#method_18403(Lnet/minecraft/class_2338;)V
+# The furnace's tick, where Fabric API's item remainders are: AbstractFurnaceBlockEntityMixin of items.
+game net/minecraft/class_2609#method_31651(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_2609;)V
+# Fabric API's block entity unload events: WorldChunkMixin.
+game net/minecraft/class_2818#method_12201(Lnet/minecraft/class_2338;Lnet/minecraft/class_2818$class_2819;)Lnet/minecraft/class_2586;
+# Hoppers: Fabric API's transfer injects into what Forge's version no longer calls, and Forge's version asks its item
+# handler before the block's own container, which loses the sides of a Fabric mod's container.
+game net/minecraft/class_2614#method_11241(Lnet/minecraft/class_1937;Lnet/minecraft/class_2615;)Z
+game net/minecraft/class_2614#method_11243(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_2614;Ljava/util/function/BooleanSupplier;)Z
+# Droppers, for the same sides of a container as with hoppers: DropperBlockMixin.
+game net/minecraft/class_2325#method_10012(Lnet/minecraft/class_3218;Lnet/minecraft/class_2338;)V
+# An armor's knockback resistance, which Fabric API's mixin already gives every material: with Forge's version it is there twice.
+game net/minecraft/class_1738#<init>(Lnet/minecraft/class_1741;Lnet/minecraft/class_1738$class_8051;Lnet/minecraft/class_1792$class_1793;)V

@@ -50,3 +50,32 @@ net/minecraft/class_6895#method_45947
 net/minecraft/class_7046#method_41022
 # The game's loot reader goes through LootDataType.deserialize, which LootDataTypeMixin passes to Forge's.
 net/minecraft/class_60#method_51194
+
+# Gameplay.
+
+# The game's name and version lines stay as Fabric mods expect them, and Forge is not named there.
+
+# Data generation is a developer's tool and runs on Forge itself.
+net/minecraft/data/
+
+# The hooks that use this table of numbers have a copy with Forge's constants in it.
+net/minecraft/class_1665$1#<clinit>
+
+# Our mixin does the two steps of this call, with the game's and Fabric API's fuel value where Forge takes its table's.
+net/minecraft/class_2609#method_11195
+net/minecraft/class_2609#method_11200
+
+# Our mixin does what Forge's removal does, and leaves the call after it to the game, where Fabric API's event is.
+net/minecraft/class_3225.removeBlock
+
+# The game's tryMoveItems calls the game's ejectItems, where our mixin inserts as Forge's does.
+net/minecraft/class_2614#method_11243
+
+# Our mixin calls changeDimension itself, through a shadow, which this check doesn't see as the entity's.
+net/minecraft/class_1297#method_5731
+
+# The registry's output goes in where the game mixes each bottle, which is what brewPotions does.
+net/minecraftforge/common/brewing/BrewingRecipeRegistry.brewPotions
+
+# The method without the stack asks the sorted tiers itself in Forge's version, which a mod with such a tier gets.
+net/minecraft/class_1766#isCorrectToolForDrops

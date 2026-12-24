@@ -10,3 +10,6 @@ net/minecraft/class_2474$class_5124#getModID()Ljava/lang/String;
 net/minecraft/class_1845$class_1846#field_8961:Lnet/minecraft/class_6880$class_6883;
 net/minecraft/class_1845$class_1846#field_8962:Lnet/minecraft/class_6880$class_6883;
 net/minecraft/class_1845$class_1846#<init>(Lnet/minecraftforge/registries/IForgeRegistry;Ljava/lang/Object;Lnet/minecraft/class_1856;Ljava/lang/Object;)V
+
+// Forge's tool rule by the stack goes by the game's own method, which a Fabric mod's tool overrides: DiggerItemMixin.
+net/minecraft/class_1766#isCorrectToolForDrops(Lnet/minecraft/class_1799;Lnet/minecraft/class_2680;)Z
