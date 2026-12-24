@@ -8,7 +8,8 @@
 	"mixins": ["EntityMixin", "MinecraftServerMixin", "RaidAccess"],
 	"client": [
 		"ClientLevelMixin", "EntityEyesAccess", "GameModeAccess", "HudBlitMixin", "HudGuiMixin", "ItemInHandAccess", "KeyMappingAccess",
-		"LevelRendererMixin", "MinecraftAccess", "ScreenMixin"
+		"LevelRendererMixin", "MinecraftAccess", "MinecraftMixin",
+		"ScreenMixin"
 	],
 	"injectors": {"defaultRequire": 1}
 }

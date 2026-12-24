@@ -13,7 +13,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.GameShuttingDownEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.registries.ForgeRegistry;
 import net.minecraftforge.registries.RegistryManager;
@@ -25,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Fabric API gives the numbers. It is named by reflection only, as the test mods are built without it.
  */
-final class NumbersCheck {
+public final class NumbersCheck {
 	private static final String SYNC = "net.fabricmc.fabric.impl.registry.sync.";
 
 	private static Map<ResourceLocation, Map<ResourceLocation, Integer>> before = Map.of();
@@ -44,11 +43,13 @@ final class NumbersCheck {
 				problem = "it ended with " + e;
 			}
 		});
-		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, GameShuttingDownEvent.class, event -> {
-			if (before.isEmpty()) return;
-			if (problem == null && !numbers(before).equals(before)) problem = "a registry has other numbers after leaving a server";
-			Checks.report("numbers", "CLIENT", problem == null ? agree("after leaving") : problem);
-		});
+	}
+
+	/** The client ends, in no world and on no server any more. */
+	public static void left() {
+		if (before.isEmpty()) return;
+		if (problem == null && !numbers(before).equals(before)) problem = "a registry has other numbers after leaving a server";
+		Checks.report("numbers", "CLIENT", problem == null ? agree("after leaving") : problem);
 	}
 
 	private static void leaving() throws ReflectiveOperationException {
@@ -126,8 +127,10 @@ final class NumbersCheck {
 				}
 			}
 		}
+		// The game lists its blocks in the order they had when it was first asked for that.
+		List<Block> blocks = BuiltInRegistries.BLOCK.stream().sorted(Comparator.comparingInt(BuiltInRegistries.BLOCK::getId)).toList();
 		int number = 0;
-		for (Block block : BuiltInRegistries.BLOCK) {
+		for (Block block : blocks) {
 			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
 				if (Block.getId(state) != number || Block.stateById(number) != state) {
 					return when + " " + state + " has the number " + Block.getId(state) + " and not " + number;

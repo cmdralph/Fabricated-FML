@@ -9,7 +9,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.Level;
 import net.minecraftforge.common.crafting.CraftingHelper;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -34,23 +33,21 @@ final class DataCheck {
 	 * A tag's file can take entries out again with Forge's key {@code remove}, also ones that don't exist. A tag with a
 	 * folder in its name, as Forge's common tags have, keeps to itself.
 	 */
-	static void tags(Level level) {
-		Checks.run("tags", level, () -> {
-			var plain = TagKey.create(Registries.ITEM, FfmlTest.id("plain"));
-			boolean kept = new ItemStack(Items.STICK).is(plain) && new ItemStack(FfmlTest.TOKEN.get()).is(plain);
-			boolean removed = !new ItemStack(Items.BOWL).is(plain);
-			if (!kept || !removed) {
-				return "#ffmltest:plain " + (kept ? "holds" : "lacks") + " what it lists and " + (removed ? "lacks" : "holds")
-						+ " what it removes";
-			}
-			// The file of the one takes the bowl out again, the file of the other, whose name ends the same, only lists it.
-			var nested = TagKey.create(Registries.ITEM, FfmlTest.id("nested/pair"));
-			var flat = TagKey.create(Registries.ITEM, FfmlTest.id("pair"));
-			if (!new ItemStack(Items.STICK).is(nested) || new ItemStack(Items.BOWL).is(nested)) {
-				return "#ffmltest:nested/pair doesn't hold the stick and lack the bowl, which it removes";
-			}
-			return new ItemStack(Items.BOWL).is(flat) ? null : "#ffmltest:pair lost the bowl that another tag removes";
-		});
+	static @Nullable String tagged() {
+		var plain = TagKey.create(Registries.ITEM, FfmlTest.id("plain"));
+		boolean kept = new ItemStack(Items.STICK).is(plain) && new ItemStack(FfmlTest.TOKEN.get()).is(plain);
+		boolean removed = !new ItemStack(Items.BOWL).is(plain);
+		if (!kept || !removed) {
+			return "#ffmltest:plain " + (kept ? "holds" : "lacks") + " what it lists and " + (removed ? "lacks" : "holds")
+					+ " what it removes";
+		}
+		// The file of the one takes the bowl out again, the file of the other, whose name ends the same, only lists it.
+		var nested = TagKey.create(Registries.ITEM, FfmlTest.id("nested/pair"));
+		var flat = TagKey.create(Registries.ITEM, FfmlTest.id("pair"));
+		if (!new ItemStack(Items.STICK).is(nested) || new ItemStack(Items.BOWL).is(nested)) {
+			return "#ffmltest:nested/pair doesn't hold the stick and lack the bowl, which it removes";
+		}
+		return new ItemStack(Items.BOWL).is(flat) ? null : "#ffmltest:pair lost the bowl that another tag removes";
 	}
 
 	static void check(ServerLevel level) {

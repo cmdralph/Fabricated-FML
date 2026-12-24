@@ -73,7 +73,8 @@ public final class Checks {
 		run("access", level, () -> access(level));
 		ExtensionCheck.check(level);
 		EnumsCheck.check(level);
-		DataCheck.tags(level);
+		// A client is sent the tags once it is in the level, so it asks later.
+		if (!level.isClientSide()) run("tags", level, DataCheck::tagged);
 		LoadingCheck.check(level);
 		SubscriberCheck.check(level);
 	}
