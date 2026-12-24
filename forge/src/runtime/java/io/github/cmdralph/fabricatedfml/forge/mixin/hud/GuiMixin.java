@@ -27,7 +27,6 @@ import net.minecraft.world.scores.Scoreboard;
 import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.common.MinecraftForge;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -58,9 +57,24 @@ abstract class GuiMixin {
 	private boolean ffml$record;
 	@Unique
 	private boolean ffml$title;
+	/** Whether the game draws the food this frame, which it does without a mount. */
+	@Unique
+	private boolean ffml$onFoot;
+	/**
+	 * How far mods have moved the bars up from where the game puts them: the game counts no heights, so each of its bars
+	 * takes the difference between Forge's height and what its own bars make of it. Less than nothing when one is cancelled.
+	 */
+	@Unique
+	private int ffml$healthUp;
+	@Unique
+	private int ffml$iconsUp;
+	/** Where Forge starts counting the heights of the bars, from the bottom of the screen. */
+	@Unique
+	private static final int ffml$FIRST_ROW = 39;
 
 	@Inject(method = "render", at = @At("HEAD"))
 	private void ffml$beginOverlays(GuiGraphics graphics, float partialTick, CallbackInfo ci) {
+		ffml$airDrawn = false; // no bars of the player's are drawn in creative
 		if ((Object) this instanceof ForgeGui forge) HudOverlays.begin(forge, graphics, partialTick);
 	}
 
@@ -150,11 +164,24 @@ abstract class GuiMixin {
 	@Inject(method = "renderPlayerHealth", at = @At(value = "CONSTANT", args = "stringValue=armor"))
 	private void ffml$beforeArmor(GuiGraphics graphics, CallbackInfo ci) {
 		Matrix4f pose = new Matrix4f(graphics.pose().last().pose());
+		ffml$onFoot = false;
 		ffml$health = HudOverlays.before(VanillaGuiOverlay.PLAYER_HEALTH);
-		if (ffml$health && (Object) this instanceof ForgeGui forge) forge.leftHeight += ffml$healthHeight();
+		ffml$healthUp = 0;
+		if (ffml$health && (Object) this instanceof ForgeGui forge) {
+			ffml$healthUp = forge.leftHeight - ffml$FIRST_ROW;
+			forge.leftHeight += ffml$healthHeight();
+		}
 		graphics.pose().pushPose();
 		graphics.pose().last().pose().set(pose);
 		ffml$armor = HudOverlays.before(VanillaGuiOverlay.ARMOR_LEVEL);
+		ffml$iconsUp = (Object) this instanceof ForgeGui forge ? forge.leftHeight - ffml$FIRST_ROW - ffml$healthHeight() : 0;
+	}
+
+	/** The armor, the food and the air, which the game draws here; the hearts are a method of their own. */
+	@ModifyArg(method = "renderPlayerHealth", index = 2,
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blit(Lnet/minecraft/resources/ResourceLocation;IIIIII)V"))
+	private int ffml$iconHeight(int y) {
+		return y - ffml$iconsUp;
 	}
 
 	@Inject(method = "renderPlayerHealth", at = @At(value = "CONSTANT", args = "stringValue=health"))
@@ -178,13 +205,19 @@ abstract class GuiMixin {
 	private void ffml$hearts(Gui hud, GuiGraphics graphics, Player player, int left, int top, int rowHeight, int regeneration, float maximum,
 			int health, int shownHealth, int absorption, boolean blinking, Operation<Void> original) {
 		if (!ffml$health) return;
+		HudOverlays.restore(); // the armor's listeners came in between
+		graphics.pose().pushPose();
+		graphics.pose().translate(0.0F, -ffml$healthUp, 0.0F);
 		original.call(hud, graphics, player, left, top, rowHeight, regeneration, maximum, health, shownHealth, absorption, blinking);
+		graphics.pose().popPose();
 		HudOverlays.after(VanillaGuiOverlay.PLAYER_HEALTH);
 	}
 
 	@Inject(method = "renderPlayerHealth", at = @At(value = "CONSTANT", args = "stringValue=food"))
 	private void ffml$beforeFood(GuiGraphics graphics, CallbackInfo ci) {
+		ffml$onFoot = true;
 		ffml$food = HudOverlays.before(VanillaGuiOverlay.FOOD_LEVEL);
+		ffml$iconsUp = (Object) this instanceof ForgeGui forge ? forge.rightHeight - ffml$FIRST_ROW : 0;
 	}
 
 	@WrapWithCondition(method = "renderPlayerHealth",
@@ -204,6 +237,8 @@ abstract class GuiMixin {
 		}
 		ffml$air = HudOverlays.before(VanillaGuiOverlay.AIR_LEVEL);
 		ffml$airDrawn = false;
+		// the game's air is a row up for the food already, drawn or not
+		ffml$iconsUp = (Object) this instanceof ForgeGui forge ? forge.rightHeight - ffml$FIRST_ROW - (ffml$onFoot ? 10 : 0) : 0;
 	}
 
 	@WrapWithCondition(method = "renderPlayerHealth",
@@ -225,7 +260,12 @@ abstract class GuiMixin {
 			target = "Lnet/minecraft/client/gui/Gui;renderVehicleHealth(Lnet/minecraft/client/gui/GuiGraphics;)V"))
 	private void ffml$mountHealth(Gui hud, GuiGraphics graphics, Operation<Void> original) {
 		if (!HudOverlays.before(VanillaGuiOverlay.MOUNT_HEALTH)) return;
+		// The game has the air above the mount's hearts, so the air's row is not one that moves them.
+		int up = (Object) this instanceof ForgeGui forge ? forge.rightHeight - ffml$FIRST_ROW - (ffml$airDrawn ? 10 : 0) : 0;
+		graphics.pose().pushPose();
+		graphics.pose().translate(0.0F, -up, 0.0F);
 		original.call(hud, graphics);
+		graphics.pose().popPose();
 		Player player = Minecraft.getInstance().player;
 		if (player != null && player.getVehicle() instanceof LivingEntity mount && (Object) this instanceof ForgeGui forge) {
 			// a row of ten hearts each, and three rows at most
@@ -385,7 +425,7 @@ abstract class GuiMixin {
 		Minecraft game = Minecraft.getInstance();
 		int bottom = graphics.guiHeight() - 40;
 		CustomizeGuiOverlayEvent.Chat event = new CustomizeGuiOverlayEvent.Chat(game.getWindow(), graphics, game.getFrameTime(), 0, bottom);
-		MinecraftForge.EVENT_BUS.post(event);
+		HudOverlays.ask(VanillaGuiOverlay.CHAT_PANEL, event);
 		graphics.pose().pushPose();
 		graphics.pose().translate(event.getPosX(), (event.getPosY() - bottom) / chat.getScale(), 0.0D);
 		original.call(chat, graphics, ticks, mouseX, mouseY);

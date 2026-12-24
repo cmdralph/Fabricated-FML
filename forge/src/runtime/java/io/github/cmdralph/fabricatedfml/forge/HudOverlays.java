@@ -14,6 +14,7 @@ import net.minecraftforge.client.gui.overlay.GuiOverlayManager;
 import net.minecraftforge.client.gui.overlay.NamedGuiOverlay;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.Event;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,20 +48,42 @@ public final class HudOverlays {
 	}
 
 	/**
-	 * Before the game draws the element. False when a mod cancelled it, and then there is no {@link #after}; true also
-	 * outside a frame that {@link #begin} opened, so that the game's drawing does not depend on this.
+	 * Before the game draws the element. False when a mod cancelled it or its listener failed, and then there is no
+	 * {@link #after}; true also outside a frame that {@link #begin} opened, so that the game's drawing does not depend on this.
 	 */
 	public static boolean before(VanillaGuiOverlay element) {
 		if (gui == null) return true;
 		NamedGuiOverlay entry = element.type();
 		passUpTo(element);
 		if (next < overlays.size() && overlays.get(next) == entry) next++;
-		return !pre(entry);
+		try {
+			if (pre(entry)) return false;
+		} catch (RuntimeException e) {
+			failed(entry, e);
+			return false;
+		}
+		// Forge sets the drawing up anew for each of these, whatever a listener left behind
+		if (element.ordinal() <= VanillaGuiOverlay.ITEM_NAME.ordinal()) restore();
+		return true;
 	}
 
 	/** After the game drew the element that {@link #before} let through. */
 	public static void after(VanillaGuiOverlay element) {
-		if (gui != null) post(element.type());
+		if (gui == null) return;
+		try {
+			post(element.type());
+		} catch (RuntimeException e) {
+			failed(element.type(), e);
+		}
+	}
+
+	/** Posts what Forge asks mods while it draws the element, where a listener that fails is the element's failure. */
+	public static void ask(VanillaGuiOverlay element, Event event) {
+		try {
+			MinecraftForge.EVENT_BUS.post(event);
+		} catch (RuntimeException e) {
+			failed(element.type(), e);
+		}
 	}
 
 	/** Gives everything ahead of the element in the list its turn. An element that has had its turn moves nothing. */
@@ -74,9 +97,8 @@ public final class HudOverlays {
 
 	public static void end() {
 		if (gui == null) return;
-		boolean drew = false;
-		while (next < overlays.size()) drew |= draw(overlays.get(next++));
-		if (drew) restore();
+		while (next < overlays.size()) draw(overlays.get(next++));
+		restore();
 		gui = null;
 		graphics = null;
 	}
@@ -89,9 +111,13 @@ public final class HudOverlays {
 			post(entry);
 			return drew;
 		} catch (RuntimeException e) {
-			LOGGER.error("Error rendering overlay '{}'", entry.id(), e);
+			failed(entry, e);
 			return true;
 		}
+	}
+
+	private static void failed(NamedGuiOverlay entry, RuntimeException e) {
+		LOGGER.error("Error rendering overlay '{}'", entry.id(), e);
 	}
 
 	/** What the entry draws where the game drew nothing: a mod's overlay, and the parts of Forge's own the game lacks. */
@@ -128,8 +154,9 @@ public final class HudOverlays {
 		return true;
 	}
 
-	/** Puts back what the game's next element expects, whatever an overlay left behind. */
-	private static void restore() {
+	/** Puts back what the game's next element expects, whatever an overlay or a listener left behind. */
+	public static void restore() {
+		if (graphics == null) return;
 		RenderSystem.enableBlend();
 		RenderSystem.defaultBlendFunc();
 		RenderSystem.enableDepthTest();

@@ -142,6 +142,9 @@ On the screen:
   may be missing, and neither a fluid's opacity nor a block's own choice of the fluid's overlay counts.
 - A fluid tagged as lava shows no overlay, as the game skips it there.
 - What mods add to the debug text shows only while the debug screen is open.
+- Cancelling the overlay of the FPS graph does nothing, and cancelling that of the debug text hides the graph too.
+- With a mount, the game draws the air above the mount's hearts and Forge below them: a bar that a mod draws between those
+  two overlays may cover one of them.
 
 Networking:
 - A client on Forge itself can't join a server with Fabricated-FML, nor a client with it a server on Forge. Both are refused as
