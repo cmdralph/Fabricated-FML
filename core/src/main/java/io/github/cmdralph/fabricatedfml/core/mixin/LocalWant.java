@@ -208,18 +208,13 @@ final class LocalWant {
 			int ordinalHere = fits ? count++ : -1;
 			if (!fits || slot < first) continue;
 			boolean matches = isImplicit || (ordinal > -1 ? type == null || ordinal == ordinalHere
-					: index >= first ? index == slot : names.contains(called(variable)));
+					: index >= first ? index == slot : names.contains(locals.called(variable)));
 			if (!matches) continue;
 			chosen.add(variable);
 			// One whose type can't be told may be any of them.
 			if (!isImplicit && !(type == null && ordinal > -1)) break;
 		}
 		return isImplicit && type != null && chosen.size() != 1 ? List.of() : chosen;
-	}
-
-	/** The name Mixin knows a variable by: where no table says one, {@code var} and the slot. */
-	private static String called(Variable variable) {
-		return variable.name() != null ? variable.name() : "var" + variable.slot();
 	}
 
 	private List<Variable> captured(MixinLocals locals, Variable[] found) {

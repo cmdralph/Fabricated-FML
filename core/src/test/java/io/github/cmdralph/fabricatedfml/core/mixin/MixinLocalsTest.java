@@ -41,12 +41,25 @@ class MixinLocalsTest {
 		AbstractInsnNode end = new InsnNode(Opcodes.RETURN);
 		method.instructions.add(end);
 		method.maxLocals = 1;
-		MixinLocals locals = new MixinLocals("game/World", method, List.of(), new Budget());
+		MixinLocals locals = new MixinLocals("game/World", method, List.of(), new Budget(), false);
 		Variable[] found = locals.at(end);
 		assertTrue(found[0].is(new Variable(0, "text", "Ljava/lang/String;")));
 		AnnotationNode local = new AnnotationNode("Lcom/llamalad7/mixinextras/sugar/Local;");
 		local.values = List.of("name", List.of("var0"));
 		assertEquals(List.of(found[0]), LocalWant.chosen(local, "Ljava/lang/String;").of(locals, found));
+	}
+
+	/** Mixin numbers an argument without an entry among the parameters, and by its slot where only arguments are asked for. */
+	@Test
+	void anArgumentWithoutAnEntryHasItsNumberForAName() {
+		InsnNode first = new InsnNode(Opcodes.NOP);
+		MethodNode method = new MethodNode(0, "f", "(JI)V", null, null);
+		method.instructions.add(first);
+		method.instructions.add(new InsnNode(Opcodes.RETURN));
+		method.maxLocals = 4;
+		MixinLocals locals = new MixinLocals("game/World", method, List.of(), new Budget(), false);
+		assertEquals("arg1", locals.called(locals.at(first)[3]));
+		assertEquals("arg3", locals.called(locals.arguments()[3]));
 	}
 
 	/** As a {@code synchronized} block keeps what it locks. */
@@ -61,7 +74,7 @@ class MixinLocalsTest {
 		AbstractInsnNode end = new InsnNode(Opcodes.RETURN);
 		method.instructions.add(end);
 		method.maxLocals = 1;
-		assertEquals("Ljava/lang/String;", new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[0].desc());
+		assertEquals("Ljava/lang/String;", new MixinLocals("game/World", method, List.of(), new Budget(), false).at(end)[0].desc());
 	}
 
 	/** Where the made-up table says a slot holds nothing, that goes before an entry that is for somewhere else. */
@@ -78,7 +91,7 @@ class MixinLocalsTest {
 		method.instructions.add(to);
 		method.localVariables.add(new LocalVariableNode("late", "Ljava/lang/Integer;", null, from, to, 0));
 		method.maxLocals = 1;
-		assertNull(new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[0]);
+		assertNull(new MixinLocals("game/World", method, List.of(), new Budget(), false).at(end)[0]);
 	}
 
 	/** As a pattern {@code switch} keeps what it looks at. */
@@ -110,7 +123,7 @@ class MixinLocalsTest {
 		AbstractInsnNode end = new InsnNode(Opcodes.RETURN);
 		method.instructions.add(end);
 		method.maxLocals = 2;
-		return new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[0].desc();
+		return new MixinLocals("game/World", method, List.of(), new Budget(), false).at(end)[0].desc();
 	}
 
 	@Test
@@ -131,7 +144,7 @@ class MixinLocalsTest {
 		AbstractInsnNode end = new InsnNode(Opcodes.RETURN);
 		method.instructions.add(end);
 		method.maxLocals = 2;
-		assertEquals("Ljava/lang/String;", new MixinLocals("game/World", method, List.of(), new Budget()).at(end)[1].desc());
+		assertEquals("Ljava/lang/String;", new MixinLocals("game/World", method, List.of(), new Budget(), false).at(end)[1].desc());
 	}
 
 	@Test
@@ -157,6 +170,6 @@ class MixinLocalsTest {
 		method.instructions.add(last);
 		for (String type : types) method.tryCatchBlocks.add(new TryCatchBlockNode(start, end, handler, type));
 		method.maxLocals = 1;
-		return new MixinLocals("game/World", method, List.of(), new Budget()).at(last)[0].desc();
+		return new MixinLocals("game/World", method, List.of(), new Budget(), false).at(last)[0].desc();
 	}
 }
