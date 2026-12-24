@@ -1,6 +1,6 @@
 # Known limits
 
-What doesn't work as on NeoForge, or not yet, on the four 26.x versions. Each was found by a review, a test or a mod of the corpus. What
+What doesn't work as on NeoForge, or not yet, on the four 26.x versions; what differs on 1.20.1 has [its own part](#forge-on-1201). Each was found by a review, a test or a mod of the corpus. What
 stops a mod from loading is told to the player in the report; the rest of this list is what the report can't know.
 
 ## Mods that stay off
@@ -109,3 +109,30 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - 26.4.1: with FastQuit and Middle Key Ping together the client crashes as it closes, once the world is saved: FastQuit draws one more
   frame, for which a library of the other has no buffers any more.
 - On 26.4.1 (beta) a mod that asks for a stencil buffer on the main render target crashes the game.
+
+## Forge on 1.20.1
+Starting and mods:
+- Data generation and game tests don't run.
+- The signatures of jars are not checked: a mod that checks its own sees an unsigned jar.
+- A crash report suspects Forge mods by their mixins only, not by their packages. It and the list of mods name the translated
+  copy of a jar and not the file in the mods folder.
+- Forge's early loading window is left out, as is what the title screen says of Forge, its mods and updates. The game's brand
+  doesn't name Forge.
+- Fabric API decides how the resources of mods are listed. Forge's `showAsResourcePack` has no effect.
+
+Registries and data:
+- A mod that replaces an entry of one of the game's own registries is refused, with a message that names the entry.
+- A point of interest that a mod puts into the game's registry without Forge or Fabric API gets no block states.
+- A world from Forge lists client-only mods too. One that isn't installed here gives the warning although nothing would be lost.
+
+Blocks, items and entities:
+- Hoppers and droppers use a block's own container before its item handler, so a handler that filters is passed by there.
+- To a Forge mod, a Fabric mod's container that differs by side has no sides.
+- `getBedOrientation` keeps the game's null where Forge answers up.
+
+On the screen:
+- Fabric API places the creative tabs on their pages. A tab's wish to stand before or after another isn't followed.
+- With Sodium, a Forge mod's model in the world is drawn in one layer and without its model data, stages of drawing the level
+  may be missing, and neither a fluid's opacity nor a block's own choice of the fluid's overlay counts.
+- A fluid tagged as lava shows no overlay, as the game skips it there.
+- What mods add to the debug text shows only while the debug screen is open.
