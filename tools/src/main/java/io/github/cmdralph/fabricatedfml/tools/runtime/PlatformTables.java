@@ -24,13 +24,14 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.mixin.ChangedCalls;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.Shapes;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
- * it changes, the classes it unseals and the classes it nests in the game's; and {@code data/enums.json}, the enums it lets
- * mods add to.
+ * it changes, the classes it unseals and the classes it nests in the game's; {@code data/enums.json}, the enums it lets mods
+ * add to; and {@code data/calls.json}, the calls it gives other arguments.
  *
  * <p>Arguments: the output folder, the listing of added members, the game's patched jar, the platform's jars separated by
  * commas, the folders of generated classes separated by commas, then the game's jars.
@@ -58,6 +59,9 @@ public final class PlatformTables {
 		write(out.resolve("data/shapes.json"), found.shapes().write().getBytes(StandardCharsets.UTF_8));
 		EnumTable enums = enums(game, Jars.classes(patched), listing);
 		write(out.resolve("data/enums.json"), enums.write().getBytes(StandardCharsets.UTF_8));
+		ChangedCalls calls = PlatformCalls.changed(game, patched);
+		write(out.resolve("data/calls.json"), calls.write().getBytes(StandardCharsets.UTF_8));
+		System.out.println("Calls: other arguments in " + calls.methods().size() + " methods");
 		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, "
 				+ found.shapes().nested().size() + " with new nested classes, not possible: "
 				+ found.unfit());

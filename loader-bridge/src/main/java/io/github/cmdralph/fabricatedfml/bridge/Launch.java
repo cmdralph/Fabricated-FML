@@ -28,6 +28,7 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.mixin.ChangedCalls;
 import io.github.cmdralph.fabricatedfml.core.patch.FabricEffects;
 import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 import io.github.cmdralph.fabricatedfml.core.patch.HookClashes;
@@ -125,7 +126,7 @@ final class Launch {
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
 			// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
 			KeyParts forGame = keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()) + new TreeMap<>(place.brought())));
-			translator = new Translator(platform, seams, enums, cache, forGame);
+			translator = new Translator(platform, seams, enums, ChangedCalls.parse(text("calls.json")), cache, forGame);
 			libraryCheck = new LibraryCheck(platform, seams, cache, forGame);
 			discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
 			ourConfigs = ourConfigs();

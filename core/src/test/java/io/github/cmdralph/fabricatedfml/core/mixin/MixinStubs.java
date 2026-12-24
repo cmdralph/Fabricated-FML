@@ -31,7 +31,8 @@ final class MixinStubs {
 		sources.add(annotation(MIXIN + ".gen", "Invoker", "String value() default \"\";"));
 		sources.add(annotation(INJECTION, "At", """
 				String value(); String slice() default ""; String target() default ""; String[] args() default {};
-				int ordinal() default -1; int opcode() default -1;"""));
+				int ordinal() default -1; int opcode() default -1; int by() default 0;
+				Shift shift() default Shift.NONE; enum Shift { NONE, BEFORE, AFTER, BY }"""));
 		sources.add(annotation(INJECTION, "Slice", "String id() default \"\"; At from() default @At(\"HEAD\"); At to() default @At(\"TAIL\");"));
 		sources.add(annotation(INJECTION, "Constant", """
 				boolean nullValue() default false; int intValue() default 0; float floatValue() default 0;

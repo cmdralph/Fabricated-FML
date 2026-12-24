@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -44,9 +45,14 @@ final class TypeChecks {
 		if (asks) asking.add(node.name + ".class");
 	}
 
-	/** The classes that go before the mod's own, by their entries. */
-	Map<String, byte[]> answered(SafeArchive jar) throws IOException {
-		return LanguageOverlay.rewritten(jar, asking.stream().filter(entry -> !entry.startsWith(Translator.FOLDER)).toList(), new Redirects.Targets() {
+	/**
+	 * The classes that go before the mod's own, by their entries.
+	 *
+	 * @param changed those that go there for another reason, which are in the result too
+	 */
+	Map<String, byte[]> answered(SafeArchive jar, Map<String, byte[]> changed) throws IOException {
+		Map<String, byte[]> all = new TreeMap<>(changed);
+		all.putAll(LanguageOverlay.rewritten(jar, changed, asking, new Redirects.Targets() {
 			@Override
 			public String of(String owner, String name, String descriptor) {
 				return null;
@@ -56,6 +62,8 @@ final class TypeChecks {
 			public String ofCheck(String type) {
 				return cast.contains(type) ? null : answers.get(type);
 			}
-		});
+		}));
+		all.keySet().removeIf(entry -> entry.startsWith(Translator.FOLDER));
+		return all;
 	}
 }

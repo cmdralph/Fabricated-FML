@@ -36,6 +36,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
+import io.github.cmdralph.fabricatedfml.core.mixin.MovedPoints;
 
 /** Checks a mod's mixins and links against everything it will run with, and finds the seams it needs. */
 final class Verifier {
@@ -87,9 +88,10 @@ final class Verifier {
 	 * @param members   is told about how many bytes the members of each class take: any other mod may name it, and then has
 	 *                  them in memory
 	 * @param checks    looks at each class of the mod's own
+	 * @param points    moves the points of the mod's own mixins; other mods may bring the same libraries, whose stay
 	 */
 	Verdict verify(SafeArchive jar, ModFile file, List<Bundled> libraries, List<MixinConfig> configs, Consumer<String> reads, LongConsumer members,
-			TypeChecks checks) {
+			TypeChecks checks, MovedPoints points) {
 		Set<String> broken = new LinkedHashSet<>();
 		Set<String> unproven = new LinkedHashSet<>();
 		Set<String> triggers = new TreeSet<>();
@@ -105,9 +107,10 @@ final class Verifier {
 		new EnumChecks(enums, index).check(constants, problem -> note(broken, problem));
 		// The hooks that read what the platform added to an enum serve the constants a mod adds to it.
 		constants.forEach(constant -> seams.extended(constant.target(), triggers));
-		mixins(jar, configs, index, triggers, (config, result) -> note(result, "", broken, unproven));
+		mixins(jar, name -> points.in(name, read(jar, name + ".class"), index), configs, index, triggers,
+				(config, result) -> note(result, "", broken, unproven));
 		for (Bundled library : libraries) {
-			mixins(library.jar(), library.configs(), index, triggers,
+			mixins(library.jar(), name -> read(library.jar(), name + ".class"), library.configs(), index, triggers,
 					(config, result) -> note(result, "a library it bundles: ", broken, unproven));
 		}
 
@@ -166,7 +169,7 @@ final class Verifier {
 		Set<String> triggers = new TreeSet<>();
 		Map<String, List<String>> leftOut = new LinkedHashMap<>();
 		Map<String, List<String>> additions = new HashMap<>();
-		mixins(library, configs, index, triggers, (config, result) -> {
+		mixins(library, name -> read(library, name + ".class"), configs, index, triggers, (config, result) -> {
 			Set<String> broken = new LinkedHashSet<>();
 			note(result, "", broken, new LinkedHashSet<>());
 			if (!broken.isEmpty()) leftOut.put(config, List.copyOf(broken));
@@ -178,9 +181,9 @@ final class Verifier {
 	}
 
 	/** Checks each of a jar's configs, and notes what its mixins need. */
-	private void mixins(SafeArchive jar, List<MixinConfig> configs, ClassIndex index, Set<String> triggers,
+	private void mixins(SafeArchive jar, ClassBytesSource classes, List<MixinConfig> configs, ClassIndex index, Set<String> triggers,
 			BiConsumer<String, MixinChecker.Result> found) {
-		MixinChecker mixins = new MixinChecker(index, name -> read(jar, name + ".class"), packages, client);
+		MixinChecker mixins = new MixinChecker(index, classes, packages, client);
 		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
 		for (MixinConfig config : configs) {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();

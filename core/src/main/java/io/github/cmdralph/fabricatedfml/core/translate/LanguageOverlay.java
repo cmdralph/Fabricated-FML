@@ -62,7 +62,7 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 		Redirects.Targets targets = (owner, method, desc) -> platform.redirects().get(owner + "." + method + desc);
 		Map<String, byte[]> changed;
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			changed = rewritten(archive, archive.classEntryNames(), targets);
+			changed = rewritten(archive, Map.of(), archive.classEntryNames(), targets);
 		}
 		if (changed.isEmpty()) return Map.of();
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -70,8 +70,12 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 		return Map.of(FILE, out.toByteArray());
 	}
 
-	/** Those of a jar's classes that change, by their entries. */
-	static Map<String, byte[]> rewritten(SafeArchive jar, Collection<String> classes, Redirects.Targets targets) throws IOException {
+	/**
+	 * Those of a jar's classes that change, by their entries.
+	 *
+	 * @param before classes that are no longer as in the jar
+	 */
+	static Map<String, byte[]> rewritten(SafeArchive jar, Map<String, byte[]> before, Collection<String> classes, Redirects.Targets targets) throws IOException {
 		Map<String, byte[]> changed = new LinkedHashMap<>();
 		long size = 0;
 		for (String name : classes) {
@@ -79,7 +83,7 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 			if (jar.declaredSize(name) > ClassBytesSource.MAX_PARSED) continue;
 			byte[] data;
 			try {
-				data = jar.read(name);
+				data = before.containsKey(name) ? before.get(name) : jar.read(name);
 			} catch (ArchiveException e) {
 				continue; // the class loader can't read it either
 			}
