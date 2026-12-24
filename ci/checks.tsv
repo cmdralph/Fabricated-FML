@@ -143,10 +143,10 @@ ffml-cracks-client	* !1.20.1	client	testmod-client every-hook-client testmod-ref
 ffml-sprites-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS sprites CLIENT\b	a mod's sprite source is told what metadata the atlas asks for
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
-ffml-again-server	* !1.20.1	*	testmod	out#2	#36 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-forge	1.20.1	*	testmod	out#2	#41 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-joined	* !1.20.1	client	testmod-client	out#2	#40 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-server-joined-forge	1.20.1	client	testmod-client	out#2	#46 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server	* !1.20.1	*	testmod	out#2	#38 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-forge	1.20.1	*	testmod	out#2	#43 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-joined	* !1.20.1	client	testmod-client	out#2	#42 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server-joined-forge	1.20.1	client	testmod-client	out#2	#48 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
 ffml-again-client	* !1.20.1	client	testmod-client	out#2	#46 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-client-forge	1.20.1	client	testmod-client	out#2	#49 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
@@ -157,8 +157,8 @@ ffml-cache-trusted	*	*	testmod testmod-client	out#2	All is as at the last launch
 ffml-launched-once	*	*	testmod testmod-client	out#2	!Reading the whole cache	the second launch ends as the first did, so nothing is done twice
 ffml-damage-noticed	*	*	testmod	out#3	Reading the whole cache, as this launch isn't like the last one	the third launch meets a damaged file in the cache and does all again
 ffml-damage-mended	*	*	testmod	report#3	\bTranslated: 1\b	the third launch translates again only what the damaged file belongs to
-ffml-damage-server	* !1.20.1	*	testmod	out#3	#36 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
-ffml-damage-server-forge	1.20.1	*	testmod	out#3	#41 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
+ffml-damage-server	* !1.20.1	*	testmod	out#3	#38 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
+ffml-damage-server-forge	1.20.1	*	testmod	out#3	#43 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
 ffml-damage-no-fail	*	*	testmod	out#3	!\[ffmltest\] FAIL|Not loading|Mixin apply .* failed|Encountered an unexpected exception	the third launch blames no mod and nothing fails
 ffml-damage-stopped	*	*	testmod	status#3	^exit 0$	the third launch quit cleanly
 broken-link	*	server	broken	report	\[DISABLED\] ffmlbroken_link\b.*\bffmlMissingMethod\b	the mod calling a missing method is disabled for it
