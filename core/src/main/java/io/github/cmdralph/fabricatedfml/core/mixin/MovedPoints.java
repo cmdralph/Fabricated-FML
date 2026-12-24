@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -30,8 +31,8 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
  * changes them, as a mixin of Fabric's goes by a call the platform gives other arguments. A mod's mixin that names the
  * platform's call then finds nothing. Where it only says at which place its code goes, the game's call in that place does as
  * well. A handler that gets the call's arguments or makes the call itself would need the platform's, so it stays, as does one
- * that takes a variable by its number, which may be another one there. So does one that may find nothing: the mod is ready
- * for that, perhaps with another handler.
+ * that takes a variable by its number, which may be another one there. So does one that says it may find nothing: the mod is
+ * ready for that, perhaps with another handler. Where only the config leaves that open, the handler is moved.
  */
 public final class MovedPoints {
 	private static final String AT = Annotations.INJECTION_PACKAGE + "At;";
@@ -70,8 +71,11 @@ public final class MovedPoints {
 		int size = 0;
 		try {
 			for (String mixin : mixins) {
+				budget.spend(1);
 				ClassNode node = classes.readNode(mixin, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
-				if (node != null && isCandidate(mixin, node, known)) candidates.add(mixin);
+				// One that is there and can't be read may have a point at the game's call.
+				if (node == null && classes.contains(mixin)) return;
+				if (node != null && isCandidate(node, known)) candidates.add(mixin);
 			}
 			for (String mixin : candidates) {
 				byte[] written = moved(mixin, classes, known, world);
@@ -80,13 +84,13 @@ public final class MovedPoints {
 				if (size > MAX_MOVED) return;
 				moved.put(mixin + ".class", written);
 			}
-		} catch (Budget.Exhausted e) {
-			// The check has the same limit, and says so.
+		} catch (Budget.Exhausted | IOException e) {
+			// The points of the rest stay where they are, and the check finds nothing there.
 		}
 	}
 
 	/** Whether a mixin has points in changed methods. Also notes which of the game's calls it goes by. */
-	private boolean isCandidate(String mixin, ClassNode node, Set<String> known) {
+	private boolean isCandidate(ClassNode node, Set<String> known) {
 		try {
 			boolean any = false;
 			for (String target : targets(node)) {

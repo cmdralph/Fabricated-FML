@@ -218,4 +218,13 @@ class MovedPointsTest {
 		points.move(List.of("mod/M", "mod/Gone"), name -> name.equals("mod/M") ? new byte[] {1, 2, 3} : null, new ClassIndex(name -> null));
 		assertEquals(Map.of(), points.moved());
 	}
+
+	/** It may be the one with a point at the game's call. */
+	@Test
+	void nothingMovesBesideAMixinThatCantBeRead() {
+		Map<String, byte[]> classes = MixinFixture.classes(TABLE, START, written("@Mixin(Start.class)\nabstract class M { " + inject("\"start\"", at("")) + " }"));
+		assertEquals(List.of("game's"), targets(classes, new MovedPoints(CALLS)));
+		classes.put("mod/N", new byte[] {1, 2, 3});
+		assertEquals(List.of("platform's"), targets(classes, new MovedPoints(CALLS)));
+	}
 }
