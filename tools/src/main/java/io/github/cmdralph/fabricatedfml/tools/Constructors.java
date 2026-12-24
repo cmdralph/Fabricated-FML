@@ -30,6 +30,7 @@ final class Constructors {
 	/** Adds the constructor to the class's taken ones, or to what is left out. */
 	void add(MethodNode constructor) {
 		String key = members.key(constructor.name + constructor.desc);
+		if (members.isOurs(key)) return;
 		List<MethodNode> code = References.withLambdas(members.patched, constructor);
 		Set<String> used = new TreeSet<>();
 		Map<String, Set<String>> tables = new TreeMap<>();

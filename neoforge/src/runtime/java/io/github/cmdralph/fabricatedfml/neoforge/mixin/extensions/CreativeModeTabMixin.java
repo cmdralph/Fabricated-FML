@@ -15,9 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(CreativeModeTab.class)
 abstract class CreativeModeTabMixin {
-	private static final Identifier SCROLLER_SPRITE = Identifier.withDefaultNamespace("container/creative_inventory/scroller");
-	private static final Identifier SCROLLER_DISABLED_SPRITE = Identifier.withDefaultNamespace("container/creative_inventory/scroller_disabled");
-
 	public Identifier scrollerSpriteLocation;
 	public boolean hasSearchBar;
 	public int searchBarWidth;

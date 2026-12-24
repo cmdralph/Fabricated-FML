@@ -7,8 +7,4 @@ import org.spongepowered.asm.mixin.Mixin;
 @Mixin(value = FeatureFlag.class, priority = 500)
 public abstract class FeatureFlagMixin {
 	public boolean modded;
-
-	public boolean isModded() {
-		return modded;
-	}
 }

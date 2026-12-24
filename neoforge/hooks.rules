@@ -392,3 +392,6 @@ redirect net/minecraft/server/network/ServerConfigurationPacketListenerImpl.runC
 
 # NeoForge reads the server's console through JLine, which only its own install has. The game's reader stays.
 game net/minecraft/server/dedicated/DedicatedServer$1#run()V
+
+# Mods fill the registries in the order in which the game made its own, which this notes: blocks need the fluids and sounds.
+always [26.4-26.4] net/minecraft/core/registries/BuiltinRegistryBuilder#internalRegister(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/WritableRegistry;Lnet/minecraft/core/registries/BuiltinRegistryBuilder$RegistryBootstrap;)Lnet/minecraft/core/WritableRegistry;

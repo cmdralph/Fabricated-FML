@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -102,6 +103,15 @@ class WrittenConstructorsTest {
 		new ClassReader(ours.get(file)).accept(node, 0);
 		assertEquals(List.of("added"), node.fields.stream().map(field -> field.name).toList());
 		assertEquals(List.of("<init>", "ffml$written$1", "more"), node.methods.stream().map(method -> method.name).sorted().toList());
+	}
+
+	@Test
+	void aConstructorThatIsGeneratedTooFails() throws IOException {
+		String pot = Pot.class.getName().replace('.', '/');
+		Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(PotConstructor.class),
+				ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX, CompileStubsTest.type(pot, null, List.of(), Map.of("<init>(Ljava/lang/String;I)V", 0))));
+		String message = assertThrows(IllegalStateException.class, () -> WrittenConstructors.convert(ours)).getMessage();
+		assertTrue(message.contains("<init>(Ljava/lang/String;I)V is both generated and written"), message);
 	}
 
 	@Test

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -129,6 +130,18 @@ class RuntimeJarTest {
 		assertThrows(IllegalStateException.class,
 				() -> RuntimeJar.requireListed(listing, Map.of(), recipes(List.of("open"), Map.of("<init>(J)V", 0))));
 		assertThrows(IllegalStateException.class, () -> RuntimeJar.requireListed(listing, Map.of(), Map.of()));
+	}
+
+	/** One of the two would never be used, or would undo what the other does. */
+	@Test
+	void whatIsGeneratedIsNotWrittenByHandToo() {
+		Map<String, Object> listing = Map.of("left-out", List.of(), "classes", List.of(Map.of("target", "g/A", "fields", List.of("g/A#open:I"),
+				"methods", List.of("g/A#x()V"), "constructors", List.of())));
+		RuntimeJar.requireOnce(listing, Map.of("g/A", List.of("y()V", "open:J"), "g/B", List.of("x()V")));
+		for (String member : List.of("x()V", "open:I")) {
+			String message = assertThrows(IllegalStateException.class, () -> RuntimeJar.requireOnce(listing, Map.of("g/A", List.of("y()V", member)))).getMessage();
+			assertTrue(message.contains("[g/A#" + member + "]"), message);
+		}
 	}
 
 	private static Map<String, byte[]> recipes(List<String> fields, Map<String, Integer> methods) {

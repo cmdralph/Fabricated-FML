@@ -56,6 +56,7 @@ public final class RuntimeJar {
 		List<Map<String, Object>> listings = new ArrayList<>();
 		for (String listing : args[2].split(",")) listings.add(Json.parseObject(Files.readString(Path.of(listing)), Integer.MAX_VALUE));
 		requireListed(listings.get(0), additions, ours);
+		requireOnce(listings.get(0), additions);
 		OurMixins.requireChangeable(ByHand.of(listings.get(0)), ours);
 		open(listings, ours);
 		List<Path> game = Stream.of(args[4].split(",")).map(Path::of).filter(Files::isRegularFile).toList();
@@ -134,15 +135,7 @@ public final class RuntimeJar {
 		Map<String, List<String>> byHand = ByHand.of(listing);
 		Map<String, List<String>> wanted = new TreeMap<>();
 		byHand.forEach((target, members) -> wanted.put(target, new ArrayList<>(members)));
-		for (Object one : (List<?>) listing.get("classes")) {
-			Map<?, ?> generated = (Map<?, ?>) one;
-			for (String kind : List.of("methods", "fields", "constructors")) {
-				for (Object key : (List<?>) generated.get(kind)) {
-					String[] member = String.valueOf(key).split("#", 2);
-					wanted.computeIfAbsent(member[0], target -> new ArrayList<>()).add(member[1]);
-				}
-			}
-		}
+		generated(listing).forEach((target, members) -> wanted.computeIfAbsent(target, name -> new ArrayList<>()).addAll(members));
 		wanted.forEach((target, members) -> {
 			Set<Object> there = new HashSet<>(additions.get(target) instanceof List<?> list ? list : List.of());
 			byte[] recipes = ours.get(ClassRecipes.MEMBERS + target + ClassRecipes.SUFFIX);
@@ -156,6 +149,30 @@ public final class RuntimeJar {
 			members.stream().filter(member -> !there.contains(member)).forEach(member -> missing.add(target + "#" + member));
 		});
 		if (!missing.isEmpty()) throw new IllegalStateException("Nothing of ours adds " + missing);
+	}
+
+	/** What is generated must not be in our mixins too: one of the two would have no effect, or undo the other's. */
+	static void requireOnce(Map<String, Object> listing, Map<String, Object> additions) {
+		List<String> twice = new ArrayList<>();
+		generated(listing).forEach((target, members) -> {
+			if (!(additions.get(target) instanceof List<?> ours)) return;
+			members.stream().filter(ours::contains).forEach(member -> twice.add(target + "#" + member));
+		});
+		if (!twice.isEmpty()) throw new IllegalStateException("These are generated, and our mixins add them too: " + twice);
+	}
+
+	/** The members the generator made, by class. */
+	private static Map<String, List<String>> generated(Map<String, Object> listing) {
+		Map<String, List<String>> generated = new TreeMap<>();
+		for (Object one : (List<?>) listing.get("classes")) {
+			for (String kind : List.of("methods", "fields", "constructors")) {
+				for (Object key : (List<?>) ((Map<?, ?>) one).get(kind)) {
+					String[] member = String.valueOf(key).split("#", 2);
+					generated.computeIfAbsent(member[0], target -> new ArrayList<>()).add(member[1]);
+				}
+			}
+		}
+		return generated;
 	}
 
 	private static ClassNode read(byte[] data) {
