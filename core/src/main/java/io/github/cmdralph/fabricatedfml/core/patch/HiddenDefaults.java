@@ -41,7 +41,7 @@ final class HiddenDefaults {
 		ClassIndex index = new ClassIndex(game.or(others));
 		for (Installed mod : mods) {
 			if (mod.mixinConfigs().isEmpty()) continue;
-			MixinProbe probe = new MixinProbe(game, mod.mixinConfigs(), mod.files(), client, MixinProbe.WORK);
+			MixinProbe probe = new MixinProbe(game, mod.mixinConfigs(), mod.onClassPath(), client, MixinProbe.WORK);
 			for (String target : probe.targets()) {
 				for (String method : probe.keeps(target)) look(target, method, index, tweaks, patches, hidden);
 			}

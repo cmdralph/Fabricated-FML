@@ -446,6 +446,19 @@ class HookClashesTest {
 		return name -> name.startsWith("own/") ? mod.files().apply(name + ".class") : null;
 	}
 
+	/** Fabric Loader reads the plain files of a jar; Mixin is given the copies for its version of Java. */
+	@Test
+	void theMixinsThatJavaGivesAreTheOnesLookedAt() throws IOException {
+		assertClash(clashes(newer(mod("m", ""), mod("m", "@Overwrite public void save() { }"))), "save()V", "it replaces save()V");
+		Installed adds = newer(asking(mod("m", "")), asking(mod("m", "public void added() { }")));
+		assertEquals(Map.of(WORLD, Set.of("added()V")), HookClashes.brought(List.of(adds), game(), ClassBytesSource.EMPTY, added(), true));
+	}
+
+	/** A mod that Fabric Loader reads as the first and Java gives as the second. */
+	private static Installed newer(Installed read, Installed given) {
+		return new Installed(read.name(), read.mixinConfigs(), read.tweaker(), read.files(), false, given.files());
+	}
+
 	/** Mixin leaves a mixin out whose superclass its target doesn't have. */
 	@Test
 	void whatAMixinThatIsLeftOutWritesStaysThePlatforms() throws IOException {
