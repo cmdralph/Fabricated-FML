@@ -100,40 +100,14 @@ public final class TranslationCache {
 		this.reuse = reuse;
 		this.verify = verify;
 		try {
-			createRealDirectories(realGame, candidate);
+			CacheFiles.createRealDirectories(realGame, candidate);
 			// Cleanup deletes inside these, so they must not lead out of the game directory either.
-			for (String dir : new String[] {"entries", "nested", "tmp"}) createRealDirectory(root.resolve(dir));
+			for (String dir : new String[] {"entries", "nested", "tmp"}) CacheFiles.createRealDirectory(root.resolve(dir));
 		} catch (IOException e) {
 			throw new IOException(CacheException.message(root, e), e);
 		}
 		this.launch = readIndex(false) + 1;
 		cleanTmp();
-	}
-
-	/** Creates each directory from {@code realBase} (a real path) down to {@code dir}, refusing a link of any kind among them. */
-	private static void createRealDirectories(Path realBase, Path dir) throws IOException {
-		Path p = realBase;
-		for (Path part : realBase.relativize(dir)) {
-			p = p.resolve(part);
-			createRealDirectory(p);
-		}
-	}
-
-	/** Creates {@code p}, whose parent is a real directory, refusing it where it is a link of any kind. */
-	private static void createRealDirectory(Path p) throws IOException {
-		if (Files.isSymbolicLink(p)) throw new IOException("Refusing to use a cache path containing a symbolic link: " + p);
-		if (Files.exists(p, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
-			throw new IOException("Cache path component is not a directory: " + p);
-		}
-		Files.createDirectories(p);
-		// A Windows junction is no symbolic link to Java, but its real path is elsewhere.
-		if (leavesItsParent(p)) throw new IOException("Refusing to use a cache path containing a link: " + p);
-	}
-
-	/** Whether {@code path}'s real path isn't its real parent's with its own name: it is a link (or junction). */
-	private static boolean leavesItsParent(Path path) throws IOException {
-		Path parent = path.toAbsolutePath().getParent();
-		return parent != null && !path.toRealPath().equals(parent.toRealPath().resolve(path.getFileName().toString()));
 	}
 
 	public Path root() {
@@ -711,7 +685,7 @@ public final class TranslationCache {
 			Files.walkFileTree(path, new SimpleFileVisitor<>() {
 				@Override
 				public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-					if (!attrs.isOther() && !leavesItsParent(dir)) return FileVisitResult.CONTINUE;
+					if (!attrs.isOther() && !CacheFiles.leavesItsParent(dir)) return FileVisitResult.CONTINUE;
 					Files.delete(dir);
 					return FileVisitResult.SKIP_SUBTREE;
 				}
