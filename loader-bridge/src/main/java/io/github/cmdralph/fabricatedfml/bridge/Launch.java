@@ -267,6 +267,24 @@ final class Launch {
 	}
 
 	/**
+	 * The ids of the packs of the mods and of the platform's own, each of which replaces the resources of those before it. The
+	 * platform's goes where it stands among the mods.
+	 *
+	 * @param mods  the packs of each mod, in load order
+	 * @param below the mods that load before the platform
+	 */
+	static <T> List<String> packs(Map<T, List<String>> mods, Set<T> below, String platform) {
+		List<String> packs = new ArrayList<>();
+		int at = 0;
+		for (Map.Entry<T, List<String>> mod : mods.entrySet()) {
+			packs.addAll(mod.getValue());
+			if (below.contains(mod.getKey())) at = packs.size();
+		}
+		packs.add(at, platform);
+		return packs;
+	}
+
+	/**
 	 * For a record that only saves the work next time, and that the game loads nothing from: where it can't be written, the
 	 * work is done once more without it, and the launch goes on.
 	 */
@@ -307,7 +325,7 @@ final class Launch {
 		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
 				loader::definePackages);
 		List<ClassPath.Mod> mods = new ArrayList<>();
-		List<String> packs = new ArrayList<>();
+		Map<Candidate, List<String>> modPacks = new LinkedHashMap<>();
 		Collection<Candidate> replaced = outcome.resolution().replaced().keySet();
 		for (Translated mod : outcome.mods()) {
 			List<String> texts;
@@ -317,7 +335,9 @@ final class Launch {
 				throw new IllegalStateException("Metadata that was fine before isn't now", e);
 			}
 			mods.add(new ClassPath.Mod(mod.overlay(), mod.mod().path(), texts));
-			for (String text : texts) packs.add((String) Json.parseObject(text).get("id"));
+			List<String> ids = new ArrayList<>();
+			for (String text : texts) ids.add((String) Json.parseObject(text).get("id"));
+			modPacks.put(mod.mod().candidate(), ids);
 		}
 		OpenJars opened = place.open(ClassPath.jars(mods, languages.classPath()));
 		List<ModJar> loading = outcome.mods().stream().map(Translated::mod).toList();
@@ -333,7 +353,8 @@ final class Launch {
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
 		configs.addAll(seams.configs(triggers));
 		metadata.put("mixins", configs);
-		packs.add(0, (String) metadata.get("id"));
+		List<String> packs = packs(modPacks, Set.copyOf(Resolver.before(platform.id(), outcome.resolution().loaded(), environment, replaced)),
+				(String) metadata.get("id"));
 
 		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
 		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);

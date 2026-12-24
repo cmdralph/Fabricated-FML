@@ -15,7 +15,8 @@ import java.util.Map;
  * @param standIns   by first id, the installed Fabric mods of a jar that is for the platform too, which keeps its place
  *                   among the mods: id to version
  * @param fabricMods the other installed Fabric mods, id to version, written as the platform does
- * @param packs      the ids of Fabric mods whose resources each replace those of the ones before: the runtime library's, then the mods'
+ * @param packs      the ids of Fabric mods whose resources each replace those of the ones before: the mods' and the runtime
+ *                   library's, which stands where the platform does among them
  * @param languages  the mod languages the jars bring, one for each name
  * @param enumPlan   the constants to add to enums, as {@code EnumPlan} writes them
  */
