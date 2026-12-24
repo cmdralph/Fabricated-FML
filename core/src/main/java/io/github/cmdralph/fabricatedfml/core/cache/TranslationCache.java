@@ -262,6 +262,8 @@ public final class TranslationCache {
 				// of them other than this translation's is written over (an edited entry.json, which reading it rejected:
 				// kept, the mod would be translated again each launch), the files staying.
 				try {
+					// Without the rights to it, it can't be read, written over or moved away.
+					CacheFiles.giveRights(target);
 					if (holdsSameFiles(target, hashes(draft.metadata()))) {
 						if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
 							AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
@@ -455,6 +457,11 @@ public final class TranslationCache {
 	/** Moves a jar written to tmp/ to where it is stored. */
 	private void place(Path tmp, Path target, String sha) throws IOException {
 		try {
+			// A folder in the way, which a file can't be moved onto.
+			if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+				CacheFiles.giveRights(target);
+				setAside(target);
+			}
 			mover.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 			remember(target, sha);
 		} catch (IOException e) {

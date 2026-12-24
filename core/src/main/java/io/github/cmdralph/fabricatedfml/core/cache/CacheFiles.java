@@ -4,8 +4,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
 
-/** The folders of the cache, in the player's game directory, none of which may be a link. */
+/** The single folders of the cache, in the player's game directory: links, which it never goes through, and rights. */
 final class CacheFiles {
 	private CacheFiles() {
 	}
@@ -34,5 +38,21 @@ final class CacheFiles {
 	static boolean leavesItsParent(Path path) throws IOException {
 		Path parent = path.toAbsolutePath().getParent();
 		return parent != null && !path.toRealPath().equals(parent.toRealPath().resolve(path.getFileName().toString()));
+	}
+
+	/**
+	 * Gives the owner of a folder the rights it lacks, where the file system has such rights: without them it can't be read
+	 * or written, nor moved out of the way.
+	 */
+	static void giveRights(Path folder) {
+		if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) return;
+		try {
+			Set<PosixFilePermission> rights = new HashSet<>(Files.getPosixFilePermissions(folder, LinkOption.NOFOLLOW_LINKS));
+			if (rights.addAll(EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE))) {
+				Files.setPosixFilePermissions(folder, rights);
+			}
+		} catch (IOException | UnsupportedOperationException e) {
+			// What is done with the folder next says what is wrong.
+		}
 	}
 }
