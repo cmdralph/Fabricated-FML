@@ -42,6 +42,11 @@ FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "tr
                                              "login", "eventchannel", "serverconfig")
 # What the server of the Forge test mod can only check once a client is there.
 FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventchannel")
+# What the test mod that only Fabric can have shows of the network, on every version, on those whose platform keeps an
+# encoded answer to the server list, and on 1.20.1.
+ON_FABRIC_CHECKS = ("fake-player",)
+ON_FABRIC_STATUS_CHECKS = ("status-answer",)
+FORGE_ON_FABRIC_CHECKS = ("placed-player", "heard-channels", "host-name", "potion-numbers")
 # What a client shows once it has left the server it joined.
 LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
@@ -405,6 +410,25 @@ class TestModChecksTest(unittest.TestCase):
             files["out"].remove(PLAIN_READ)
             files["status"] = ["timeout after 900 s"]
         self.assertEqual(["client-exit", "plain-read"], self.check("joined-vanilla", refused))
+
+    def test_a_plain_client_that_was_turned_away_over_a_mod_it_needs_nothing_of_fails(self):
+        def missed(files):
+            files["out"].append(MISSING % "ffmlplain:word")
+        self.assertEqual(["plain-nothing-missed"], self.check("joined-plain", missed))
+
+    def test_every_network_check_for_fabrics_mods_counts(self):
+        for minecraft, checks in (("1.20.1", ON_FABRIC_CHECKS + ON_FABRIC_STATUS_CHECKS + FORGE_ON_FABRIC_CHECKS),
+                                  ("26.2", ON_FABRIC_CHECKS + ON_FABRIC_STATUS_CHECKS), ("26.3", ON_FABRIC_CHECKS)):
+            rows = ["on-fabric-%s" % check for check in checks]
+
+            def failed(missing):
+                def shown(files):
+                    files["out"] += ["[x] (ffmlon_fabric) [ffmlon_fabric] PASS %s" % c for c in checks if c != missing]
+                return [row for row in self.check("on-fabric", shown, minecraft=minecraft) if row in rows]
+            self.assertEqual([], failed(None), minecraft)
+            for check in checks:
+                self.assertEqual(["on-fabric-%s" % check], failed(check), minecraft)
+        self.assertNotIn("on-fabric-status-answer", self.check("on-fabric", minecraft="26.3"))
 
     def test_a_refusal_has_to_name_the_mods_content(self):
         self.assertEqual(["refused-missing"],

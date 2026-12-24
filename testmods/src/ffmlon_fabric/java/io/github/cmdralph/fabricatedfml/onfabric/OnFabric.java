@@ -44,6 +44,7 @@ public final class OnFabric {
 	private void tick(ServerLevel level) {
 		if (done) return;
 		if (dropped == null) {
+			NetworkCheck.check(level.getServer());
 			BlockPos spawn = level.getRespawnData().pos();
 			level.setChunkForced(spawn.getX() >> 4, spawn.getZ() >> 4, true);
 			level.getChunk(spawn);

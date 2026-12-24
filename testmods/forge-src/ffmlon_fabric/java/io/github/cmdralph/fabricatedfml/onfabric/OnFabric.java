@@ -46,6 +46,7 @@ public final class OnFabric {
 		FuelCheck.register(modBus);
 		FluidCheck.register(modBus);
 		SuppliedCheck.register(modBus);
+		NetworkCheck.register(modBus);
 		report("dependency", ModList.get().isLoaded("fabric_api") ? null : "fabric_api isn't in the mod list");
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, TickEvent.ServerTickEvent.class, this::tick);
 	}
@@ -56,6 +57,7 @@ public final class OnFabric {
 		}
 		ServerLevel level = event.getServer().overworld();
 		if (dropped == null) {
+			NetworkCheck.check(event.getServer());
 			BlockPos spawn = level.getSharedSpawnPos();
 			level.setChunkForced(spawn.getX() >> 4, spawn.getZ() >> 4, true);
 			level.getChunk(spawn);
