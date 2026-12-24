@@ -102,18 +102,22 @@ public final class Resolver {
 	 */
 	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> refused,
 			Map<Candidate, String> unusable, Map<Candidate, String> faults, Environment environment, Releases releases) {
-		return explained(loaded, others, refused, unusable, faults, there -> environment, releases);
+		return explained(loaded, others, refused, unusable, faults, Map.of(), there -> environment, releases);
 	}
 
-	/** @param beside what is there besides them, where that depends on which mods there are */
+	/**
+	 * @param unsure what was found wrong with others beside mods that may not be there; told where no other reason is found
+	 * @param beside what is there besides them, where that depends on which mods there are
+	 */
 	public static Resolution explained(List<Candidate> loaded, Collection<Candidate> others, Map<Candidate, String> refused,
-			Map<Candidate, String> unusable, Map<Candidate, String> faults, Function<Collection<Candidate>, Environment> beside, Releases releases) {
+			Map<Candidate, String> unusable, Map<Candidate, String> faults, Map<Candidate, String> unsure,
+			Function<Collection<Candidate>, Environment> beside, Releases releases) {
 		List<Candidate> out = others.stream().sorted(BY_ID).toList();
 		Map<Candidate, String> known = new LinkedHashMap<>();
 		refused.keySet().stream().sorted(BY_ID).forEach(candidate -> known.put(candidate, refused.get(candidate)));
 		Names names = Names.of(Stream.of(loaded, out, known.keySet()).flatMap(Collection::stream).sorted(BY_ID).toList());
 		Explanation explanation = new Explanation(loaded, out, known, beside, names, releases);
-		explanation.explain(unusable, faults);
+		explanation.explain(unusable, faults, unsure);
 		List<Rejection> disabled = new ArrayList<>();
 		explanation.reasons().forEach((candidate, reason) -> disabled.add(new Rejection(candidate, reason)));
 		return new Resolution(loaded, sorted(disabled), explanation.replaced(), List.copyOf(explanation.warnings()));

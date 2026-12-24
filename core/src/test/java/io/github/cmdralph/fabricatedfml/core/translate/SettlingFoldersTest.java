@@ -164,7 +164,7 @@ class SettlingFoldersTest extends SettlingFolders {
 		add("many.jar", holding(mod("many", "1", ""), parts));
 		assertEquals(List.of("many.jar", "many.jar > mod0.jar"), settle());
 		assertTrue(looks <= 12, looks + " looks");
-		assertTrue(reason("many.jar > mod30.jar").contains("gone/Type"), reason("many.jar > mod30.jar"));
+		assertTrue(reason("many.jar > mod30.jar").contains("late can't be used with part30"), reason("many.jar > mod30.jar"));
 	}
 
 	@Test
@@ -176,6 +176,41 @@ class SettlingFoldersTest extends SettlingFolders {
 		assertEquals(List.of("other.jar", "suite.jar"), settle());
 		for (int i = 0; i < 6; i++) assertTrue(reason("suite.jar > mod" + i + ".jar").contains("gone/Type" + i), told());
 		assertTrue(looks <= 10, looks + " looks");
+		assertTrue(reason("suite.jar > mod5.jar").startsWith("it couldn't be loaded when it was tried beside other mods: "), told());
+	}
+
+	/** Each is broken, and would take the place of one that loads. */
+	@Test
+	void soIsEachThatIsNewerThanOneThatLoads() throws Exception {
+		TestJars[] old = new TestJars[6];
+		TestJars[] parts = new TestJars[6];
+		for (int i = 0; i < parts.length; i++) {
+			old[i] = mod("part" + i, "1", "");
+			parts[i] = mod("part" + i, "2", "").bytes("part" + i + "/Main.class", type("part" + i + "/Main", "gone/Type" + i));
+		}
+		add("old.jar", holding(mod("old", "1", ""), old));
+		add("suite.jar", holding(mod("suite", "1", ""), parts));
+		add("rival.jar", mod("rival", "1", needs("rival", "part5", "type = \"incompatible\"\nversionRange = \"[2,)\"")));
+		settle();
+		for (int i = 0; i < 5; i++) assertTrue(reason("suite.jar > mod" + i + ".jar").contains("gone/Type" + i), told());
+		assertEquals("rival can't be used with part5 2", reason("suite.jar > mod5.jar"));
+	}
+
+	/** What the other one has under the same name isn't what this one uses. */
+	@Test
+	void norThatWhatAnotherOfItsJarHasLacks() throws Exception {
+		byte[] whole = TranslationFixture.type("lib/Api", null, writer -> TranslationFixture.uses(writer, "two", "game/Level", "open"));
+		add("suite.jar", holding(mod("suite", "1", ""),
+				broken(mod("other", "1", cantBeUsedWith("other", "map")), "other").bytes("lib/Api.class", type("lib/Api", null)),
+				mod("user", "1", needs("user", "lib", "")).bytes("user/Main.class", TranslationFixture.type("user/Main", "base/Api", "Lapi/Mod;", writer -> {
+					SettlingCase.constructor(writer, "base/Api");
+					TranslationFixture.uses(writer, "<clinit>", "lib/Api", "two()V");
+				})),
+				broken(mod("lib", "1", ""), "lib").bytes("lib/Api.class", whole)));
+		add("map.jar", broken(mod("map", "1", ""), "map"));
+		add("base.jar", mod("base", "1", cantBeUsedWith("base", "other") + cantBeUsedWith("base", "map")).bytes("base/Api.class", type("base/Api", null)));
+		assertEquals(List.of("base.jar", "suite.jar"), settle());
+		assertTrue(reason("suite.jar > mod1.jar").startsWith("user needs lib, which is disabled: "), told());
 	}
 
 	/** One of them can't be there beside a mod that loads, and it says nowhere that it uses a class of that one. */
@@ -187,7 +222,7 @@ class SettlingFoldersTest extends SettlingFolders {
 		add("map.jar", broken(mod("map", "1", ""), "map"));
 		add("rival.jar", mod("rival", "1", cantBeUsedWith("rival", "part")));
 		assertEquals(List.of("base.jar", "rival.jar"), settle());
-		assertEquals("its jar also holds mods that can't be loaded: other, part", reason("suite.jar"));
+		assertEquals("its jar also holds mods that can't be loaded: suite.jar > mod0.jar, suite.jar > mod1.jar", reason("suite.jar"));
 	}
 
 	@Test

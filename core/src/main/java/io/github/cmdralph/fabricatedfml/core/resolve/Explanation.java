@@ -89,8 +89,9 @@ final class Explanation {
 	/**
 	 * @param unusable what is wrong with some of them, whatever else is there
 	 * @param faults   what was found wrong with others beside those that are there
+	 * @param unsure   what was found wrong with others beside mods that may not be there
 	 */
-	void explain(Map<Candidate, String> unusable, Map<Candidate, String> faults) {
+	void explain(Map<Candidate, String> unusable, Map<Candidate, String> faults, Map<Candidate, String> unsure) {
 		for (Candidate candidate : out) {
 			String reason = unusable.get(candidate);
 			if (reason == null) reason = Resolver.unusable(candidate, with.apply(and(List.of(candidate))), names);
@@ -105,7 +106,7 @@ final class Explanation {
 		List<Candidate> left = left().stream().filter(candidate -> leftover(candidate) == null).toList();
 		if (left.size() <= MAX_TRIED) left.forEach(candidate -> given(candidate, circle(candidate)));
 		follow();
-		together(left());
+		together(left(), unsure);
 	}
 
 	Map<Candidate, String> reasons() {
@@ -252,7 +253,7 @@ final class Explanation {
 	}
 
 	/** For those that only lack one another, or what one that is there says about that. */
-	private void together(List<Candidate> left) {
+	private void together(List<Candidate> left, Map<Candidate, String> unsure) {
 		if (left.isEmpty()) return;
 		List<Candidate> all = and(left);
 		Resolution beside = Resolver.resolve(all, reasons, with.apply(all), releases);
@@ -271,7 +272,7 @@ final class Explanation {
 				continue;
 			}
 			List<Candidate> others = broken.get(candidate.jar());
-			String reason = rejected.get(candidate);
+			String reason = rejected.getOrDefault(candidate, unsure.get(candidate));
 			if (reason == null && others != null) reason = alsoHolding(others);
 			given(candidate, reason);
 		}
@@ -282,7 +283,7 @@ final class Explanation {
 	/** Which of several it can't do without isn't known. */
 	private String alsoHolding(List<Candidate> broken) {
 		if (broken.size() == 1) return Resolver.alsoHolding(broken.get(0), reasons.get(broken.get(0)));
-		String named = broken.stream().limit(MAX_NAMED).map(one -> one.file().first().id()).collect(Collectors.joining(", "));
+		String named = broken.stream().limit(MAX_NAMED).map(Candidate::source).collect(Collectors.joining(", "));
 		return "its jar also holds mods that can't be loaded: " + named + (broken.size() > MAX_NAMED ? " and " + (broken.size() - MAX_NAMED) + " more" : "");
 	}
 
