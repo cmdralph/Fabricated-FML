@@ -6,13 +6,14 @@ import java.util.List;
 import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.tools.names.NamesCommand;
 import io.github.cmdralph.fabricatedfml.tools.patches.Hooks;
 import io.github.cmdralph.fabricatedfml.tools.patches.Members;
 import io.github.cmdralph.fabricatedfml.tools.seams.HookseamsCommand;
 import io.github.cmdralph.fabricatedfml.tools.seams.OwnSeamsCommand;
 import io.github.cmdralph.fabricatedfml.tools.seams.SeamsCommand;
 
-/** The build's programs: {@code coverage}, {@code tweaks}, {@code members}, {@code hooks}, {@code hookseams} and {@code seams}. */
+/** The build's programs: {@code coverage}, {@code tweaks}, {@code members}, {@code hooks}, {@code hookseams}, {@code seams} and {@code names}. */
 public final class Main {
 	private static final String USAGE = """
 			coverage --vanilla <jar,...> --patched <jar> --out <json> [--markdown <md>] [--patches <dir>]
@@ -26,7 +27,8 @@ public final class Main {
 			ownseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> --hooks <hooks.json> \
 			--ours <folder,...> --seams <seams.json> --out <json>
 			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--listing <listing.json>] \
-			[--mods <jar,...>] [--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]""";
+			[--mods <jar,...>] [--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]
+			names    --tsrg <joined.tsrg> --mojang <client mappings> --intermediary <jar> --obf <client jar> [--renamed <jar,...>] --out <file>""";
 
 	private Main() {
 	}
@@ -47,6 +49,7 @@ public final class Main {
 					Set.of("vanilla", "patched", "platform", "listing", "hooks", "ours", "seams", "out")));
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
+			case "names" -> NamesCommand.run(Options.parse(rest, Set.of("tsrg", "mojang", "intermediary", "obf", "renamed", "out")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);
 		}
 	}
