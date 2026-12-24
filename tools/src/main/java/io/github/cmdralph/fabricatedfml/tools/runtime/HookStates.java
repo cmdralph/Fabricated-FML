@@ -91,6 +91,52 @@ final class HookStates {
 		return states.stream().map(State::new).toList();
 	}
 
+	/**
+	 * The hooks of any classes, as {@code class#method}, that can be there together while some stay the game's. A launch takes
+	 * the hooks of a seam together, so these are those of every seam that has none of the ones left out, and whose hooks each
+	 * still have one of every group they rely on.
+	 *
+	 * @param all  the hooks there are
+	 * @param left those that are not to be there
+	 */
+	Set<String> without(Set<String> all, Set<String> left) {
+		List<Set<String>> there = new ArrayList<>();
+		for (Seams.Seam seam : seams) {
+			Set<String> hooks = hooks(seam, all);
+			if (hooks.stream().noneMatch(left::contains)) there.add(hooks);
+		}
+		while (true) {
+			Set<String> on = there.stream().flatMap(Set::stream).collect(Collectors.toCollection(TreeSet::new));
+			boolean lost = there.removeIf(seam -> seam.stream().anyMatch(hook -> needs.getOrDefault(hook, List.of()).stream()
+					.anyMatch(group -> group.stream().allMatch(member -> all.contains(member) && !on.contains(member)))));
+			if (!lost) return on;
+		}
+	}
+
+	/** The hooks that come when a mod's code uses one of these members, each as {@code class.name} or with its descriptor. */
+	Set<String> used(Set<String> all, Set<String> members) {
+		Set<String> used = new TreeSet<>();
+		for (Seams.Seam seam : seams) {
+			if (seam.triggers().stream().anyMatch(members::contains)) used.addAll(hooks(seam, all));
+		}
+		return used;
+	}
+
+	/** The hooks of each seam that lists a config, one of which has to be there for the config to be. */
+	List<Set<String>> of(String config, Set<String> all) {
+		return seams.stream().filter(seam -> seam.configs().contains(config)).map(seam -> hooks(seam, all)).toList();
+	}
+
+	private static Set<String> hooks(Seams.Seam seam, Set<String> all) {
+		Set<String> hooks = new TreeSet<>();
+		seam.methods().forEach((type, methods) -> {
+			for (String method : methods) {
+				if (all.contains(type + "#" + method)) hooks.add(type + "#" + method);
+			}
+		});
+		return hooks;
+	}
+
 	/** Adds the hooks of the class that those rely on. */
 	private void bring(String type, Set<String> hooks) {
 		String prefix = type + "#";

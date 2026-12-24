@@ -1,6 +1,8 @@
 package io.github.cmdralph.fabricatedfml.tools.runtime;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -13,6 +15,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 
@@ -60,6 +63,38 @@ final class ClassFiles implements ClassBytesSource, AutoCloseable {
 				}
 			});
 		}
+	}
+
+	/**
+	 * The classes that jars and folders have, by internal name, with those of the jars they carry: a Fabric mod's nested jars
+	 * and the libraries in Mojang's server jar.
+	 */
+	static Set<String> classNames(List<Path> paths) throws IOException {
+		Set<String> names = new HashSet<>();
+		// A jar's own names are in its directory; only a jar inside it has to be unpacked.
+		try (ClassFiles files = of(paths)) {
+			files.files.keySet().forEach(file -> name(file, names));
+			for (Map.Entry<String, File> file : files.files.entrySet()) {
+				if (isCarried(file.getKey())) carried(new ByteArrayInputStream(file.getValue().read()), names);
+			}
+		}
+		return names;
+	}
+
+	private static boolean isCarried(String file) {
+		return file.endsWith(".jar") && (file.startsWith("META-INF/jars/") || file.startsWith("META-INF/libraries/"));
+	}
+
+	private static void carried(InputStream jar, Set<String> names) throws IOException {
+		ZipInputStream zip = new ZipInputStream(jar);
+		for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+			if (isCarried(entry.getName())) carried(zip, names);
+			else name(entry.getName(), names);
+		}
+	}
+
+	private static void name(String file, Set<String> names) {
+		if (file.endsWith(CLASS)) names.add(file.substring(0, file.length() - CLASS.length()));
 	}
 
 	/** The paths of all files. */
