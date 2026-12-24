@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * Adapted from the class of the same name in FancyModLoader (LGPL-2.1-only), and here under the GPL-3.0 as NOTICE says.
+ */
 package net.neoforged.fml.loading;
 
 import java.io.IOException;

@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) NeoForged and contributors
+ * Adapted from FancyModLoader's EnumPrototype (LGPL-2.1-only), and here under the GPL-3.0 as NOTICE says.
+ */
 package io.github.cmdralph.fabricatedfml.core.enums;
 
 import java.math.BigDecimal;

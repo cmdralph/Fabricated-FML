@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) SpongePowered <https://www.spongepowered.org>
+ * Copyright (c) contributors
+ * Ported from Mixin's Locals, under the MIT License in NOTICE.
+ */
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.util.ArrayList;
