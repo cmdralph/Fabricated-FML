@@ -83,12 +83,15 @@ final class FluidCheck {
 	private static @Nullable String push(ServerLevel level, BlockPos pos) {
 		level.setBlock(pos, Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS);
 		level.setBlock(pos.east(), Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 4), Block.UPDATE_CLIENTS);
-		double pushed = new Buoy(level, pos, true).drift();
+		Buoy buoy = new Buoy(level, pos, true);
+		double pushed = buoy.drift();
+		Vec3 flow = level.getFluidState(pos).getFlow(level, pos);
 		double held = new Buoy(level, pos, false).drift();
 		level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
 		level.setBlock(pos.east(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
 		return pushed > 0 && held == 0 ? null
-				: "flowing water moved an entity it pushes by " + pushed + " and one it doesn't by " + held;
+				: "water that is " + buoy.getFluidTypeHeight(ForgeMod.WATER_TYPE.get()) + " high on it and flows by " + flow
+						+ " moved an entity it pushes by " + pushed + " and one it doesn't by " + held;
 	}
 
 	private static @Nullable String fluid(ServerLevel level, BlockPos pos) {
