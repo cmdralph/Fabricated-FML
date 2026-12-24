@@ -39,8 +39,10 @@ FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "tr
                                              "model", "baking", "tint", "pixel", "particle", "outline", "overlay",
                                              "faces", "renderlevel", "fog", "picking", "reach", "itemrenderer",
                                              "layers", "reload", "payload", "channel", "menu", "spawn", "large",
-                                             "login", "eventchannel", "serverconfig", "posted", "hudbars",
+                                             "login", "eventchannel", "serverconfig", "posted", "nolayer", "hudbars",
                                              "overlayfail", "overlaystate", "skyfog")
+# What only a client shows of the Forge test mod that runs beside Fabric mods.
+FORGE_ON_FABRIC_CLIENT_CHECKS = ("unallocated", "keys", "wrapped", "wrapped-layer")
 # What the server of the Forge test mod can only check once a client is there.
 FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventchannel")
 # What a client shows once it has left the server it joined.
@@ -362,6 +364,9 @@ class TestModChecksTest(unittest.TestCase):
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in client_checks]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
         lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"', TRUSTED]
+        if name == "on-fabric-client":
+            lines = ["[x] (ffmlon_fabric) [ffmlon_fabric] PASS %s" % c for c in FORGE_ON_FABRIC_CLIENT_CHECKS] + [
+                "HARNESS joined a world", "HARNESS done after 240 ticks in the world"] + lines[-3:]
         if name == "refused-plain":
             lines = [lines[-3], MISSING % "ffmlon_fabric:changeling"]
         if name == "joined-vanilla":
@@ -466,6 +471,19 @@ class TestModChecksTest(unittest.TestCase):
                 def drop(files):
                     files["out"] = [line for line in files["out"] if not line.endswith("PASS %s %s" % (check, side))]
                 self.assertEqual(["ffml-%s-%s" % (check, side.lower())], self.check(run, drop, minecraft="1.20.1"), check)
+
+    def test_every_client_check_beside_a_fabric_mod_counts(self):
+        self.assertEqual([], self.check("on-fabric-client", minecraft="1.20.1"))
+        for check in FORGE_ON_FABRIC_CLIENT_CHECKS:
+            self.assertEqual(["on-fabric-%s-client" % check],
+                             self.check("on-fabric-client", lambda files: files.update(
+                                 {"out": [line for line in files["out"] if not line.endswith("PASS %s" % check)]}),
+                                 minecraft="1.20.1"), check)
+
+    def test_a_wrong_result_beside_a_fabric_mod_fails(self):
+        def wrong(files):
+            files["out"].append("[x] (ffmlon_fabric) [ffmlon_fabric] FAIL keys: read as up")
+        self.assertEqual(["on-fabric-client-no-fail"], self.check("on-fabric-client", wrong, minecraft="1.20.1"))
 
     def test_a_later_launch_of_the_forge_test_mod_is_counted_by_its_own_number(self):
         def short(files):

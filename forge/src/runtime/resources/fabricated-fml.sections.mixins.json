@@ -4,9 +4,12 @@
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.sections",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "BlockLayersAccess",
     "BlockRenderDispatcherMixin",
     "BreakingOverlayMixin",
     "CompileTaskAccess",
+    "ForwardingBakedModelMixin",
+    "ModelManagerMixin",
     "RebuildTaskMixin"
   ],
   "injectors": {
