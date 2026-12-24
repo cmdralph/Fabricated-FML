@@ -1,0 +1,7 @@
+{
+	"loader": "forge:composite",
+	"textures": {"particle": "minecraft:block/stone"},
+	"children": {
+		"only": {"loader": "ffmltest:marked", "name": "within", "base": "minecraft:block/stone", "render_type": "minecraft:cutout"}
+	}
+}

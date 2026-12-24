@@ -66,6 +66,7 @@ public final class FfmlTest {
 		Oil.register(modBus);
 		EventsCheck.register();
 		Content.register(modBus);
+		MarkedBlocks.register(modBus);
 		TravelCheck.register();
 		if (FMLEnvironment.dist == Dist.CLIENT) ClientChecks.register(modBus);
 	}

@@ -1,0 +1,7 @@
+{
+	"loader": "ffmltest:marked",
+	"name": "alone",
+	"base": "minecraft:block/stone",
+	"render_type": "minecraft:cutout",
+	"textures": {"particle": "minecraft:block/stone"}
+}

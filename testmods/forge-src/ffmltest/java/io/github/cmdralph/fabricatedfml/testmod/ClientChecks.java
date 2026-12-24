@@ -64,6 +64,10 @@ public final class ClientChecks {
 		SoundCheck.register();
 		InputCheck.register();
 		DiggingCheck.register();
+		BakingCheck.register(modBus);
+		ModelKindCheck.register(modBus);
+		TintCheck.register(modBus);
+		ParticleCheck.register(modBus);
 	}
 
 	static void step(String check, Step step) {
