@@ -2,6 +2,6 @@
 // by the game's own code: one class#member a line, in Intermediary names, in the form of neoforge/by-hand.txt. Nothing
 // of the runtime for 1.20.1 gives any member yet.
 
-# Client: OptionsMixin reads the settings file a second time with the game's method, which Forge's added one would stand
-# in for.
+// Client: Forge's added method that reads the key mappings' settings again is given by OptionsMixin, which goes by the
+// game's reading of the file, that Fabric API injects into.
 net/minecraft/class_315#load(Z)V

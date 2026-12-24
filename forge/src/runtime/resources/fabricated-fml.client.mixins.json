@@ -23,7 +23,6 @@
     "RenderTypeMixin",
     "SimpleBakedModelMixin",
     "StitcherMixin",
-    "TesselateInvoker",
     "WorldSelectionListMixin"
   ],
   "injectors": {

@@ -8,9 +8,6 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** As Forge's initialiser: the layers of a model that names a render type for blocks or items but not for both. */
 @Mixin(SimpleBakedModel.class)
@@ -25,8 +22,8 @@ abstract class SimpleBakedModelMixin {
 	@Mutable
 	private static List<RenderType> SOLID_BLOCK_ITEM;
 
-	@Inject(method = "<clinit>", at = @At("TAIL"))
-	private static void ffml$solid(CallbackInfo ci) {
+	// The game's class has no initialiser to inject into; this one is merged into it.
+	static {
 		SOLID_BLOCK = ChunkRenderTypeSet.of(RenderType.solid());
 		SOLID_BLOCK_ITEM = List.of(RenderType.solid());
 	}

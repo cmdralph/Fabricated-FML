@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import io.github.cmdralph.fabricatedfml.forge.ForgeBlockDrawing;
 import it.unimi.dsi.fastutil.objects.ReferenceArraySet;
 import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
 import net.minecraft.client.renderer.ChunkBufferBuilderPack;
@@ -45,7 +46,7 @@ abstract class RebuildTaskMixin {
 			if (started.add(layer)) builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
 			pose.pushPose();
 			pose.translate((float) (pos.getX() & 15), (float) (pos.getY() & 15), (float) (pos.getZ() & 15));
-			((BlockDrawingInvoker) dispatcher).ffml$renderBatched(state, pos, region, pose, builder, true, random, data, layer);
+			((ForgeBlockDrawing) dispatcher).renderBatched(state, pos, region, pose, builder, true, random, data, layer);
 			pose.popPose();
 		}
 		return RenderShape.INVISIBLE;

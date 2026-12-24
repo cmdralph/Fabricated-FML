@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.cmdralph.fabricatedfml.forge.ForgeBlockDrawing;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
@@ -27,6 +28,6 @@ abstract class BreakingOverlayMixin {
 			PoseStack pose, VertexConsumer consumer, Operation<Void> original) {
 		ModelData data = level.getModelDataManager().getAt(pos);
 		if (data == null) original.call(dispatcher, state, pos, getter, pose, consumer);
-		else ((BlockDrawingInvoker) dispatcher).ffml$renderBreakingTexture(state, pos, getter, pose, consumer, data);
+		else ((ForgeBlockDrawing) dispatcher).renderBreakingTexture(state, pos, getter, pose, consumer, data);
 	}
 }
