@@ -3,9 +3,11 @@ package io.github.cmdralph.fabricatedfml.forge.mixin.extensions;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import io.github.cmdralph.fabricatedfml.forge.CraftingRemainders;
-import net.fabricmc.fabric.api.registry.FuelRegistry;
+import io.github.cmdralph.fabricatedfml.forge.Fuels;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.Container;
@@ -14,8 +16,6 @@ import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
-import net.minecraftforge.event.ForgeEventFactory;
-import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -42,24 +42,19 @@ abstract class AbstractFurnaceBlockEntityMixin {
 
 	@ModifyReturnValue(method = "getBurnDuration", at = @At("RETURN"))
 	private int ffml$burnTime(int known, ItemStack fuel) {
-		return fuel.isEmpty() ? known : ffml$burnTime(fuel, recipeType, known);
+		return fuel.isEmpty() ? known : Fuels.burnTime(fuel, recipeType, known);
 	}
 
 	@ModifyReturnValue(method = "isFuel", at = @At("RETURN"))
 	private static boolean ffml$isFuel(boolean known, ItemStack fuel) {
-		if (fuel.isEmpty()) {
-			return known;
-		}
-
-		Integer time = FuelRegistry.INSTANCE.get(fuel.getItem());
-		return ffml$burnTime(fuel, null, time == null ? 0 : time) > 0;
+		return fuel.isEmpty() ? known : Fuels.isFuel(fuel, null);
 	}
 
-	/** Forge's two steps, with the value the game and Fabric API have where Forge takes it from its own table. */
-	@Unique
-	private static int ffml$burnTime(ItemStack fuel, @Nullable RecipeType<?> type, int known) {
-		int own = fuel.getBurnTime(type);
-		return ForgeEventFactory.getItemBurnTime(fuel, own == -1 ? known : own, type);
+	/** An item may burn in some furnaces only. */
+	@WrapOperation(method = "canPlaceItem", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;isFuel(Lnet/minecraft/world/item/ItemStack;)Z"))
+	private boolean ffml$isFuelHere(ItemStack fuel, Operation<Boolean> original) {
+		return fuel.isEmpty() ? original.call(fuel) : Fuels.isFuel(fuel, recipeType);
 	}
 
 	/** A Forge item's remainder takes the slot without the stack shrinking, as in Forge. */

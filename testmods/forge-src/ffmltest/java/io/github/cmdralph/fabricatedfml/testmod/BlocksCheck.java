@@ -1,7 +1,6 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -97,7 +96,7 @@ final class BlocksCheck {
 
 	private static @Nullable String states() {
 		if (!flowed) return "during setup the state of the mod's liquid had no fluid";
-		for (Block block : BuiltInRegistries.BLOCK) {
+		for (Block block : ForgeRegistries.BLOCKS) {
 			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
 				if (Block.stateById(Block.getId(state)) != state) return state + " has the number " + Block.getId(state);
 			}

@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
@@ -67,6 +68,7 @@ final class BrewCheck {
 		}
 	}
 
+	/** Burns anywhere but in a blast furnace. */
 	private static final class Peat extends Item {
 		Peat() {
 			super(new Item.Properties());
@@ -74,7 +76,7 @@ final class BrewCheck {
 
 		@Override
 		public int getBurnTime(ItemStack stack, @Nullable RecipeType<?> type) {
-			return PEAT_BURNS;
+			return type == RecipeType.BLASTING ? 0 : PEAT_BURNS;
 		}
 	}
 
@@ -153,9 +155,21 @@ final class BrewCheck {
 		int coal = burns(level, pos, new ItemStack(Items.COAL));
 		int peat = burns(level, pos, new ItemStack(PEAT.get()));
 		int wick = burns(level, pos, new ItemStack(WICK.get()));
+		if (!takes(level, pos, Blocks.FURNACE, true) || !takes(level, pos, Blocks.BLAST_FURNACE, false)) {
+			return "a fuel that burns anywhere but in a blast furnace isn't taken so";
+		}
 		return coal == 1600 && peat == PEAT_BURNS && wick == WICK_BURNS ? null
 				: "a furnace burns coal for " + coal + " ticks, an item that says " + PEAT_BURNS + " for " + peat
 						+ " and one the event gives " + WICK_BURNS + " for " + wick;
+	}
+
+	/** Whether a furnace and its screen's slot both take the fuel, or both don't. */
+	private static boolean takes(ServerLevel level, BlockPos pos, Block block, boolean wanted) {
+		ItemStack fuel = new ItemStack(PEAT.get());
+		level.setBlockAndUpdate(pos, block.defaultBlockState());
+		FakePlayer player = Players.fake(level, "stoker");
+		return level.getBlockEntity(pos) instanceof AbstractFurnaceBlockEntity furnace && furnace.canPlaceItem(1, fuel) == wanted
+				&& furnace.createMenu(0, player.getInventory(), player).getSlot(1).mayPlace(fuel) == wanted;
 	}
 
 	/** How long a new furnace burns a fuel it lights, to smelt sand. */

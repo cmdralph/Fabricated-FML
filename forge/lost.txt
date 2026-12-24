@@ -67,6 +67,8 @@ net/minecraft/class_1665$1#<clinit>
 # Our mixin does the two steps of this call, with the game's and Fabric API's fuel value where Forge takes its table's.
 net/minecraft/class_2609#method_11195
 net/minecraft/class_2609#method_11200
+net/minecraft/class_2609#method_5437
+net/minecraft/class_1720#method_16945
 
 # Our mixin does what Forge's removal does, and leaves the call after it to the game, where Fabric API's event is.
 net/minecraft/class_3225.removeBlock
