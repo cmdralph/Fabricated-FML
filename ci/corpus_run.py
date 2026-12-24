@@ -203,10 +203,18 @@ def keep_reference(minecraft, item, side, found):
     os.replace(path + ".new", path)
 
 
-def probe_of(directory, side):
-    """The probe.json a run of this side has written; None when there is none that is whole."""
+def keep_probe(directory, launch):
+    """Keeps what the probe wrote in this launch, as the next one writes to the same file."""
     try:
-        with open(os.path.join(directory, "probe.json"), encoding="utf-8") as f:
+        shutil.copyfile(os.path.join(directory, "probe.json"), os.path.join(directory, "probe-%d.json" % launch))
+    except FileNotFoundError:
+        pass  # which comparing them tells
+
+
+def probe_of(directory, side, launch=None):
+    """The probe.json a run of this side has written, or the one kept of a launch; None when there is none that is whole."""
+    try:
+        with open(os.path.join(directory, "probe.json" if launch is None else "probe-%d.json" % launch), encoding="utf-8") as f:
             found = json.load(f)
     except (OSError, ValueError):
         return None

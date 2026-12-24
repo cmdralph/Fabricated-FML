@@ -6,11 +6,13 @@ a launch costs once everything is in the cache. The mods are those that ci/corpu
 on both sides, with all they need. Prints how long our part of each launch took and which mods are off beside the others,
 with the reason. Fails when the game does, or when a mod isn't even in the report. With --on platform the same mods run on
 NeoForge, once unless --launches says more: what fails there too isn't ours. With --probe on both, the platform first, it
-also prints where what the mods add to the game differs, and that is a failure too.
+also prints where what the mods add to the game differs, and that is a failure too. The platform then launches twice, as
+what changes from launch to launch there can't be compared.
 Folders: run/<minecraft>/pack-server and pack-client, pack-platform-server and pack-platform-client. Use it through
 scripts/heavy.sh.
 """
 import argparse
+import collections
 import json
 import os
 import re
@@ -64,14 +66,33 @@ def off(lines, items):
     return disabled, unnamed
 
 
-def compared(directory, reference, side):
-    """Where a run's probe found something else than the one in the platform's folder, as lines."""
+def compared(directory, reference, side, files):
+    """Where the probe of a run with these jars found something else than the one in the platform's folder, as lines."""
     theirs, ours = corpus_run.probe_of(reference, side), corpus_run.probe_of(directory, side)
     if ours is None:
         return ["the probe wrote nothing"]
-    if theirs is None or mods_in(reference) != mods_in(directory):
+    if theirs is None or mods_in(reference) != sorted(files):
         return ["no run of the same mods on the platform to compare with: run --on platform --probe first"]
-    return swapped(order(reference), order(directory)) + corpus_run.described(corpus_run.differences(theirs, ours), 60)
+    launches = [probe for probe in (corpus_run.probe_of(reference, side, number) for number in (1, 2)) if probe]
+    changing = corpus_run.differences(*launches) if len(launches) == 2 else []
+    return swapped(order(reference), order(directory)) + corpus_run.described(steady(corpus_run.differences(theirs, ours), changing), 60)
+
+
+def steady(found, changing):
+    """The differences without those in what changes from one launch of the platform to the next, as an item in a random colour."""
+    names = {(path, name_of(item)) for _, path, items in changing for item in items}
+    count = collections.Counter((kind, path, name_of(item)) for kind, path, items in found for item in items)
+
+    def changes(path, item):
+        # As many of them as the platform has: a missing one still counts.
+        name = name_of(item)
+        return (path, name) in names and count["lacks", path, name] == count["extra", path, name]
+    left = [(kind, path, [item for item in items if not changes(path, item)]) for kind, path, items in found]
+    return [difference for difference in left if difference[2]]
+
+
+def name_of(item):
+    return re.split("[ =]", item)[0]
 
 
 def order(directory):
@@ -88,10 +109,9 @@ def swapped(theirs, ours):
     return ["the order of the mods: %s where the platform has %s" % (first[1], first[0])] if first else []
 
 
-def mods_in(directory):
-    """The corpus mods that a run had: what it takes besides is ours."""
-    own = re.compile(r"(fabricated-fml|fabric-api|harness|ffmlprobe)")
-    return sorted(name for name in os.listdir(os.path.join(directory, "mods")) if name.endswith(".jar") and not own.match(name))
+def mods_in(reference):
+    """The corpus mods that a run on the platform had: all but the probe."""
+    return sorted(name for name in os.listdir(os.path.join(reference, "mods")) if name.endswith(".jar") and not name.startswith("ffmlprobe"))
 
 
 def run_side(minecraft, items, side, options):
@@ -119,6 +139,8 @@ def run_side(minecraft, items, side, options):
     failed = []
     for number in range(1, options.launches + 1):
         smoke.launch(smoke.command(minecraft, run, directory, options), run, directory, number, options)
+        if options.probe:
+            corpus_run.keep_probe(directory, number)
         out = check_log.lines_of(directory, "out#%d" % number)
         cost = took(out)
         print("%s launch %d: %s" % (side, number, "on the platform" if not ours else "no mod was loaded" if cost is None else
@@ -136,7 +158,8 @@ def run_side(minecraft, items, side, options):
         print("  off: %s: %s" % (file, reason[:300]))
     for file in unnamed:
         print("  FAILED the report doesn't name " + file)
-    different = compared(directory, os.path.join(os.path.dirname(directory), "pack-platform-" + side), side) if options.probe else []
+    different = compared(directory, os.path.join(os.path.dirname(directory), "pack-platform-" + side), side,
+                         [item["file"] for item in items]) if options.probe else []
     for line in different:
         print("  DIFFERS " + line)
     return failed + unnamed + different
@@ -147,14 +170,14 @@ def main():
     parser.add_argument("minecraft")
     parser.add_argument("--side", choices=("server", "client"), action="append", help="only this side; a client needs the server's world")
     parser.add_argument("--on", choices=("fabric", "platform"), default="fabric")
-    parser.add_argument("--launches", type=int, help="of each side; 3, and 1 on the platform")
+    parser.add_argument("--launches", type=int, help="of each side; 3, and on the platform 1, or 2 with --probe")
     parser.add_argument("--probe", action="store_true", help="compare what the mods add to the game with the platform's run")
     parser.add_argument("--without", action="append", default=[], metavar="SLUG", help="leave this mod out")
     parser.add_argument("--jvm", action="append", default=["-Xmx4G"], help="one more option for Java")
     parser.add_argument("--timeout", type=int, default=600, help="seconds one launch may take")
     options = parser.parse_args()
     if options.launches is None:
-        options.launches = 3 if options.on == "fabric" else 1
+        options.launches = 3 if options.on == "fabric" else 2 if options.probe else 1
     if options.on == "platform":
         options.jvm.append("-Dffml.probe.stop=true")
     if options.probe:
