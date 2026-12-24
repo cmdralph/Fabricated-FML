@@ -58,6 +58,12 @@ public final class ClientChecks {
 		TransitionCheck.register();
 		ClientTicksCheck.register();
 		HudCheck.register(modBus);
+		SearchCheck.register();
+		ScreenCheck.register();
+		TooltipCheck.register(modBus);
+		SoundCheck.register();
+		InputCheck.register();
+		DiggingCheck.register();
 	}
 
 	static void step(String check, Step step) {
