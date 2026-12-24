@@ -4,6 +4,9 @@
 Writes build/api-check/<minecraft>.json and .md: what NeoForge's or Forge's own API jar needs of a game that isn't
 patched. Where the mod is built for the version, <minecraft>-ours.* says what its runtime library still lacks after all
 that the mod adds.
+
+A Forge version is checked with the game and Forge's jars as the build wrote them, under the names that Fabric Loader runs
+the game with (scripts/build.sh <minecraft> first). There, a reference of our own classes that doesn't resolve is a fault.
 """
 import json
 import os
@@ -13,10 +16,12 @@ import tempfile
 import zipfile
 
 import game
+import inputs
 
 OUT = os.path.join(game.ROOT, "build", "api-check")
 TOOL = "io.github.cmdralph.fabricatedfml.tools.api.ApiCheck"
-MCP = "1.20.1-20230612.114412"
+# What the names of our own classes start with.
+OURS = "io/github/cmdralph/fabricatedfml/"
 
 
 def installed(minecraft):
@@ -37,24 +42,54 @@ def vanilla(minecraft):
     return [path for name, path in entries if os.path.isfile(path) and "natives" not in os.path.basename(path)]
 
 
+def generated(minecraft):
+    """Where the build writes what it generates for a version."""
+    return os.path.join(game.CACHE, "generated", minecraft)
+
+
+def built(minecraft, *parts):
+    """A file that the build of a Forge version wrote."""
+    path = os.path.join(generated(minecraft), *parts)
+    if not os.path.isfile(path):
+        raise game.GameError("%s is not there: run scripts/build.sh %s" % (path, minecraft))
+    return path
+
+
+def forge_jars(minecraft):
+    """Forge's own jars of the installation, the universal one first: each as the build renamed it, or else as installed."""
+    version = "%s-%s" % (minecraft, game.VERSIONS["versions"][minecraft]["platform_version"])
+    libraries = os.path.join(installed(minecraft)[0], "net", "minecraftforge")
+    published = [inputs.one(os.path.join(libraries, "forge", version, "forge-*-universal.jar"))]
+    published += [inputs.one(os.path.join(libraries, name, version, "*.jar")) for name in inputs.FORGE_JARS]
+    published += [inputs.one(os.path.join(libraries, name, "*", "*.jar")) for name in inputs.FORGE_PARTS]
+    renamed = os.path.join(generated(minecraft), "games", "forge", "client")
+    return [os.path.join(renamed, os.path.basename(path)) if os.path.isfile(os.path.join(renamed, os.path.basename(path)))
+            else path for path in published]
+
+
 def api(minecraft):
+    """The kind, the game's jars, the platform's, the libraries and what else the tool gets for a platform's own API."""
     pins = game.VERSIONS["versions"][minecraft]
     folder, entries = installed(minecraft)
     if pins["platform"] == "neoforge":
         platform = [path for name, path in entries if name.startswith("net.neoforged")]
         jar = one(folder, "net/neoforged/neoforge/%s" % pins["platform_version"], "-universal.jar")
-        return "neoforge", platform, [path for _, path in entries] + vanilla(minecraft) + [folder], ["--api", jar]
-    version = "%s-%s" % (minecraft, pins["platform_version"])
-    # Forge finds these itself, so its version file doesn't list them.
-    found = [one(folder, "net/minecraftforge/%s/%s" % (name, version), "%s-%s.jar" % (name, version))
-             for name in ("fmlcore", "javafmllanguage", "lowcodelanguage", "mclanguage")]
-    platform = [path for name, path in entries if name.startswith(("net.minecraftforge", "cpw.mods"))] + found
-    names = os.path.join(folder, "de", "oceanlabs", "mcp", "mcp_config", MCP, "mcp_config-%s-mappings.txt" % MCP)
-    client = os.path.join(folder, "net", "minecraft", "client", MCP, "client-%s-mappings.txt" % MCP)
-    intermediary = os.path.join(game.CACHE, "libraries", "net", "fabricmc", "intermediary", minecraft, "intermediary-%s.jar" % minecraft)
-    return "forge", platform, [path for _, path in entries] + found + vanilla(minecraft) + [folder], [
-        "--api", one(folder, "net/minecraftforge/forge/" + version, "-universal.jar"), "--obf-to-srg", names,
-        "--class-names", client, "--intermediary", intermediary]
+        return ("neoforge", game_jars(minecraft), platform, [path for _, path in entries] + vanilla(minecraft) + [folder],
+                ["--api", jar])
+    jars = forge_jars(minecraft)
+    platform = jars[1:] + [path for name, path in entries if name.startswith("cpw.mods")]
+    libraries = [path for name, path in entries if not name.startswith("net.minecraftforge")] + vanilla(minecraft) + [folder]
+    return "forge-renamed", renamed_games(minecraft), platform, libraries, ["--api", jars[0]]
+
+
+def game_jars(minecraft):
+    """The game as Mojang publishes it."""
+    return [game.game_jar(minecraft, "client"), game.unbundled_server(minecraft)]
+
+
+def renamed_games(minecraft):
+    """The game as Fabric Loader renames it."""
+    return [built(minecraft, "games", "client.jar"), built(minecraft, "games", "server.jar")]
 
 
 def one(folder, path, suffix):
@@ -81,8 +116,11 @@ def nested(jars, scratch):
 
 def ours(minecraft, scratch):
     """The same for the runtime library in our jar, with all that it adds to the game; None when it isn't built."""
-    runtime = os.path.join(game.ROOT, "neoforge", minecraft, "build", "runtime", "runtime.jar")
-    shapes = os.path.join(game.CACHE, "generated", minecraft, "tables", "data", "shapes.json")
+    forge = game.VERSIONS["versions"][minecraft]["platform"] == "forge"
+    # Forge's one version needs no folder of its own.
+    module = ("forge",) if forge else ("neoforge", minecraft)
+    runtime = os.path.join(game.ROOT, *module, "build", "runtime", "runtime.jar")
+    shapes = os.path.join(generated(minecraft), "tables", "data", "shapes.json")
     if not os.path.isfile(runtime) or not os.path.isfile(shapes):
         return None
     with zipfile.ZipFile(runtime) as jar:
@@ -95,14 +133,19 @@ def ours(minecraft, scratch):
     modules = [os.path.join(game.ROOT, module, "build", "libs", name) for module in ("core", "loader-bridge")
                for name in sorted(os.listdir(os.path.join(game.ROOT, module, "build", "libs"))) if name.endswith(".jar")]
     platform = modules + nested(fabric + [game.fabric_api(minecraft)], scratch)
-    libraries = [path for name, path in entries if not name.startswith("net.neoforged")] + vanilla(minecraft)
-    return "neoforge", platform, libraries, ["--api", runtime, "--tweaks", os.path.join(scratch, "runtime.classtweaker"),
-                                             "--additions", os.path.join(scratch, "additions.json"), "--shapes", shapes]
+    # The platform's own libraries are in the runtime library.
+    libraries = [path for name, path in entries
+                 if not name.startswith("net.minecraftforge" if forge else "net.neoforged")] + vanilla(minecraft)
+    more = ["--api", runtime, "--tweaks", os.path.join(scratch, "runtime.classtweaker"),
+            "--additions", os.path.join(scratch, "additions.json"), "--shapes", shapes]
+    if forge:
+        return "forge-renamed", renamed_games(minecraft), platform, libraries, more + ["--own", OURS]
+    return "neoforge", game_jars(minecraft), platform, libraries, more
 
 
 def check(minecraft, name, parts):
-    kind, platform, libraries, more = parts
-    jars = ",".join([game.game_jar(minecraft, "client"), game.unbundled_server(minecraft)])
+    kind, games, platform, libraries, more = parts
+    jars = ",".join(games)
     out = os.path.join(OUT, name)
     subprocess.run([game.java(25), "-Xmx3G", "-cp", os.path.join(game.ROOT, "tools", "build", "install", "tools", "lib", "*"), TOOL, kind,
                     "--game", jars, "--platform", ",".join(platform), "--libraries", ",".join(dict.fromkeys(libraries)), *more,
@@ -113,17 +156,20 @@ def check(minecraft, name, parts):
     print("%-12s %5d classes, %4d unresolved references: %s; %d distinct members missing" % (
         name, result["classesChecked"], result["totals"]["references"],
         ", ".join("%s %d" % item for item in causes.items() if item[1]), result["totals"]["missingMembers"]), flush=True)
+    own = result.get("own")
+    if own:
+        raise game.GameError("%s: %d references of our own classes don't resolve, such as %s (see %s.md)" % (
+            name, len(own), own[0], out))
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     for minecraft in sys.argv[1:] or list(game.VERSIONS["versions"]):
         check(minecraft, minecraft, api(minecraft))
-        if game.VERSIONS["versions"][minecraft]["platform"] == "neoforge":
-            with tempfile.TemporaryDirectory() as scratch:
-                parts = ours(minecraft, scratch)
-                if parts:
-                    check(minecraft, minecraft + "-ours", parts)
+        with tempfile.TemporaryDirectory() as scratch:
+            parts = ours(minecraft, scratch)
+            if parts:
+                check(minecraft, minecraft + "-ours", parts)
 
 
 if __name__ == "__main__":

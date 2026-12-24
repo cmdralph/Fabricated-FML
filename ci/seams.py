@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Ranks the seams of NeoForge's patches: ci/seams.py [<minecraft>...] (scripts/seams.sh builds the tool)
+"""Ranks the seams of the platforms' patches: ci/seams.py [<minecraft>...] (scripts/seams.sh builds the tool)
 
-Writes build/seams/<minecraft>.json and .md: every place where NeoForge's patched game calls into NeoForge, sorted into
-seams and ranked by how many corpus mods reach them. A run of all versions with their corpus lists and built runtime
-libraries also writes docs/SEAMS.md, one table of them all; any other run writes it to build/seams/SEAMS.md.
+Writes build/seams/<minecraft>.json and .md: every place where NeoForge's or Forge's patched game calls into it, sorted into
+seams and ranked by how many corpus mods reach them. A run of all NeoForge versions, which is the run without a version
+named, with their corpus lists and built runtime libraries also writes docs/SEAMS.md, one table of them all; any other run
+of them writes it to build/seams/SEAMS.md. A Forge version has a page of its own, docs/SEAMS-<minecraft>.md, under the same
+conditions, and needs what scripts/build.sh <minecraft> generates.
 
 --mod-list <file>    jars to rank by, one path a line, in place of the corpus lists of ci/corpus.py
 --runtimes <folder>  the checkout whose built runtime libraries say which hooks are done; this one by default
@@ -24,12 +26,23 @@ PAGE = os.path.join(game.ROOT, "docs", "SEAMS.md")
 DEVELOPED = "26.3"
 
 
+def versions_of(platform):
+    return [name for name, pins in game.VERSIONS["versions"].items() if pins["platform"] == platform]
+
+
 def neoforge_versions():
-    return [name for name, pins in game.VERSIONS["versions"].items() if pins["platform"] == "neoforge"]
+    return versions_of("neoforge")
+
+
+def is_forge(minecraft):
+    return game.VERSIONS["versions"][minecraft]["platform"] == "forge"
 
 
 def jars(minecraft):
-    """The game's jars, the patched one and NeoForge's own."""
+    """The game's jars, the patched one and the platform's own; Forge's under the names that the game runs with."""
+    if is_forge(minecraft):
+        patched = api_check.built(minecraft, "games", "patched.jar")
+        return api_check.renamed_games(minecraft), patched, api_check.forge_jars(minecraft)
     folder, entries = api_check.installed(minecraft)
     version = game.VERSIONS["versions"][minecraft]["platform_version"]
     patched = inputs.one(os.path.join(folder, "net", "neoforged", "minecraft-client-patched", version, "*.jar"))
@@ -41,13 +54,15 @@ def jars(minecraft):
 
 
 def runtime_library(runtimes, minecraft):
-    return os.path.join(runtimes, "neoforge", minecraft, "build", "runtime", "runtime.jar")
+    # Forge's one version needs no folder of its own.
+    module = ("forge",) if is_forge(minecraft) else ("neoforge", minecraft)
+    return os.path.join(runtimes, *module, "build", "runtime", "runtime.jar")
 
 
-def shortfalls(versions, mod_list, runtimes):
-    """Why a run can't say all that docs/SEAMS.md says; nothing when it can."""
+def shortfalls(versions, mod_list, runtimes, every=None):
+    """Why a run can't say all that its page says; nothing when it can. A page is of every version of NeoForge by default."""
     reasons = []
-    if versions != neoforge_versions():
+    if versions != (every or neoforge_versions()):
         reasons.append("not every version was ranked")
     if mod_list:
         reasons.append("the mods weren't the corpus")
@@ -97,7 +112,10 @@ def run(minecraft, mod_list, runtimes):
     command = [game.java(25), "-Xmx3G", "-cp", os.path.join(game.ROOT, "tools", "build", "install", "tools", "lib", "*"),
                "io.github.cmdralph.fabricatedfml.tools.Main", "seams", "--vanilla", joined(vanilla), "--patched", patched,
                "--platform", joined(platform), "--out", out + ".json", "--markdown", out + ".md",
-               "--config", os.path.join(game.ROOT, "neoforge", "src", "main", "resources", "fabricated-fml", "platform.json")]
+               "--config", os.path.join(game.ROOT, "forge" if is_forge(minecraft) else "neoforge", "src", "main", "resources",
+                                        "fabricated-fml", "platform.json")]
+    if is_forge(minecraft):
+        command += ["--kind", "forge", "--names", api_check.built(minecraft, "names.txt")]
     runtime = runtime_library(runtimes, minecraft)
     if os.path.isfile(runtime):
         command += ["--ours", runtime]
@@ -119,7 +137,7 @@ def run(minecraft, mod_list, runtimes):
     return result
 
 
-def merge(results):
+def merge(results, developed=DEVELOPED):
     """One row a seam over all versions, the most reached first: {version: result} to a list of rows."""
     rows = {}
     for minecraft, result in results.items():
@@ -127,28 +145,30 @@ def merge(results):
             rows.setdefault(seam["id"], {})[minecraft] = seam
 
     def row(name, seams):
-        shown = seams.get(DEVELOPED) or seams[max(seams)]
+        shown = seams.get(developed) or seams[max(seams)]
         statuses = {seam["status"] for seam in seams.values()}
         return {"id": name, "mods": {minecraft: seam["mods"] for minecraft, seam in seams.items()},
                 "points": len(shown["points"]), "side": "client" if all(s["side"] == "client" for s in seams.values()) else "both",
                 "status": statuses.pop() if len(statuses) == 1 else "part"}
 
     merged = [row(name, seams) for name, seams in rows.items()]
-    merged.sort(key=lambda r: (-sum(r["mods"].values()), -r["mods"].get(DEVELOPED, 0), -r["points"], r["id"]))
+    merged.sort(key=lambda r: (-sum(r["mods"].values()), -r["mods"].get(developed, 0), -r["points"], r["id"]))
     return merged
 
 
-def page(results):
+def page(results, product="NeoForge", developed=DEVELOPED):
+    """The page of one platform's versions; {version: result}."""
     versions = list(results)
-    merged = merge(results)
+    merged = merge(results, developed)
     reached = [row for row in merged if any(row["mods"].values())]
     unreached = sorted("`%s`" % row["id"] for row in merged if not any(row["mods"].values()))
     out = ["# Seams", "",
-           "Generated by `scripts/seams.sh`; don't edit. Each seam is a family of places where NeoForge's patched Minecraft "
-           "calls into NeoForge. They are ranked by how many corpus mods reach them, summed over the versions (ties: %s), "
+           "Generated by `scripts/seams.sh%s`; don't edit. Each seam is a family of places where %s's patched Minecraft "
+           "calls into %s. They are ranked by how many corpus mods reach them, summed over the versions (ties: %s), "
            "and are implemented in that order. A version's column is the number of its mods that reach the seam, `-` where "
            "it has no such seam. Hook points are those of %s where it has the seam, a seam is `client` when it is in every "
-           "version that has it, and its status is `part` where the versions differ." % (DEVELOPED, DEVELOPED), "",
+           "version that has it, and its status is `part` where the versions differ." % (
+               "" if product == "NeoForge" else " " + developed, product, product, developed, developed), "",
            "| Version | Seams | Reached | Hook points | Done | Generated | Open | Mods | Unsupported mods |",
            "|---|--:|--:|--:|--:|--:|--:|--:|--:|"]
     for minecraft in versions:
@@ -162,7 +182,8 @@ def page(results):
         counts = " | ".join(str(row["mods"].get(minecraft, "-")) for minecraft in versions)
         out.append("| %d | `%s` | %s | %d | %s | %s |" % (rank, row["id"], counts, row["points"], row["side"], row["status"]))
     out += ["", "## Mods this build can't translate", "",
-            "Mods that add values to enums or bring class processors, coremods or a loader of their own."]
+            "Mods that add values to enums or bring class processors, coremods or a loader of their own." if product == "NeoForge"
+            else "Mods that bring coremods or change how Forge's launcher finds and loads them."]
     for minecraft in versions:
         found = results[minecraft]["unsupported"]
         out += ["", "### %s: %d" % (minecraft, len(found))]
@@ -181,26 +202,36 @@ def page(results):
     return "\n".join(out)
 
 
+def write(reasons, page_file, text):
+    """Writes a platform's page where it is kept, or beside the results when the run can't say all that it says."""
+    if reasons:
+        print("Not writing %s: %s" % (os.path.relpath(page_file, game.ROOT), "; ".join(reasons)), file=sys.stderr)
+    target = os.path.join(OUT, os.path.basename(page_file)) if reasons else page_file
+    with open(target, "w") as f:
+        f.write(text)
+    print("The ranking is in " + os.path.relpath(target, game.ROOT))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("versions", nargs="*", metavar="minecraft")
     parser.add_argument("--mod-list")
     parser.add_argument("--runtimes", default=game.ROOT)
     options = parser.parse_args()
-    known = neoforge_versions()
+    known = neoforge_versions() + versions_of("forge")
     unknown = [name for name in options.versions if name not in known]
     if unknown:
-        parser.error("no NeoForge version %s; there are %s" % (", ".join(unknown), ", ".join(known)))
+        parser.error("no version %s is built; there are %s" % (", ".join(unknown), ", ".join(known)))
     os.makedirs(OUT, exist_ok=True)
-    versions = [name for name in known if name in options.versions] or known
-    results = {name: run(name, options.mod_list, options.runtimes) for name in versions}
-    reasons = shortfalls(versions, options.mod_list, options.runtimes)
-    if reasons:
-        print("Not writing %s: %s" % (os.path.relpath(PAGE, game.ROOT), "; ".join(reasons)), file=sys.stderr)
-    target = os.path.join(OUT, "SEAMS.md") if reasons else PAGE
-    with open(target, "w") as f:
-        f.write(page(results))
-    print("The ranking is in " + os.path.relpath(target, game.ROOT))
+    named = options.versions or neoforge_versions()
+    neoforge = [name for name in neoforge_versions() if name in named]
+    if neoforge:
+        results = {name: run(name, options.mod_list, options.runtimes) for name in neoforge}
+        write(shortfalls(neoforge, options.mod_list, options.runtimes), PAGE, page(results))
+    for minecraft in [name for name in versions_of("forge") if name in named]:
+        results = {minecraft: run(minecraft, options.mod_list, options.runtimes)}
+        write(shortfalls([minecraft], options.mod_list, options.runtimes, [minecraft]),
+              os.path.join(os.path.dirname(PAGE), "SEAMS-%s.md" % minecraft), page(results, "Forge", minecraft))
 
 
 if __name__ == "__main__":
