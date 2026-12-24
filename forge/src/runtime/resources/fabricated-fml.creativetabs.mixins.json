@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.forge.mixin.creativetabs",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "CreativeScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

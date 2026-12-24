@@ -3,6 +3,30 @@
   "minVersion": "0.8.7",
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.client",
   "compatibilityLevel": "JAVA_17",
+  "client": [
+    "AbstractWidgetMixin",
+    "AdvancementTabTypeMixin",
+    "BlockColorsMixin",
+    "BlockRenderDispatcherMixin",
+    "BlockModelMixin",
+    "ContainerScreenMixin",
+    "CreativePagesMixin",
+    "DimensionEffectsAccess",
+    "DimensionSpecialEffectsManagerMixin",
+    "ForgeGuiMixin",
+    "GuiGraphicsMixin",
+    "ItemBlockRenderTypesMixin",
+    "ItemColorsMixin",
+    "KeyMappingMixin",
+    "ModelBakerMixin",
+    "OptionsMixin",
+    "ParticleEngineMixin",
+    "RenderTypeMixin",
+    "ShaderInstanceMixin",
+    "SimpleBakedModelMixin",
+    "StitcherMixin",
+    "WorldSelectionListMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

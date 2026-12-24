@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "io.github.cmdralph.fabricatedfml.forge.mixin.sections",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "BlockRenderDispatcherMixin",
+    "BreakingOverlayMixin",
+    "CompileTaskAccess",
+    "RebuildTaskMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

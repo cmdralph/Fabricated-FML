@@ -13,3 +13,7 @@ net/minecraft/class_1845$class_1846#<init>(Lnet/minecraftforge/registries/IForge
 
 // Forge's tool rule by the stack goes by the game's own method, which a Fabric mod's tool overrides: DiggerItemMixin.
 net/minecraft/class_1766#isCorrectToolForDrops(Lnet/minecraft/class_1799;Lnet/minecraft/class_2680;)Z
+
+// Client: Forge's added method that reads the key mappings' settings again is given by OptionsMixin, which goes by the
+// game's reading of the file, that Fabric API injects into.
+net/minecraft/class_315#load(Z)V
