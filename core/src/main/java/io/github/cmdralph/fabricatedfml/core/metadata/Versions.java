@@ -7,7 +7,14 @@ import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
 import org.apache.maven.artifact.versioning.VersionRange;
 
-/** Maven's versions and ranges, with FML's reading of them. */
+/**
+ * Maven's versions and ranges, with FML's reading of them.
+ *
+ * <p>A known limit: both platforms of NeoForge's dialect and Forge's are answered by this one version of maven-artifact,
+ * 3.10.0. Forge 47 runs with 3.8.5, which orders some versions with letters in them differently: a version such as
+ * {@code 1.20.1-0.5.1.hotfix}, or a bound such as {@code 1.20.1-0.5.1.f}, may be taken here and not by Forge, or by Forge
+ * and not here, and 3.8.5 refuses a range such as {@code [1.0,1.0]}. {@code VersionsTest} has the cases.
+ */
 public final class Versions {
 	/** Nothing is given back once matched: a range of mostly spaces took minutes to be found to be none. */
 	private static final Pattern SIMPLE_RANGE = Pattern
