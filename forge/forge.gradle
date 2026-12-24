@@ -3,8 +3,6 @@
 //
 // Players' games run in Intermediary's names, and so does everything scripts/build.sh generates. Our sources are in Mojang's:
 // what they are compiled against is remapped to those, and what comes out is remapped back.
-import net.fabricmc.loom.task.RemapJarTask
-
 def game = project.name
 def pin = rootProject.pins.versions[game]
 // Written by scripts/build.sh.
@@ -44,7 +42,7 @@ configurations {
     // What the runtime library is made of besides Forge's own jars, taken as published.
     libraries { transitive = false }
     // Fabric API as players have it, for the checks of the build.
-    fabricApi
+    apiAsPublished
     // The shared modules' classes, which go into the jar itself.
     shaded { transitive = false }
     tools
@@ -55,7 +53,7 @@ dependencies {
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}"
-    fabricApi("net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}") { exclude group: 'net.fabricmc', module: 'fabric-loader' }
+    apiAsPublished("net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}") { exclude group: 'net.fabricmc', module: 'fabric-loader' }
 
     libraries "cpw.mods:modlauncher:${pin.libraries.modlauncher}"
     libraries "cpw.mods:securejarhandler:${pin.libraries.securejarhandler}"
@@ -108,8 +106,10 @@ def platform = tasks.register('platformJar', Jar) {
     archiveBaseName = 'platform'
     destinationDirectory = layout.buildDirectory.dir('intermediary')
 }
+// A script that is applied doesn't see the classes of the plugins that the project has.
+def remapTask = loom.class.classLoader.loadClass('net.fabricmc.loom.task.RemapJarTask')
 def named = { String name, TaskProvider<Jar> input, others ->
-    tasks.register(name, RemapJarTask) {
+    tasks.register(name, remapTask) {
         inputFile = input.flatMap { it.archiveFile }
         sourceNamespace = 'intermediary'
         targetNamespace = 'named'
@@ -129,7 +129,7 @@ def runtimeNamed = tasks.register('runtimeNamedJar', Jar) {
     archiveBaseName = 'runtime'
     destinationDirectory = layout.buildDirectory.dir('named')
 }
-def runtimeRemapped = tasks.register('remapRuntime', RemapJarTask) {
+def runtimeRemapped = tasks.register('remapRuntime', remapTask) {
     inputFile = runtimeNamed.flatMap { it.archiveFile }
     classpath.setFrom(sourceSets.runtime.compileClasspath)
     addNestedDependencies = false
@@ -189,7 +189,7 @@ def runtimeJar = tasks.register('runtimeLibrary', JavaExec) {
 // A default method that a class of the game gets from both Forge and Fabric API fails when it is called.
 def defaultClashes = tasks.register('defaultClashes', JavaExec) {
     def out = layout.buildDirectory.file('default-clashes')
-    def others = games + configurations.fabricApi
+    def others = games + configurations.apiAsPublished
     inputs.files(runtimeJar, others)
     outputs.file(out)
     program(it, 'runtime.DefaultClashes')
@@ -199,7 +199,7 @@ def defaultClashes = tasks.register('defaultClashes', JavaExec) {
 // A launch leaves a hook out that a Fabric mod's mixin doesn't fit. For Fabric API's mixins and our own that is decided here.
 def hookCheck = tasks.register('hookCheck', JavaExec) {
     def out = layout.buildDirectory.file('hook-check')
-    def others = games + configurations.fabricApi
+    def others = games + configurations.apiAsPublished
     inputs.files(runtimeJar, "${tables}/shapes.json", others)
     outputs.file(out)
     program(it, 'runtime.HookCheck')
