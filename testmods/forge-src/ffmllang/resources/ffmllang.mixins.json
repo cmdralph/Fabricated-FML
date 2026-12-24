@@ -1,0 +1,8 @@
+{
+	"required": true,
+	"package": "io.github.cmdralph.fabricatedfml.testlanguage.mixin",
+	"compatibilityLevel": "JAVA_17",
+	"refmap": "ffmllang.refmap.json",
+	"mixins": ["MinecraftServerMixin"],
+	"injectors": {"defaultRequire": 1}
+}

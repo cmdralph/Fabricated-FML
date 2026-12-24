@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0-only"
+
+[[mods]]
+modId="ffmlon_fabric"
+version="1"
+displayName="FFML On Fabric"
+description="Requires a Fabric mod, and has an item with an entity of its own."
+
+[[dependencies.ffmlon_fabric]]
+modId="forge"
+mandatory=true
+versionRange="[${forge},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.ffmlon_fabric]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraft}]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.ffmlon_fabric]]
+modId="fabric_api"
+mandatory=true
+versionRange="[0.92,)"
+ordering="NONE"
+side="BOTH"
