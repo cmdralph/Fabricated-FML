@@ -1,0 +1,48 @@
+# Which of Forge's changes to the methods of 1.20.1 are not applied as they are, in the form of neoforge/hooks.rules
+# and in Intermediary names. Every other changed method gets Forge's version.
+
+# Fabric Loader starts the game and our runtime library loads the mods: Forge's client entry point runs the bootstrap
+# behind FML's early window, and its data generator loader would start mod loading a second time.
+game net/minecraft/client/main/Main#main([Ljava/lang/String;)V
+game net/minecraft/data/Main#main([Ljava/lang/String;)V
+
+# The game would name forge as its brand, to Fabric mods and to servers.
+game net/minecraft/client/ClientBrandRetriever#getClientModName()Ljava/lang/String;
+game net/minecraft/server/MinecraftServer#getServerModName()Ljava/lang/String;
+
+# Fabric API 0.92.13 has a required injector in each method below whose point Forge's version no longer has, so the
+# game would not start with both. The class named with each is Fabric API's mixin.
+
+# Forge asks the item for its fuel time and its crafting remainder: AbstractFurnaceBlockEntityMixin,
+# BrewingStandBlockEntityMixin, RecipeMixin.
+game net/minecraft/class_2609#method_11195(Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_2609#method_11200(Lnet/minecraft/class_1799;)I
+game net/minecraft/class_2589#method_11029(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2371;)V
+game net/minecraft/class_1860#method_8111(Lnet/minecraft/class_1263;)Lnet/minecraft/class_2371;
+
+# Forge passes the stack on to methods of its own on the item: ItemStackMixin.
+game net/minecraft/class_1799#method_7926(Lnet/minecraft/class_1304;)Lcom/google/common/collect/Multimap;
+game net/minecraft/class_1799#method_7951(Lnet/minecraft/class_2680;)Z
+
+# Forge asks the bed for its direction and the day for itself: LivingEntityMixin, PlayerEntityMixin,
+# ServerPlayerEntityMixin.
+game net/minecraft/class_1309#method_18401()Lnet/minecraft/class_2350;
+game net/minecraft/class_1657#method_5773()V
+game net/minecraft/class_3222#method_7269(Lnet/minecraft/class_2338;)Lcom/mojang/datafixers/util/Either;
+
+# Forge breaks the block in a method of its own: ServerPlayerInteractionManagerMixin.
+game net/minecraft/class_3225#method_14266(Lnet/minecraft/class_2338;)Z
+
+# RegistryCodecsMixin and StructuresToConfiguredStructuresFixMixin.
+game net/minecraft/class_6895#method_45947(Lnet/minecraft/class_5321;Lcom/mojang/serialization/Lifecycle;Lcom/mojang/serialization/Codec;)Lcom/mojang/serialization/Codec;
+game net/minecraft/class_7046#method_41022(Lcom/mojang/datafixers/util/Pair;Lcom/mojang/serialization/Dynamic;)Lcom/mojang/serialization/Dynamic;
+
+# Client: ModelLoaderBakerImplMixin, OverlayVertexConsumerMixin, ChunkBuilderBuiltChunkRebuildTaskMixin,
+# FluidRendererMixin, WorldRendererMixin, GameRendererMixin and SoundSystemMixin.
+game net/minecraft/class_1088$class_7778#method_45873(Lnet/minecraft/class_2960;Lnet/minecraft/class_3665;)Lnet/minecraft/class_1087;
+game net/minecraft/class_4583#method_1344()V
+game net/minecraft/class_846$class_851$class_4578#method_22785(FFFLnet/minecraft/class_750;)Lnet/minecraft/class_846$class_851$class_4578$class_7435;
+game net/minecraft/class_775#method_3347(Lnet/minecraft/class_1920;Lnet/minecraft/class_2338;Lnet/minecraft/class_4588;Lnet/minecraft/class_2680;Lnet/minecraft/class_3610;)V
+game net/minecraft/class_761#method_22710(Lnet/minecraft/class_4587;FJZLnet/minecraft/class_4184;Lnet/minecraft/class_757;Lnet/minecraft/class_765;Lorg/joml/Matrix4f;)V
+game net/minecraft/class_757#method_3192(FJZ)V
+game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
