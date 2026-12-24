@@ -202,8 +202,9 @@ The file `worked` that allows this is taken away as a launch begins, so after a 
 trusts the cache may store nothing there and has to give the game just what the last one did; until that is certain, nothing is
 handed to Fabric Loader. If anything goes another way, all is done once more by reading the files. What was found out about a jar
 is kept only if its copy is still as it was found. So nothing is ever made from a damaged file and kept, nor a mod blamed for one
-for good. Unseen stays a file that is damaged with its size and times unchanged while all else is the same, until the game fails
-over it once. The index remembers only files that are on the disk for certain (`Written`), also those another launch left.
+for good. Unseen stays a file that is damaged with its size and times unchanged while all else is the same, until the game crashes
+over it once. The game may take it for something else, a lost connection for one, and be closed as usual; so every tenth launch in a
+row reads everything whatever came before. The index remembers only files that are on the disk for certain (`Written`), also those another launch left.
 On Windows a damaged file that another running game holds open can't be made again: the launch ends and says so.
 
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.

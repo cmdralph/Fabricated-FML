@@ -147,7 +147,7 @@ public final class TranslationCache {
 	 */
 	public boolean trust(String launch, boolean may) {
 		mark = Mark.take(root, launch);
-		trusting = reuse && may && mark.isThere();
+		trusting = reuse && may && mark.allowsTrust();
 		return trusting;
 	}
 
@@ -172,7 +172,7 @@ public final class TranslationCache {
 	 */
 	public Runnable worked() {
 		return mark == null || outcome == null || !kept ? () -> {
-		} : mark.putBack(outcome);
+		} : mark.putBack(outcome, trusting);
 	}
 
 	private void beforeWriting(String what) {

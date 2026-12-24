@@ -21,7 +21,7 @@ public final class WorldRecorder implements ModInitializer {
 	public void onInitialize() {
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> note(server, WorldGuard.get()::starting));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> note(server, WorldGuard.get()::started));
-		// One that crashes stops too, but nothing told it to. A client's own server says nothing of the client.
+		// One that crashes stops too, but nothing told it to. Of a client's own server ClientClosing knows more.
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			if (server.isDedicatedServer() && !server.isRunning()) GameWorked.note();
 		});

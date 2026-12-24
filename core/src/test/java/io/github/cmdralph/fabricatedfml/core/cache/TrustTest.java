@@ -104,6 +104,18 @@ class TrustTest {
 		next(true);
 	}
 
+	/** The game may have been closed as usual though it met a damaged file, so that isn't believed for ever. */
+	@Test
+	void afterSomeLaunchesTheCacheIsReadAgain() throws IOException {
+		CacheDamage.keepingTheStamp(root, overlay(), new byte[] {9, 9, 9});
+		for (int i = 0; i < Mark.MAX_IN_A_ROW; i++) end(next(true), "given").run();
+		TranslationCache reading = next(false);
+		assertTrue(reading.lookup(NAME).isEmpty());
+		reading.store(NAME, FILES, Map.of());
+		end(reading, "given").run();
+		next(true);
+	}
+
 	@Test
 	void whoTrustsTheCacheStoresNothing() throws IOException {
 		TranslationCache cache = next(true);
@@ -173,7 +185,7 @@ class TrustTest {
 	void aMarkThatIsNoneVouchesForNothing() throws IOException {
 		Path mark = root.resolve(Mark.FILE);
 		assertTrue(Files.isRegularFile(mark));
-		Files.write(mark, new byte[128]);
+		Files.write(mark, new byte[129]);
 		TranslationCache cache = next(false);
 		end(cache, "given").run();
 		Files.delete(mark);
@@ -198,7 +210,7 @@ class TrustTest {
 	void aLaunchMayBeForbiddenToTrust() throws IOException {
 		TranslationCache first = next(true);
 		first.abandon();
-		Mark.take(root, "mods").putBack("given").run();
+		Mark.take(root, "mods").putBack("given", false).run();
 		TranslationCache second = new TranslationCache(game, true, true);
 		assertFalse(second.trust("mods", false));
 		end(second, "given").run();
