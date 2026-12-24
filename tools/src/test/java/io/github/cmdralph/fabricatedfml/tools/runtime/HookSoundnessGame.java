@@ -45,6 +45,7 @@ final class HookSoundnessGame {
 	private final Map<String, String> game = new LinkedHashMap<>();
 	private final Map<String, String> clientGame = new LinkedHashMap<>();
 	private final Map<String, String> platform = new LinkedHashMap<>();
+	private final Map<String, String> filled = new LinkedHashMap<>();
 	private final Map<String, String> library = new LinkedHashMap<>();
 	/** By the jar it goes into; a class of no jar is compiled against and then nowhere. */
 	private final Map<String, Map<String, String>> others = new LinkedHashMap<>();
@@ -72,6 +73,12 @@ final class HookSoundnessGame {
 	/** The platform's version of a class of the game. */
 	HookSoundnessGame platform(String name, String body) {
 		platform.put(MINECRAFT + name, source("net.minecraft", "public class " + name, body));
+		return this;
+	}
+
+	/** A class of the game whose methods give added fields their values where no hook does, as it is then. */
+	HookSoundnessGame filled(String name, String body) {
+		filled.put(MINECRAFT + name, source("net.minecraft", "public class " + name, body));
 		return this;
 	}
 
@@ -140,7 +147,11 @@ final class HookSoundnessGame {
 		made.forEach((path, data) -> {
 			if (path.startsWith("lib/")) runtime.put(path, data);
 		});
-		for (String name : platform.keySet()) recipes(name, node(client.get(name + ".class")), node(made.get(name + ".class")), runtime);
+		Map<String, byte[]> values = filled.isEmpty() ? Map.of() : Compiled.compile(filled, against);
+		for (String name : platform.keySet()) {
+			byte[] own = values.get(name + ".class");
+			recipes(name, node(client.get(name + ".class")), node(made.get(name + ".class")), own == null ? null : node(own), runtime);
+		}
 		if (needs != null) runtime.put(GamePatches.NEEDS, text(needs));
 
 		Map<String, byte[]> mod = new TreeMap<>();
@@ -175,7 +186,7 @@ final class HookSoundnessGame {
 		return HookSoundness.find(inputs, new UnsoundList(List.of(allowed), "26.1.2"));
 	}
 
-	private static void recipes(String name, ClassNode game, ClassNode platform, Map<String, byte[]> runtime) throws Exception {
+	private static void recipes(String name, ClassNode game, ClassNode platform, ClassNode filled, Map<String, byte[]> runtime) throws Exception {
 		Map<String, MethodNode> games = HookedCode.methods(game);
 		List<MethodNode> hooks = new ArrayList<>();
 		List<MethodNode> members = new ArrayList<>();
@@ -188,6 +199,10 @@ final class HookSoundnessGame {
 			} else {
 				members.add(method);
 			}
+		}
+		for (MethodNode method : filled == null ? List.<MethodNode>of() : filled.methods) {
+			MethodNode own = games.get(method.name + method.desc);
+			if (own != null && !code(own).equals(code(method))) members.add(MethodRecipes.write(name, own, method));
 		}
 		List<FieldNode> fields = platform.fields.stream()
 				.filter(field -> game.fields.stream().noneMatch(one -> one.name.equals(field.name) && one.desc.equals(field.desc))).toList();

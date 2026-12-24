@@ -111,6 +111,21 @@ class HookSoundnessTest {
 	}
 
 	@Test
+	void takesTheValueThatTheGamesMethodGetsWhereTheHookIsLeftOut() throws Exception {
+		assertFaults(game().game("World", TICK).platform("World", "public int mood;\npublic int mood() { return mood; }\n"
+				+ "public void tick() { mood = 1; Runtime.getRuntime(); }").filled("World", "public int mood;\npublic void tick() { mood = 1; }")
+				.seam(List.of("x/Event"), "World#tick()V").check());
+	}
+
+	@Test
+	void findsWhatIsWrongWhereTheHookIsLeftOut() throws Exception {
+		assertFaults(game().game("World", TICK).client("Screen", "public static int size() { return 1; }")
+				.platform("World", "public int mood;\npublic int mood() { return mood; }\npublic void tick() { mood = 1; }")
+				.filled("World", "public int mood;\npublic void tick() { mood = Screen.size(); }").seam(List.of("x/Event"), "World#tick()V").check(),
+				"net/minecraft/World#tick()V, server: calls net/minecraft/Screen, which isn't there");
+	}
+
+	@Test
 	void takesAWriteOfAHookThatIsAlwaysThere() throws Exception {
 		assertFaults(game().game("World", TICK).platform("World", "public int mood;\npublic int mood() { return mood; }\n"
 				+ "public void tick() { mood = 1; }").certain("World#tick()V").check());

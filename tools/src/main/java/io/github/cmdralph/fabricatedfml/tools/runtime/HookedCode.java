@@ -29,8 +29,8 @@ import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 
 /**
  * What the platform's code is in one side's game with all hooks: each hooked and each added method with the synthetic ones it
- * brings, beside the game's own version of it, and the fields that are added. The game's other methods are as Mojang made
- * them, and name nothing of the platform's.
+ * brings, beside the game's own version of it, what a hooked one is without its hook, and the fields that are added. The
+ * game's other methods are as Mojang made them, and name nothing of the platform's.
  */
 final class HookedCode {
 	/**
@@ -108,11 +108,20 @@ final class HookedCode {
 		Set<String> hooks = new TreeSet<>(patches.hooks(type));
 		hooks.removeAll(patched.refused().keySet());
 		byte[] members = library.file(ClassRecipes.MEMBERS + type + ClassRecipes.SUFFIX);
+		Set<String> always = members == null ? Set.of() : ClassRecipes.read(members).methods();
 		Set<String> roots = new TreeSet<>(hooks);
-		if (members != null) roots.addAll(ClassRecipes.read(members).methods());
+		roots.addAll(always);
 		for (String root : roots) {
 			if (!all.containsKey(root)) continue;
 			units.add(new Unit(type, root, hooks.contains(root), brought(type, root, all, roots), brought(type, root, games, roots)));
+		}
+		Set<String> replaced = new TreeSet<>(always);
+		replaced.retainAll(hooks);
+		if (replaced.isEmpty()) return;
+		// These have two versions: the hook, and what is there without it, as the game's constructor that fills the added fields.
+		Map<String, MethodNode> unhooked = methods(node(patches.patch(type, data, method -> false).bytes()));
+		for (String root : replaced) {
+			units.add(new Unit(type, root, false, brought(type, root, unhooked, roots), brought(type, root, games, roots)));
 		}
 	}
 
