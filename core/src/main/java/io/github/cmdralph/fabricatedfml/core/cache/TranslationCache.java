@@ -3,9 +3,6 @@ package io.github.cmdralph.fabricatedfml.core.cache;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.CopyOption;
 import java.nio.file.DirectoryStream;
@@ -16,7 +13,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
@@ -66,10 +62,6 @@ public final class TranslationCache {
 	/** In an entry's record: the hash of the rest of it. */
 	private static final String RECORD_HASH = "recordSha256";
 	private static final String INDEX_FILE = "index.json";
-	/** Held while a launch merges its use into the index and cleans up, so launches sharing the directory take turns. */
-	private static final String INDEX_LOCK = "index.lock";
-	/** How long a launch waits for another to finish with the index before going ahead without the lock. */
-	private static final long INDEX_LOCK_WAIT_MS = 5_000;
 	/** How many times a store tries again when another launch is storing the same entry. */
 	private static final int STORE_ATTEMPTS = 3;
 
@@ -550,55 +542,13 @@ public final class TranslationCache {
 	 * the index. Call once per launch after all lookups.
 	 */
 	public void finish(int maxUnusedLaunches) {
-		IndexLock lock = indexLock();
+		IndexLock lock = IndexLock.of(root, notes);
 		try {
 			// What other launches sharing the game directory recorded since this one read the index.
 			long saved = readIndex(true);
 			cleanAndSave(Math.max(launch, saved), maxUnusedLaunches);
 		} finally {
 			if (lock != null) lock.close();
-		}
-	}
-
-	/** The index's lock; closing its channel releases it. */
-	private record IndexLock(FileChannel channel, FileLock lock) implements AutoCloseable {
-		@Override
-		public void close() {
-			closeQuietly(channel);
-		}
-	}
-
-	/**
-	 * The lock on the index, or null where the file system has none or another launch held it too long (then this one
-	 * goes ahead without it, as before locks).
-	 */
-	private IndexLock indexLock() {
-		FileChannel channel = null;
-		try {
-			channel = FileChannel.open(root.resolve(INDEX_LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-			long deadline = System.nanoTime() + INDEX_LOCK_WAIT_MS * 1_000_000;
-			while (true) {
-				FileLock lock = channel.tryLock();
-				if (lock != null) return new IndexLock(channel, lock);
-				if (System.nanoTime() > deadline) break;
-				Thread.sleep(20);
-			}
-			notes.add("Another launch held the cache index for over " + INDEX_LOCK_WAIT_MS / 1000 + " s; saved it without waiting");
-		} catch (IOException | OverlappingFileLockException | UnsupportedOperationException e) {
-			// A file system without locks, or this JVM holding it already: as before locks.
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		}
-		closeQuietly(channel);
-		return null;
-	}
-
-	private static void closeQuietly(FileChannel channel) {
-		if (channel == null) return;
-		try {
-			channel.close();
-		} catch (IOException e) {
-			// Nothing written through it.
 		}
 	}
 
