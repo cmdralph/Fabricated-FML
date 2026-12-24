@@ -2,12 +2,17 @@ package io.github.cmdralph.fabricatedfml.probe;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import java.io.IOException;
+import java.io.Reader;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +27,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -33,6 +39,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.registries.DataMapLoader;
 import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import org.jspecify.annotations.Nullable;
@@ -129,7 +136,7 @@ final class ServerContent {
 		}
 	}
 
-	/** A mod's tabs with all they show, and of the game's tabs what mods have put into them; each with what it says of itself. */
+	/** A mod's tabs with all they show, and of the game's tabs what mods have put into them. */
 	private void creativeTabs() {
 		DynamicOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 		CreativeModeTabs.tryRebuildTabContents(server.getWorldData().enabledFeatures(), true, server.registryAccess());
@@ -152,12 +159,13 @@ final class ServerContent {
 		}
 	}
 
+	/** What tells a stack from others of its item. Lists are sorted: some mods keep them in a map that has another order in each run. */
 	private String components(ItemStack stack, DynamicOps<JsonElement> ops) {
-		if (stack.getComponentsPatch().isEmpty()) {
+		if (!FfmlProbe.LISTS_ONLY || stack.getComponentsPatch().isEmpty()) {
 			return "";
 		}
 		String[] text = new String[1];
-		String error = findings.attempt(() -> text[0] = canonical(DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow()));
+		String error = findings.attempt(() -> text[0] = canonical(DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow(), true));
 		return " " + (error != null ? error : findings.plain(text[0]));
 	}
 
@@ -174,31 +182,48 @@ final class ServerContent {
 				type -> findings.guard("data map " + type.id(), () -> dataMap(type))));
 	}
 
-	/** Of a mod's data map all entries; of another's those of a mod's things. */
-	private <R, T> void dataMap(DataMapType<R, T> type) {
+	/** Of a mod's data map all entries but those through Fabric API's additions to tags; of another's those of a mod's things. */
+	private <R, T> void dataMap(DataMapType<R, T> type) throws IOException {
 		Registry<R> registry = server.registryAccess().lookupOrThrow(type.registryKey());
 		DynamicOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 		boolean own = Findings.wanted(type.id());
+		Set<Identifier> added = FabricTags.of(server.getResourceManager(), registry).addedThrough(keys(type));
 		Map<String, String> values = new TreeMap<>();
 		registry.getDataMap(type).forEach((key, value) -> {
-			if (!own && !Findings.wanted(key.identifier())) {
+			if (!own && !Findings.wanted(key.identifier()) || added.contains(key.identifier())) {
 				return;
 			}
 			String[] text = new String[1];
-			String error = findings.attempt(() -> text[0] = canonical(type.codec().encodeStart(ops, value).getOrThrow()));
+			String error = findings.attempt(() -> text[0] = canonical(type.codec().encodeStart(ops, value).getOrThrow(), false));
 			values.put(key.identifier().toString(), error != null ? error : findings.clean(text[0]));
 		});
 		findings.put("data_maps", type.registryKey().identifier() + " " + type.id(), values);
 	}
 
+	/** What a data map's files name: things, and tags with a # before them. */
+	private Set<String> keys(DataMapType<?, ?> type) throws IOException {
+		String folder = DataMapLoader.PATH + "/" + DataMapLoader.getFolderLocation(type.registryKey().identifier());
+		Set<String> keys = new HashSet<>();
+		for (Resource resource : server.getResourceManager().getResourceStack(type.id().withPath(path -> folder + "/" + path + ".json"))) {
+			try (Reader reader = resource.openAsReader()) {
+				JsonObject values = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("values");
+				if (values != null) {
+					keys.addAll(values.keySet());
+				}
+			}
+		}
+		return keys;
+	}
+
 	/** JSON with the names of each object in order: some codecs write them as a hash map has them. */
-	private static String canonical(JsonElement json) {
+	private static String canonical(JsonElement json, boolean sorted) {
 		if (json.isJsonObject()) {
 			return new TreeMap<>(json.getAsJsonObject().asMap()).entrySet().stream()
-					.map(entry -> entry.getKey() + ":" + canonical(entry.getValue())).collect(Collectors.joining(",", "{", "}"));
+					.map(entry -> entry.getKey() + ":" + canonical(entry.getValue(), sorted)).collect(Collectors.joining(",", "{", "}"));
 		}
 		if (json.isJsonArray()) {
-			return json.getAsJsonArray().asList().stream().map(ServerContent::canonical).collect(Collectors.joining(",", "[", "]"));
+			Stream<String> parts = json.getAsJsonArray().asList().stream().map(part -> canonical(part, sorted));
+			return (sorted ? parts.sorted() : parts).collect(Collectors.joining(",", "[", "]"));
 		}
 		return json.toString();
 	}

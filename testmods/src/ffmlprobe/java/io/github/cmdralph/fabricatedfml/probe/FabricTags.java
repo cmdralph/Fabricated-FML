@@ -54,4 +54,21 @@ final class FabricTags {
 		without.getOrDefault(tag, List.of()).forEach(added::remove);
 		return added;
 	}
+
+	/** What a data map with these keys has only because Fabric API put it into a tag that is one of them. */
+	Set<Identifier> addedThrough(Set<String> keys) {
+		Set<Identifier> added = new HashSet<>();
+		Set<Identifier> meant = new HashSet<>();
+		for (String key : keys) {
+			if (key.startsWith("#")) {
+				Identifier tag = Identifier.parse(key.substring(1));
+				added.addAll(addedTo(tag));
+				meant.addAll(without.getOrDefault(tag, List.of()));
+			} else {
+				meant.add(Identifier.parse(key));
+			}
+		}
+		added.removeAll(meant);
+		return added;
+	}
 }

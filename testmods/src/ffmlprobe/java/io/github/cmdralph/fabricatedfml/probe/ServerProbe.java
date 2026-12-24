@@ -32,7 +32,7 @@ final class ServerProbe {
 			new ServerContent(server, findings).list(commands);
 			return true;
 		});
-		if (Boolean.getBoolean("ffml.probe.list")) {
+		if (FfmlProbe.LISTS_ONLY) {
 			return;
 		}
 		jobs.add(() -> {

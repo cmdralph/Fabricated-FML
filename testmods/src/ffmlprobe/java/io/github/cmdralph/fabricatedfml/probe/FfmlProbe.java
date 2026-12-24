@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * done". The same jar runs on NeoForge and on us, and ci/corpus_run.py compares the two files.
  *
  * <p>This part looks at a dedicated server, a few ticks after it has started. A client is {@link ProbeClient}'s. With
- * {@code -Dffml.probe.list=true} it only lists what there is and tries none of it.
+ * {@code -Dffml.probe.list=true} it tries nothing, and lists what there is with more about each thing.
  *
  * <p>It also logs which kind of mod container it was given, which is the mod language that loaded it, and the order the
  * mods are in.
@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
 @Mod(FfmlProbe.ID)
 public final class FfmlProbe {
 	public static final String ID = "ffmlprobe";
+	/** For a whole pack of mods, each of which was tried by itself. */
+	static final boolean LISTS_ONLY = Boolean.getBoolean("ffml.probe.list");
 
 	/** Before the first look: what mods put off to their first ticks is done by then. */
 	private static final int SETTLE_TICKS = 20;
