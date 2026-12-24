@@ -130,11 +130,15 @@ Registries and data:
 - A mod that replaces an entry of one of the game's own registries is refused, with a message that names the entry.
 - A point of interest that a mod puts into the game's registry without Forge or Fabric API gets no block states.
 - A world from Forge lists client-only mods too. One that isn't installed here gives the warning although nothing would be lost.
+- A copy of a block's settings by Fabric API (`FabricBlockSettings.copyOf`) doesn't take the drops that `dropsLike` named from a
+  block that was registered only later.
 
 Blocks, items and entities:
 - Hoppers and droppers use a block's own container before its item handler, so a handler that filters is passed by there.
 - To a Forge mod, a Fabric mod's container that differs by side has no sides.
 - `getBedOrientation` keeps the game's null where Forge answers up.
+- A food that a Forge mod gives an effect as a supplier holds the supplier in the game's own list. `getEffects` asks it, but a
+  Fabric mod that reads the list's field finds the supplier there.
 
 On the screen:
 - Fabric API places the creative tabs on their pages. A tab's wish to stand before or after another isn't followed.

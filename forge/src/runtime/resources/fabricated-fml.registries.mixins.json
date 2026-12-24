@@ -8,6 +8,9 @@
   },
   "mixins": [
     "BiomeAccess",
+    "BlockBehaviourAccess",
+    "BlockPropertiesAccess",
+    "BlockPropertiesMixin",
     "BlocksMixin",
     "BrewingMixMixin",
     "BucketItemMixin",
@@ -20,6 +23,7 @@
     "FlowerBlockMixin",
     "FlowerPotBlockMixin",
     "FluidMixin",
+    "FoodPropertiesMixin",
     "IngredientMixin",
     "IntrinsicHolderTagsProviderMixin",
     "LiquidBlockMixin",

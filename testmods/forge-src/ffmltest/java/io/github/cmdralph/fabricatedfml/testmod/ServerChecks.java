@@ -19,6 +19,8 @@ final class ServerChecks {
 		ConfigCheck.check(level);
 		NewRegistryCheck.check(level);
 		DataCheck.check(level);
+		FoodCheck.check(level);
+		DropsCheck.check(level);
 		WorldGenCheck.check(level);
 		EventsCheck.check(level);
 		LootCheck.check(level, shared);

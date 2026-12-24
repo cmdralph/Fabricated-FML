@@ -64,6 +64,8 @@ ffml-ticks-server	1.20.1	*	testmod testmod-client every-hook every-hook-client b
 ffml-configs-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS configs SERVER\b	the mod's common and server configs load, hold their defaults and save a change (server)
 ffml-newregistry-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS newregistry SERVER\b	a mod's own registry and datapack registry hold what was put into them (server)
 ffml-recipes-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS recipes SERVER\b	recipes are there or not as their conditions say, and mod and platform ingredients match (server)
+ffml-food-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS food SERVER\b	a food gives the effects that were given as they are and as a supplier
+ffml-drops-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS drops SERVER\b	a block that drops like another, registered before it or by the game, has that block's loot table
 ffml-advancement-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS advancement SERVER\b	advancements are there or not as their conditions say (server)
 ffml-commands-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS commands SERVER\b	a command the mod registers runs (server)
 ffml-trades-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS trades SERVER\b	a villager offers the trade a mod added (server)
@@ -147,9 +149,9 @@ ffml-sprites-client	* !1.20.1	client	testmod-client every-hook-client testmod-re
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
 ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIENT	the client stayed in the world until the test mod was done
 ffml-again-server	* !1.20.1	*	testmod	out#2	#38 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
-ffml-again-server-forge	1.20.1	*	testmod	out#2	#44 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
+ffml-again-server-forge	1.20.1	*	testmod	out#2	#46 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-joined	* !1.20.1	client	testmod-client	out#2	#42 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-server-joined-forge	1.20.1	client	testmod-client	out#2	#49 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server-joined-forge	1.20.1	client	testmod-client	out#2	#51 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
 ffml-again-client	* !1.20.1	client	testmod-client	out#2	#46 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-client-forge	1.20.1	client	testmod-client	out#2	#50 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
@@ -161,7 +163,7 @@ ffml-launched-once	*	*	testmod testmod-client	out#2	!Reading the whole cache	the
 ffml-damage-noticed	*	*	testmod	out#3	Reading the whole cache, as this launch isn't like the last one	the third launch meets a damaged file in the cache and does all again
 ffml-damage-mended	*	*	testmod	report#3	\bTranslated: 1\b	the third launch translates again only what the damaged file belongs to
 ffml-damage-server	* !1.20.1	*	testmod	out#3	#38 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
-ffml-damage-server-forge	1.20.1	*	testmod	out#3	#44 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
+ffml-damage-server-forge	1.20.1	*	testmod	out#3	#46 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
 ffml-damage-no-fail	*	*	testmod	out#3	!\[ffmltest\] FAIL|Not loading|Mixin (apply|transformation) .* failed|Encountered an unexpected exception|Error executing task on	the third launch blames no mod and nothing fails
 ffml-damage-stopped	*	*	testmod	status#3	^exit 0$	the third launch quit cleanly
 broken-link	*	server	broken	report	\[DISABLED\] ffmlbroken_link\b.*\bffmlMissingMethod\b	the mod calling a missing method is disabled for it
@@ -180,8 +182,12 @@ on-fabric-fluid-paths	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS flui
 on-fabric-fluid-sound	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-sound	a fluid with only a sound of its own keeps it
 on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS shared-answer	a fluid's answer from an interface of its mod's goes before ours
 on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
-on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier have their content in the game's own fields, where Fabric mods look
+on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier, and the game's pots and mob buckets, have their content in the game's own fields, where Fabric mods look
+on-fabric-late	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS late	objects made before their sound, fluid, effect or block is registered work, as a Fabric mod makes them
+on-fabric-pot	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS pot	a pot made before its plant is registered takes the plant
 on-fabric-tagfolder	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS tagfolder	the tags of a registry of Fabric API's are read from the folder the game gives them
+on-fabric-drops	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS drops	a copy of a block's settings keeps what dropsLike named, and dropsLike replaces an earlier lack of a table
+on-fabric-food	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS food	a food's list of effects takes what a Fabric mod adds, and its field holds effects
 on-fabric-furnace	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS furnace	a furnace isn't held after its tick, and the game's test of a recipe can be asked outside one
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on

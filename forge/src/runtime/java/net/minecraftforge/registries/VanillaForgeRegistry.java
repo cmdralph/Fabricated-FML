@@ -33,9 +33,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.registries.tags.ITagManager;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -314,9 +316,14 @@ public final class VanillaForgeRegistry<V> extends ForgeRegistry<V> {
 	public @NotNull Holder.Reference<V> getDelegateOrThrow(V value) {
 		Holder.Reference<V> reference = referenceOf(value);
 		if (reference != null) return reference;
-		// Every new ItemStack asks here. The game, and so a Fabric mod, may make one of an item before it is registered.
+		// The game lets a mod make an object from what it registers later, or never: a disc from its sound, a bucket from its
+		// fluid, a stack from its item. Forge's versions of those ask here and use only the delegate's value.
 		if (value instanceof Item item) return (Holder.Reference<V>) item.builtInRegistryHolder();
-		throw new IllegalArgumentException("No delegate exists for value " + value);
+		if (value instanceof Block block) return (Holder.Reference<V>) block.builtInRegistryHolder();
+		if (value instanceof Fluid fluid) return (Holder.Reference<V>) fluid.builtInRegistryHolder();
+		if (value instanceof EntityType<?> type) return (Holder.Reference<V>) type.builtInRegistryHolder();
+		if (value == null) throw new IllegalArgumentException("No delegate exists for value null");
+		return Holder.Reference.createIntrusive(game.holderOwner(), value);
 	}
 
 	/** Delegates are the game's own holders, which are never bound to another entry. */

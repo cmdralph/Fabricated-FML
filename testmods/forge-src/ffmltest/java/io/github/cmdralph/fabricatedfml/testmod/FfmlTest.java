@@ -67,6 +67,8 @@ public final class FfmlTest {
 		EventsCheck.register();
 		Content.register(modBus);
 		MarkedBlocks.register(modBus);
+		FoodCheck.register(modBus);
+		DropsCheck.register(modBus);
 		Porous.register(modBus);
 		TravelCheck.register();
 		Net.register();
