@@ -168,6 +168,12 @@ class OwnSeamsTest {
 		assertEquals(Set.of("make()V", "makeOther()V"), needed.get("runtime"));
 	}
 
+	/** A build writes the same file each time, so that nothing made from it is made anew for no reason. */
+	@Test
+	void writesTheKeysOfItsOwnSeamInOneOrder() throws IOException {
+		assertTrue(Files.readString(folder.resolve("ours-out.json")).contains("{\"id\":\"runtime\",\"triggers\":[],\"methods\":{"));
+	}
+
 	@Test
 	void refusesASeamWithAConfigThatIsntThere() throws IOException {
 		Path ours = write("lost", ours(), Map.of("a", List.of("Shadowing")));

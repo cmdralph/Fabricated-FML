@@ -78,10 +78,19 @@ public final class OwnSeamsCommand {
 		});
 		remove(kept, always);
 		kept.keySet().removeIf(type -> !type.startsWith("net/minecraft/") && !type.startsWith("com/mojang/"));
-		if (!kept.isEmpty()) written.add(Map.of("id", ALWAYS, "triggers", List.of(), "methods", kept));
+		if (!kept.isEmpty()) written.add(alwaysThere(kept));
 		sizes.put(ALWAYS, "0/" + size(kept));
 		Files.writeString(options.path("out"), Json.write(Map.of("seams", written), false) + "\n");
 		System.out.println("Our own seams, with their triggers and the hooks they need: " + sizes);
+	}
+
+	/** The seam of what is always there, its keys in one order, so that a build writes the same file each time. */
+	private static Map<String, Object> alwaysThere(Map<String, Set<String>> methods) {
+		Map<String, Object> seam = new LinkedHashMap<>();
+		seam.put("id", ALWAYS);
+		seam.put("triggers", List.of());
+		seam.put("methods", methods);
+		return seam;
 	}
 
 	private static Map<String, Set<String>> always(Path hooks) throws IOException {
