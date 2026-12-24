@@ -27,8 +27,8 @@ import game  # noqa: E402
 import smoke  # noqa: E402
 
 WORKS = ("passed", "unchecked")
-# NeoForge's client shows what mods warn of on a screen that waits for a click, and among fifty mods one always does.
-NO_WARNINGS = "neoforge-client.toml:showLoadWarnings=false"
+# The platform's client shows what mods warn of on a screen that waits for a click, and among fifty mods one always does.
+NO_WARNINGS = {"neoforge": "neoforge-client.toml:showLoadWarnings=false", "forge": "forge-client.toml:client.showLoadWarnings=false"}
 ORDER = re.compile(r"PROBE order: (.*)")
 TOOK = re.compile(r"(\d+) of (\d+) \S+ mods loaded in (\d+) ms \((\d+) translated, (\d+) from the cache\)")
 
@@ -128,7 +128,7 @@ def run_side(minecraft, items, side, options):
     directory = smoke.run_folder(minecraft, run["run"])
     smoke.prepare(directory, minecraft, run, options)
     if side == "client":
-        corpus_run.add_settings(directory, [NO_WARNINGS])
+        corpus_run.add_settings(directory, [NO_WARNINGS[game.VERSIONS["versions"][minecraft]["platform"]]])
     elif options.probe:
         corpus_run.keep_awake(directory)
     for item in items:

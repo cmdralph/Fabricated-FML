@@ -65,8 +65,14 @@ class LaunchTest(unittest.TestCase):
 
 class BuildCommandTest(unittest.TestCase):
     def test_every_file_a_run_needs_names_what_builds_it(self):
-        self.assertEqual("scripts/build.sh 26.3", smoke.build_command("neoforge/{mc}/build/libs/*.jar", "26.3"))
+        self.assertEqual("scripts/build.sh 26.3", smoke.build_command("{platform}/{mc}/build/libs/*.jar", "26.3"))
         self.assertIn("testmods.sh :26.3:build", smoke.build_command("testmods/{mc}/build/libs/ffmltest-*.jar", "26.3"))
+
+
+class PatternTest(unittest.TestCase):
+    def test_a_versions_jars_are_in_its_platforms_folder(self):
+        self.assertEqual("neoforge/26.3/build/libs/*.jar", smoke.filled("{platform}/{mc}/build/libs/*.jar", "26.3"))
+        self.assertEqual("forge/1.20.1/build/libs/*.jar", smoke.filled("{platform}/{mc}/build/libs/*.jar", "1.20.1"))
 
 
 class HarnessTest(unittest.TestCase):

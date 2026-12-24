@@ -2,8 +2,8 @@
 #
 # run: its id. versions: * or a comma-separated list. side: server or client. on: fabric, or platform for the real
 #   NeoForge/Forge as the reference. launches: how often the game starts in the same folder.
-# mods: what goes into mods/, space-separated: fabric-api, harness, file:<glob in the repository, {mc} is the version>,
-#   pinned:<name in ci/mods.json>.
+# mods: what goes into mods/, space-separated: fabric-api, harness, pinned:<name in ci/mods.json>, file:<glob in the
+#   repository>, in which {mc} is the version and {platform} neoforge or forge, whose mods our mod for it runs.
 # world: the run whose world this one plays.
 # commands: console commands a server gets once it is up, separated by " ; "; "wait <pattern>" waits for a line,
 #   "sleep <seconds>" lets the game run on. Then it is told to stop.
@@ -20,28 +20,28 @@ client	*	client	fabric	1	fabric-api harness	server		yes
 self-test	*	server	fabric	1				no
 reference	*	server	platform	1				no
 reference-client	*	client	platform	1		reference		no
-testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	3	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no				.fabricated-fml/cache/*/entries/ffmltest-*/overlay.jar
-every-hook	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no		{"allHooks": true}
-testmod-client	26.1.2,26.2,26.3,26.4.1	client	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	testmod		no
-every-hook-client	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	every-hook		no		{"allHooks": true}
-broken	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar file:testmods/{mc}/build/libs/ffmlbroken_*.jar		wait \[ffmltest\] DONE SERVER	no
-on-fabric	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar		wait \[ffmlon_fabric\] DONE	no
-every-class	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar			no		{"allHooks": true}
-every-class-client	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar harness	every-class		no		{"allHooks": true}
-language	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmllang-*.jar file:testmods/{mc}/build/libs/ffmlin_lang-*.jar file:testmods/{mc}/build/libs/ffmlplain-*.jar		wait \[ffmlin_lang\] DONE	no
+testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	3	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no				.fabricated-fml/cache/*/entries/ffmltest-*/overlay.jar
+every-hook	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no		{"allHooks": true}
+testmod-client	26.1.2,26.2,26.3,26.4.1	client	fabric	2	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	testmod		no
+every-hook-client	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	every-hook		no		{"allHooks": true}
+broken	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar file:testmods/{mc}/build/libs/ffmlbroken_*.jar		wait \[ffmltest\] DONE SERVER	no
+on-fabric	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar		wait \[ffmlon_fabric\] DONE	no
+every-class	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar			no		{"allHooks": true}
+every-class-client	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar harness	every-class		no		{"allHooks": true}
+language	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmllang-*.jar file:testmods/{mc}/build/libs/ffmlin_lang-*.jar file:testmods/{mc}/build/libs/ffmlplain-*.jar		wait \[ffmlin_lang\] DONE	no
 language-reference	26.1.2,26.2,26.3,26.4.1	server	platform	1	file:testmods/{mc}/build/libs/ffmllang-*.jar file:testmods/{mc}/build/libs/ffmlin_lang-*.jar file:testmods/{mc}/build/libs/ffmlplain-*.jar		wait \[ffmlin_lang\] DONE	no
 testmod-reference	*	server	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no
 testmod-reference-client	*	client	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar	testmod-reference		no	\[ffmltest\] DONE CLIENT
-published	26.3	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api pinned:simple-backups		simplebackups backup start ; wait Backup completed in	no
+published	26.3	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api pinned:simple-backups		simplebackups backup start ; wait Backup completed in	no
 published-reference	26.3	server	platform	1	pinned:simple-backups		simplebackups backup start ; wait Backup completed in	no
-guard	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api	testmod		no
-guard-confirmed	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api	testmod		no		{"confirmedMissingMods": ["ffmltest"]}
-guard-client	26.1.2,26.2,26.3,26.4.1	client	fabric	3	file:neoforge/{mc}/build/libs/*.jar fabric-api harness	testmod		no
-host-testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness-net			no
-joined	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness harness-net			no			host-testmod
-host-plain	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlplain-*.jar harness-net			no
+guard	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api	testmod		no
+guard-confirmed	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:{platform}/{mc}/build/libs/*.jar fabric-api	testmod		no		{"confirmedMissingMods": ["ffmltest"]}
+guard-client	26.1.2,26.2,26.3,26.4.1	client	fabric	3	file:{platform}/{mc}/build/libs/*.jar fabric-api harness	testmod		no
+host-testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness-net			no
+joined	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness harness-net			no			host-testmod
+host-plain	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlplain-*.jar harness-net			no
 joined-plain	26.1.2,26.2,26.3,26.4.1	client	fabric	1	fabric-api harness harness-net			no			host-plain
-host-vanilla	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlplain-*.jar			no			
+host-vanilla	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlplain-*.jar			no			
 joined-vanilla	26.1.2,26.2,26.3,26.4.1	client	fabric	1				no	\[CHAT\] ffmlplain sent everything		host-vanilla
-host-content	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar harness-net			no			
+host-content	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar harness-net			no			
 refused-plain	26.1.2,26.2,26.3,26.4.1	client	fabric	1	fabric-api harness harness-net			no	Registry remapping failed		host-content
