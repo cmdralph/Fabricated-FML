@@ -12,6 +12,7 @@
 #                                                                      results and gives one
 #   uncalled [<first>-<last>] <class>#<name(args)ret>                  the hooks may take the method's last call: what a mixin
 #                                                                      does there is done elsewhere, or can be done without
+#   unfilled [<first>-<last>] <class>#<init(args)V> <name:descriptor>   the game's constructor may leave the field unset
 
 # Fabric Loader starts the game and our runtime library loads the mods: NeoForge's client entry point would
 # start a second mod loader, open the early window and move the bootstrap behind Fabric's entry points.
@@ -437,3 +438,35 @@ uncalled [26.3-26.3] net/minecraft/client/renderer/extract/LevelExtractor#getVie
 # ClientCommands.refreshCommandCompletions misses the packet noted there; keeping the caller would take every NeoForge
 # mod's client commands away. docs/LIMITS.md says it.
 uncalled [26.4-26.4] net/minecraft/commands/SuggestionBox#fromPacket(Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;)Lnet/minecraft/commands/SuggestionBox;
+
+# A constructor of the game's stays beside NeoForge's, for Fabric mods and the game's own code that makes objects with it.
+# Each line says why it may leave a field of NeoForge's unset.
+
+# A pose without a transform, as every pose of the game's is.
+unfilled [26.1-26.2] net/minecraft/client/model/HumanoidModel$ArmPose#<init>(Ljava/lang/String;IZZ)V forgeArmPose:Lnet/neoforged/neoforge/client/IArmPoseTransformer;
+unfilled [26.3-26.4] net/minecraft/client/model/HumanoidModel$ArmPose#<init>(Ljava/lang/String;IZZ)V armPoseTransformer:Lnet/neoforged/neoforge/client/IArmPoseTransformer;
+
+# The constants of the game's are not a mod's.
+unfilled net/minecraft/world/item/ItemDisplayContext#<init>(Ljava/lang/String;IILjava/lang/String;)V isModded:Z
+
+# Only a constant without a modifyColor of its own reads it, and the game's have their own.
+unfilled [26.1-26.2] net/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier#<init>(Ljava/lang/String;ILjava/lang/String;)V delegate:Lnet/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier$ColorModifier;
+
+# A pool without a name, as one that data names none for.
+unfilled [26.1-26.2] net/minecraft/world/level/storage/loot/LootPool#<init>(Ljava/util/List;Ljava/util/List;Ljava/util/List;Lnet/minecraft/world/level/storage/loot/providers/number/NumberProvider;Lnet/minecraft/world/level/storage/loot/providers/number/NumberProvider;)V name:Ljava/lang/String;
+unfilled [26.3-26.4] net/minecraft/world/level/storage/loot/LootPool#<init>(Ljava/util/List;Ljava/util/Optional;Ljava/util/Optional;Lnet/minecraft/core/Holder;Lnet/minecraft/core/Holder;)V name:Ljava/lang/String;
+
+# A clock without its holder is taken to be in no tag.
+unfilled [26.1-26.2] net/minecraft/world/clock/ServerClockManager$ClockInstance#<init>()V holder:Lnet/minecraft/core/Holder;
+unfilled [26.3-26.4] net/minecraft/world/clock/ServerClockManager$ServerClockInstance#<init>()V holder:Lnet/minecraft/core/Holder;
+
+# No handle and no stencil: the game's code asks for neither.
+unfilled [26.2-26.2] com/mojang/blaze3d/vulkan/VulkanRenderPass#<init>(Lcom/mojang/blaze3d/vulkan/VulkanDevice;Lcom/mojang/blaze3d/vulkan/VulkanCommandEncoder;Lorg/lwjgl/vulkan/VkCommandBuffer;Lcom/mojang/blaze3d/vulkan/checkpoints/CheckpointExtension$CheckpointStorage;Lcom/mojang/blaze3d/systems/RenderPass$RenderArea;IIZLjava/util/function/Supplier;)V hasStencil:Z
+unfilled [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanRenderPass#<init>(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;Lcom/mojang/renderpearl/backend/vulkan/VulkanCommandEncoder;Lorg/lwjgl/vulkan/VkCommandBuffer;Lcom/mojang/renderpearl/backend/vulkan/checkpoints/CheckpointExtension$CheckpointStorage;Lcom/mojang/renderpearl/api/commands/RenderPass$RenderArea;IIZLjava/util/function/Supplier;)V hasStencil:Z
+unfilled [26.2-26.2] com/mojang/blaze3d/vulkan/VulkanRenderPipeline#<init>(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lcom/mojang/blaze3d/vulkan/VulkanDevice;JJJLcom/mojang/blaze3d/vulkan/VulkanBindGroupLayout;JJ)V withDepthStencilPipeline:J
+unfilled [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanRenderPipeline#<init>(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;JJJJLit/unimi/dsi/fastutil/longs/LongList;Ljava/util/List;)V withDepthStencilPipeline:J
+unfilled [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanRenderPipeline#<init>(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;JJJJLit/unimi/dsi/fastutil/longs/LongList;Ljava/util/List;)V withStencilPipeline:J
+
+# The language that the game makes stands under our ModLanguage, which answers for both maps itself.
+unfilled net/minecraft/locale/Language$1#<init>(Ljava/util/Map;)V val$componentMap:Ljava/util/Map;
+unfilled net/minecraft/locale/Language$1#<init>(Ljava/util/Map;)V val$loadedData:Ljava/util/Map;

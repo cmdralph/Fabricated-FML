@@ -1,8 +1,6 @@
 package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -34,7 +32,6 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
-import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
 
 /**
@@ -101,29 +98,13 @@ public final class UncalledMethods {
 		HookRules rules = HookRules.parse(Files.readString(Path.of(args[1])), args[2]);
 		MovedCalls.read(Path.of(args[3]), ClassRecipes.MEMBERS, files);
 		MovedCalls.read(Path.of(args[4]), ClassRecipes.HOOKS, files);
-		Map<String, byte[]> own = new TreeMap<>();
-		for (String entry : args[5].split(",")) {
-			Path path = Path.of(entry);
-			(Files.isDirectory(path) ? classes(path) : Jars.read(List.of(path))).forEach(own::putIfAbsent);
-		}
-		List<ClassNode> code = own.entrySet().stream().filter(entry -> entry.getKey().endsWith(".class") && !entry.getKey().startsWith("META-INF/"))
-				.map(entry -> MovedCalls.node(entry.getValue())).toList();
-		Map<String, byte[]> patched = Jars.read(List.of(Path.of(args[6])));
-		Map<String, ClassNode> known = new HashMap<>();
-		UncalledMethods uncalled = new UncalledMethods(files, name -> known.computeIfAbsent(name, key -> {
-			byte[] data = patched.containsKey(key + ".class") ? patched.get(key + ".class") : own.get(key + ".class");
-			return MovedCalls.node(data != null ? data : jdk(key));
-		}), code);
+		PlatformCode code = PlatformCode.read(args[5], Path.of(args[6]));
+		UncalledMethods uncalled = new UncalledMethods(files, code.lookup(), code.own());
 
 		Map<String, Map<String, Set<String>>> sides = new LinkedHashMap<>();
 		int jar = 7;
 		for (String name : List.of("client", "server")) {
-			Map<String, byte[]> game = Jars.read(List.of(Path.of(args[jar++])));
-			Map<String, byte[]> classes = new TreeMap<>();
-			game.forEach((path, data) -> {
-				if (path.endsWith(".class") && !path.startsWith("META-INF/")) classes.put(path.substring(0, path.length() - ".class".length()), data);
-			});
-			sides.put(name, uncalled.find(classes));
+			sides.put(name, uncalled.find(PlatformCode.game(Path.of(args[jar++]))));
 		}
 		allow(rules.uncalled(), sides.values());
 
@@ -153,24 +134,6 @@ public final class UncalledMethods {
 			if (!isListed) stale.add("uncalled " + method);
 		}
 		if (!stale.isEmpty()) throw new IllegalStateException("Rules of the hooks that find nothing: " + stale);
-	}
-
-	private static Map<String, byte[]> classes(Path folder) throws IOException {
-		Map<String, byte[]> classes = new TreeMap<>();
-		try (Stream<Path> all = Files.walk(folder)) {
-			for (Path file : all.filter(path -> path.toString().endsWith(".class")).toList()) {
-				classes.put(folder.relativize(file).toString().replace('\\', '/'), Files.readAllBytes(file));
-			}
-		}
-		return classes;
-	}
-
-	private static byte[] jdk(String name) {
-		try (InputStream data = ClassLoader.getPlatformClassLoader().getResourceAsStream(name + ".class")) {
-			return data == null ? null : data.readAllBytes();
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
 	}
 
 	/**

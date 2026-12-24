@@ -25,6 +25,8 @@ import io.github.cmdralph.fabricatedfml.tools.VersionRange;
  *                                                                  makes one result of the two
  * uncalled [&lt;first&gt;-&lt;last&gt;] &lt;class&gt;#&lt;name(args)ret&gt;       the hooks may take the method's last call: what a mixin
  *                                                                  does there is done elsewhere, or can be done without
+ * unfilled [&lt;first&gt;-&lt;last&gt;] &lt;class&gt;#&lt;init(args)V&gt; &lt;name:descriptor&gt;
+ *                                                                  the game's constructor may leave the platform's field unset
  * </pre>
  *
  * A range in square brackets compares the first two numbers of the version. A rule that applies to the version and finds
@@ -39,6 +41,8 @@ public final class HookRules {
 	private final Map<String, String> variables = new LinkedHashMap<>();
 	private final Map<String, Both> both = new LinkedHashMap<>();
 	private final Set<String> uncalled = new TreeSet<>();
+	/** The constructors with a field each, as {@code class#<init>(args)V name:descriptor}. */
+	private final Set<String> unfilled = new TreeSet<>();
 	private final Set<String> used = ConcurrentHashMap.newKeySet();
 
 	/**
@@ -60,6 +64,9 @@ public final class HookRules {
 				rules.game.put(words.get(1), rule);
 			} else if (words.get(0).equals("uncalled") && words.size() == 2 && isMethod) {
 				rules.uncalled.add(words.get(1));
+			} else if (words.get(0).equals("unfilled") && words.size() == 3 && isMethod && words.get(1).contains("#<init>(")
+					&& words.get(2).indexOf(':') > 0) {
+				rules.unfilled.add(words.get(1) + " " + words.get(2));
 			} else if (words.get(0).equals("always") && words.size() == 2 && isMethod) {
 				rules.always.add(words.get(1));
 			} else if (words.get(0).equals("variable") && words.size() == 3 && isMethod) {
@@ -87,6 +94,11 @@ public final class HookRules {
 	/** The methods that may lose their last caller, as {@code class#name(args)ret}; the list of the uncalled ones checks them. */
 	public Set<String> uncalled() {
 		return uncalled;
+	}
+
+	/** The fields that a constructor may leave unset, as {@code class#<init>(args)V name:descriptor}; the list of those checks them. */
+	public Set<String> unfilled() {
+		return unfilled;
 	}
 
 	/** The methods whose hooks are always there, as {@code class#name(args)ret}; the build fails without one. */

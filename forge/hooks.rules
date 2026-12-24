@@ -70,3 +70,30 @@ game net/minecraft/class_2609#method_5437(ILnet/minecraft/class_1799;)Z
 # rendering's ArmorFeatureRendererMixin reads armor textures with a namespace in the material's name. Forge's
 # getArmorResource does that itself.
 uncalled net/minecraft/class_970#method_4174(Lnet/minecraft/class_1738;ZLjava/lang/String;)Lnet/minecraft/class_2960;
+
+# A constructor of the game's stays beside Forge's, for Fabric mods and the game's own code that makes objects with it.
+# Each line says why it may leave a field of Forge's unset.
+
+# A pose without a transform, as every pose of the game's is.
+unfilled net/minecraft/class_572$class_573#<init>(Ljava/lang/String;IZ)V forgeArmPose:Lnet/minecraftforge/client/IArmPoseTransformer;
+
+# The display contexts of the game's are not a mod's and fall back to none.
+unfilled net/minecraft/class_811#<init>(Ljava/lang/String;IILjava/lang/String;)V isModded:Z
+unfilled net/minecraft/class_811#<init>(Ljava/lang/String;IILjava/lang/String;)V fallback:Lnet/minecraft/class_811;
+
+# A pool without a name, as one that data names none for.
+unfilled net/minecraft/class_55#<init>([Lnet/minecraft/class_79;[Lnet/minecraft/class_5341;[Lnet/minecraft/class_117;Lnet/minecraft/class_5658;Lnet/minecraft/class_5658;)V name:Ljava/lang/String;
+
+# Open: the runtime for 1.20.1 has to fill these, with mixins that are not written yet. Until then they stay unset, and
+# Forge's code that reads them fails on such an object.
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V backgroundLocation:Lnet/minecraft/class_2960;
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V hasSearchBar:Z
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V labelColor:I
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V searchBarWidth:I
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V slotColor:I
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsAfter:Ljava/util/List;
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsBefore:Ljava/util/List;
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsImage:Lnet/minecraft/class_2960;
+unfilled net/minecraft/class_1845$class_1846#<init>(Ljava/lang/Object;Lnet/minecraft/class_1856;Ljava/lang/Object;)V field_8961:Lnet/minecraft/class_6880$class_6883;
+unfilled net/minecraft/class_1845$class_1846#<init>(Ljava/lang/Object;Lnet/minecraft/class_1856;Ljava/lang/Object;)V field_8962:Lnet/minecraft/class_6880$class_6883;
+unfilled net/minecraft/class_2926#<init>(Lnet/minecraft/class_2561;Ljava/util/Optional;Ljava/util/Optional;Ljava/util/Optional;Z)V forgeData:Ljava/util/Optional;
