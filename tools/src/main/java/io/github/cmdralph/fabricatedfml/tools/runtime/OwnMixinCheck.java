@@ -125,6 +125,8 @@ public final class OwnMixinCheck {
 		for (ShippedMixins.Config config : shared.mixins().configs()) {
 			for (ShippedMixins.Mixin mixin : shared.mixins().mixins(config, isClient)) {
 				MixinTrial trial = new MixinTrial(mixin, beside, shared.mixins().files(config), isClient);
+				// Core looks at no class of the JDK's.
+				if (trial.targets().isEmpty()) shared.mixins().unchecked().add(mixin.name().replace('/', '.') + ": it names no class that is looked at");
 				for (String target : trial.targets()) target(shared, game, trial, target, isClient);
 			}
 		}

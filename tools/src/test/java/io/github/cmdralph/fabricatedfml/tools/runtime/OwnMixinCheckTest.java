@@ -173,6 +173,13 @@ class OwnMixinCheckTest {
 		assertTrue(result.unchecked().get(2).startsWith("m.Referred" + ON_WORLD), result.unchecked().get(2));
 	}
 
+	@Test
+	void listsAMixinOfNoClassItLooksAtAsUnchecked() throws Exception {
+		OwnMixinCheck.Result result = game().mixin("Jdk", "@Mixin(String.class) abstract class Jdk { }").check();
+		assertEquals(List.of(), result.faults());
+		assertEquals(List.of("m.Jdk: it names no class that is looked at"), result.unchecked());
+	}
+
 	/** Each side has its own game. */
 	@Test
 	void namesTargetsThatASideLacks() throws Exception {
