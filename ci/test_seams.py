@@ -152,7 +152,7 @@ class ForgeTest(unittest.TestCase):
     def written(self, built):
         with tempfile.TemporaryDirectory() as folder:
             if built:
-                runtime = os.path.join(folder, "forge", "build", "runtime", "runtime.jar")
+                runtime = os.path.join(folder, "forge", "1.20.1", "build", "runtime", "runtime.jar")
                 os.makedirs(os.path.dirname(runtime))
                 open(runtime, "w").close()
             out, page = os.path.join(folder, "out"), os.path.join(folder, "SEAMS.md")

@@ -54,9 +54,7 @@ def jars(minecraft):
 
 
 def runtime_library(runtimes, minecraft):
-    # Forge's one version needs no folder of its own.
-    module = ("forge",) if is_forge(minecraft) else ("neoforge", minecraft)
-    return os.path.join(runtimes, *module, "build", "runtime", "runtime.jar")
+    return os.path.join(runtimes, game.VERSIONS["versions"][minecraft]["platform"], minecraft, "build", "runtime", "runtime.jar")
 
 
 def shortfalls(versions, mod_list, runtimes, every=None):

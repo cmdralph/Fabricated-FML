@@ -67,6 +67,11 @@ class ForgeTest(unittest.TestCase):
     def test_there_is_nothing_of_ours_to_check_before_it_is_built(self):
         self.assertIsNone(api_check.ours(MINECRAFT, self.root))
 
+    def test_looks_for_our_runtime_library_in_the_module_of_the_version(self):
+        with mock.patch.object(api_check.os.path, "isfile", return_value=False) as isfile:
+            api_check.ours(MINECRAFT, self.root)
+        isfile.assert_called_once_with(os.path.join(self.root, "forge", MINECRAFT, "build", "runtime", "runtime.jar"))
+
     def checked(self, own):
         def tool(command, **_):
             with open(command[command.index("--out") + 1], "w") as f:

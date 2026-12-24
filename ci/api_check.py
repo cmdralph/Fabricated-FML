@@ -116,10 +116,9 @@ def nested(jars, scratch):
 
 def ours(minecraft, scratch):
     """The same for the runtime library in our jar, with all that it adds to the game; None when it isn't built."""
-    forge = game.VERSIONS["versions"][minecraft]["platform"] == "forge"
-    # Forge's one version needs no folder of its own.
-    module = ("forge",) if forge else ("neoforge", minecraft)
-    runtime = os.path.join(game.ROOT, *module, "build", "runtime", "runtime.jar")
+    module = game.VERSIONS["versions"][minecraft]["platform"]
+    forge = module == "forge"
+    runtime = os.path.join(game.ROOT, module, minecraft, "build", "runtime", "runtime.jar")
     shapes = os.path.join(generated(minecraft), "tables", "data", "shapes.json")
     if not os.path.isfile(runtime) or not os.path.isfile(shapes):
         return None
