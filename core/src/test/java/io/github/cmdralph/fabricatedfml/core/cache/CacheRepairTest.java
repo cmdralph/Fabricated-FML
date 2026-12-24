@@ -133,6 +133,38 @@ class CacheRepairTest {
 		assertArrayEquals(DATA, Files.readAllBytes(cache.storeNested(DATA)));
 	}
 
+	/** Another launch takes it for unused, or damaged, before this one has noted what it moved there. */
+	@Test
+	void whatIsTakenAwayRightAfterItsMoveIsPutThereAgain() throws IOException {
+		TranslationCache cache = cache();
+		cache.mover = takenAwayOnce();
+		assertArrayEquals(DATA, Files.readAllBytes(cache.storeNested(DATA)));
+		Files.delete(jar(cache));
+		cache.mover = takenAwayOnce();
+		assertArrayEquals(DATA, Files.readAllBytes(cache.storeNested(out -> out.write(DATA), "parent", "a.jar")));
+		cache.mover = takenAwayOnce();
+		assertArrayEquals(DATA, Files.readAllBytes(cache.store(NAME, FILES, Map.of()).file("overlay.jar")));
+		try (var left = Files.list(cache.root().resolve("tmp"))) {
+			assertEquals(0, left.count(), "no temporary file is left");
+		}
+	}
+
+	@Test
+	void whatIsMadeFromAChangedJarIsNotPutInThePlaceOfTheOther() throws IOException {
+		TranslationCache cache = cache();
+		cache.mover = takenAwayOnce();
+		byte[] last = {0};
+		assertThrows(CacheException.class, () -> cache.storeNested(out -> out.write(++last[0]), "parent", "a.jar"));
+	}
+
+	private static TranslationCache.Mover takenAwayOnce() {
+		int[] moves = {0};
+		return (source, target, options) -> {
+			Files.move(source, target, options);
+			if (++moves[0] == 1) CacheFiles.deleteQuietly(target);
+		};
+	}
+
 	/** Other launches kept replacing the entry, and the last one's stands when this one has tried as often as it does. */
 	@Test
 	void anEntryAnotherLaunchStoredAtTheLastAttemptIsUsed() throws IOException {

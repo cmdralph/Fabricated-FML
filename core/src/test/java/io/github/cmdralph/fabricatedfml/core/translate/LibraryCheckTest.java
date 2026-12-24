@@ -12,12 +12,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,6 +39,7 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.testutil.CacheDamage;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.LibraryCheck.Checked;
@@ -125,6 +128,22 @@ class LibraryCheckTest {
 			cache.finish(3);
 			return checked;
 		}
+	}
+
+	/** What is found out about a damaged copy would be kept under the hash of the jar it should be. */
+	@Test
+	void aDamagedLibraryIsNotLookedInto() throws IOException {
+		byte[] content = mixins().toBytes();
+		TranslationCache first = new TranslationCache(folder.resolve("game"), true, true);
+		Library library = new Library(first.storeNested(content), null);
+		first.finish(3);
+		List<Checked> sound = check(library);
+		CacheDamage.keepingTheStamp(library.path().getParent().getParent(), library.path(), DamagedCopyTest.zeroed(content, "good.json"));
+		TranslationCache next = new TranslationCache(folder.resolve("game"), true, true);
+		assertEquals(Optional.empty(), next.storedNested(TranslationCache.nestedSha(library.path())), "whoever finds the library makes it again");
+		assertEquals(library.path(), next.storeNested(content));
+		next.finish(3);
+		assertEquals(sound.toString(), check(library).toString());
 	}
 
 	private List<Checked> check(Library... libraries) throws IOException {

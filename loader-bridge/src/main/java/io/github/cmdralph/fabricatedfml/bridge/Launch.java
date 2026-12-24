@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
@@ -80,6 +81,7 @@ final class Launch {
 	private Discovery discovery;
 	private Seams seams;
 	private Path runtime;
+	private EnumTable enums;
 	/** What tells this build of Fabricated-FML from another. */
 	private String build;
 	private Environment environment;
@@ -99,56 +101,113 @@ final class Launch {
 		this.loader = loader;
 	}
 
-	void run() throws IOException, JsonException, ReflectiveOperationException {
+	/** Everything is found out before anything is handed to Fabric Loader, so that it can be done again. */
+	static void start(LoaderBridge loader) throws IOException, JsonException, ReflectiveOperationException {
 		long start = System.nanoTime();
+		if (!new Launch(loader).run(start, true)) new Launch(loader).run(start, false);
+	}
+
+	/**
+	 * @param start    when the first try began
+	 * @param mayTrust whether the cache may be trusted, if the last launch like this one went well
+	 * @return false if it was trusted and can't be: all is to be done again without
+	 */
+	private boolean run(long start, boolean mayTrust) throws IOException, JsonException, ReflectiveOperationException {
 		platform = Platform.parse(text("platform.json"));
 		List<Path> jars = candidates();
 		Path settings = loader.configDir().resolve(Config.FILE_NAME);
 		if (jars.isEmpty()) {
 			WorldGuard.set(new WorldGuard(InstalledNow.of(List.of(), List.of(), List.of()), () -> others(loader.installed()).keySet(), settings));
-			return;
+			return true;
 		}
 
 		Config.Loaded config = Config.load(settings);
 		config.warnings().forEach(report::warning);
 		cache = new TranslationCache(loader.gameDir(), true, true);
-		Path self = loader.jar(MOD_ID);
-		build = cache.sha256(self);
-		runtime = runtime(cache, loader.file(MOD_ID, RUNTIME), build);
-		Map<String, String> installed = loader.installed();
-		seams = Seams.deferred(text("seams.json"), this::generatedSeams);
-		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
-				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.config().fingerprint());
-		EnumTable enums = EnumTable.parse(text("enums.json"));
-		fabric = loader.mods();
-		gameKey = gameKey();
-
-		discovery = new Discovery(platform, cache);
-		jars.forEach(discovery::add);
-		for (Path jar : loadedByFabric()) discovery.addAlongside(jar);
-		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()), others(installed),
-				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList())
-				.withFiles(discovery.files(), JarTrees.platform(platform.id(), text("bundled.json")));
 		Outcome outcome;
-		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
-			// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
-			KeyParts forGame = keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()) + new TreeMap<>(place.brought())));
-			translator = new Translator(platform, seams, enums, ChangedCalls.parse(text("calls.json")), cache, forGame);
-			libraryCheck = new LibraryCheck(platform, seams, cache, forGame);
-			discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
-			ourConfigs = ourConfigs();
-			Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs, enums);
-			outcome = settling.settle(config.config().disabledMods(), (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
-			keptForFabric(place.clashes());
-			add(place, outcome, config.config().allHooks());
+		Given given;
+		try {
+			begin(config.config());
+			if (mayTrust && cache.trust(kind(settings))) LOGGER.info("All is as at the last launch, so the cache is not read for damage");
+			runtime = runtime(cache, loader.file(MOD_ID, RUNTIME), build);
+			discover(jars);
+			try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric),
+					this::fabricEffects)) {
+				outcome = settle(place, config.config().disabledMods());
+				given = given(place, outcome, config.config().allHooks());
+			}
+			write(outcome);
+			cache.endsWith((given == null ? "" : given.text()) + report.render());
+		} catch (Throwable e) {
+			if (!cache.isTrusting()) throw e;
+			LOGGER.info("Reading the whole cache, as this launch isn't like the last one: {}", Lines.clean(String.valueOf(e), 1000));
+			cache.abandon();
+			return false;
 		}
-		write(outcome);
+		if (given != null) handOver(given);
+		LateFailures.watch(report.translations(translated.size(), reused.size()), loader.gameDir());
 		WorldGuard.set(new WorldGuard(InstalledNow.of(outcome.resolution().loaded(), outcome.resolution().disabled(), discovery.refused()),
 				environment.fabric()::keySet, settings));
 		cache.finish(config.config().cacheUnusedLaunches());
+		GameWorked.then(cache.worked());
 		LOGGER.info("{} of {} {} mods loaded in {} ms ({} translated, {} from the cache). Details: {}", outcome.mods().size(),
 				outcome.mods().size() + outcome.resolution().disabled().size() + discovery.refused().size(), platform.name(),
 				(System.nanoTime() - start) / 1_000_000, translated.size(), reused.size(), Report.PATH);
+		return true;
+	}
+
+	/** Reads what there is besides the mods. Nothing of the cache's is used for that. */
+	private void begin(Config config) throws IOException, JsonException, ReflectiveOperationException {
+		build = cache.sha256(loader.jar(MOD_ID));
+		Map<String, String> installed = loader.installed();
+		seams = Seams.deferred(text("seams.json"), this::generatedSeams);
+		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
+				cache.sha256(loader.mixinJar()), librariesHash(), Runtime.version().feature(), loader.isClient(), config.fingerprint());
+		enums = EnumTable.parse(text("enums.json"));
+		fabric = loader.mods();
+		gameKey = gameKey();
+	}
+
+	/** What tells this launch from others: all that is installed, the game and the settings. */
+	private String kind(Path settings) throws IOException {
+		List<String> parts = new ArrayList<>(List.of(keyParts.text(), loader.installed().toString()));
+		parts.addAll(gameKey);
+		parts.add(Files.exists(settings) ? hash(settings) : "");
+		for (Path jar : jars()) parts.add(jar.getFileName() + " " + hash(jar));
+		for (Path jar : new TreeSet<>(loader.jars())) parts.add(hash(jar));
+		return Json.write(parts, false);
+	}
+
+	/** Of a file, or something new each time where that can't tell whether it changed. */
+	private String hash(Path file) {
+		try {
+			if (!Files.isDirectory(file)) return cache.sha256(file);
+		} catch (IOException e) {
+			// Whoever needs the file says so.
+		}
+		return file + " " + System.nanoTime();
+	}
+
+	private void discover(List<Path> jars) throws IOException, JsonException {
+		discovery = new Discovery(platform, cache);
+		jars.forEach(discovery::add);
+		for (Path jar : loadedByFabric()) discovery.addAlongside(jar);
+		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()),
+				others(loader.installed()), platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList())
+				.withFiles(discovery.files(), JarTrees.platform(platform.id(), text("bundled.json")));
+	}
+
+	private Outcome settle(Workplace place, List<String> disabled) throws IOException, JsonException, ReflectiveOperationException {
+		// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
+		KeyParts forGame = keyParts.withGame(Hashing.sha256(String.join("\n", gameKey) + new TreeMap<>(place.kept()) + new TreeMap<>(place.brought())));
+		translator = new Translator(platform, seams, enums, ChangedCalls.parse(text("calls.json")), cache, forGame);
+		libraryCheck = new LibraryCheck(platform, seams, cache, forGame);
+		discovery.checkLanguages(classPath -> place.with(place.open(classPath)), loader.isClient(), build);
+		ourConfigs = ourConfigs();
+		Settling settling = new Settling(discovery, platform, environment, loader.mixinConfigs(), ourConfigs, enums);
+		Outcome outcome = settling.settle(disabled, (mods, checked, libraries, ids) -> translate(place, mods, checked, libraries, ids));
+		keptForFabric(place.clashes());
+		return outcome;
 	}
 
 	private String librariesHash() throws IOException, ReflectiveOperationException {
@@ -316,12 +375,22 @@ final class Launch {
 		});
 	}
 
-	private void add(Workplace place, Outcome outcome, boolean allHooks) throws IOException, JsonException, ReflectiveOperationException {
-		if (outcome.mods().isEmpty()) return;
+	/** All that a launch gives the game. */
+	private record Given(List<Addition> additions, LaunchState state, List<Discovery.Language> languages, PatchedGame game) {
+		/** The same for two launches that give the game the same. */
+		private String text() {
+			return Stream.concat(additions.stream(), Stream.of(state.runtime(), state.mods(), new TreeMap<>(state.standIns()), new TreeMap<>(state.fabricMods()),
+					state.packs(), state.languages(), state.enumPlan(), game.jar())).map(String::valueOf).collect(Collectors.joining("\n"));
+		}
+	}
+
+	/** Null where no mod is left. */
+	private Given given(Workplace place, Outcome outcome, boolean allHooks) throws IOException, JsonException {
+		if (outcome.mods().isEmpty()) return null;
 		Set<String> triggers = new TreeSet<>(allHooks ? seams.triggers() : Set.of());
 		outcome.mods().forEach(mod -> triggers.addAll(mod.verdict().triggers()));
-		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
-				loader::definePackages);
+		List<Discovery.Language> chosen = discovery.languages(outcome.resolution().loaded());
+		LanguageWiring languages = LanguageWiring.of(chosen, discovery::overlay, outcome.libraries());
 		List<ClassPath.Mod> mods = new ArrayList<>();
 		Map<Candidate, List<String>> modPacks = new LinkedHashMap<>();
 		Collection<Candidate> replaced = outcome.resolution().replaced().keySet();
@@ -356,11 +425,14 @@ final class Launch {
 
 		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
 		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
-		String libraries = languages.classPath().isEmpty() ? null : Json.write(Map.of("schemaVersion", 1, "id", MOD_ID + "-libraries",
-				"version", platform.version(), "name", "Libraries of " + platform.name() + " mods",
-				"depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())), "mixins",
-				libraryMixins(LibraryCheck.registered(marked, checked, opened, taken, modFiles), outcome.resolution().loaded())), true);
-		List<Addition> additions = ClassPath.additions(new Addition(Json.write(metadata, true), library.jars()), mods, libraries, languages.classPath());
+		Map<String, Object> holder = new LinkedHashMap<>(Map.of("schemaVersion", 1));
+		holder.put("id", MOD_ID + "-libraries");
+		holder.put("version", platform.version());
+		holder.put("name", "Libraries of " + platform.name() + " mods");
+		holder.put("depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())));
+		holder.put("mixins", libraryMixins(LibraryCheck.registered(marked, checked, opened, taken, modFiles), outcome.resolution().loaded()));
+		List<Addition> additions = ClassPath.additions(new Addition(Json.write(metadata, true), library.jars()), mods, Json.write(holder, true),
+				languages.classPath());
 		Map<Candidate, Path> originals = new HashMap<>();
 		loading.forEach(mod -> originals.put(mod.candidate(), mod.path()));
 		Map<String, Path> found = new LinkedHashMap<>();
@@ -381,10 +453,16 @@ final class Launch {
 			found.put(file.id(), null);
 			standIns.put(file.id(), ids);
 		}
-		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				found, standIns, others, packs, languages.languages(), library.enumPlan()));
-		loader.add(additions);
-		patchGame(place, triggers);
+		LaunchState state = new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
+				found, standIns, others, packs, languages.languages(), library.enumPlan());
+		return new Given(additions, state, chosen, patchedGame(place, triggers));
+	}
+
+	private void handOver(Given given) throws IOException, ReflectiveOperationException {
+		LanguageWiring.define(given.languages(), loader::definePackages);
+		LaunchState.set(given.state());
+		loader.add(given.additions());
+		loader.replaceGameClasses(given.game().jar());
 	}
 
 	/** The names that no library's mixin config is registered under: those of Fabric's mods, of our own and of these mods. */
@@ -421,19 +499,20 @@ final class Launch {
 		report.warning(warning);
 	}
 
-	private void patchGame(Workplace place, Set<String> triggers) throws IOException, ReflectiveOperationException {
+	private PatchedGame patchedGame(Workplace place, Set<String> triggers) throws IOException {
 		List<String> key = new ArrayList<>(List.of(build, loader.installed().get("fabricloader"), String.valueOf(loader.isClient())));
 		key.addAll(gameKey);
 		PatchedGame game = place.patchedGame(cache, key, seams, triggers);
-		loader.replaceGameClasses(game.jar());
 		game.errors().forEach(error -> {
 			LOGGER.error("{}", error);
 			report.warning(error);
 		});
 		game.warnings().forEach(report::warning);
+		return game;
 	}
 
-	private void write(Outcome outcome) throws IOException {
+	/** Everything into the report but what the cache saved. */
+	private void write(Outcome outcome) {
 		Map<String, String> installed = loader.installed();
 		report.header("Minecraft", platform.minecraft() + (loader.isClient() ? " client" : " server")).header("Fabricated-FML", installed.get(MOD_ID))
 				.header(platform.name(), platform.version()).header("Fabric Loader", installed.get("fabricloader"));
@@ -441,7 +520,6 @@ final class Launch {
 		for (Discovery.Language language : discovery.languages(outcome.resolution().loaded())) {
 			report.header("Mod language", language.name() + " " + language.version() + " (" + language.source() + ")");
 		}
-		report.translations(translated.size(), reused.size());
 		for (Translated mod : outcome.mods()) {
 			List<String> unproven = mod.verdict().unproven();
 			for (ModFile.Mod one : mod.mod().file().mods()) {
@@ -461,7 +539,6 @@ final class Launch {
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);
-		LateFailures.watch(report, loader.gameDir());
 	}
 
 	/** A jar's name is its author's to choose, and what it bundles may be named with characters that reorder a line. */

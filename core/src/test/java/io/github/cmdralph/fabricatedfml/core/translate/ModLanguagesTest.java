@@ -120,7 +120,7 @@ class ModLanguagesTest {
 	}
 
 	/** A library that brings the language {@code language}, its class in the package {@code lang}. */
-	private static TestJars library(String language, String version) {
+	static TestJars library(String language, String version) {
 		return TestJars.create().text(MANIFEST, manifest("LIBRARY", version)).text(SERVICE, "# one\nlang.Loader # it\n\n")
 				.bytes("lang/Loader.class", type("lang/Loader", language, null));
 	}

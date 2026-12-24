@@ -31,6 +31,7 @@ LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
 PLAIN_TOLD = "[x] (ffmlplain) ffmlplain sent a joining player what only a NeoForge client can read"
 PLAIN_READ = "[x] [System] [CHAT] ffmlplain sent everything"
+TRUSTED = "All is as at the last launch, so the cache is not read for damage"
 MISSING = "[x] (fabric-registry-sync-v0) Registry entry (%s) is missing from local registry (minecraft:item)"
 # What the server can only check once a client is there.
 JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
@@ -310,9 +311,9 @@ class TestModChecksTest(unittest.TestCase):
                 lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
-        lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"']
+        lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"', TRUSTED]
         if name == "refused-plain":
-            lines = [lines[-2], MISSING % "ffmlon_fabric:changeling"]
+            lines = [lines[-3], MISSING % "ffmlon_fabric:changeling"]
         if name == "joined-vanilla":
             lines = [line for line in lines if "HARNESS" not in line]
         files = {"out": lines, "status": ["exit 0"], "report": [
@@ -436,6 +437,16 @@ class TestModChecksTest(unittest.TestCase):
         def translate(files):
             files["report"][0] = "Translated: 1"
         self.assertEqual(["ffml-cached"], self.check("testmod", translate))
+
+    def test_a_second_launch_that_reads_the_whole_cache_fails(self):
+        def drop(files):
+            files["out"].remove(TRUSTED)
+        self.assertEqual(["ffml-cache-trusted"], self.check("testmod", drop))
+
+    def test_a_second_launch_that_is_done_twice_fails(self):
+        def add(files):
+            files["out"].append("Reading the whole cache, as this launch isn't like the last one: something")
+        self.assertEqual(["ffml-launched-once"], self.check("testmod-client", add))
 
 
 if __name__ == "__main__":

@@ -112,6 +112,8 @@ ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the secon
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly
 ffml-cached	*	*	testmod testmod-client	report#2	\bTranslated: 0\b	the second launch translated nothing
+ffml-cache-trusted	*	*	testmod testmod-client	out#2	All is as at the last launch, so the cache is not read for damage	the second launch takes the cache as the first left it
+ffml-launched-once	*	*	testmod testmod-client	out#2	!Reading the whole cache	the second launch ends as the first did, so nothing is done twice
 broken-link	*	server	broken	report	\[DISABLED\] ffmlbroken_link\b.*\bffmlMissingMethod\b	the mod calling a missing method is disabled for it
 broken-mixin	*	server	broken	report	\[DISABLED\] ffmlbroken_mixin\b.*\bffmlNoSuchMethod\b	the mod whose mixin misses its target is disabled for it
 broken-dep	*	server	broken	report	\[DISABLED\] ffmlbroken_dep\b.*\bnotinstalled\b	the mod requiring an absent mod is disabled for it
