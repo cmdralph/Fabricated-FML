@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -38,6 +39,7 @@ public final class OnFabric {
 		ITEMS.register(modBus);
 		SuppliedCheck.register(modBus);
 		LatePotCheck.register(modBus);
+		if (FMLEnvironment.getDist().isClient()) ClientChecks.register();
 		report("dependency", ModList.get().isLoaded("fabric_api") ? null : "fabric_api isn't in the mod list");
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> tick(event.getServer().overworld()));
 	}

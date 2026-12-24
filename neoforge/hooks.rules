@@ -73,6 +73,10 @@ game net/minecraft/client/KeyMapping#set(Lcom/mojang/blaze3d/platform/InputConst
 game net/minecraft/client/KeyMapping#forAllKeyMappings(Lcom/mojang/blaze3d/platform/InputConstants$Key;Ljava/util/function/Consumer;)V
 game net/minecraft/client/KeyMapping#registerMapping(Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
 game net/minecraft/client/KeyMapping#resetMapping()V
+# NeoForge's contexts and modifiers have to hold whatever the mods do, since the player can give any key a modifier.
+always net/minecraft/client/KeyMapping#isDown()Z
+always net/minecraft/client/ToggleKeyMapping#isDown()Z
+always net/minecraft/client/ToggleKeyMapping#setDown(Z)V
 
 # ParticleResources.providers is keyed by name there, not by number. A mixin of ours has the game's table show that one.
 game [26.1-26.3] net/minecraft/client/particle/ParticleResources#<init>()V

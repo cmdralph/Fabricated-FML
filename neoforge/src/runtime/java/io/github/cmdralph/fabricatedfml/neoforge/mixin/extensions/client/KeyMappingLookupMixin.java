@@ -2,13 +2,16 @@ package io.github.cmdralph.fabricatedfml.neoforge.mixin.extensions.client;
 
 import java.util.Map;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.neoforged.neoforge.client.settings.KeyMappingLookup;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -27,6 +30,9 @@ abstract class KeyMappingLookupMixin {
 	@Unique
 	private static boolean ffml$releasing;
 
+	@Shadow
+	private boolean isDown;
+
 	@WrapMethod(method = "set")
 	private static void ffml$set(InputConstants.Key key, boolean down, Operation<Void> original) {
 		ffml$releasing = !down;
@@ -40,6 +46,17 @@ abstract class KeyMappingLookupMixin {
 	@WrapOperation(method = "forAllKeyMappings", at = @At(value = "INVOKE", target = "Ljava/util/Map;get(Ljava/lang/Object;)Ljava/lang/Object;"))
 	private static Object ffml$byModifier(Map<?, ?> map, Object key, Operation<Object> original) {
 		return MAP.getAll((InputConstants.Key) key, ffml$releasing);
+	}
+
+	/**
+	 * NeoForge reads a key of its own context for play as up while a screen is open. The game lets every key go when a screen
+	 * opens, so one that is down then was set on purpose, as Fabric mods set the game's keys. A mod's context still counts.
+	 */
+	@ModifyReturnValue(method = "isDown", at = @At("RETURN"))
+	private boolean ffml$setOnPurpose(boolean down) {
+		if (down || !isDown) return down;
+		KeyMapping key = (KeyMapping) (Object) this;
+		return key.getKeyConflictContext() == KeyConflictContext.IN_GAME && key.getKeyModifier().isActive(key.getKeyConflictContext());
 	}
 
 	@Inject(method = "resetMapping", at = @At("HEAD"))

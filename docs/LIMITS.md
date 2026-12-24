@@ -64,6 +64,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
   lines.
 - Creative tabs of mods are ordered and paged by Fabric API, by their ids: `withTabsBefore` and `withTabsAfter` don't order them.
 - The search in a mod's creative tab knows new tags of the server only once the tab is built again (26.3, 26.4).
+- `KeyMapping.set` and `click` reach only the keys whose context is active, as on NeoForge, so that with a screen open they press
+  none of the game's controls. `setDown` on a control does.
 
 ## Networking
 - An optional NeoForge payload doesn't reach the Fabric port of the same mod.
