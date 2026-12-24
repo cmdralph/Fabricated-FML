@@ -49,6 +49,19 @@ class MixinLocalsTest {
 		assertEquals(List.of(found[0]), LocalWant.chosen(local, "Ljava/lang/String;").of(locals, found));
 	}
 
+	/** Mixin numbers an argument without an entry among the parameters, and by its slot where only arguments are asked for. */
+	@Test
+	void anArgumentWithoutAnEntryHasItsNumberForAName() {
+		InsnNode first = new InsnNode(Opcodes.NOP);
+		MethodNode method = new MethodNode(0, "f", "(JI)V", null, null);
+		method.instructions.add(first);
+		method.instructions.add(new InsnNode(Opcodes.RETURN));
+		method.maxLocals = 4;
+		MixinLocals locals = new MixinLocals("game/World", method, List.of(), new Budget(), false);
+		assertEquals("arg1", locals.called(locals.at(first)[3]));
+		assertEquals("arg3", locals.called(locals.arguments()[3]));
+	}
+
 	/** As a {@code synchronized} block keeps what it locks. */
 	@Test
 	void whatIsStoredOffADuplicateHasItsType() {

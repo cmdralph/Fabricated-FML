@@ -27,7 +27,7 @@ import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Variable;
  * What Mixin 0.17.5 takes to be in a method's local variables at each instruction: the newer of its two
  * {@code Locals.getLocalsAt}, which goes through the frames, loads and stores up to there and asks the variable table what a
  * slot holds. Its rules are kept as they are, the odd ones too. A mod that goes by the old rules gets the older walk,
- * {@link OldMixinLocals}, and other names for the arguments.
+ * {@link OldMixinLocals}.
  */
 final class MixinLocals {
 	/** An entry of a variable table. Its range is in halves of places, for labels that are put behind an instruction. */
@@ -58,7 +58,7 @@ final class MixinLocals {
 	private final List<AbstractInsnNode> real = new ArrayList<>();
 	private final Map<AbstractInsnNode, Integer> places = new IdentityHashMap<>();
 	private final Variable[] arguments;
-	/** The names Mixin gives variables by the old rules where it takes none from a table. */
+	/** The names Mixin gives arguments where it takes none from a table. */
 	private final Map<Variable, String> given = new IdentityHashMap<>();
 	private final boolean old;
 	/** The first slot after the arguments. */
@@ -90,16 +90,19 @@ final class MixinLocals {
 		}
 		arguments = new Variable[method.maxLocals];
 		locals = initial();
-		at = old ? OldMixinLocals.run(this, code, frames, atStart(), locals) : run(frames);
-		if (old) {
-			// What an annotation that asks for the arguments only is shown is named by slot.
-			for (int slot = 0; slot < arguments.length; slot++) {
-				if (arguments[slot] != null) given.put(arguments[slot], slot == 0 && firstArgument() == 1 ? "this" : "arg" + slot);
-			}
+		at = old ? OldMixinLocals.run(this, code, frames, atStart(), locals) : run(atStart(), frames);
+		// What an annotation that asks for the arguments only is shown is named by slot.
+		for (int slot = 0; slot < arguments.length; slot++) {
+			if (isNamedByNumber(arguments[slot])) given.put(arguments[slot], slot == 0 && firstArgument() == 1 ? "this" : "arg" + slot);
 		}
 	}
 
-	/** The arguments as the old walk starts with them: named by their number among the parameters, not by their table. */
+	/** By the old rules no argument starts with the name in its table; by the newer only one without an entry does not. */
+	private boolean isNamedByNumber(Variable argument) {
+		return argument != null && (old || argument.name() == null);
+	}
+
+	/** The arguments as a walk starts with them: where named by number, by their number among the parameters. */
 	private Variable[] atStart() {
 		Variable[] start = new Variable[arguments.length];
 		int number = -firstArgument();
@@ -107,7 +110,7 @@ final class MixinLocals {
 			Variable argument = arguments[slot];
 			if (argument == null) continue;
 			start[slot] = new Variable(slot, argument.name(), argument.desc());
-			given.put(start[slot], number < 0 ? "this" : "arg" + number);
+			if (isNamedByNumber(argument)) given.put(start[slot], number < 0 ? "this" : "arg" + number);
 			number++;
 		}
 		return start;
@@ -146,8 +149,8 @@ final class MixinLocals {
 	}
 
 	/**
-	 * The name Mixin knows a variable by: where no table says one, {@code var} and the slot. By the old rules an argument has
-	 * a number for its name until a load, a store or a frame looks it up.
+	 * The name Mixin knows a variable by: where no table says one, {@code var} and the slot. An argument that starts with a
+	 * number for its name keeps it until a load, a store or a frame looks it up.
 	 */
 	String called(Variable variable) {
 		String name = given.get(variable);
@@ -182,9 +185,9 @@ final class MixinLocals {
 		return at[places.get(asked)];
 	}
 
-	private Variable[][] run(List<FrameNode> frames) {
+	private Variable[][] run(Variable[] start, List<FrameNode> frames) {
 		Variable[][] found = new Variable[code.length][];
-		Object[] slots = Arrays.copyOf(arguments, arguments.length, Object[].class);
+		Object[] slots = Arrays.copyOf(start, start.length, Object[].class);
 		int frameSize = locals;
 		int known = locals;
 		int frame = 0;
