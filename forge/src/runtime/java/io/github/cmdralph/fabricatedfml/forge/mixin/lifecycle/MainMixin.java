@@ -1,7 +1,6 @@
 package io.github.cmdralph.fabricatedfml.forge.mixin.lifecycle;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import io.github.cmdralph.fabricatedfml.forge.Registration;
 import joptsimple.OptionSet;
 import net.minecraft.server.Main;
 import net.minecraft.world.level.storage.LevelStorageSource;
@@ -21,7 +20,6 @@ abstract class MainMixin {
 	@Inject(method = "main", at = @At(value = "NEW", target = "(Ljava/nio/file/Path;)Lnet/minecraft/server/dedicated/DedicatedServerSettings;"))
 	private static void ffml$loadMods(String[] args, CallbackInfo info, @Local OptionSet options) {
 		if (options.has("initSettings")) return;
-		Registration.prepare();
 		ServerModLoader.load();
 	}
 

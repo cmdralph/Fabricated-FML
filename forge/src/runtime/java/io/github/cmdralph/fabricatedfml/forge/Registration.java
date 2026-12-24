@@ -10,7 +10,6 @@ import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.registries.GameData;
 import net.minecraftforge.registries.RegistryManager;
 
@@ -23,12 +22,6 @@ public final class Registration {
 	private static final List<MappedRegistry<?>> OPENED = new ArrayList<>();
 
 	private Registration() {
-	}
-
-	/** Before the mods are made: what Forge does at the end of the game's bootstrap. */
-	public static void prepare() {
-		GameData.vanillaSnapshot();
-		NetworkHooks.init();
 	}
 
 	/**

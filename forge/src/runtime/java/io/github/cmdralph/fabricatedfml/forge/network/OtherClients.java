@@ -1,12 +1,15 @@
 package io.github.cmdralph.fabricatedfml.forge.network;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.tree.RootCommandNode;
+import io.github.cmdralph.fabricatedfml.bridge.LaunchState;
 import io.github.cmdralph.fabricatedfml.forge.mixin.network.TagPayloadAccess;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -31,7 +34,16 @@ import net.minecraftforge.registries.RegistryManager;
  * what it said when it connected ({@code NetworkHooks.isVanillaConnection}). What Fabric mods add stays.
  */
 public final class OtherClients {
+	private static final Set<String> OTHERS = others(LaunchState.get());
+
 	private OtherClients() {
+	}
+
+	private static Set<String> others(LaunchState state) {
+		Set<String> result = new HashSet<>(state.fabricMods().keySet());
+		state.standIns().values().forEach(mods -> result.addAll(mods.keySet()));
+		result.add(LaunchState.GAME);
+		return result;
 	}
 
 	/** By the name of an entry: only Forge itself registers under it. */
@@ -39,9 +51,9 @@ public final class OtherClients {
 		return id.getNamespace().equals("forge");
 	}
 
-	/** By the namespace: Forge and the mods it has loaded. The game is in Forge's list of mods too. */
+	/** By the namespace: Forge and the mods it has loaded. The game and Fabric's mods are in Forge's list of mods too. */
 	private static boolean isForgesOrItsMods(ResourceLocation id) {
-		return !id.getNamespace().equals("minecraft") && ModList.get().isLoaded(id.getNamespace());
+		return ModList.get().isLoaded(id.getNamespace()) && !OTHERS.contains(id.getNamespace());
 	}
 
 	/**

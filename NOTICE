@@ -85,6 +85,8 @@ Minecraft Forge (LGPL-2.1-only), https://github.com/MinecraftForge/MinecraftForg
     ImmediateWindowHandler replace the classes of the same name and are adapted from them, moddiscovery/MinecraftFile is
     adapted from MinecraftLocator, and net/minecraftforge/registries/VanillaForgeRegistry makes the checks of ForgeRegistry,
     with its messages.
+    io/github/cmdralph/fabricatedfml/forge/network/CommandTrees is adapted from net/minecraftforge/network/filters/
+    CommandTreeCleaner.
     The mixins in io/github/cmdralph/fabricatedfml/forge/mixin, what they call in the folder above and the constructors in
     written/ beside it do what those patches do and are adapted from them where they aren't rewritten.
 Night Config (LGPL-3.0), https://github.com/TheElectronWizard/night-config, and Maven Artifact (Apache-2.0),

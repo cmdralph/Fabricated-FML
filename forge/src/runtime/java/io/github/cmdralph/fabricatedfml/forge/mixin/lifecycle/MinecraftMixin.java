@@ -6,7 +6,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.realmsclient.client.RealmsClient;
 import io.github.cmdralph.fabricatedfml.forge.ClientSetup;
-import io.github.cmdralph.fabricatedfml.forge.Registration;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -66,7 +65,6 @@ abstract class MinecraftMixin {
 
 	@Inject(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/packs/repository/PackRepository;reload()V"))
 	private void ffml$loadMods(GameConfig config, CallbackInfo info) {
-		Registration.prepare();
 		ClientModLoader.begin((Minecraft) (Object) this, resourcePackRepository, resourceManager);
 	}
 

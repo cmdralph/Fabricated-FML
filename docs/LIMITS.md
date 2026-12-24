@@ -136,3 +136,9 @@ On the screen:
   may be missing, and neither a fluid's opacity nor a block's own choice of the fluid's overlay counts.
 - A fluid tagged as lava shows no overlay, as the game skips it there.
 - What mods add to the debug text shows only while the debug screen is open.
+
+Networking:
+- A client on Forge itself can't join a server with Fabricated-FML, nor a client with it a server on Forge. Both are refused as
+  they log in.
+- Players without Forge get none of the attributes and command arguments of Forge and its mods, no tags of the registries that
+  these made, and none of Forge's own entries in tags and in Fabric API's list of registries.
