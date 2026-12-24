@@ -38,6 +38,7 @@ import io.github.cmdralph.fabricatedfml.core.mixin.ChangedCalls;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
 import io.github.cmdralph.fabricatedfml.core.mixin.MovedPoints;
+import io.github.cmdralph.fabricatedfml.core.mixin.References;
 
 /** Checks a mod's mixins and links against everything it will run with, and finds the seams it needs. */
 final class Verifier {
@@ -108,16 +109,17 @@ final class Verifier {
 		new EnumChecks(enums, index).check(constants, problem -> note(broken, problem));
 		// The hooks that read what the platform added to an enum serve the constants a mod adds to it.
 		constants.forEach(constant -> seams.extended(constant.target(), triggers));
-		mixins(jar, configs, points, index, triggers, (config, result) -> note(result, "", broken, unproven));
+		References references = mixins(jar, configs, points, index, triggers, (config, result) -> note(result, "", broken, unproven));
+		Map<Bundled, References> theirs = new HashMap<>();
 		for (Bundled library : libraries) {
-			mixins(library.jar(), library.configs(), new MovedPoints(ChangedCalls.EMPTY), index, triggers,
-					(config, result) -> note(result, "a library it bundles: ", broken, unproven));
+			theirs.put(library, mixins(library.jar(), library.configs(), new MovedPoints(ChangedCalls.EMPTY), index, triggers,
+					(config, result) -> note(result, "a library it bundles: ", broken, unproven)));
 		}
 
 		LinkChecker links = new LinkChecker(index);
 		eachClass(jar, members, unproven, node -> {
 			checks.look(node);
-			seams.collect(node, index, triggers);
+			seams.collect(node, references, index, triggers);
 			// A mixin's code runs in its target; the mixin check knows what it can reach there.
 			if (isMixin(node)) return;
 			List<LinkProblem> problems = links.check(node).stream().filter(this::counts).toList();
@@ -131,7 +133,7 @@ final class Verifier {
 		});
 		for (Bundled library : libraries) {
 			eachClass(library.jar(), members, unproven, node -> {
-				seams.collect(node, index, triggers);
+				seams.collect(node, theirs.get(library), index, triggers);
 				// Libraries often name others that are optional; only what the game lacks says something about this mod.
 				for (LinkProblem problem : links.check(node)) {
 					if (counts(problem) && platform.isTweakable(problem.owner())) note(unproven, "a library it bundles: " + problem.describe());
@@ -169,25 +171,30 @@ final class Verifier {
 		Set<String> triggers = new TreeSet<>();
 		Map<String, List<String>> leftOut = new LinkedHashMap<>();
 		Map<String, List<String>> additions = new HashMap<>();
-		mixins(library, configs, new MovedPoints(ChangedCalls.EMPTY), index, triggers, (config, result) -> {
+		References references = mixins(library, configs, new MovedPoints(ChangedCalls.EMPTY), index, triggers, (config, result) -> {
 			Set<String> broken = new LinkedHashSet<>();
 			note(result, "", broken, new LinkedHashSet<>());
 			if (!broken.isEmpty()) leftOut.put(config, List.copyOf(broken));
 			else result.additions().forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 		});
-		eachClass(library, members, new LinkedHashSet<>(), node -> seams.collect(node, index, triggers));
+		eachClass(library, members, new LinkedHashSet<>(), node -> seams.collect(node, references, index, triggers));
 		files.collect(library, triggers);
 		return new Looked(triggers, leftOut, additions);
 	}
 
-	/** Checks each of a jar's configs, and notes what its mixins need. */
-	private void mixins(SafeArchive jar, List<MixinConfig> configs, MovedPoints points, ClassIndex index, Set<String> triggers,
+	/**
+	 * Checks each of a jar's configs, and notes what its mixins need.
+	 *
+	 * @return what the strings in the jar's mixins stand for
+	 */
+	private References mixins(SafeArchive jar, List<MixinConfig> configs, MovedPoints points, ClassIndex index, Set<String> triggers,
 			BiConsumer<String, MixinChecker.Result> found) {
 		ClassBytesSource own = name -> read(jar, name + ".class");
 		ClassBytesSource moved = name -> points.moved().get(name + ".class");
 		MixinChecker mixins = new MixinChecker(index, moved.or(own), packages, client);
 		for (MixinConfig config : configs) mixins.expect(readQuietly(jar, config.config()));
-		points.move(mixins.expected(), own, index);
+		References references = References.of(configs.stream().map(MixinConfig::config).toList(), name -> readQuietly(jar, name));
+		points.move(mixins.expected(), own, index, references);
 		for (MixinConfig config : configs) {
 			String behaviour = config.behaviorVersion() == null ? platform.defaultMixin() : config.behaviorVersion();
 			MixinChecker.Result result = mixins.check(config.config(), readQuietly(jar, config.config()), name -> readQuietly(jar, name),
@@ -196,6 +203,7 @@ final class Verifier {
 			// As Mixin resolves them, a refmap included.
 			result.targets().forEach(target -> seams.mixedInto(target, triggers));
 		}
+		return references;
 	}
 
 	private static void note(MixinChecker.Result result, String whose, Set<String> broken, Set<String> unproven) {

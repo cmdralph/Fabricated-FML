@@ -33,6 +33,7 @@ import org.objectweb.asm.tree.TypeInsnNode;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.mixin.References;
 
 /**
  * The seams of this build and what makes a mod need each.
@@ -269,19 +270,20 @@ public final class Seams {
 	}
 
 	/** A mixin into a class of which seams only call methods: they are needed by the method it goes into. */
-	private void intoCalled(String target, ClassNode mixin, Set<String> hit) {
+	private void intoCalled(String target, ClassNode mixin, References references, Set<String> hit) {
 		String name = named(target, one -> index().changed().contains(one) || index().triggers().contains(MIXED + one));
 		if (name == null || index().changed().contains(name)) return;
-		for (String mark : marks(name, mixin)) add(mark, hit);
+		for (String mark : marks(name, mixin, references)) add(mark, hit);
 	}
 
 	/**
 	 * What a mixin into a class hits: a mark for each method it injects into, overwrites or may override, and the class's
 	 * own where that names none or one of them can't be told.
 	 *
-	 * @param target the class's internal name
+	 * @param target     the class's internal name
+	 * @param references what the strings in the mixin's annotations stand for
 	 */
-	public static Set<String> marks(String target, ClassNode mixin) {
+	public static Set<String> marks(String target, ClassNode mixin, References references) {
 		Set<String> marks = new TreeSet<>();
 		boolean told = false;
 		boolean untold = false;
@@ -297,7 +299,8 @@ public final class Seams {
 					List<?> selectors = value(annotation, "method") instanceof List<?> list ? list : List.of();
 					untold |= selectors.isEmpty();
 					for (Object selector : selectors) {
-						String name = selected(String.valueOf(selector));
+						String written = String.valueOf(selector);
+						String name = written.length() > MAX_SELECTOR ? null : selected(references.resolve(mixin.name, written));
 						if (name == null) untold = true;
 						else marks.add(MIXED + target + "." + name);
 						told = true;
@@ -341,10 +344,11 @@ public final class Seams {
 	/**
 	 * Adds the triggers a class hits to {@code hit}.
 	 *
-	 * @param world tells which class is below which
+	 * @param references what the strings in the annotations of the class's jar stand for
+	 * @param world      tells which class is below which
 	 */
-	public void collect(ClassNode node, ClassIndex world, Set<String> hit) {
-		mixins(node, hit);
+	public void collect(ClassNode node, References references, ClassIndex world, Set<String> hit) {
+		mixins(node, references, hit);
 		// A class that only implements an interface never names it in its code.
 		if (node.superName != null) add(node.superName, hit);
 		for (String type : node.interfaces) add(type, hit);
@@ -378,23 +382,28 @@ public final class Seams {
 	}
 
 	/** What the {@code @Mixin} of a class names, by class or by name. */
-	private void mixins(ClassNode node, Set<String> hit) {
+	private void mixins(ClassNode node, References references, Set<String> hit) {
 		annotations(node.visibleAnnotations, node.invisibleAnnotations).stream().filter(annotation -> MIXIN.equals(annotation.desc))
-				.forEach(annotation -> targets(annotation, node, hit));
+				.forEach(annotation -> targets(annotation, node, references, hit));
 	}
 
-	private void targets(AnnotationNode mixin, ClassNode node, Set<String> hit) {
+	private void targets(AnnotationNode mixin, ClassNode node, References references, Set<String> hit) {
 		if (mixin.values == null) return;
 		for (int i = 1; i < mixin.values.size(); i += 2) {
 			if (!(mixin.values.get(i) instanceof List<?> list)) continue;
 			for (Object target : list) {
 				String name = target instanceof Type type && type.getSort() == Type.OBJECT ? type.getInternalName()
-						: target instanceof String written ? written : null;
+						: target instanceof String written ? meant(written, node, references) : null;
 				if (name == null) continue;
 				mixedInto(name, hit);
-				intoCalled(name, node, hit);
+				intoCalled(name, node, references, hit);
 			}
 		}
+	}
+
+	/** The class that a mixin's target written as a string stands for; one too long to be a name is left as it is. */
+	private static String meant(String written, ClassNode mixin, References references) {
+		return written.length() > MAX_CLASS_NAME ? written : references.resolve(mixin.name, written);
 	}
 
 	/** A constructor may also be told by its arguments: the platform adds some to classes whose own are used all over. */

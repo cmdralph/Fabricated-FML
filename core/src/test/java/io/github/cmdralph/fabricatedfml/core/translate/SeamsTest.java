@@ -28,6 +28,7 @@ import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.mixin.References;
 
 class SeamsTest {
 	private static byte[] type(String name, String above) {
@@ -42,7 +43,7 @@ class SeamsTest {
 		ClassIndex game = new ClassIndex(Map.of("game/Mob", type("game/Mob", "java/lang/Object"), "game/Zombie", type("game/Zombie", "game/Mob"),
 				"game/Loop", type("game/Loop", "game/Loop"))::get);
 		Set<String> hit = new TreeSet<>();
-		seams.collect(calling(owner, method), game, hit);
+		seams.collect(calling(owner, method), References.NONE, game, hit);
 		return hit;
 	}
 
@@ -77,7 +78,7 @@ class SeamsTest {
 				Type.getMethodType("(Lgame/Level;)Lmod/Data;")));
 		node.methods.add(code);
 		Set<String> hit = new TreeSet<>();
-		seams.collect(node, new ClassIndex(name -> null), hit);
+		seams.collect(node, References.NONE, new ClassIndex(name -> null), hit);
 		assertEquals(Set.of("create(Lgame/Level;)Ljava/lang/Object;"), hit);
 	}
 
@@ -87,7 +88,7 @@ class SeamsTest {
 		Seams seams = Seams.parse("{\"seams\": [{\"id\": \"spawn\", \"configs\": [], \"triggers\": [\"game/Mob.cancel\"]}]}");
 		ClassIndex index = new ClassIndex(name -> name.startsWith("mod/C") ? type(name, "mod/C" + (Integer.parseInt(name.substring(5)) + 1)) : null);
 		Set<String> hit = new TreeSet<>();
-		seams.collect(calling("mod/C0", "cancel"), index, hit);
+		seams.collect(calling("mod/C0", "cancel"), References.NONE, index, hit);
 		assertEquals(Set.of("game/Mob.cancel"), hit);
 	}
 
@@ -193,7 +194,7 @@ class SeamsTest {
 
 	private static Set<String> collected(Seams seams, ClassIndex game, ClassNode node) {
 		Set<String> hit = new TreeSet<>();
-		seams.collect(node, game, hit);
+		seams.collect(node, References.NONE, game, hit);
 		return hit;
 	}
 
@@ -242,12 +243,12 @@ class SeamsTest {
 
 		Seams parsed = Seams.parse("{\"triggers\": [" + table + "], \"seams\": [" + seams + "]}");
 		Set<String> hit = new TreeSet<>();
-		parsed.collect(node, game, hit);
+		parsed.collect(node, References.NONE, game, hit);
 		assertEquals(new TreeSet<>(forms), hit);
 		assertEquals(forms.size(), parsed.needed(hit).size());
 
 		Set<String> nothing = new TreeSet<>();
-		parsed.collect(mixin("targets", "game.Other"), game, nothing);
+		parsed.collect(mixin("targets", "game.Other"), References.NONE, game, nothing);
 		assertEquals(Set.of(), nothing);
 	}
 
@@ -297,7 +298,7 @@ class SeamsTest {
 				"game/Zombie", type("game/Zombie", "game/Monster"));
 		ClassIndex index = new ClassIndex(game::get, new ClassTweaks(), Map.of("game/Zombie", IntStream.range(0, 1100).mapToObj(i -> "evil/I" + i).toList()));
 		Set<String> hit = new TreeSet<>();
-		seams.collect(calling("game/Zombie", "cancel"), index, hit);
+		seams.collect(calling("game/Zombie", "cancel"), References.NONE, index, hit);
 		assertEquals(Set.of("game/Mob.cancel"), hit);
 	}
 }

@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.github.cmdralph.fabricatedfml.core.json.Json;
@@ -34,12 +35,25 @@ final class Refmap {
 		return new Refmap(mappings);
 	}
 
+	/** Several as one; of two that say something of one reference, the first counts. */
+	static Refmap all(List<Refmap> refmaps) {
+		Map<String, Map<Object, Object>> all = new HashMap<>();
+		for (Refmap one : refmaps) {
+			one.mappings.forEach((mixin, references) -> {
+				Map<Object, Object> known = all.computeIfAbsent(mixin, name -> new HashMap<>());
+				references.forEach(known::putIfAbsent);
+			});
+		}
+		return new Refmap(new HashMap<>(all));
+	}
+
 	/** What {@code reference}, written in {@code mixin} (internal name), stands for. */
 	String resolve(String mixin, String reference) {
 		Map<?, ?> references = mappings.get(mixin);
 		if (references == null) return reference;
 		Object mapped = references.get(reference);
-		if (mapped == null) mapped = references.get(reference.replaceAll("\\s", ""));
+		// An annotation can list one long string a hundred thousand times, and no key is that long.
+		if (mapped == null && reference.length() <= MAX_REFERENCE) mapped = references.get(reference.replaceAll("\\s", ""));
 		return mapped instanceof String string ? string : reference;
 	}
 }

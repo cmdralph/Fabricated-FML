@@ -55,6 +55,9 @@ class TranslationFixture {
 	EnumTable enums = EnumTable.EMPTY;
 	ChangedCalls calls = ChangedCalls.EMPTY;
 
+	/** What the build's seams are, which a mod's code and mixins are held against. */
+	Seams marked = seams();
+
 	/** The classes of mods that were read by name. */
 	final Set<String> read = ConcurrentHashMap.newKeySet();
 
@@ -178,7 +181,7 @@ class TranslationFixture {
 				read.add(name);
 				return ((ClassBytesSource) fabric::get).or(open).read(name);
 			}, tweaks, additions, this::fabricHas, packages::contains);
-			Translator translator = new Translator(TestPlatform.PLATFORM, seams(), enums, calls, cache, parts, limits);
+			Translator translator = new Translator(TestPlatform.PLATFORM, marked, enums, calls, cache, parts, limits);
 			List<ModJar> left = new ArrayList<>(discovery.mods());
 			while (!left.isEmpty()) {
 				List<Translator.Translated> found = translator.translate(left, left, libraries, open, world, Set.of());
