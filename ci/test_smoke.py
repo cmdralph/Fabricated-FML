@@ -37,9 +37,10 @@ FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "tr
                                              "screen", "sound", "input", "digging", "search", "tooltip", "standalone",
                                              "model", "baking", "tint", "pixel", "particle", "outline", "overlay",
                                              "faces", "renderlevel", "fog", "picking", "reach", "itemrenderer",
-                                             "layers", "reload")
+                                             "layers", "reload", "payload", "channel", "menu", "spawn", "large",
+                                             "login", "eventchannel", "serverconfig")
 # What the server of the Forge test mod can only check once a client is there.
-FORGE_JOINED_SERVER_CHECKS = ("travel",)
+FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventchannel")
 # What a client shows once it has left the server it joined.
 LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.

@@ -79,6 +79,7 @@ public final class ClientChecks {
 		ItemRendererCheck.register();
 		LayersCheck.register(modBus);
 		ReloadCheck.register(modBus);
+		NetworkClient.register(modBus);
 	}
 
 	/** A block put into the client's world alone, until undone. */

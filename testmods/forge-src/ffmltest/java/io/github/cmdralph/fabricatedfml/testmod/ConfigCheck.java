@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 final class ConfigCheck {
 	private static final int DEFAULT = 7;
 	private static final int CHANGED = 13;
-	private static final Set<ModConfig.Type> LOADED = ConcurrentHashMap.newKeySet();
+	private static final Set<String> LOADED = ConcurrentHashMap.newKeySet();
 
 	private static final Kind COMMON = Kind.of(ModConfig.Type.COMMON);
 	private static final Kind SERVER = Kind.of(ModConfig.Type.SERVER);
@@ -44,7 +44,7 @@ final class ConfigCheck {
 		context.registerConfig(COMMON.type(), COMMON.spec());
 		context.registerConfig(SERVER.type(), SERVER.spec());
 		context.getModEventBus().addListener(EventPriority.NORMAL, false, ModConfigEvent.Loading.class,
-				event -> LOADED.add(event.getConfig().getType()));
+				event -> LOADED.add(event.getConfig().getFileName()));
 	}
 
 	static void check(ServerLevel level) {
@@ -57,7 +57,7 @@ final class ConfigCheck {
 
 	private static @Nullable String problem(Kind kind, Path folder) {
 		Path file = folder.resolve(kind.file());
-		if (!LOADED.contains(kind.type())) return "ModConfigEvent.Loading never came for " + kind.file();
+		if (!LOADED.contains(kind.file())) return "ModConfigEvent.Loading never came for " + kind.file();
 		if (kind.number().get() != DEFAULT) return kind.file() + " holds " + kind.number().get() + ", not its default";
 		if (!Files.isRegularFile(file)) return "there is no " + file;
 		try {

@@ -69,6 +69,11 @@ public final class FfmlTest {
 		MarkedBlocks.register(modBus);
 		Porous.register(modBus);
 		TravelCheck.register();
+		Net.register();
+		RawCheck.register();
+		MenuCheck.register(modBus);
+		Carrier.register(modBus);
+		SharedConfigCheck.register(context);
 		if (FMLEnvironment.dist == Dist.CLIENT) ClientChecks.register(modBus);
 	}
 
