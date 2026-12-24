@@ -22,13 +22,16 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
+
 /**
  * Read-only view of an untrusted jar that validates every entry before anything is read.
  *
  * <p>Checks performed when opening: archive size, entry count, entry names (no absolute paths, empty,
  * {@code ..} or {@code .} segments, backslashes, drive letters, control characters or duplicates, but for a
- * directory's empty entry repeated), declared entry sizes and compression ratios. Reads additionally count the actual decompressed
- * bytes, so archives that lie about sizes in their headers are still bounded.
+ * directory's empty entry repeated), declared entry sizes and compression ratios, and that
+ * what Java reads whole without a limit, the manifest and the files of a signature, is as long as its header says. Reads
+ * additionally count the actual decompressed bytes, so archives that lie about sizes in their headers are still bounded.
  *
  * <p>A jar can hold other copies of its classes for newer versions of Java. A class is the copy that Java would load here,
  * whichever that is; the entries of the copies have names of their own.
@@ -37,6 +40,9 @@ import java.util.zip.ZipFile;
  */
 public final class SafeArchive implements Closeable {
 	private static final String CLASS = ".class";
+	private static final String META_INF = "META-INF/";
+	/** How the files of a signature end. */
+	private static final List<String> SIGNATURE = List.of(".SF", ".DSA", ".RSA", ".EC");
 	/** Where the copies for a version of Java are, each in a folder with its number. */
 	private static final String VERSIONS = "META-INF/versions/";
 	/** What {@link #copy} reads at a time. */
@@ -47,19 +53,17 @@ public final class SafeArchive implements Closeable {
 	private final ZipFile zip;
 	private final Map<String, ZipEntry> entries;
 	/** By a class's own name, where Java takes another copy than the entry of that name. */
-	private final Map<String, ZipEntry> copies;
+	private final Map<String, ZipEntry> copies = new LinkedHashMap<>();
 	private final int listBytes;
 	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
 	private final Set<String> counted = new HashSet<>();
 	private long totalRead;
 
-	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, Map<String, ZipEntry> copies,
-			int listBytes) {
+	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, int listBytes) {
 		this.path = path;
 		this.limits = limits;
 		this.zip = zip;
 		this.entries = entries;
-		this.copies = copies;
 		this.listBytes = listBytes;
 	}
 
@@ -125,8 +129,13 @@ public final class SafeArchive implements Closeable {
 					throw new ArchiveException("Entry '" + name + "' has a suspicious compression ratio of " + declared / compressed + ":1");
 				}
 			}
-			return new SafeArchive(path, limits, zip, entries, copies(path, entries), (int) listed);
-		} catch (ArchiveException e) {
+			SafeArchive archive = new SafeArchive(path, limits, zip, entries, (int) listed);
+			// Before Java is let at the jar.
+			archive.checkWhatJavaReadsWhole();
+			archive.findCopies();
+			return archive;
+		} catch (ArchiveException | Error e) {
+			// An error too: a check that is given up ends with one.
 			closeQuietly(zip, e);
 			throw e;
 		} catch (RuntimeException e) {
@@ -137,18 +146,45 @@ public final class SafeArchive implements Closeable {
 		}
 	}
 
+	/**
+	 * Java reads a manifest, and the files of a signature, whole and without a limit, whatever their headers say, and where
+	 * that fails it may do so again for each name it is asked for. So each is read here first, within the limits of any
+	 * entry: a jar with one that isn't as long as its header says is broken for Java too.
+	 */
+	private void checkWhatJavaReadsWhole() throws ArchiveException {
+		for (ZipEntry entry : entries.values()) {
+			if (!isReadWholeByJava(entry.getName())) continue;
+			try {
+				if (read(entry).length != entry.getSize()) throw new ArchiveException("Entry '" + entry.getName() + "' holds fewer bytes than its header declares");
+			} catch (ArchiveException e) {
+				throw new ArchiveException("Java can't read it whole: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/** The manifest, whose name Java takes without regard to case, and the files of a signature beside it. */
+	private static boolean isReadWholeByJava(String name) {
+		if (!name.regionMatches(true, 0, META_INF, 0, META_INF.length()) || name.endsWith("/")) return false;
+		String file = name.substring(META_INF.length());
+		return file.equalsIgnoreCase("MANIFEST.MF")
+				|| file.indexOf('/') < 0 && SIGNATURE.stream().anyMatch(end -> file.regionMatches(true, file.length() - end.length(), end, 0, end.length()));
+	}
+
 	/** Asks Java, whose rules on manifests, versions and settings of its own decide. Few jars have such copies. */
-	private static Map<String, ZipEntry> copies(Path path, Map<String, ZipEntry> entries) throws ArchiveException {
+	private void findCopies() throws ArchiveException {
 		Set<String> names = new LinkedHashSet<>();
 		for (String entry : entries.keySet()) {
 			if (!entry.startsWith(VERSIONS) || !entry.endsWith(CLASS)) continue;
 			int end = entry.indexOf('/', VERSIONS.length());
 			if (end > 0) names.add(entry.substring(end + 1));
 		}
-		if (names.isEmpty()) return Map.of();
-		Map<String, ZipEntry> copies = new LinkedHashMap<>();
+		if (names.isEmpty()) return;
 		try (JarFile jar = new JarFile(path.toFile(), false, ZipFile.OPEN_READ, JarFile.runtimeVersion())) {
+			// Asked once: where it isn't, each lookup would find that out again.
+			if (!jar.isMultiRelease()) return;
 			for (String name : names) {
+				// Names of one hash make each lookup go through all of them.
+				Fence.check();
 				JarEntry loaded = jar.getJarEntry(name);
 				ZipEntry copy = loaded == null ? null : entries.get(loaded.getRealName());
 				if (copy != null && !copy.getName().equals(name)) copies.put(name, copy);
@@ -156,7 +192,6 @@ public final class SafeArchive implements Closeable {
 		} catch (IOException e) {
 			throw new ArchiveException("Cannot open archive: " + e.getMessage(), e);
 		}
-		return copies;
 	}
 
 	private ZipEntry entry(String name) {
@@ -184,7 +219,7 @@ public final class SafeArchive implements Closeable {
 		return entry.isDirectory() && entry.getSize() == 0;
 	}
 
-	private static void closeQuietly(ZipFile zip, Exception primary) {
+	private static void closeQuietly(ZipFile zip, Throwable primary) {
 		try {
 			zip.close();
 		} catch (IOException e) {
@@ -262,8 +297,12 @@ public final class SafeArchive implements Closeable {
 	 * @return the bytes, or {@code null} if the entry does not exist or is a directory
 	 */
 	public synchronized byte[] read(String name) throws ArchiveException {
-		ZipEntry entry = entry(name);
+		return read(entry(name));
+	}
+
+	private synchronized byte[] read(ZipEntry entry) throws ArchiveException {
 		if (entry == null || entry.isDirectory()) return null;
+		String name = entry.getName();
 		long limit = limit(name);
 		long budget = entry.getSize() >= 0 ? Math.min(entry.getSize(), limit) : limit;
 		try (InputStream in = zip.getInputStream(entry)) {
@@ -300,7 +339,9 @@ public final class SafeArchive implements Closeable {
 	public synchronized boolean copy(String name, OutputStream out) throws IOException {
 		ZipEntry entry = entry(name);
 		if (entry == null || entry.isDirectory()) return false;
-		long limit = limit(name);
+		// Counted under the entry's own name, as a read is.
+		String stored = entry.getName();
+		long limit = limit(stored);
 		long budget = entry.getSize() >= 0 ? Math.min(entry.getSize(), limit) : limit;
 		long copied = 0;
 		byte[] buffer = new byte[COPY_BUFFER];
@@ -316,7 +357,7 @@ public final class SafeArchive implements Closeable {
 				out.write(buffer, 0, n);
 			}
 		}
-		count(name, copied);
+		count(stored, copied);
 		return true;
 	}
 

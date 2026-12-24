@@ -198,6 +198,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 - `SafeArchive` and `Discovery` limit what a jar and all it bundles may unpack to, list and describe. `ClassLimits` refuses a class
   file whose names or lengths no real one has, before it is parsed. Telling mod languages apart reads classes for their names,
   and no more than 16 MB of them and 64 languages for one jar in `mods/`.
+- Java reads a manifest and signature files whole, with no such limits, and for the manifest each time it is asked about a jar
+  that it could not read it from. So `SafeArchive` reads them first and refuses a jar where they aren't as long as their
+  headers say.
 - Looking into a jar and checking its mod languages run behind the same `Fence` as the checks of mods. All the language
   jars that one jar in `mods/` brings share its limit, and nothing is kept of one that ran out.
 - So does looking at the libraries that no mod brings, with a limit of its own for each jar in `mods/`. One that runs out

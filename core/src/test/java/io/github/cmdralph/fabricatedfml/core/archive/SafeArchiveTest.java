@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -17,12 +18,16 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 
 import org.junit.jupiter.api.Test;
@@ -30,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 class SafeArchiveTest {
@@ -339,6 +345,78 @@ class SafeArchiveTest {
 			ArchiveException e = assertThrows(ArchiveException.class, () -> archive.copy("big.bin", OutputStream.nullOutputStream()));
 			assertTrue(e.getMessage().contains("more bytes than its header declares"), e.getMessage());
 		}
+	}
+
+	/** The jar {@code builder} writes, in which the list of entries says that {@code name} holds {@code size} bytes. */
+	private Path declaring(TestJars builder, String name, int size, String file) throws Exception {
+		byte[] bytes = builder.toBytes();
+		ByteBuffer zip = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+		for (int i = 0; i + 46 < bytes.length; i++) {
+			if (zip.getInt(i) != 0x02014b50) continue;
+			if (new String(bytes, i + 46, zip.getShort(i + 28), StandardCharsets.UTF_8).equals(name)) zip.putInt(i + 24, size);
+		}
+		return Files.write(tmp.resolve(file), bytes);
+	}
+
+	/**
+	 * Java reads a manifest and the files of a signature whole, whatever their headers say, and does so again for each
+	 * name that is asked for: such a jar is broken for it, and unpacking it takes what the author likes.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {"META-INF/MANIFEST.MF", "meta-inf/Manifest.mf", "META-INF/SIGNER.SF", "Meta-Inf/signer.rsa", "META-INF/S.DSA", "META-INF/S.ec"})
+	void refusesAJarWithAFileThatJavaCantReadWhole(String name) throws Exception {
+		String content = "Manifest-Version: 1.0\nMulti-Release: true\n\nName: a\nX: " + "x".repeat(200_000);
+		for (boolean versions : new boolean[] {false, true}) {
+			for (int declared : new int[] {70_000, 300_000}) {
+				TestJars made = TestJars.create().text(name, content).text("a/B.class", "own");
+				if (versions) made.text("META-INF/versions/9/a/B.class", "9");
+				Path jar = declaring(made, name, declared, versions + "-" + declared + ".jar");
+				ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close());
+				assertTrue(e.getMessage().startsWith("Java can't read it whole: ") && e.getMessage().contains("'" + name + "'"), e.getMessage());
+			}
+		}
+	}
+
+	/** Signed jars have manifests of several MB, a line or more for each of their files. */
+	@Test
+	void opensAJarWithALargeManifest() throws Exception {
+		StringBuilder manifest = new StringBuilder("Manifest-Version: 1.0\nMulti-Release: true\n\n");
+		Random random = new Random(7);
+		while (manifest.length() < 4 << 20) {
+			manifest.append("Name: a/C").append(random.nextInt()).append(".class\nSHA-256-Digest: ").append(Long.toHexString(random.nextLong())).append("\n\n");
+		}
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", manifest.toString()).text("META-INF/S.SF", manifest.toString())
+				.text("a/B.class", "own").text("META-INF/versions/9/a/B.class", "9").write(tmp.resolve("signed.jar"));
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+			assertEquals("9", archive.readText("a/B.class"));
+		}
+	}
+
+	/** Names of one hash make each lookup go through all of them, which a jar that is given up has to end. */
+	@Test
+	void stopsLookingForCopiesOfAJarThatIsGivenUp() throws Exception {
+		TestJars made = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n");
+		for (int i = 0; i < 20_000; i++) {
+			StringBuilder name = new StringBuilder("META-INF/versions/9/a/");
+			// "Aa" and "BB" have the same hash, and so has all that is made of them.
+			for (int bit = 0; bit < 16; bit++) name.append((i >> bit & 1) == 0 ? "Aa" : "BB");
+			made.text(name.append(".class").toString(), "");
+		}
+		Path jar = made.write(tmp.resolve("collide.jar"));
+		Fence fence = new Fence(new Fence.Limits(Duration.ofMillis(100), Duration.ofSeconds(60), 1000));
+		AtomicBoolean opened = new AtomicBoolean();
+		CountDownLatch ended = new CountDownLatch(1);
+		List<Fence.Outcome<String>> outcomes = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> fence.run(List.of("jar"), () -> null, (none, part) -> {
+			try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+				opened.set(true);
+				return archive.toString();
+			} finally {
+				ended.countDown();
+			}
+		}, value -> 1));
+		assertEquals(Fence.TOO_LONG, outcomes.get(0).problem());
+		assertTrue(ended.await(60, TimeUnit.SECONDS));
+		assertFalse(opened.get(), "it went on to the end");
 	}
 
 	@Test
