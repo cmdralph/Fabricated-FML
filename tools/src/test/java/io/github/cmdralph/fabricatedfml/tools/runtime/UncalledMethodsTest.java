@@ -11,6 +11,7 @@ import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
@@ -165,7 +166,6 @@ class UncalledMethodsTest {
 		return renamed;
 	}
 
-	/** What another class's method may take the place of can be called by more than its name. */
 	@Test
 	void aRuleTakesAMethodOffTheList() {
 		HookRules rules = HookRules.parse("uncalled a/B#x()V # why\nuncalled [1.2-1.2] a/B#y()V", "26.3");
@@ -183,13 +183,64 @@ class UncalledMethodsTest {
 		assertEquals("Rules of the hooks that find nothing: [uncalled a/B#x()V]", stale.getMessage());
 	}
 
+	/** As the game's blocks' drawing: it could be overridden, but nothing does, so only calls of it run it. */
+	@Test
+	void anOverridableMethodThatNoClassOverrides() throws Exception {
+		String rest = "public void a() { c(); } protected void b() { } private void c() { }";
+		assertEquals(Map.of("g/World#a()V", Set.of("g/World#tick()V"), "g/World#b()V", Set.of("g/World#tick()V"), "g/World#c()V",
+				Set.of("g/World#tick()V")), uncalled("public void tick() { a(); b(); } " + rest, "public void tick() { } " + rest, "tick"));
+	}
+
+	/** One the game never calls is for others to call, and what it calls runs with it. */
+	@Test
+	void anOverridableMethodThatTheGameNeverCalledSaysNothing() throws Exception {
+		String rest = "public void api() { a(); } private void a() { }";
+		assertEquals(Map.of(), uncalled("public void tick() { a(); } " + rest, "public void tick() { } " + rest, "tick"));
+	}
+
+	/** What another class's method may take the place of can be called by more than its name. */
 	@Test
 	void aMethodThatCanBeReachedOtherwiseIsNoneOfThese() throws Exception {
-		String open = "public void a() { } protected void b() { }";
+		String open = "public void a() { } protected void b() { } "
+				+ "public static class Sub extends World { @Override public void a() { } @Override protected void b() { } }";
 		assertEquals(Map.of(), uncalled("public void tick() { a(); b(); } " + open, "public void tick() { } " + open, "tick"));
 		String shut = "public void tick() { Shut shut = new Shut(); shut.shown(); shut.own(); }";
 		assertEquals(Map.of("g/Shut#own()V", Set.of("g/World#tick()V")),
 				uncalled(shut, "public void tick() { new Shut(); }", "tick"));
+	}
+
+	@Test
+	void aMethodThatFulfilsAnInterfaceForASubclass() throws Exception {
+		for (String kind : List.of("", "final ")) {
+			String rest = "public " + kind + "void shown() { } public static class Sub extends World implements Face { }";
+			assertEquals(Map.of(), uncalled("public void tick() { shown(); } " + rest, "public void tick() { } " + rest, "tick"), kind);
+		}
+	}
+
+	@Test
+	void aMethodThatAClassOfThePlatformsOverrides() throws Exception {
+		String rest = "public void a() { }";
+		ClassNode sub = node(Compiled.compile(Map.of("p/Sub", "package p; public class Sub extends g.World { @Override public void a() { } }"),
+				compile(rest)).get("p/Sub.class"));
+		assertEquals(Map.of(), uncalled("public void tick() { a(); } " + rest, "public void tick() { } " + rest, List.of(sub), "tick"));
+	}
+
+	/** The platform may give a class an interface, as its class tweaker does, and call the method through that. */
+	@Test
+	void aMethodThatThePlatformCallsThroughAnInterfaceOfItsOwn() throws Exception {
+		Map<String, byte[]> before = compile("public void tick() { shown(); } public void shown() { }");
+		Map<String, byte[]> after = compile("public void tick() { } public void shown() { }");
+		Map<String, byte[]> given = new TreeMap<>(after);
+		ClassWriter writer = new ClassWriter(0);
+		new ClassReader(after.get("g/World.class")).accept(new ClassVisitor(Opcodes.ASM9, writer) {
+			@Override
+			public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
+				super.visit(version, access, name, signature, superName, new String[] { "g/Face" });
+			}
+		}, 0);
+		given.put("g/World.class", writer.toByteArray());
+		List<MethodNode> recipes = List.of(MethodRecipes.write("g/World", method(before, "tick"), method(after, "tick")));
+		assertEquals(Map.of(), find(before, given, List.of(), recipes));
 	}
 
 	@Test

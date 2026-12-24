@@ -415,6 +415,9 @@ game [26.1-26.2] net/minecraft/world/item/AxeItem#useOn(Lnet/minecraft/world/ite
 game [26.3-26.4] net/minecraft/world/level/block/LiquidBlock#neighborChanged(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/redstone/Orientation;Z)V
 game [26.3-26.4] net/minecraft/world/level/block/LiquidBlock#onPlace(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V
 
+# The section task's call of NeoForge's overload goes to SectionHooks.compile (a redirect above), which calls the game's.
+uncalled net/minecraft/client/renderer/chunk/SectionCompiler#compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;
+
 # NeoForge fills the fuels from its data map. Our DataMapHooksMixin posts Fabric API's events over it.
 uncalled [26.1-26.2] net/minecraft/world/level/block/entity/FuelValues#vanillaBurnTimes(Lnet/minecraft/core/HolderLookup$Provider;Lnet/minecraft/world/flag/FeatureFlagSet;I)Lnet/minecraft/world/level/block/entity/FuelValues;
 

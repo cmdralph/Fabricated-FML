@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -42,9 +43,11 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
 /**
  * Lists the methods of the game's that lose their last caller to the hooks, with the hooks that took their calls: a mixin
  * into such a method never runs. Only methods count that nothing reaches but by naming them: private and static ones,
- * constructors, and final ones and those of final classes that no supertype declares. A method counts as called where code
- * that can run calls it or hands it on, the game's or the platform's, so one that only uncalled methods call is uncalled too.
- * What runs only while the game is developed, such as its self-tests, is called by neither side.
+ * constructors, and those whose place in a call no other method can take, as none has their name and descriptor in a
+ * supertype, in a class below, or in what such a class has above it. One of these that could be overridden, or called by a
+ * mod's own class, counts only where the game calls it. A method counts as called where code that can run calls it or hands it
+ * on, the game's or the platform's, so one that only uncalled methods call is uncalled too. What runs only while the game is
+ * developed, such as its self-tests, is called by neither side.
  *
  * <p>An {@code uncalled} rule of the hooks takes a method off the list, and fails the build where neither side has it.
  *
@@ -165,13 +168,28 @@ public final class UncalledMethods {
 
 		Set<String> candidates = new TreeSet<>();
 		Set<String> roots = new HashSet<>();
+		// Those that could be overridden and that the game calls: they run for it, and afterwards only where something still does.
+		Set<String> overridable = new HashSet<>();
 		Set<String> added = new HashSet<>();
 		Calls had = calls(before, before::get);
+		Families families = new Families(before, after);
 		for (ClassNode type : before.values()) {
 			for (MethodNode method : type.methods) {
-				(isNamedOnly(type, method, before::get) ? candidates : roots).add(type.name + "#" + method.name + method.desc);
+				String key = type.name + "#" + method.name + method.desc;
+				if (!families.isNamedOnly(type, method)) {
+					roots.add(key);
+				} else if (!isOverridable(type, method)) {
+					candidates.add(key);
+				} else {
+					roots.add(key);
+					overridable.add(key);
+				}
 			}
 		}
+		Set<String> ran = had.reachable(roots);
+		// One that nothing calls which runs is there for others to call, whatever the hooks do.
+		overridable.removeIf(key -> had.callers(key).stream().noneMatch(ran::contains));
+		candidates.addAll(overridable);
 		// What the platform adds runs for it and for mods unless it is private.
 		for (ClassNode type : after.values()) {
 			ClassNode old = before.get(type.name);
@@ -185,6 +203,7 @@ public final class UncalledMethods {
 		Calls has = calls(after, lookup);
 		Set<String> entries = new HashSet<>(added);
 		entries.addAll(roots);
+		entries.removeAll(overridable);
 		for (ClassNode type : platformCode) {
 			for (MethodNode method : type.methods) callees(method, after, lookup, entries::add);
 		}
@@ -199,7 +218,6 @@ public final class UncalledMethods {
 			}
 		}
 
-		Set<String> ran = had.reachable(roots);
 		Set<String> runs = has.reachable(entries);
 		Map<String, Set<String>> uncalled = new TreeMap<>();
 		for (String method : candidates) {
@@ -243,31 +261,74 @@ public final class UncalledMethods {
 		return makers;
 	}
 
-	/** Whether nothing reaches a method but code that names it: no other class's method can take its place in a call. */
-	private boolean isNamedOnly(ClassNode type, MethodNode method, Function<String, ClassNode> game) {
-		if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || method.name.equals("<clinit>")) return false;
-		boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
-		// The launcher and reflection call these.
-		if (isStatic && (method.name.equals("main") && method.desc.equals("([Ljava/lang/String;)V")
-				|| (type.access & Opcodes.ACC_ENUM) != 0 && (method.name.equals("values") || method.name.equals("valueOf")))) {
-			return false;
+	/** Whether another class could override a method. */
+	private static boolean isOverridable(ClassNode type, MethodNode method) {
+		return (method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL)) == 0 && (type.access & Opcodes.ACC_FINAL) == 0
+				&& !method.name.equals("<init>");
+	}
+
+	/** What is above and below the game's classes, before and after the hooks and in the platform's own code. */
+	private final class Families {
+		private final Map<String, ClassNode> before;
+		private final Map<String, ClassNode> after;
+		private final Map<String, Set<String>> below = new HashMap<>();
+		/** By class, what {@link #others} found. */
+		private final Map<String, Set<String>> others = new HashMap<>();
+
+		Families(Map<String, ClassNode> before, Map<String, ClassNode> after) {
+			this.before = before;
+			this.after = after;
+			Stream.of(before.values(), after.values(), platformCode).flatMap(Collection::stream).forEach(node -> {
+				for (String supertype : supertypes(node)) below.computeIfAbsent(supertype, key -> new HashSet<>()).add(node.name);
+			});
 		}
-		if (isStatic || (method.access & Opcodes.ACC_PRIVATE) != 0 || method.name.equals("<init>")) return true;
-		if ((method.access & Opcodes.ACC_FINAL) == 0 && (type.access & Opcodes.ACC_FINAL) == 0) return false;
-		String key = method.name + method.desc;
-		Deque<String> waiting = new ArrayDeque<>(supertypes(type));
-		Set<String> seen = new HashSet<>();
-		while (!waiting.isEmpty()) {
-			String name = waiting.poll();
-			if (!seen.add(name)) continue;
-			ClassNode node = game.apply(name) != null ? game.apply(name) : platform.apply(name);
-			// One that can't be read may declare it.
-			if (node == null) return false;
-			MethodNode declared = declared(node, key);
-			if (declared != null && (declared.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0) return false;
-			waiting.addAll(supertypes(node));
+
+		/** Whether nothing reaches a method but code that names it: no other class's method can take its place in a call. */
+		boolean isNamedOnly(ClassNode type, MethodNode method) {
+			if ((method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 || method.name.equals("<clinit>")) return false;
+			boolean isStatic = (method.access & Opcodes.ACC_STATIC) != 0;
+			// The launcher and reflection call these.
+			if (isStatic && (method.name.equals("main") && method.desc.equals("([Ljava/lang/String;)V")
+					|| (type.access & Opcodes.ACC_ENUM) != 0 && (method.name.equals("values") || method.name.equals("valueOf")))) {
+				return false;
+			}
+			if (isStatic || (method.access & Opcodes.ACC_PRIVATE) != 0 || method.name.equals("<init>")) return true;
+			if (!others.containsKey(type.name)) others.put(type.name, others(type.name));
+			Set<String> taken = others.get(type.name);
+			return taken != null && !taken.contains(method.name + method.desc);
 		}
-		return true;
+
+		/**
+		 * The {@code name(args)ret} of the methods that can take the place of one of a class's in a call: those of its
+		 * supertypes, of the classes below it, and of what else those have above them, such as an interface that such a class
+		 * fulfils with a method of this one. Null where one of these can't be read, which may declare any.
+		 */
+		private Set<String> others(String type) {
+			Deque<String> waiting = new ArrayDeque<>(List.of(type));
+			Set<String> family = new HashSet<>();
+			while (!waiting.isEmpty()) {
+				String name = waiting.poll();
+				if (family.add(name)) waiting.addAll(below.getOrDefault(name, Set.of()));
+			}
+			waiting.addAll(family);
+			Set<String> seen = new HashSet<>();
+			Set<String> declared = new HashSet<>();
+			while (!waiting.isEmpty()) {
+				String name = waiting.poll();
+				if (!seen.add(name)) continue;
+				// The patched game's form has the interfaces that no recipe gives a class.
+				List<ClassNode> forms = Stream.of(before.get(name), after.get(name), platform.apply(name)).filter(Objects::nonNull).toList();
+				if (forms.isEmpty()) return null;
+				for (ClassNode node : forms) {
+					waiting.addAll(supertypes(node));
+					if (name.equals(type)) continue;
+					for (MethodNode method : node.methods) {
+						if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0) declared.add(method.name + method.desc);
+					}
+				}
+			}
+			return declared;
+		}
 	}
 
 	private static List<String> supertypes(ClassNode node) {

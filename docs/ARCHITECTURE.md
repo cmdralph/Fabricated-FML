@@ -87,6 +87,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
 - A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
   each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`)
   or, for one that only its name leads to, none any more (`GamePatches.UNCALLED`, `UncalledMethods`).
+  Code the game runs only while it is developed counts for neither side, and a mod's own call of such a method counts where it
+  runs without that method (`MixinCalls`).
   Where that can't be told, the method may not change at all: a handler takes a variable that isn't found anywhere it picks in the
   game's code, or not at a place where Mixin makes up the variables, or takes variables of a mod that Loader runs by Mixin's rules of
   before 0.10.0, which aren't ported.

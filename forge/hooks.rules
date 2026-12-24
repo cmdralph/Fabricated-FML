@@ -62,6 +62,13 @@ game net/minecraft/class_2614#method_11243(Lnet/minecraft/class_1937;Lnet/minecr
 # method of its own. Forge's own conditions are not applied to them then.
 game net/minecraft/class_60#method_51194(Lnet/minecraft/class_8490;Lnet/minecraft/class_3300;Ljava/util/concurrent/Executor;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
 
+# Indigo draws Fabric's models in tesselateBlock's old form (BlockModelRendererMixin), which Forge keeps but calls no
+# more. Forge's model data and render types are not asked for the breaking overlay, pistons and falling blocks.
+game net/minecraft/class_776#method_23071(Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_1920;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;)V
+game net/minecraft/class_776#method_3355(Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_1920;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;ZLnet/minecraft/class_5819;)V
+game net/minecraft/class_835#method_3575(Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_4587;Lnet/minecraft/class_4597;Lnet/minecraft/class_1937;ZI)V
+game net/minecraft/class_901#method_3965(Lnet/minecraft/class_1540;FFLnet/minecraft/class_4587;Lnet/minecraft/class_4597;I)V
+
 # content-registries answers isFuel with Fabric API's fuels; these two ask the stack instead. The fuel time is the game's
 # already (method_11200 above), so Forge's answer would only let in what does not burn.
 game net/minecraft/class_1720#method_16945(Lnet/minecraft/class_1799;)Z
