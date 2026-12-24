@@ -4,11 +4,16 @@
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.network",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "CommandTreeMixin",
     "FabricInstallChannelMixin",
     "LoginNegotiationMixin",
+    "MappedRegistryAccess",
+    "RegistrySyncMixin",
     "ServerRegisterChannelsMixin",
     "ServerStatusMixin",
-    "SyncedRegistriesMixin"
+    "SyncedRegistriesMixin",
+    "TagPayloadAccess",
+    "VanillaFilterMixin"
   ],
   "client": [
     "client.ClientRegisterChannelsMixin",
