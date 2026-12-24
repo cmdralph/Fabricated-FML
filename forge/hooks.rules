@@ -38,7 +38,9 @@ game net/minecraft/class_6895#method_45947(Lnet/minecraft/class_5321;Lcom/mojang
 game net/minecraft/class_7046#method_41022(Lcom/mojang/datafixers/util/Pair;Lcom/mojang/serialization/Dynamic;)Lcom/mojang/serialization/Dynamic;
 
 # Client: ModelLoaderBakerImplMixin, OverlayVertexConsumerMixin, ChunkBuilderBuiltChunkRebuildTaskMixin,
-# FluidRendererMixin, WorldRendererMixin, GameRendererMixin and SoundSystemMixin.
+# FluidRendererMixin, WorldRendererMixin, GameRendererMixin, SoundSystemMixin and BlockDustParticleMixin (TerrainParticleMixin
+# of ours asks the block).
+game net/minecraft/class_727#<init>(Lnet/minecraft/class_638;DDDDDDLnet/minecraft/class_2680;Lnet/minecraft/class_2338;)V
 game net/minecraft/class_1088$class_7778#method_45873(Lnet/minecraft/class_2960;Lnet/minecraft/class_3665;)Lnet/minecraft/class_1087;
 game net/minecraft/class_4583#method_1344()V
 game net/minecraft/class_846$class_851$class_4578#method_22785(FFFLnet/minecraft/class_750;)Lnet/minecraft/class_846$class_851$class_4578$class_7435;

@@ -27,6 +27,7 @@
     "ShaderInstanceMixin",
     "SimpleBakedModelMixin",
     "StitcherMixin",
+    "TerrainParticleMixin",
     "WorldSelectionListMixin"
   ],
   "injectors": {

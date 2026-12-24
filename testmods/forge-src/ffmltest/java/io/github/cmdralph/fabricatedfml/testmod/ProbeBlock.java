@@ -1,10 +1,13 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import java.util.function.Consumer;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.extensions.common.IClientBlockExtensions;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -25,5 +28,10 @@ public final class ProbeBlock extends Block {
 					: "asked about " + pos + ", where the probe block is not");
 		}
 		return SLIPPERINESS;
+	}
+
+	@Override
+	public void initializeClient(Consumer<IClientBlockExtensions> consumer) {
+		consumer.accept(TintCheck.probe());
 	}
 }
