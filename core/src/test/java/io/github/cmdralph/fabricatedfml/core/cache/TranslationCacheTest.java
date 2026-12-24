@@ -17,6 +17,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
@@ -156,6 +157,21 @@ class TranslationCacheTest {
 		assertTrue(new TranslationCache(game, false, true).storedNested(TranslationCache.nestedSha(stored)).isEmpty(), "nothing is reused when reuse is off");
 		Files.write(stored, new byte[] {1});
 		assertTrue(next.storedNested(TranslationCache.nestedSha(stored)).isEmpty(), "a damaged copy is not reused");
+	}
+
+	/** The jar it was taken from isn't at fault, and is still there to make it again. */
+	@Test
+	void aNestedJarThatCantBeReadIsWrittenAgain(@TempDir Path game) throws Exception {
+		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+		byte[] data = {4, 5, 6};
+		TranslationCache cache = new TranslationCache(game, true, true);
+		Path stored = cache.storeNested(data);
+		Files.setPosixFilePermissions(stored, Set.of());
+		assumeTrue(!Files.isReadable(stored), "not as a user who may read anything");
+		TranslationCache next = new TranslationCache(game, true, true);
+		assertTrue(next.storedNested(TranslationCache.nestedSha(stored)).isEmpty());
+		assertEquals(stored, next.storeNested(data));
+		assertArrayEquals(data, Files.readAllBytes(stored));
 	}
 
 	@Test

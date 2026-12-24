@@ -111,7 +111,7 @@ final class Launch {
 		cache = new TranslationCache(loader.gameDir(), true, true);
 		Path self = loader.jar(MOD_ID);
 		build = cache.sha256(self);
-		runtime = runtime(build);
+		runtime = runtime(cache, loader.file(MOD_ID, RUNTIME), build);
 		Map<String, String> installed = loader.installed();
 		seams = Seams.deferred(text("seams.json"), this::generatedSeams);
 		keyParts = new KeyParts(build, installed.get("minecraft"), installed.get("fabricloader"), installed.get("fabric-api"), platform.version(),
@@ -183,10 +183,11 @@ final class Launch {
 	}
 
 	/** The runtime library, taken out of our own jar only when a mod needs it. */
-	private Path runtime(String build) throws IOException {
+	static Path runtime(TranslationCache cache, Path ours, String build) throws IOException {
 		Path known = cache.nested(build, RUNTIME).orElse(null);
-		if (known != null) return known;
-		return cache.storeNested(out -> Files.copy(loader.file(MOD_ID, RUNTIME), out), build, RUNTIME);
+		// The index may be lost while the library is there, and there may be no room for another copy of it.
+		if (known == null) known = cache.storedNested(Hashing.sha256(ours), build, RUNTIME).orElse(null);
+		return known != null ? known : cache.storeNested(out -> Files.copy(ours, out), build, RUNTIME);
 	}
 
 	/** Fabric's mods, without the parts of the game and of ourselves. */

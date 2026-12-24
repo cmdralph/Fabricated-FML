@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.ClosedFileSystemException;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -117,12 +118,14 @@ class LoaderBridgeTest {
 	}
 
 	@Test
-	void aClassThatMayNotBeReadIsNotReadToSayWhetherItIsThere(@TempDir Path root) throws IOException {
+	void aClassThatMayNotBeReadIsThereAndCantBeRead(@TempDir Path root) throws IOException {
 		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
 		Path file = Files.write(root.resolve("There.class"), new byte[] {1});
 		Files.setPosixFilePermissions(file, Set.of());
 		assumeTrue(!Files.isReadable(file), "not as a user who may read anything");
-		assertFalse(LoaderBridge.roots(List.of(root)).contains("There"));
+		ClassBytesSource classes = LoaderBridge.roots(List.of(root)).memoised();
+		assertTrue(classes.contains("There"));
+		assertThrows(AccessDeniedException.class, () -> classes.read("There"));
 	}
 
 	@Test

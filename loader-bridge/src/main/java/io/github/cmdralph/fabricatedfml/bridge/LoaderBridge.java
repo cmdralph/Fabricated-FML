@@ -256,8 +256,8 @@ public final class LoaderBridge {
 
 			@Override
 			public boolean contains(String name) {
-				Path file = file(roots, name);
-				return file != null && Files.isReadable(file);
+				// One that may not be read is there: who reads it learns that.
+				return file(roots, name) != null;
 			}
 		};
 	}

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,9 +26,7 @@ class LaunchTest {
 	@Test
 	void aRecordThatCantBeKeptEndsNoLaunch(@TempDir Path game) throws Exception {
 		TranslationCache cache = new TranslationCache(game, true, true);
-		// A file where the cache writes first: nothing can be written there, on every system and as any user.
-		Files.delete(cache.root().resolve("tmp"));
-		Files.writeString(cache.root().resolve("tmp"), "in the way");
+		cantBeWritten(cache);
 		GamePatches patches = new GamePatches(Set.of(), name -> null, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
 		List<String> warnings = new ArrayList<>();
 		FabricEffects effects = Launch.keptWhereItCanBe("fabric-mods-1", name -> FabricEffects.of(cache, name, List.of(), ClassBytesSource.EMPTY,
@@ -36,5 +35,22 @@ class LaunchTest {
 		assertNotNull(effects);
 		assertEquals(1, warnings.size(), warnings.toString());
 		assertTrue(warnings.get(0).contains("tmp"), warnings.get(0));
+	}
+
+	/** The disk may have been full by the time the index was to be saved. */
+	@Test
+	void theLibraryIsFoundWithoutTheIndex(@TempDir Path game) throws Exception {
+		Path ours = Files.write(game.resolve("runtime.jar"), new byte[] {1, 2, 3});
+		Path stored = Launch.runtime(new TranslationCache(game, true, true), ours, "build");
+		TranslationCache next = new TranslationCache(game, true, true);
+		cantBeWritten(next);
+		assertEquals(stored, Launch.runtime(next, ours, "build"));
+		assertEquals(stored, next.nested("build", "META-INF/fabricated-fml/runtime.jar").orElseThrow());
+	}
+
+	/** A file where the cache writes first: nothing can be written there, on every system and as any user. */
+	private static void cantBeWritten(TranslationCache cache) throws IOException {
+		Files.delete(cache.root().resolve("tmp"));
+		Files.writeString(cache.root().resolve("tmp"), "in the way");
 	}
 }

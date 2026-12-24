@@ -429,11 +429,15 @@ public final class TranslationCache {
 	 * The nested jar a previous launch extracted from {@code entry} of the jar hashed {@code parentSha}, if it is still
 	 * in the cache (and intact, when verifying): the parent's content decides the nested jar's, so it needn't be read.
 	 */
-	public Optional<Path> nested(String parentSha, String entry) throws IOException {
+	public Optional<Path> nested(String parentSha, String entry) {
 		NestedRef ref = nestedIndex.get(nestedRef(parentSha, entry));
-		if (ref == null) return Optional.empty();
-		Optional<Path> target = storedNested(ref.sha256());
-		if (target.isPresent()) nestedIndex.put(nestedRef(parentSha, entry), new NestedRef(ref.sha256(), launch));
+		return ref == null ? Optional.empty() : storedNested(ref.sha256(), parentSha, entry);
+	}
+
+	/** {@link #storedNested(String)}, remembering that {@code entry} of the jar hashed {@code parentSha} holds it. */
+	public Optional<Path> storedNested(String sha, String parentSha, String entry) {
+		Optional<Path> target = storedNested(sha);
+		if (target.isPresent()) nestedIndex.put(nestedRef(parentSha, entry), new NestedRef(sha, launch));
 		return target;
 	}
 
@@ -441,7 +445,7 @@ public final class TranslationCache {
 	 * The jar {@link #storeNested} stored with the SHA-256 {@code sha}, if it is still in the cache (and intact, when
 	 * verifying): a caller that knows a jar's hash without reading it (the build recorded it) needn't read it.
 	 */
-	public Optional<Path> storedNested(String sha) throws IOException {
+	public Optional<Path> storedNested(String sha) {
 		if (!reuse || !SHA256.matcher(sha).matches()) return Optional.empty();
 		Path target = nestedJar(sha);
 		if (!intactNested(target, sha)) return Optional.empty();
@@ -465,8 +469,13 @@ public final class TranslationCache {
 	}
 
 	/** Whether the nested jar stored at {@code target} is there and, when verifying, holds what its hash says. */
-	private boolean intactNested(Path target, String sha) throws IOException {
-		return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && (!verify || sha256(target).equals(sha));
+	private boolean intactNested(Path target, String sha) {
+		try {
+			return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && (!verify || sha256(target).equals(sha));
+		} catch (IOException e) {
+			// It is ours, and the jar it was made from can make it again.
+			return false;
+		}
 	}
 
 	/** The SHA-256 of a jar stored by {@link #storeNested}, which is its file name. */
