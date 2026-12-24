@@ -39,6 +39,13 @@ FancyModLoader (LGPL-2.1-only), https://github.com/neoforged/FancyModLoader
   The way core/src/main/java/io/github/cmdralph/fabricatedfml/core/translate/JarTrees makes a module's name of a
   file's is ported from net/neoforged/fml/jarmoduleinfo/ModuleDescriptorFactory of the same commit (which takes it
   from the JDK's jdk.internal.module.ModulePath).
+Minecraft Forge (LGPL-2.1-only), https://github.com/MinecraftForge/MinecraftForge
+  Copyright (c) Forge Development LLC and contributors
+  core/src/main/java/io/github/cmdralph/fabricatedfml/core/metadata/ForgeModsTomlParser reads mods.toml as, and is ported
+  from, net/minecraftforge/fml/loading/moddiscovery/ModFileInfo, ModInfo and ModFile and StringSubstitutor, as they are
+  in commit ff5a8866aed6d9b9844f6d31eb9763445f9bf1ac (branch 1.20.1); ForgeManifest there finds a mod language's version
+  as LanguageLoadingProvider does, and core/src/main/java/io/github/cmdralph/fabricatedfml/core/translate/Platform tries
+  a version range as VersionSupportMatrix does.
 Bus, MergeTool API and JarJar (LGPL-2.1-only), https://github.com/neoforged
 TypeTools (Apache-2.0), https://github.com/jhalterman/typetools
   As published, in the same place.
