@@ -50,6 +50,11 @@ final class Mutations {
 		return follow(owner, method, new Follower(game::isMutable, isEvent, game::handedOut)).changed;
 	}
 
+	/** As {@link #of}, without the collections that a call hands out: only what the method takes from a field itself. */
+	static Set<String> own(String owner, MethodNode method, Game game, Predicate<String> isEvent) {
+		return follow(owner, method, new Follower(game::isMutable, isEvent, call -> Set.of())).changed;
+	}
+
 	/** The fields whose collection a method returns, or a part of it, named as in {@link #of}. */
 	static Set<String> returned(String owner, MethodNode method, Predicate<String> mutable) {
 		return follow(owner, method, new Follower(mutable, type -> false, call -> Set.of())).returned;

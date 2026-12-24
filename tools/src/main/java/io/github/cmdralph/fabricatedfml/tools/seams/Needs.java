@@ -26,10 +26,10 @@ import org.objectweb.asm.tree.TypeInsnNode;
 
 /**
  * Which listed methods need which to work: one that calls a method only the other's recipe adds, that reads state the
- * other writes, or that takes a value out of a game field the other no longer reads there. State is a field the patches
- * add to a game class, or one of the platform's that changes while the game runs, touched by the method itself or by what
- * it calls close by. A read and a write through the same method are no dependency: such a method, a cache or a switch,
- * serves each caller by itself.
+ * other writes, that takes a value out of a game field the other no longer reads there, or that gets at
+ * {@link OtherContents other contents} of a game field the other uses. State is a field the patches add to a game class, or
+ * one of the platform's that changes while the game runs, touched by the method itself or by what it calls close by. A read
+ * and a write through the same method are no dependency: such a method, a cache or a switch, serves each caller by itself.
  */
 final class Needs {
 	/** How many calls away from a listed method its state is still looked for. */
@@ -71,10 +71,12 @@ final class Needs {
 	private final Map<String, Set<Listing.Method>> left = new TreeMap<>();
 	/** By a field of the game's, the added methods that only put a value in the platform's of the same name. */
 	private final Map<String, Set<Listing.Method>> replaced = new TreeMap<>();
+	private final OtherContents otherContents;
 
 	Needs(Game game, Facts facts, Listing listing) {
 		this.game = game;
 		this.facts = facts;
+		this.otherContents = new OtherContents(game, this::isFollowed);
 		listing.methods().forEach(method -> listed.put(method.at(), method));
 	}
 
@@ -84,6 +86,7 @@ final class Needs {
 			GameFields.Moved moved = GameFields.of(game, owner, method);
 			moved.emptied().forEach(field -> emptied.computeIfAbsent(field, key -> new TreeSet<>()).add(part));
 			moved.left().forEach(field -> left.computeIfAbsent(field, key -> new TreeSet<>()).add(part));
+			otherContents.add(part, owner, method);
 		}
 		Deque<Body> queue = new ArrayDeque<>(List.of(new Body(owner, method, part.at())));
 		Set<String> entered = new HashSet<>(List.of(part.at()));
@@ -102,7 +105,8 @@ final class Needs {
 		Set<Ref> refs = Refs.of(body.owner(), body.method(), game::addedAnonymous);
 		Set<String> changed = new HashSet<>();
 		for (Refs.Body one : Refs.bodies(body.owner(), body.method(), game::addedAnonymous)) {
-			changed.addAll(Mutations.of(one.owner().name, one.method(), game, facts::isEvent));
+			// Not what it changes through a getter: that is mostly another object's, whose readers it does nothing for.
+			changed.addAll(Mutations.own(one.owner().name, one.method(), game, facts::isEvent));
 		}
 		Set<String> made = made(body.method());
 		for (Ref ref : refs) {
@@ -247,7 +251,8 @@ final class Needs {
 	 * What each hook relies on, for when one is left out of a launch or loaded by itself: groups of methods, of each of which
 	 * one has to be there. A method the platform adds that isn't always there, as only listed ones call it, is a group of its
 	 * own for each hook that runs it. So is, for a hook that no longer puts a value in a field of the game's, each hook that
-	 * no longer reads it there: the game's version of that one would find nothing. The same goes for an added method that puts
+	 * no longer reads it there: the game's version of that one would find nothing. Who gets at {@link OtherContents} of a field
+	 * of the game's relies on each hook that uses the field itself. The same goes for an added method that puts
 	 * a value in a field the platform has in the place of the game's; it is the only kind of added method that can be left out
 	 * as well, so it is a group for those that run it too. The other groups are for state, of hooks only. Who reads a field
 	 * needs one of those that write it, but each writer that is required or a constructor of the field's class by itself, as
@@ -263,6 +268,7 @@ final class Needs {
 		owned.forEach(part -> runBy.getOrDefault(part, Set.of()).forEach(hook -> rely(groups, hook, List.of(part))));
 		emptied.forEach((field, hooks) -> hooks.forEach(hook -> left.getOrDefault(field, Set.of()).stream()
 				.filter(reader -> !reader.equals(hook)).forEach(reader -> rely(groups, hook, List.of(reader)))));
+		otherContents.needs((hook, user) -> rely(groups, hook, List.of(user)));
 		replaced.forEach((field, some) -> some.forEach(method -> {
 			left.getOrDefault(field, Set.of()).forEach(reader -> rely(groups, method, List.of(reader)));
 			runBy.getOrDefault(method, Set.of()).forEach(hook -> rely(groups, hook, List.of(method)));

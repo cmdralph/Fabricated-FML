@@ -407,6 +407,145 @@ class NeedsTest {
 		assertEquals(List.of(List.of(WORLD + "$Button#" + constructor)), needs.get(WORLD + "$Button#" + reader));
 	}
 
+	/**
+	 * As an entity's fluids, which NeoForge keeps by its own types and the game by tags: whoever asks for the game's kind of
+	 * key finds nothing among the others, though both use the same map.
+	 */
+	@Test
+	void whoeverUsesAFieldWhoseContentsAreOfAnotherKindReliesOnAllTheOthers() throws IOException {
+		String fill = "fill(Ljava/lang/String;)V";
+		String find = "find(Ljava/lang/String;)Z";
+		String add = "add(Lnet/minecraft/World$Part;)V";
+		String count = "count()I";
+		Map<String, List<List<String>>> needs = needs("""
+				package net.minecraft;
+				public class World {
+				-	private final java.util.Map<String, String> found = new java.util.HashMap<>();
+				+	private final java.util.Map<Integer, String> found = new java.util.HashMap<>();
+				-	private final java.util.List<Part> parts = new java.util.ArrayList<>();
+				+	private final java.util.List<Whole> parts = new java.util.ArrayList<>();
+					public static class Whole {
+					}
+					public static class Part extends Whole {
+					}
+					public void fill(String key) {
+				-		found.put(key, "");
+				+		found.put(key.length(), "");
+					}
+					public boolean find(String key) {
+				-		return found.get(key) != null;
+				+		return find(key.length());
+					}
+				+	public boolean find(int key) {
+				+		return found.get(key) != null;
+				+	}
+					public void add(Part part) {
+				-		parts.add(part);
+				+		parts.add(part == null ? new Whole() : part);
+					}
+					public int count() {
+						new java.awt.Point().x = 1; // a field of neither the game's nor the platform's
+				-		return parts.size();
+				+		return parts.size() + 1;
+					}
+				}
+				""", List.of(new Listing.Method(WORLD, fill, Listing.Kind.CHANGED, false),
+				new Listing.Method(WORLD, find, Listing.Kind.CHANGED, false), new Listing.Method(WORLD, add, Listing.Kind.CHANGED, false),
+				new Listing.Method(WORLD, count, Listing.Kind.CHANGED, false)));
+		// The game's parts are still among what the platform keeps in the list.
+		assertEquals(Map.of(WORLD + "#" + fill, List.of(List.of(WORLD + "#" + find)), WORLD + "#" + find, List.of(List.of(WORLD + "#" + fill))),
+				needs);
+	}
+
+	/** With the game's version of any that fills or reads the field itself, they would find the game's contents there. */
+	@Test
+	void whoeverAsksForContentsOfAnotherKindThroughAddedMethodsReliesOnAllWhoUseTheFieldThemselves() throws IOException {
+		String fill = "fill(Ljava/lang/String;)V";
+		String forget = "forget()V";
+		String tick = "tick()V";
+		String look = "look()V";
+		String rest = "rest()V";
+		Map<String, List<List<String>>> needs = needs("""
+				package net.minecraft;
+				public class World {
+				-	private final java.util.Map<String, String> found = new java.util.HashMap<>();
+				+	private final java.util.Map<Integer, String> found = new java.util.HashMap<>();
+					public void fill(String key) {
+				-		found.put(key, "");
+				+		found.put(key.length(), "");
+					}
+					public void forget() {
+				-		found.remove("");
+				+		found.remove(0);
+					}
+				+	public boolean matches(java.util.function.IntPredicate one) {
+				+		for (Integer key : found.keySet()) if (one.test(key)) return true;
+				+		return false;
+				+	}
+				+	public boolean second() {
+				+		return third();
+				+	}
+				+	public boolean third() {
+				+		return fourth();
+				+	}
+				+	public boolean fourth() {
+				+		return fifth();
+				+	}
+				+	public boolean fifth() {
+				+		return matches(key -> key == 5);
+				+	}
+				+	public boolean none() {
+				+		return false;
+				+	}
+					public void tick() {
+				+		matches(key -> key > 0);
+					}
+					public void look() {
+				+		Runnable later = () -> second();
+				+		later.run();
+					}
+					public void rest() {
+				+		none();
+					}
+				}
+				""", List.of(new Listing.Method(WORLD, fill, Listing.Kind.CHANGED, false),
+				new Listing.Method(WORLD, forget, Listing.Kind.CHANGED, false), new Listing.Method(WORLD, tick, Listing.Kind.CHANGED, false),
+				new Listing.Method(WORLD, look, Listing.Kind.CHANGED, false), new Listing.Method(WORLD, rest, Listing.Kind.CHANGED, false)));
+		List<List<String>> users = List.of(List.of(WORLD + "#" + fill), List.of(WORLD + "#" + forget));
+		assertEquals(Map.of(WORLD + "#" + fill, List.of(List.of(WORLD + "#" + forget)), WORLD + "#" + forget, List.of(List.of(WORLD + "#" + fill)),
+				WORLD + "#" + tick, users, WORLD + "#" + look, users), needs);
+	}
+
+	/** It reads its own object's collection and fills another's: nobody relies on it for what is in theirs. */
+	@Test
+	void whoCopiesIntoAnotherObjectsCollectionThroughAGetterIsNoWriterForOthers() throws IOException {
+		String copy = "copy(Lnet/minecraft/World;)V";
+		String put = "put()V";
+		String size = "size()I";
+		Map<String, List<List<String>>> needs = needs("""
+				package net.minecraft;
+				public class World {
+				+	private final java.util.Map<String, String> held = new java.util.HashMap<>();
+				+	public java.util.Map<String, String> held() {
+				+		return held;
+				+	}
+					public void copy(World other) {
+				+		other.held().put("", held.get(""));
+					}
+					public void put() {
+				+		held.put("", "");
+					}
+					public int size() {
+				-		return 0;
+				+		return held.size();
+					}
+				}
+				""", List.of(new Listing.Method(WORLD, copy, Listing.Kind.CHANGED, false),
+				new Listing.Method(WORLD, put, Listing.Kind.CHANGED, false), new Listing.Method(WORLD, size, Listing.Kind.CHANGED, false)));
+		assertEquals(Map.of(WORLD + "#" + copy, List.of(List.of(WORLD + "#" + put)), WORLD + "#" + size, List.of(List.of(WORLD + "#" + put))),
+				needs);
+	}
+
 	/** What it makes has nothing in the game's field, which a method that stays the game's would read. */
 	@Test
 	void anAddedConstructorThatFillsAFieldOfAnotherTypeReliesOnEveryHookThatReadsThatOne() {
