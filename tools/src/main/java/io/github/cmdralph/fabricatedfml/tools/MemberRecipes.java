@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -157,12 +158,21 @@ final class MemberRecipes {
 			result.maxStack = ClassMembers.stack(longest);
 			return result;
 		}
+		Set<Integer> read = new TreeSet<>();
+		AbstractInsnNode last = null;
+		for (InsnList list : places.values()) {
+			for (AbstractInsnNode insn : list) {
+				if (insn instanceof VarInsnNode var) read.add(var.var);
+				last = insn;
+			}
+		}
 		places.forEach((place, list) -> {
 			if (place.atTarget()) result.instructions.insertBefore(code.get(place.before()), list);
 			else if (place.before() > 0) result.instructions.insert(code.get(place.before() - 1), list);
 			else result.instructions.insert(list);
 		});
 		result.maxStack += ClassMembers.stack(longest);
+		ValueFrames.keep(target.name, result, read, last);
 		return MethodRecipes.write(target.name, game, result);
 	}
 
@@ -200,6 +210,8 @@ final class MemberRecipes {
 		missing.removeAll(there);
 		if (!missing.isEmpty()) throw new IllegalStateException("The recipes for " + name + " don't bring " + missing);
 		Verification verification = platform.verification(platform.onServer(name), path -> written.helpers().get(path));
+		// The class has the platform's interfaces at runtime, and may call what one of them brings as its own.
+		node.interfaces = platform.interfaces(node);
 		ClassWriter writer = new ClassWriter(0);
 		node.accept(writer);
 		Set<String> errors = verification.errors(writer.toByteArray());
