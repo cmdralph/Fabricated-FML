@@ -19,6 +19,7 @@
     "IntrinsicHolderTagsProviderMixin",
     "LootDataManagerMixin",
     "LootDataTypeMixin",
+    "LootTableAccess",
     "LootTableMixin",
     "MappedRegistryAccess",
     "MappedRegistryMixin",
