@@ -6,7 +6,8 @@ seams and ranked by how many corpus mods reach them. A run of all versions with 
 libraries also writes docs/SEAMS.md, one table of them all; any other run writes it to build/seams/SEAMS.md.
 
 --mod-list <file>    jars to rank by, one path a line, in place of the corpus lists of ci/corpus.py
---runtimes <folder>  the checkout whose built runtime libraries say which hooks are done; this one by default
+--runtimes <folder>  the checkout whose built runtime libraries and generated files say which hooks are done and which are
+                     generated; this one by default
 """
 import argparse
 import json
@@ -44,6 +45,10 @@ def runtime_library(runtimes, minecraft):
     return os.path.join(runtimes, "neoforge", minecraft, "build", "runtime", "runtime.jar")
 
 
+def hook_listing(runtimes, minecraft):
+    return os.path.join(runtimes, ".cache", "generated", minecraft, "hooks", "listing.json")
+
+
 def shortfalls(versions, mod_list, runtimes):
     """Why a run can't say all that docs/SEAMS.md says; nothing when it can."""
     reasons = []
@@ -51,10 +56,11 @@ def shortfalls(versions, mod_list, runtimes):
         reasons.append("not every version was ranked")
     if mod_list:
         reasons.append("the mods weren't the corpus")
-    # Without one, every hook of that version would read as open.
-    missing = [name for name in versions if not os.path.isfile(runtime_library(runtimes, name))]
-    if missing:
-        reasons.append("no runtime library is built for %s" % ", ".join(missing))
+    # Without either, hooks of that version would read as open that aren't.
+    for what, path in (("no runtime library is built", runtime_library), ("no hooks are generated", hook_listing)):
+        missing = [name for name in versions if not os.path.isfile(path(runtimes, name))]
+        if missing:
+            reasons.append("%s for %s" % (what, ", ".join(missing)))
     return reasons
 
 
@@ -102,7 +108,12 @@ def run(minecraft, mod_list, runtimes):
     if os.path.isfile(runtime):
         command += ["--ours", runtime]
     else:
-        print("%s: no runtime library at %s, so every hook counts as open" % (minecraft, runtime), file=sys.stderr)
+        print("%s: no runtime library at %s, so every hook of a mixin counts as open" % (minecraft, runtime), file=sys.stderr)
+    listing = hook_listing(runtimes, minecraft)
+    if os.path.isfile(listing):
+        command += ["--listing", listing]
+    else:
+        print("%s: no listing at %s, so every generated hook counts as open" % (minecraft, listing), file=sys.stderr)
     if mods:
         command += ["--mods", joined(mods)]
     if dependencies:

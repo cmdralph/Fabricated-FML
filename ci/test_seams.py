@@ -13,6 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import seams  # noqa: E402
 
 SKIPPED = {"jar": "bundle.jar > META-INF/jarjar/damaged.jar", "reason": "Not a valid zip/jar file"}
+RUNTIME = "neoforge/%s/build/runtime/runtime.jar"
+LISTING = ".cache/generated/%s/hooks/listing.json"
+
+
+def put(path):
+    os.makedirs(os.path.dirname(path))
+    open(path, "w").close()
 
 
 def result(found=(), unsupported=(), skipped=()):
@@ -66,9 +73,17 @@ class PageTest(unittest.TestCase):
 
 
 class RunTest(unittest.TestCase):
-    def test_a_jar_that_could_not_be_read_is_said_on_stderr(self):
+    def setUp(self):
+        self.commands = []
+
+    def said(self, *files):
+        """What a run says on stderr, with these files in the checkout it takes the built things from."""
         with tempfile.TemporaryDirectory() as folder:
+            for name in files:
+                put(os.path.join(folder, name))
+
             def tool(command, **_):
+                self.commands.append([part.replace(folder + os.sep, "") for part in command])
                 with open(command[command.index("--out") + 1], "w") as f:
                     json.dump(result(skipped=[SKIPPED]), f)
 
@@ -80,18 +95,32 @@ class RunTest(unittest.TestCase):
                     mock.patch.object(seams.subprocess, "run", side_effect=tool), \
                     contextlib.redirect_stderr(said), contextlib.redirect_stdout(io.StringIO()):
                 seams.run("26.3", None, folder)
-        self.assertIn("26.3: could not read bundle.jar > META-INF/jarjar/damaged.jar: Not a valid zip/jar file\n", said.getvalue())
+            return said.getvalue()
+
+    def test_a_jar_that_could_not_be_read_is_said_on_stderr(self):
+        self.assertIn("26.3: could not read bundle.jar > META-INF/jarjar/damaged.jar: Not a valid zip/jar file\n", self.said())
+
+    def test_the_program_is_told_what_is_built_and_what_is_generated(self):
+        said = self.said(RUNTIME % "26.3", LISTING % "26.3")
+        self.assertNotIn("counts as open", said)
+        command = self.commands[0]
+        self.assertEqual(RUNTIME % "26.3", command[command.index("--ours") + 1])
+        self.assertEqual(LISTING % "26.3", command[command.index("--listing") + 1])
+
+    def test_a_run_without_them_says_what_that_makes_of_the_numbers(self):
+        said = self.said()
+        self.assertIn("so every hook of a mixin counts as open", said)
+        self.assertIn("so every generated hook counts as open", said)
+        self.assertFalse({"--ours", "--listing"} & set(self.commands[0]))
 
 
 class TargetTest(unittest.TestCase):
     """docs/SEAMS.md is only for a run that can say all it says; any other goes to build/seams."""
 
-    def written(self, arguments=(), built=seams.neoforge_versions()):
+    def written(self, arguments=(), built=seams.neoforge_versions(), generated=seams.neoforge_versions()):
         with tempfile.TemporaryDirectory() as folder:
-            for minecraft in built:
-                runtime = os.path.join(folder, "neoforge", minecraft, "build", "runtime", "runtime.jar")
-                os.makedirs(os.path.dirname(runtime))
-                open(runtime, "w").close()
+            for name in [RUNTIME % minecraft for minecraft in built] + [LISTING % minecraft for minecraft in generated]:
+                put(os.path.join(folder, name))
             out, page = os.path.join(folder, "out"), os.path.join(folder, "SEAMS.md")
             said = io.StringIO()
             with mock.patch.object(seams, "OUT", out), mock.patch.object(seams, "PAGE", page), \
@@ -110,6 +139,12 @@ class TargetTest(unittest.TestCase):
         written, said = self.written(built=known[1:])
         self.assertFalse(written)
         self.assertIn("no runtime library is built for %s" % known[0], said)
+
+    def test_a_missing_listing_of_hooks_keeps_the_page_and_says_why(self):
+        known = seams.neoforge_versions()
+        written, said = self.written(generated=known[:-1])
+        self.assertFalse(written)
+        self.assertIn("no hooks are generated for %s" % known[-1], said)
 
     def test_a_part_of_the_versions_or_another_list_of_mods_keeps_the_page(self):
         written, said = self.written([seams.DEVELOPED])
