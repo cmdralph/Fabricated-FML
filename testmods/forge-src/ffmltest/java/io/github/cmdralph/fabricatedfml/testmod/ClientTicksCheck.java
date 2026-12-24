@@ -8,20 +8,26 @@ import org.jetbrains.annotations.Nullable;
 
 /** The client's tick and the render tick come at the start and at the end, by turns. */
 final class ClientTicksCheck {
-	/** One kind of tick: how often it ended, and whether a start or an end came out of turn. */
+	/**
+	 * One kind of tick: how often it ended, and whether each had both ends. While a world loads, the game draws and ticks
+	 * from inside a frame, and the first ticks may have started before Forge posted events.
+	 */
 	private static final class Turns {
-		private boolean started;
-		private boolean joined; // the listener may be added between a start and its end
+		private static final int NESTED = 3;
+		private int open;
+		private int least;
+		private int most;
 		private int ended;
 		private @Nullable String problem;
 
 		void see(TickEvent event) {
 			boolean start = event.phase == TickEvent.Phase.START;
-			if (joined && start == started) problem = "two " + event.type + " ticks " + (start ? "started" : "ended") + " in a row";
+			open += start ? 1 : -1;
+			least = Math.min(least, open);
+			most = Math.max(most, open);
+			if (most - least > NESTED) problem = "of " + event.type + " ticks, more " + (start ? "started than ended" : "ended than started");
 			if (event.side != LogicalSide.CLIENT) problem = "a " + event.type + " tick was of the " + event.side;
-			if (!start && joined) ended++;
-			joined |= start;
-			started = start;
+			if (!start) ended++;
 		}
 	}
 

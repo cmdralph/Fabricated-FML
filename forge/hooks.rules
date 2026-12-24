@@ -222,6 +222,10 @@ uncalled net/minecraft/class_970#method_4174(Lnet/minecraft/class_1738;ZLjava/la
 # for such a model where Forge draws a single block, a falling one or one that a piston moves (FabricModels).
 uncalled net/minecraft/class_778#method_3374(Lnet/minecraft/class_1920;Lnet/minecraft/class_1087;Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;ZLnet/minecraft/class_5819;JI)V
 
+# Forge fills a field of its own here and leaves the game's empty, which Fabric mods read. The game's constructors fill both.
+game net/minecraft/class_2349#<init>(Lnet/minecraft/class_4970$class_2251;Lnet/minecraft/class_4719;)V
+game net/minecraft/class_4059#<init>(ILjava/lang/String;Lnet/minecraft/class_1792$class_1793;)V
+
 # Forge's builder calls Forge's constructor, which sets what our CreativeModeTabMixin gives the game's. The mixin is for
 # where the builder stays the game's.
 uncalled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V

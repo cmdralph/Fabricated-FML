@@ -8,3 +8,7 @@ net/minecraft/class_1729#getRecipeBookCategories
 # Both stop Forge's announcer of the server in the local network, which is never there: DedicatedServerMixin starts ours.
 net/minecraft/class_3176#method_3782
 net/minecraft/class_3176#method_3821
+
+# The kinds of loot data read with Forge's reader, which LootDataTypeMixin puts before the game's in the one method that
+# asks for it.
+net/minecraft/class_8490.field_44501

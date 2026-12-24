@@ -1,8 +1,7 @@
 package io.github.cmdralph.fabricatedfml.forge.mixin.client;
 
 import com.google.common.collect.Maps;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import io.github.cmdralph.fabricatedfml.forge.ProvidersByNumber;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.client.particle.Particle;
@@ -11,7 +10,6 @@ import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.ForgeHooksClient;
-import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -21,6 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -50,12 +49,11 @@ abstract class ParticleEngineMixin {
 	@Unique
 	private Map<ResourceLocation, ParticleProvider<?>> ffml$byName;
 
-	// Named in Intermediary: Forge's field is in no mapping.
-	@WrapOperation(method = "<init>", at = @At(value = "FIELD", opcode = Opcodes.PUTFIELD, remap = false,
-			target = "Lnet/minecraft/class_702;field_3835:Ljava/util/Map;"))
-	private void ffml$forgeTable(ParticleEngine engine, Map<ResourceLocation, ParticleProvider<?>> byName, Operation<Void> original) {
+	/** The one table the constructor makes with {@code new}. */
+	@ModifyExpressionValue(method = "<init>", at = @At(value = "NEW", target = "()Ljava/util/HashMap;", remap = false))
+	private HashMap<ResourceLocation, ParticleProvider<?>> ffml$forgeTable(HashMap<ResourceLocation, ParticleProvider<?>> byName) {
 		ffml$byName = byName;
-		original.call(engine, byName);
+		return byName;
 	}
 
 	/** Before the constructor registers the game's own. */
