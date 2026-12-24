@@ -64,6 +64,8 @@ game net/minecraft/class_1041#method_4483()V
 # among other things, and the translations of mods' own language files.
 always net/minecraft/class_1132#method_3823()Z
 always net/minecraft/class_2477#method_29429()Lnet/minecraft/class_2477;
+# Mods ask Forge's Minecraft.getLocale() for what this one notes, which doesn't show that they need it.
+always net/minecraft/class_1076#method_4667(Ljava/lang/String;)V
 always net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V
 always net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V
 always net/minecraft/class_6306#method_3823()Z

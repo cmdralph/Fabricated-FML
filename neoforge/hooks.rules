@@ -376,6 +376,9 @@ redirect net/neoforged/neoforge/network/registration/NetworkRegistry.isModdedPay
 redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/protocol/common/ServerCommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.checkNeoForgesPacket
 redirect net/neoforged/neoforge/network/registration/NetworkRegistry.checkPacket(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/protocol/common/ClientCommonPacketListener;)V io/github/cmdralph/fabricatedfml/neoforge/network/FabricPayloads.checkNeoForgesPacket
 
+# Mods ask NeoForge's Minecraft.getLocale() for what this one notes, which doesn't show that they need it.
+always net/minecraft/client/resources/language/LanguageManager#setSelected(Ljava/lang/String;)V
+
 # Builds a creative tab from the builder's added fields, through a function that only its constructor sets.
 always net/minecraft/world/item/CreativeModeTab$Builder#build()Lnet/minecraft/world/item/CreativeModeTab;
 

@@ -5,3 +5,6 @@
 net/minecraft/class_1366.canPenalize
 # What it returns is a class of the client's, which a server of Forge's has no more than this one: only a client asks.
 net/minecraft/class_1729#getRecipeBookCategories
+# Both stop Forge's announcer of the server in the local network, which is never there: DedicatedServerMixin starts ours.
+net/minecraft/class_3176#method_3782
+net/minecraft/class_3176#method_3821
