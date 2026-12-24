@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.harness.net;
 
 import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -10,10 +11,13 @@ import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerLoginConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerLoginNetworking;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,8 +71,19 @@ public final class NetHarness implements ModInitializer {
 		}
 	}
 
+	/** A Fabric mod says as it starts which attributes its mobs have, and gets those of the platform with the game's. */
+	private static void mob() {
+		AttributeSupplier mob = Mob.createMobAttributes().build();
+		String added = BuiltInRegistries.ATTRIBUTE.entrySet().stream().filter(one -> mob.hasAttribute(one.getValue()))
+				.map(one -> one.getKey().location()).filter(name -> !name.getNamespace().equals("minecraft"))
+				.map(ResourceLocation::toString).sorted().collect(Collectors.joining(" "));
+		LOGGER.info("HARNESS a mob has more than the game's attributes: {}", added);
+	}
+
 	@Override
 	public void onInitialize() {
+		mob();
+		ServerChecks.register();
 		DynamicRegistries.registerSynced(THINGS, Thing.CODEC);
 		ServerLoginConnectionEvents.QUERY_START.register((listener, server, sender, synchronizer) -> sender.sendPacket(LARGE, large()));
 		ServerLoginNetworking.registerGlobalReceiver(LARGE, (server, listener, understood, buffer, synchronizer, sender) -> {

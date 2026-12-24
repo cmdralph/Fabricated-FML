@@ -36,7 +36,8 @@ How the pieces fit. The numbered architecture points are in [`KICKOFF.md`](KICKO
 5. The runtime library, the mods and the seams they need go to Fabric Loader as ordinary Fabric mods: entrypoints, class tweakers
    and mixins are its job from here. The game's classes get NeoForge's changes (below). The report is written.
 6. Our `main` entrypoint runs NeoForge's own loading (`CommonModLoader`): construction, registries, registration, configs. The
-   setup events follow once Fabric has frozen the registries.
+   setup events follow once Fabric has frozen the registries. NeoForge's own attributes are there before: every mob has them, and
+   a Fabric mod names those of its mobs as it starts, so they are registered with the game's (`OwnAttributes`).
 
 ## The runtime library
 Added only when a NeoForge mod is there. It holds NeoForge's published classes, unchanged but for what

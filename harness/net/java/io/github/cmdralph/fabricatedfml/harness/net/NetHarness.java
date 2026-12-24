@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.harness.net;
 
 import java.util.Arrays;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -12,6 +13,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
@@ -20,6 +22,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.network.ConfigurationTask;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -91,8 +95,19 @@ public final class NetHarness implements ModInitializer {
 		}
 	}
 
+	/** A Fabric mod says as it starts which attributes its mobs have, and gets those of the platform with the game's. */
+	private static void mob() {
+		AttributeSupplier mob = Mob.createMobAttributes().build();
+		String added = BuiltInRegistries.ATTRIBUTE.listElements().filter(mob::hasAttribute)
+				.map(one -> one.key().identifier()).filter(name -> !name.getNamespace().equals("minecraft"))
+				.map(Identifier::toString).sorted().collect(Collectors.joining(" "));
+		LOGGER.info("HARNESS a mob has more than the game's attributes: {}", added);
+	}
+
 	@Override
 	public void onInitialize() {
+		mob();
+		ServerChecks.register();
 		DynamicRegistries.registerSynced(THINGS, Thing.CODEC);
 		PayloadTypeRegistry.clientboundConfiguration().registerLarge(Large.TYPE, Large.CODEC, Large.SIZE + 16);
 		PayloadTypeRegistry.serverboundConfiguration().registerLarge(Large.TYPE, Large.CODEC, Large.SIZE + 16);

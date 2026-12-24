@@ -53,6 +53,11 @@ ON_FABRIC_STATUS_CHECKS = ("status-answer",)
 ON_FABRIC_FLUID_CHECKS = ("fluid", "fluid-tag")
 ON_FABRIC_TRAVEL_CHECKS = ("fluid-travel",)
 FORGE_ON_FABRIC_CHECKS = ("placed-player", "heard-channels", "host-name", "potion-numbers")
+# What a server with mods shows of a Fabric mod's side, by the row that looks for it.
+HOST_LINES = {"net-attributes": "HARNESS a mob has more than the game's attributes: neoforge:nametag_distance neoforge:swim_speed",
+              "net-eyes": "HARNESS eyes under water are in water",
+              "net-level-gone": "HARNESS a level out of the server's map ticked 0 times",
+              "net-level-added": "HARNESS a level in the server's map ticked 3 times"}
 # What a client shows once it has left the server it joined.
 LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
@@ -360,7 +365,7 @@ class TestModChecksTest(unittest.TestCase):
         host = []
         if run["host"]:
             host = lines + ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in joined_checks]
-            host += ["[x] (ffml-harness-net) HARNESS large arrived (server)"]
+            host += ["[x] (ffml-harness-net) " + line for line in ("HARNESS large arrived (server)", *HOST_LINES.values())]
             lines = ["[x] (ffml-harness-net) HARNESS large arrived (client)", "[x] (ffml-harness-net) HARNESS tag arrived"]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in LEFT_CHECKS]
         if name in ("joined-plain", "joined-vanilla"):
@@ -470,6 +475,11 @@ class TestModChecksTest(unittest.TestCase):
         for name in ("joined", "joined-plain"):
             self.assertEqual(["net-large-client"], self.without(name, "out", "large arrived (client)"), name)
             self.assertEqual(["net-large-server"], self.without(name, "host/out", "large arrived (server)"), name)
+
+    def test_what_a_fabric_mod_needs_of_the_server_counts(self):
+        for name in ("joined", "joined-plain"):
+            for row, line in HOST_LINES.items():
+                self.assertEqual([row], self.without(name, "host/out", line), name)
 
     def test_what_the_server_has_to_show_is_read_from_the_host(self):
         self.assertEqual(["ffml-host-payload"], self.without("joined", "host/out", "PASS payload SERVER"))

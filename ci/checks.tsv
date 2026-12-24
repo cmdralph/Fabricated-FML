@@ -246,6 +246,10 @@ host-no-exception	*	client	joined joined-plain joined-vanilla refused-plain join
 net-tag	*	client	joined joined-plain joined-idle	out	#1 HARNESS tag arrived	the client has the tag of a Fabric mod's synced dynamic registry
 net-large-client	*	client	joined joined-plain joined-idle	out	#1 HARNESS large arrived \(client\)	what a Fabric mod sends in one large piece before the world opens arrives whole (client)
 net-large-server	*	client	joined joined-plain joined-idle	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
+net-attributes	*	client	joined joined-plain	host:out	#1 HARNESS a mob has more than the game's attributes: .*\b(neo)?forge:swim_speed\b	a Fabric mod can say its mobs' attributes as it starts, NeoForge's and Forge's own among them
+net-eyes	*	client	joined joined-plain	host:out	#1 HARNESS eyes under water are in water	whether eyes are under water is known, whichever hooks the mods need
+net-level-gone	*	client	joined joined-plain	host:out	#1 HARNESS a level out of the server's map ticked 0 times	a level that a Fabric mod takes from the server's map ticks no more
+net-level-added	*	client	joined joined-plain	host:out	#1 HARNESS a level in the server's map ticked [1-9]\d* times	and one that it puts there ticks
 ffml-numbers-client	*	client	joined	out	#1 \[ffmltest\] PASS numbers CLIENT\b	registries and block states take the numbers of a server, and their own again when the client leaves
 ffml-particle-numbers-client	26.1.2,26.2,26.3,26.4.1	client	joined	out	#1 \[ffmltest\] PASS particle-numbers CLIENT\b	what makes each type's particles stays the same on a server that numbers them otherwise and after leaving it, and Fabric's mods are told of the numbers
 ffml-host-payload	*	client	joined	host:out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (dedicated server)

@@ -6,9 +6,12 @@
   "mixins": [
     "BlockStateBaseMixin",
     "BlocksMixin",
+    "BootstrapMixin",
+    "DeferredRegisterAccess",
     "FlowerPotBlockMixin",
     "LanguageHookMixin",
     "LanguageMixin",
+    "NeoForgeModAccess",
     "PoweredRailBlockAccess"
   ],
   "client": [

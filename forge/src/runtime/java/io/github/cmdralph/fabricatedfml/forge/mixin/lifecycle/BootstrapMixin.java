@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.forge.mixin.lifecycle;
 
+import io.github.cmdralph.fabricatedfml.forge.OwnAttributes;
 import net.minecraft.server.Bootstrap;
 import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.registries.GameData;
@@ -18,5 +19,11 @@ abstract class BootstrapMixin {
 	private static void ffml$forges(CallbackInfo info) {
 		GameData.vanillaSnapshot();
 		NetworkHooks.init();
+	}
+
+	/** After Fabric API has noted what of the registries is the game's own. */
+	@Inject(method = "bootStrap", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/Bootstrap;wrapStreams()V", shift = At.Shift.AFTER))
+	private static void ffml$forgesAttributes(CallbackInfo info) {
+		OwnAttributes.register();
 	}
 }
