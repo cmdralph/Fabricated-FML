@@ -6,8 +6,10 @@
   "mixins": [
     "CommandTreeMixin",
     "FabricInstallChannelMixin",
+    "FakePlayerNetworkingMixin",
     "LoginNegotiationMixin",
     "MappedRegistryAccess",
+    "NetworkHooksMixin",
     "RegistrySyncMixin",
     "ServerLoginAddonMixin",
     "ServerRegisterChannelsMixin",
