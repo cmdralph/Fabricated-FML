@@ -13,6 +13,8 @@ import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
+
 /**
  * What of a mixin class decides whose its members are and what they are called.
  *
@@ -50,6 +52,8 @@ record MixinShape(List<String> targets, List<String> above, Map<String, String> 
 		}
 		Map<String, String> prefixes = new HashMap<>();
 		for (MethodNode method : node.methods) {
+			// A class can have thousands of methods and as many prefixes.
+			Fence.check();
 			AnnotationNode shadow = find(method.visibleAnnotations, method.invisibleAnnotations, "Shadow");
 			List<String> possible = soft;
 			if (shadow != null) possible = List.of(value(shadow, "prefix") instanceof String own ? own : "shadow$");

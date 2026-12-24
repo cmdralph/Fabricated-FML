@@ -10,8 +10,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -33,8 +31,10 @@ import io.github.cmdralph.fabricatedfml.core.names.Selectors.Kind;
  */
 final class MixinAnnotations {
 	private static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
-	/** How Mixin reads the target of an accessor or invoker off its method's name. */
-	private static final Pattern GENERATED = Pattern.compile("(get|is|set|call|invoke|new|create)([A-Z])(.*?)(_\\$md.*)?");
+	/** With which the name of an accessor or invoker starts that Mixin reads the target off. */
+	private static final List<String> VERBS = List.of("get", "is", "set", "call", "invoke", "new", "create");
+	/** Where Mixin cuts such a name off: what follows is not the target's. */
+	private static final String ADDED = "_$md";
 
 	/** The annotated method or field; a class has neither name nor descriptor. */
 	private record Member(String name, String desc) {
@@ -78,6 +78,7 @@ final class MixinAnnotations {
 			annotations.all(new Member(field.name, field.desc), field.visibleAnnotations, field.invisibleAnnotations);
 		}
 		for (MethodNode method : node.methods) {
+			Fence.check();
 			Member member = new Member(method.name, method.desc);
 			// Shadows, overwrites and whatever else is merged into the targets have a name that the game may call.
 			if (!method.name.startsWith("<")) {
@@ -131,14 +132,17 @@ final class MixinAnnotations {
 	 * Those stand in the annotation, as the refmap holds one value for a key.
 	 */
 	private List<Kept> injected(String type, String text, Member member) {
+		Fence.check();
 		List<String> each = selectors.forEach(isKey(text) ? reference(text) : text, targets);
 		return each.isEmpty() ? List.of(kept(type, "method", text, member)) : each.stream().map(Kept::new).toList();
 	}
 
 	private Kept kept(String type, String attribute, String text, Member member) {
+		// An annotation can list one long string a hundred thousand times.
+		Fence.check();
 		boolean isKey = isKey(text);
 		Kind kind = kind(type, attribute);
-		if (kind != null) {
+		if (kind != null && targets.size() > 1) {
 			String meant = isKey ? reference(text) : text;
 			String descriptor = type.equals("Invoker") ? member.desc() : null;
 			compare(meant, Selectors.bareName(meant), target -> selectors.rename(meant, kind, target, descriptor));
@@ -173,9 +177,10 @@ final class MixinAnnotations {
 		if (each.size() > 1) doubts.accept(written + " is " + each.get(0) + " in one target and " + each.get(1) + " in another, and is written once");
 	}
 
-	/** Whether the refmap has it, which Mixin asks with and without its spaces. */
+	/** Whether the refmap has it, which Mixin asks with and without its spaces. No key is longer than a selector. */
 	private boolean isKey(String text) {
-		return references.containsKey(text) || references.containsKey(text.replaceAll("\\s", ""));
+		if (references.isEmpty()) return false;
+		return references.containsKey(text) || text.length() <= Selectors.MAX_LENGTH && references.containsKey(text.replaceAll("\\s", ""));
 	}
 
 	/** What the refmap says that a key stands for. */
@@ -230,6 +235,12 @@ final class MixinAnnotations {
 		return method.equals(name) ? names.field(owner, name, supertypes) : method;
 	}
 
+	private static boolean isFollowedByCapital(String name, String verb) {
+		if (name.length() <= verb.length() || !name.startsWith(verb)) return false;
+		char next = name.charAt(verb.length());
+		return next >= 'A' && next <= 'Z';
+	}
+
 	/**
 	 * An accessor or invoker that names no target takes it from its own name, which stays. Where the game calls the target
 	 * something else, the annotation has to say so.
@@ -239,12 +250,14 @@ final class MixinAnnotations {
 		AnnotationNode annotation = accessor != null ? accessor
 				: MixinShape.find(method.visibleAnnotations, method.invisibleAnnotations, "gen/Invoker");
 		if (annotation == null || MixinShape.value(annotation, "value") instanceof Kept written && !written.text().isEmpty()) return;
-		Matcher parts = GENERATED.matcher(method.name);
+		String name = method.name;
+		String verb = VERBS.stream().filter(one -> isFollowedByCapital(name, one)).findFirst().orElse(null);
 		// Those that make an object call the constructor.
-		if (!parts.matches() || accessor == null && (parts.group(1).equals("new") || parts.group(1).equals("create"))) return;
-		String rest = parts.group(2) + parts.group(3);
+		if (verb == null || accessor == null && (verb.equals("new") || verb.equals("create"))) return;
+		int added = name.indexOf(ADDED, verb.length() + 1);
+		String rest = name.substring(verb.length(), added < 0 ? name.length() : added);
 		boolean isUpper = rest.equals(rest.toUpperCase(Locale.ROOT));
-		String target = (isUpper ? parts.group(2) : parts.group(2).toLowerCase(Locale.ROOT)) + parts.group(3);
+		String target = isUpper ? rest : rest.substring(0, 1).toLowerCase(Locale.ROOT) + rest.substring(1);
 		if (references.containsKey(target)) return;
 		compare(target, target, owner -> accessor != null ? names.field(owner, target, supertypes) : names.method(owner, target, method.desc, supertypes));
 		String renamed = accessor != null ? names.field(self, target, supertypes) : names.method(self, target, method.desc, supertypes);

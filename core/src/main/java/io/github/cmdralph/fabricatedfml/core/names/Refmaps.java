@@ -59,9 +59,10 @@ final class Refmaps {
 
 	private static Map<String, Map<String, String>> renamed(Map<String, Map<String, String>> classes, Selectors selectors, boolean[] isChanged) {
 		classes.forEach((type, references) -> {
-			Fence.check();
 			String self = type.replace('.', '/');
 			references.replaceAll((reference, value) -> {
+				// A refmap can list thousands of long selectors for one class.
+				Fence.check();
 				String renamed = selectors.rename(value, Selectors.Kind.EITHER, self, null);
 				isChanged[0] |= !renamed.equals(value);
 				return renamed;
