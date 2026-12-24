@@ -116,10 +116,11 @@ final class BrewCheck {
 			stand.setItem(4, new ItemStack(Items.BLAZE_POWDER));
 			refused = true;
 			brew(level, pos, stand);
-			if (!stand.getItem(0).is(MASH.get()) || !stand.getItem(3).is(YEAST.get()) || brewed != 0) {
-				return "a brew that PotionBrewEvent.Pre cancelled left " + stand.getItem(0);
+			if (!stand.getItem(0).is(MASH.get()) || !stand.getItem(3).is(YEAST.get())) {
+				return "a brew that PotionBrewEvent.Pre cancelled left " + stand.getItem(0) + " and " + stand.getItem(3);
 			}
 			refused = false;
+			brewed = 0; // Forge posts PotionBrewEvent.Post for a cancelled brew too, if the listener left the stacks alone
 			brew(level, pos, stand);
 			if (!stand.getItem(0).is(ALE.get())) return "the mod's recipe brewed " + stand.getItem(0);
 			if (brewed != 1) return "PotionBrewEvent.Post came " + brewed + " times for one brew";
