@@ -39,8 +39,8 @@ FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "tr
                                              "model", "baking", "tint", "pixel", "particle", "outline", "overlay",
                                              "faces", "renderlevel", "fog", "picking", "reach", "itemrenderer",
                                              "layers", "reload", "payload", "channel", "menu", "spawn", "large",
-                                             "login", "eventchannel", "serverconfig", "hudbars",
-                                             "overlayfail", "overlaystate")
+                                             "login", "eventchannel", "serverconfig", "posted", "hudbars",
+                                             "overlayfail", "overlaystate", "skyfog")
 # What the server of the Forge test mod can only check once a client is there.
 FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventchannel")
 # What a client shows once it has left the server it joined.
