@@ -128,6 +128,13 @@ final class OwnMixinGame {
 		return this;
 	}
 
+	/** A mixin that no config lists, in a package of ours. */
+	OwnMixinGame unlisted(String name, String source) {
+		sources.put("io/github/cmdralph/fabricatedfml/test/mixin/" + name,
+				IMPORTS.replace("package m;", "package io.github.cmdralph.fabricatedfml.test.mixin;") + source);
+		return this;
+	}
+
 	OwnMixinCheck.Result check() throws Exception {
 		Map<String, byte[]> against = new TreeMap<>(GAME);
 		against.putAll(CLIENT_ONLY);

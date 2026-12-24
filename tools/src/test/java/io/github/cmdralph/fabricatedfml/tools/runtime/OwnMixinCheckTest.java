@@ -180,6 +180,14 @@ class OwnMixinCheckTest {
 		assertEquals(List.of("m.Jdk: it names no class that is looked at"), result.unchecked());
 	}
 
+	/** As three seams of 1.20.1 had, which were loaded and did nothing. */
+	@Test
+	void namesMixinsThatNoConfigLists() throws Exception {
+		OwnMixinCheck.Result result = game().unlisted("Forgotten", mixin("Forgotten { }")).check();
+		assertFaults(result, List.of(List.of("io.github.cmdralph.fabricatedfml.test.mixin.Forgotten: no config lists this mixin")));
+		assertEquals(List.of(), result.unchecked());
+	}
+
 	/** Each side has its own game. */
 	@Test
 	void namesTargetsThatASideLacks() throws Exception {

@@ -113,7 +113,7 @@ final class ShippedMixins {
 		configs.add(new Config(name, parse(data), ofMod, isAlways, client, server, configs.size()));
 	}
 
-	/** What nothing loads is said, as it is not looked at otherwise. */
+	/** What nothing loads would do nothing in the game, and no other check would say so. */
 	private void unlisted(ClassFiles files) throws IOException {
 		Set<String> listed = new HashSet<>();
 		Set<String> loaded = new HashSet<>();
@@ -125,12 +125,12 @@ final class ShippedMixins {
 		}
 		for (String path : files.paths()) {
 			if (path.endsWith(".mixins.json") && path.indexOf('/') < 0 && !loaded.contains(path)) {
-				unchecked.add(path + ": nothing loads this config");
+				faults.add(path + ": nothing loads this config");
 			}
 			if (!path.startsWith("io/github/cmdralph/fabricatedfml/") || !path.contains("/mixin/") || !path.endsWith(".class")) continue;
 			String name = path.substring(0, path.length() - 6);
 			if (!listed.contains(name) && node(files.file(path)) instanceof ClassNode node && annotation(node, MIXIN) != null) {
-				unchecked.add(name + ": no config lists this mixin");
+				faults.add(name.replace('/', '.') + ": no config lists this mixin");
 			}
 		}
 	}
