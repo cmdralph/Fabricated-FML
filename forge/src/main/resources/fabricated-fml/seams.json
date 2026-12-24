@@ -1,4 +1,5 @@
 {
   "seams": [
-  ]
+		{"id": "hud", "configs": ["fabricated-fml.hud.mixins.json"], "triggers": ["net/minecraftforge/client/event/RegisterGuiOverlaysEvent", "net/minecraftforge/client/event/RenderGuiOverlayEvent$Pre", "net/minecraftforge/client/event/RenderGuiOverlayEvent$Post", "net/minecraftforge/client/event/CustomizeGuiOverlayEvent$DebugText", "net/minecraftforge/client/event/CustomizeGuiOverlayEvent$Chat", "net/minecraftforge/client/gui/overlay/VanillaGuiOverlay", "net/minecraftforge/client/gui/overlay/ForgeGui.leftHeight", "net/minecraftforge/client/gui/overlay/ForgeGui.rightHeight", "renderHelmetOverlay(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/player/Player;IIF)V"]}
+	]
 }
