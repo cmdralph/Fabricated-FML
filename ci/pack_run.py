@@ -27,6 +27,7 @@ import smoke  # noqa: E402
 WORKS = ("passed", "unchecked")
 # NeoForge's client shows what mods warn of on a screen that waits for a click, and among fifty mods one always does.
 NO_WARNINGS = "neoforge-client.toml:showLoadWarnings=false"
+ORDER = re.compile(r"PROBE order: (.*)")
 TOOK = re.compile(r"(\d+) of (\d+) \S+ mods loaded in (\d+) ms \((\d+) translated, (\d+) from the cache\)")
 
 
@@ -70,7 +71,21 @@ def compared(directory, reference, side):
         return ["the probe wrote nothing"]
     if theirs is None or mods_in(reference) != mods_in(directory):
         return ["no run of the same mods on the platform to compare with: run --on platform --probe first"]
-    return corpus_run.described(corpus_run.differences(theirs, ours), 60)
+    return swapped(order(reference), order(directory)) + corpus_run.described(corpus_run.differences(theirs, ours), 60)
+
+
+def order(directory):
+    """The mods as the game has them in its list, by what the probe says in the log of the first launch."""
+    said = next(filter(None, map(ORDER.search, check_log.lines_of(directory, "out#1"))), None)
+    return said.group(1).split() if said else []
+
+
+def swapped(theirs, ours):
+    """Where the mods that both have come in another order, as lines. Ours has Fabric's in its list too."""
+    both = set(theirs) & set(ours)
+    pairs = zip([one for one in theirs if one in both], [one for one in ours if one in both])
+    first = next((pair for pair in pairs if pair[0] != pair[1]), None)
+    return ["the order of the mods: %s where the platform has %s" % (first[1], first[0])] if first else []
 
 
 def mods_in(directory):

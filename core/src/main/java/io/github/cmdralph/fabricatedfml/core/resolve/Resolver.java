@@ -81,6 +81,17 @@ public final class Resolver {
 	}
 
 	/**
+	 * The jars as FML has found them before it sorts them by what their mods ask for, by the ids of their first mods. Its
+	 * sorter keeps this order wherever no mod asks for another.
+	 *
+	 * @param loaded   the jars that load
+	 * @param platform the ids of the game and the platform, which have a place in it and no jar
+	 */
+	public static Map<String, Candidate> found(Collection<Candidate> loaded, Set<String> platform) {
+		return LoadOrder.found(loaded, platform);
+	}
+
+	/**
 	 * The final word on mods that work together.
 	 *
 	 * @param loaded   in load order

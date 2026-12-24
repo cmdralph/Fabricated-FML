@@ -15,6 +15,7 @@ import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.server;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.shuffled;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +66,15 @@ class ResolverOrderTest {
 		assertEquals(80, order.size());
 		Set<String> firsts = jars.stream().map(jar -> jar.file().first().id()).collect(Collectors.toSet());
 		assertEquals(order.stream().filter(firsts::contains).toList(), order(resolve(shuffled(jars, 1).toArray(Candidate[]::new))));
+
+		// The runtime's sorter starts from this order. It moves none that asks for no other, the game and NeoForge among them.
+		Set<String> platform = Set.of("minecraft", "neoforge");
+		Set<String> unmoved = new HashSet<>(platform);
+		jars.stream().filter(jar -> jar.file().mods().stream().allMatch(mod -> mod.dependencies().isEmpty())).forEach(jar -> unmoved.add(jar.file().first().id()));
+		Map<String, Candidate> found = Resolver.found(shuffled(jars, 2), platform);
+		assertEquals(order.stream().filter(unmoved::contains).toList(), found.keySet().stream().filter(unmoved::contains).toList());
+		assertEquals(jars.size() + platform.size(), found.size());
+		assertNull(found.get("neoforge"));
 	}
 
 	/** Both the platform and a Fabric mod are in the list that FML sorts. */

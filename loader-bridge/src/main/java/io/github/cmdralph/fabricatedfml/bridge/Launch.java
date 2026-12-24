@@ -40,6 +40,7 @@ import io.github.cmdralph.fabricatedfml.core.report.Report;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
+import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
@@ -121,7 +122,7 @@ final class Launch {
 
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
-		environment = new Environment(loader.isClient(), Map.of("minecraft", platform.minecraft(), platform.id(), platform.version()), others(installed),
+		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()), others(installed),
 				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
@@ -326,8 +327,12 @@ final class Launch {
 				"depends", Map.of("fabricloader", ">=" + platform.loaderFor(platform.defaultMixin())), "mixins",
 				libraryMixins(LibraryCheck.registered(marked, checked, opened, taken, modFiles), outcome.resolution().loaded())), true);
 		List<Addition> additions = ClassPath.additions(new Addition(Json.write(metadata, true), library.jars()), mods, libraries, languages.classPath());
+		Map<Candidate, Path> originals = new HashMap<>();
+		loading.forEach(mod -> originals.put(mod.candidate(), mod.path()));
+		Map<String, Path> found = new LinkedHashMap<>();
+		Resolver.found(originals.keySet(), environment.provided().keySet()).forEach((id, jar) -> found.put(id, originals.get(jar)));
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				outcome.mods().stream().map(mod -> mod.mod().path()).toList(), environment.fabricMods(), packs, languages.languages(), library.enumPlan()));
+				found, environment.fabricMods(), packs, languages.languages(), library.enumPlan()));
 		loader.add(additions);
 		patchGame(place, triggers);
 	}

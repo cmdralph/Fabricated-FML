@@ -238,7 +238,8 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   first (`Needs`), as the rest may do with an older copy of what they need.
 - Mods load in the order NeoForge gives them: after what their `ordering` names, and else by their place in a hash map of all
   jars, which FML's sorter starts from (`LoadOrder`). Mixins are applied and data packs laid over one another in it, so mods that
-  meet there do so as on NeoForge.
+  meet there do so as on NeoForge. FML's sorter in the game starts from that same list, with the game's and NeoForge's own
+  places in it, and the Fabric mods behind it.
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 

@@ -184,25 +184,14 @@ final class LoadOrder {
 	 * @param others   the ids of what else is in the list our runtime gives FML
 	 */
 	static List<Candidate> sort(Collection<Candidate> jars, Set<String> platform, Set<String> others) {
-		Map<String, Candidate> byFirst = new HashMap<>();
-		for (Candidate jar : jars) byFirst.put(jar.file().first().id(), jar);
-		Comparator<Candidate> found = Comparator.<Candidate, String>comparing(jar -> jar.jar().toLowerCase(Locale.ROOT))
-				.thenComparing(jar -> jar.file().first().id());
-		List<String> files = new ArrayList<>(new TreeSet<>(platform));
-		jars.stream().filter(jar -> !jar.nested()).sorted(found).forEach(jar -> files.add(jar.file().first().id()));
-		// FML does so with the mods folder, again with what those jars bring, and once more as it sorts them all.
-		List<String> all = new ArrayList<>(hashed(files));
-		jars.stream().filter(Candidate::nested).sorted(found).forEach(jar -> all.add(jar.file().first().id()));
-
 		List<Candidate> owners = new ArrayList<>();
 		Map<String, Integer> index = new HashMap<>();
-		for (String first : hashed(hashed(all))) {
-			Candidate jar = byFirst.get(first);
+		found(jars, platform).forEach((first, jar) -> {
 			for (String id : jar == null ? List.of(first) : jar.file().mods().stream().map(Mod::id).toList()) {
 				index.put(id, owners.size());
 				owners.add(jar);
 			}
-		}
+		});
 		for (String id : new TreeSet<>(others)) {
 			if (index.putIfAbsent(id, owners.size()) == null) owners.add(null);
 		}
@@ -219,6 +208,22 @@ final class LoadOrder {
 			}
 		}
 		return graph.order().stream().map(owners::get).filter(Objects::nonNull).distinct().toList();
+	}
+
+	/** What FML's sorter starts from: see {@link Resolver#found}. */
+	static Map<String, Candidate> found(Collection<Candidate> jars, Set<String> platform) {
+		Map<String, Candidate> byFirst = new HashMap<>();
+		for (Candidate jar : jars) byFirst.put(jar.file().first().id(), jar);
+		Comparator<Candidate> found = Comparator.<Candidate, String>comparing(jar -> jar.jar().toLowerCase(Locale.ROOT))
+				.thenComparing(jar -> jar.file().first().id());
+		List<String> files = new ArrayList<>(new TreeSet<>(platform));
+		jars.stream().filter(jar -> !jar.nested()).sorted(found).forEach(jar -> files.add(jar.file().first().id()));
+		// FML does so with the mods folder, again with what those jars bring, and once more as it sorts them all.
+		List<String> all = new ArrayList<>(hashed(files));
+		jars.stream().filter(Candidate::nested).sorted(found).forEach(jar -> all.add(jar.file().first().id()));
+		Map<String, Candidate> order = new LinkedHashMap<>();
+		hashed(hashed(all)).forEach(id -> order.put(id, byFirst.get(id)));
+		return order;
 	}
 
 	/** In a hash map's order. That depends on how the map is filled too, so this fills it as FML does. */

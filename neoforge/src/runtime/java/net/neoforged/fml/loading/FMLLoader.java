@@ -69,10 +69,9 @@ public final class FMLLoader implements AutoCloseable {
 		LOGGER.info("FancyModLoader {} on Fabric, NeoForge {}", FMLVersion.getVersion(), versionInfo.neoForgeVersion());
 		prepare();
 		List<ModFile> files = new ArrayList<>();
-		files.add((ModFile) MinecraftFile.create(state.minecraft()));
-		files.add(read(state.runtime()));
+		state.mods().forEach((id, jar) -> files.add(id.equals(LaunchState.GAME) ? (ModFile) MinecraftFile.create(state.minecraft())
+				: read(jar == null ? state.runtime() : jar)));
 		if (!state.fabricMods().isEmpty()) files.add((ModFile) FabricMods.create(state.fabricMods()));
-		for (Path mod : state.mods()) files.add(read(mod));
 		loadingModList = ModSorter.sort(files, new ArrayList<>());
 		languageProviderLoader = new LanguageProviderLoader(new LaunchContext());
 		for (var file : loadingModList.getModFiles()) file.getFile().identifyLanguage();
