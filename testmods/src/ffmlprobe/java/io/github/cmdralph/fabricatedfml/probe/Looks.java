@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleEngine;
@@ -62,7 +63,8 @@ final class Looks {
 	private void look(String name) throws ReflectiveOperationException {
 		switch (name) {
 			case "leaves" -> leaves();
-			case "title" -> title();
+			case "title" -> widgets("title", new TitleScreen());
+			case "inventory" -> widgets("inventory", new InventoryScreen(minecraft.player));
 			case "tooltips" -> tooltips();
 			case "create-world" -> createWorld();
 			case "rain" -> rain();
@@ -90,11 +92,10 @@ final class Looks {
 		level.setBlock(pos, before, Block.UPDATE_CLIENTS);
 	}
 
-	/** The widgets of a title screen, set up as the game sets it up but never shown. */
-	private void title() {
-		Screen title = new TitleScreen();
-		title.init(minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight());
-		Findings.LOGGER.info("PROBE look title widgets: {}", classes(title.children().stream()));
+	/** The widgets of a screen, set up as the game sets it up but never shown. */
+	private void widgets(String name, Screen screen) {
+		screen.init(minecraft.getWindow().getGuiScaledWidth(), minecraft.getWindow().getGuiScaledHeight());
+		Findings.LOGGER.info("PROBE look {} widgets: {}", name, classes(screen.children().stream()));
 	}
 
 	private static String classes(Stream<?> things) {
