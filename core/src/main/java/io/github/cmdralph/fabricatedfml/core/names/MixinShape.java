@@ -16,10 +16,11 @@ import org.objectweb.asm.tree.MethodNode;
 /**
  * What of a mixin class decides whose its members are and what they are called.
  *
+ * @param targets  the classes that it is applied to
  * @param above    the classes to look through for a member of it: its targets, then its own superclass and interfaces
  * @param prefixes by name and descriptor, the start of a method's name that isn't part of what the game calls it
  */
-record MixinShape(List<String> above, Map<String, String> prefixes) {
+record MixinShape(List<String> targets, List<String> above, Map<String, String> prefixes) {
 	static final String PACKAGE = "Lorg/spongepowered/asm/mixin/";
 
 	/**
@@ -37,6 +38,7 @@ record MixinShape(List<String> above, Map<String, String> prefixes) {
 		for (Object target : list(value(mixin, "targets"))) {
 			if (target instanceof String written) above.add(internalName(references.getOrDefault(written, written)));
 		}
+		List<String> targets = List.copyOf(above);
 		if (node.superName != null) above.add(node.superName);
 		above.addAll(node.interfaces);
 
@@ -55,7 +57,7 @@ record MixinShape(List<String> above, Map<String, String> prefixes) {
 				if (method.name.startsWith(prefix)) prefixes.put(method.name + method.desc, prefix);
 			}
 		}
-		return new MixinShape(List.copyOf(above), Map.copyOf(prefixes));
+		return new MixinShape(targets, List.copyOf(above), Map.copyOf(prefixes));
 	}
 
 	/** The internal name of a class written as {@code a.b.C}, {@code a/b/C} or {@code La/b/C;}. */

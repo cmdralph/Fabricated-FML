@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.names;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,7 +57,8 @@ class MixinAnnotationsTest {
 		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "mod/Mixin", null, "java/lang/Object", null);
 		node.invisibleAnnotations = new ArrayList<>(List.of(annotation(MIXIN + "Mixin;", "targets", list("game.Side", "game/Living", "mod.Other"))));
 		node.methods.addAll(List.of(methods));
-		MixinAnnotations.rename(node, NAMES, TYPES, references);
+		MixinAnnotations.rename(node, NAMES, TYPES, references, doubt -> {
+		});
 		ClassWriter writer = new ClassWriter(0);
 		node.accept(new ClassRenamer(NAMES, TYPES).renaming(writer));
 		ClassNode written = new ClassNode();
@@ -159,5 +161,78 @@ class MixinAnnotationsTest {
 		assertEquals("shadow$", value(first(node, 2), "prefix"));
 		// A string of another annotation is a name on its own, as anywhere.
 		assertEquals("method_1", value(first(node, 3), "method"));
+	}
+
+	/** Two recipes that each call their own version of one method differently, and share the name of the bridge to it. */
+	private static final Names RECIPES = Names.parse("""
+			names 1
+			c game/Book game/class_1
+			c game/Armor game/class_2
+			c game/Input game/class_3
+			c game/Any game/class_4
+			m m_1_ method_1
+			m m_2_ method_2
+			o game/Book UP field_7
+			o game/Book m_1_ (Lgame/Input;)Z method_10
+			b game/Book m_1_ (Lgame/Any;)Z method_1
+			o game/Armor UP field_8
+			o game/Armor m_1_ (Lgame/Input;)Z method_20
+			b game/Armor m_1_ (Lgame/Any;)Z method_1
+			""");
+	private static final Names.Supertypes RECIPE_TYPES = type -> type.equals("mod/Mixin") ? List.of("game/Book", "game/Armor") : List.of();
+
+	/** A mixin of both recipes, renamed, with what was doubted. */
+	private static List<String> ofBoth(Map<String, String> references, MethodNode... methods) {
+		ClassNode node = new ClassNode();
+		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "mod/Mixin", null, "java/lang/Object", null);
+		node.invisibleAnnotations = new ArrayList<>(List.of(annotation(MIXIN + "Mixin;", "value",
+				list(Type.getObjectType("game/Book"), Type.getObjectType("game/Armor")))));
+		node.methods.addAll(List.of(methods));
+		List<String> doubts = new ArrayList<>();
+		MixinAnnotations.rename(node, RECIPES, RECIPE_TYPES, references, doubts::add);
+		return doubts;
+	}
+
+	private static Object methods(MethodNode method) {
+		return MixinShape.list(value(method.visibleAnnotations.get(0), "method")).stream()
+				.map(one -> one instanceof ClassRenamer.Kept kept ? kept.text() : one).toList();
+	}
+
+	@Test
+	void anInjectorIntoSeveralTargetsNamesTheMethodOfEach() {
+		List<Object> both = List.of("method_10(Lgame/class_3;)Z", "method_20(Lgame/class_3;)Z");
+		MethodNode name = method("a", "()V", annotation(INJECT, "method", list("m_1_")));
+		MethodNode parameters = method("b", "()V", annotation(INJECT, "method", list(" m_1_ (Lgame/Input;)")));
+		MethodNode whole = method("c", "()V", annotation(INJECT, "method", list("m_1_(Lgame/Input;)Z", "m_2_")));
+		MethodNode referenced = method("d", "()V", annotation(INJECT, "method", list("matches")));
+		MethodNode bridge = method("e", "()V", annotation(INJECT, "method", list("m_1_(Lgame/Any;)Z")));
+		MethodNode owned = method("f", "()V", annotation(INJECT, "method", list("Lgame/Armor;m_1_(Lgame/Input;)Z")));
+		List<String> doubts = ofBoth(Map.of("matches", "m_1_(Lgame/Input;)Z"), name, parameters, whole, referenced, bridge, owned);
+		assertEquals(both, methods(name));
+		assertEquals(both, methods(parameters));
+		assertEquals(List.of("method_10(Lgame/class_3;)Z", "method_20(Lgame/class_3;)Z", "method_2"), methods(whole));
+		assertEquals(both, methods(referenced));
+		assertEquals(List.of("method_1(Lgame/class_4;)Z"), methods(bridge));
+		assertEquals(List.of("Lgame/class_2;method_20(Lgame/class_3;)Z"), methods(owned));
+		assertEquals(List.of(), doubts);
+	}
+
+	@Test
+	void whatCanHoldOneNameOnlyIsReported() {
+		AnnotationNode at = annotation("Lorg/spongepowered/asm/mixin/injection/At;", "value", "INVOKE", "target", "m_1_(Lgame/Input;)Z");
+		List<String> doubts = ofBoth(Map.of(),
+				method("m_1_", "(Lgame/Input;)Z", annotation(MIXIN + "Shadow;")),
+				method("shadow$m_1_", "(Lgame/Input;)Z", annotation(MIXIN + "Shadow;")),
+				method("m_1_", "(Lgame/Input;)Z", annotation(MIXIN + "Overwrite;")),
+				method("callM_1_", "(Lgame/Input;)Z", annotation(INVOKER, "value", "m_1_")),
+				method("getUP", "()I", annotation(ACCESSOR)),
+				method("quantified", "()V", annotation(INJECT, "method", list("m_1_+"))),
+				method("target", "()V", annotation(INJECT, "method", list("m_2_"), "at", list(at))),
+				method("m_2_", "()V", annotation(MIXIN + "Overwrite;")),
+				method("m_1_", "(Lgame/Any;)Z", annotation(MIXIN + "Overwrite;")),
+				method("own", "()V"));
+		assertEquals(7, doubts.size(), doubts.toString());
+		assertTrue(doubts.get(0).contains("m_1_") && doubts.get(0).contains("method_10") && doubts.get(0).contains("method_20"), doubts.get(0));
+		assertTrue(doubts.stream().anyMatch(doubt -> doubt.contains("field_7") && doubt.contains("field_8")), doubts.toString());
 	}
 }

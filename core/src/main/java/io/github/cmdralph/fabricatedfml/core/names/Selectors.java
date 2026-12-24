@@ -2,7 +2,13 @@ package io.github.cmdralph.fabricatedfml.core.names;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import io.github.cmdralph.fabricatedfml.core.Fence;
 
 /**
  * Renames what a mixin writes to name classes and members: {@code name}, {@code name(desc)ret}, {@code Lowner;name(desc)},
@@ -19,7 +25,10 @@ final class Selectors {
 	}
 
 	/** Longer than any selector: refmaps reach 493 characters. */
-	private static final int MAX_LENGTH = 8192;
+	static final int MAX_LENGTH = 8192;
+	/** A method named without an owner, a quantifier or a further step: its name, and perhaps its descriptor. */
+	private static final Pattern NAME = Pattern.compile("[^.;:/*+{}()@<>\\[\\]-]++");
+	private static final Pattern UNOWNED = Pattern.compile("([^.;:/*+{}()@<>\\[\\]-]++)(\\([^()*+{}>]*+\\)[^()*+{}>-]*+)?");
 
 	private record Change(int from, int to, String text) {
 	}
@@ -75,8 +84,9 @@ final class Selectors {
 	 * @param descriptor that of a method that the selector doesn't give one for, or null where nothing does
 	 */
 	String rename(String selector, Kind kind, String self, String descriptor) {
+		if (selector.length() > MAX_LENGTH) return selector;
 		String trimmed = selector.strip();
-		if (selector.length() > MAX_LENGTH || trimmed.startsWith("@") || trimmed.endsWith("/")) return selector;
+		if (trimmed.startsWith("@") || trimmed.endsWith("/")) return selector;
 		Packed packed = Packed.of(selector);
 		String text = packed.text();
 		Part part = new Part(text, kind, self, descriptor, new ArrayList<>());
@@ -99,6 +109,33 @@ final class Selectors {
 		StringBuilder renamed = new StringBuilder(selector);
 		for (Change change : part.changes()) renamed.replace(packed.at()[change.from()], packed.at()[change.to() - 1] + 1, change.text());
 		return renamed.toString();
+	}
+
+	/** The name of the member that a selector without an owner starts with; empty for one that doesn't start so. */
+	static String bareName(String selector) {
+		if (selector.length() > MAX_LENGTH) return "";
+		Matcher name = NAME.matcher(Packed.of(selector).text());
+		return name.lookingAt() ? name.group() : "";
+	}
+
+	/**
+	 * A selector for each name under which the targets of a mixin declare the method that {@code selector} stands for, with
+	 * the descriptor, so that each matches in its own target only. Empty where one rename does for all, and where the
+	 * selector's form holds one name only.
+	 */
+	List<String> forEach(String selector, List<String> targets) {
+		if (targets.size() < 2 || selector.length() > MAX_LENGTH) return List.of();
+		Matcher parts = UNOWNED.matcher(Packed.of(selector).text());
+		if (!parts.matches()) return List.of();
+		String name = parts.group(1);
+		String desc = parts.group(2) == null ? "" : parts.group(2).replace('.', '/');
+		Map<String, String> found = new LinkedHashMap<>();
+		for (String target : targets) {
+			Fence.check();
+			Names.Overload declared = names.declared(target, name, desc, supertypes);
+			if (declared != null) found.putIfAbsent(declared.target(), declared.target() + names.descriptor(declared.descriptor()));
+		}
+		return found.size() < 2 ? List.of() : List.copyOf(found.values());
 	}
 
 	/** One class or member, between {@code start} and {@code end}: owner, name, quantifier and descriptor, each optional. */

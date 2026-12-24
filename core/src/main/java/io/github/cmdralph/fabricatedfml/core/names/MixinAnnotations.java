@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -17,6 +19,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.names.ClassRenamer.Kept;
 import io.github.cmdralph.fabricatedfml.core.names.Selectors.Kind;
 
@@ -24,6 +27,9 @@ import io.github.cmdralph.fabricatedfml.core.names.Selectors.Kind;
  * Puts the game's names into the strings of a mixin class's annotations, those of Mixin and MixinExtras. A string that the
  * class's refmap has stays, since it is the key: the refmap's value is what gets renamed. Every string of these
  * annotations is left {@link Kept}, so that {@link ClassRenamer} doesn't take one for a name on its own.
+ *
+ * <p>The targets of a mixin may call one method differently. An injector's list of selectors then names each; whatever holds
+ * one name only is doubted.
  */
 final class MixinAnnotations {
 	private static final String EXTRAS = "Lcom/llamalad7/mixinextras/";
@@ -39,14 +45,19 @@ final class MixinAnnotations {
 	private final Names.Supertypes supertypes;
 	private final Selectors selectors;
 	private final String self;
+	private final List<String> targets;
 	private final Map<String, String> references;
+	private final Consumer<String> doubts;
 
-	private MixinAnnotations(Names names, Names.Supertypes supertypes, String self, Map<String, String> references) {
+	private MixinAnnotations(Names names, Names.Supertypes supertypes, String self, List<String> targets, Map<String, String> references,
+			Consumer<String> doubts) {
 		this.names = names;
 		this.supertypes = supertypes;
 		this.selectors = new Selectors(names, supertypes);
 		this.self = self;
+		this.targets = targets;
 		this.references = references;
+		this.doubts = doubts;
 	}
 
 	/**
@@ -54,15 +65,25 @@ final class MixinAnnotations {
 	 *
 	 * @param supertypes has the mixin's targets above the mixin
 	 * @param references the class's refmap
+	 * @param doubts     is told what may not be found in one of the targets
 	 */
-	static void rename(ClassNode node, Names names, Names.Supertypes supertypes, Map<String, String> references) {
-		MixinAnnotations annotations = new MixinAnnotations(names, supertypes, node.name, references);
+	static void rename(ClassNode node, Names names, Names.Supertypes supertypes, Map<String, String> references, Consumer<String> doubts) {
+		MixinShape shape = MixinShape.read(node, references);
+		MixinAnnotations annotations = new MixinAnnotations(names, supertypes, node.name, shape.targets(), references, doubts);
 		annotations.all(Member.NONE, node.visibleAnnotations, node.invisibleAnnotations);
 		for (FieldNode field : node.fields) {
+			if (MixinShape.find(field.visibleAnnotations, field.invisibleAnnotations, "Shadow") != null) {
+				annotations.compare(field.name, field.name, target -> names.field(target, field.name, supertypes));
+			}
 			annotations.all(new Member(field.name, field.desc), field.visibleAnnotations, field.invisibleAnnotations);
 		}
 		for (MethodNode method : node.methods) {
 			Member member = new Member(method.name, method.desc);
+			// Shadows, overwrites and whatever else is merged into the targets have a name that the game may call.
+			if (!method.name.startsWith("<")) {
+				String called = method.name.substring(shape.prefixes().getOrDefault(method.name + method.desc, "").length());
+				annotations.compare(method.name, called, target -> names.method(target, called, method.desc, supertypes));
+			}
 			annotations.all(member, method.visibleAnnotations, method.invisibleAnnotations);
 			annotations.generated(method);
 		}
@@ -94,15 +115,62 @@ final class MixinAnnotations {
 				ListIterator<Object> items = ((List<Object>) value).listIterator();
 				while (items.hasNext()) {
 					Object item = items.next();
-					if (item instanceof String text) items.set(kept(type, attribute, text, member));
+					if (item instanceof String text && attribute.equals("method")) {
+						List<Kept> each = injected(type, text, member);
+						items.set(each.get(0));
+						each.subList(1, each.size()).forEach(items::add);
+					} else if (item instanceof String text) items.set(kept(type, attribute, text, member));
 					else if (item instanceof AnnotationNode nested) left.push(nested);
 				}
 			}
 		}
 	}
 
+	/**
+	 * What takes the place of one selector of an injector's list: itself, or one for each name of the method in the targets.
+	 * Those stand in the annotation, as the refmap holds one value for a key.
+	 */
+	private List<Kept> injected(String type, String text, Member member) {
+		List<String> each = selectors.forEach(isKey(text) ? reference(text) : text, targets);
+		return each.isEmpty() ? List.of(kept(type, "method", text, member)) : each.stream().map(Kept::new).toList();
+	}
+
 	private Kept kept(String type, String attribute, String text, Member member) {
-		return new Kept(isKey(text) ? text : renamed(type, attribute, text, member));
+		boolean isKey = isKey(text);
+		Kind kind = kind(type, attribute);
+		if (kind != null) {
+			String meant = isKey ? reference(text) : text;
+			String descriptor = type.equals("Invoker") ? member.desc() : null;
+			compare(meant, Selectors.bareName(meant), target -> selectors.rename(meant, kind, target, descriptor));
+		}
+		return new Kept(isKey ? text : renamed(type, attribute, text, member));
+	}
+
+	/** What an attribute's selector names, or null where it holds none. */
+	private static Kind kind(String type, String attribute) {
+		return switch (attribute) {
+			case "method" -> Kind.METHOD;
+			case "field" -> type.equals("Definition") ? Kind.FIELD : null;
+			case "target" -> type.equals("At") ? Kind.EITHER : null;
+			case "value" -> type.equals("Accessor") ? Kind.FIELD : type.equals("Invoker") ? Kind.METHOD : null;
+			default -> null;
+		};
+	}
+
+	/**
+	 * Doubts what is written once and stands for another name in another target. A target says nothing that doesn't declare a
+	 * method of that name, or, for a field, leaves it as it is written.
+	 *
+	 * @param name that of the member, as far as it is written apart from its owner
+	 */
+	private void compare(String written, String name, UnaryOperator<String> renamedFor) {
+		if (targets.size() < 2) return;
+		boolean isListed = names.isListed(name);
+		List<String> each = targets.stream().filter(target -> {
+			Fence.check();
+			return !isListed || names.declared(target, name, "", supertypes) != null;
+		}).map(renamedFor).filter(renamed -> isListed || !renamed.equals(written)).distinct().limit(2).toList();
+		if (each.size() > 1) doubts.accept(written + " is " + each.get(0) + " in one target and " + each.get(1) + " in another, and is written once");
 	}
 
 	/** Whether the refmap has it, which Mixin asks with and without its spaces. */
@@ -110,19 +178,20 @@ final class MixinAnnotations {
 		return references.containsKey(text) || references.containsKey(text.replaceAll("\\s", ""));
 	}
 
+	/** What the refmap says that a key stands for. */
+	private String reference(String key) {
+		String value = references.get(key);
+		return value != null ? value : references.get(key.replaceAll("\\s", ""));
+	}
+
 	private String renamed(String type, String attribute, String text, Member member) {
+		Kind kind = kind(type, attribute);
+		if (kind != null) return selectors.rename(text, kind, self, type.equals("Invoker") ? member.desc() : null);
 		return switch (attribute) {
-			case "method" -> selectors.rename(text, Kind.METHOD, self, null);
-			case "field" -> type.equals("Definition") ? selectors.rename(text, Kind.FIELD, self, null) : text;
-			case "target" -> type.equals("At") ? selectors.rename(text, Kind.EITHER, self, null) : text;
 			case "targets" -> type.equals("Mixin") ? selectors.className(text) : text;
 			case "args" -> type.equals("At") ? argument(text) : text;
 			case "stringValue" -> Texts.rename(text, names);
 			case "aliases" -> alias(text, member);
-			case "value" -> {
-				if (type.equals("Accessor")) yield selectors.rename(text, Kind.FIELD, self, null);
-				yield type.equals("Invoker") ? selectors.rename(text, Kind.METHOD, self, member.desc()) : text;
-			}
 			default -> text;
 		};
 	}
@@ -177,6 +246,7 @@ final class MixinAnnotations {
 		boolean isUpper = rest.equals(rest.toUpperCase(Locale.ROOT));
 		String target = (isUpper ? parts.group(2) : parts.group(2).toLowerCase(Locale.ROOT)) + parts.group(3);
 		if (references.containsKey(target)) return;
+		compare(target, target, owner -> accessor != null ? names.field(owner, target, supertypes) : names.method(owner, target, method.desc, supertypes));
 		String renamed = accessor != null ? names.field(self, target, supertypes) : names.method(self, target, method.desc, supertypes);
 		if (renamed.equals(target)) return;
 		if (annotation.values == null) annotation.values = new ArrayList<>();

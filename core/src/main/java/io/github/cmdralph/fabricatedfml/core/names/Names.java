@@ -126,6 +126,11 @@ public final class Names {
 		return member(owner, name, name, supertypes);
 	}
 
+	/** Whether the table says by owner what methods of this name are called. */
+	boolean isListed(String name) {
+		return methods.containsKey(name);
+	}
+
 	/** Whether the game calls methods of this name differently from class to class. */
 	public boolean hasSeveralNames(String name) {
 		return methods.getOrDefault(name, List.of()).stream().anyMatch(overload -> !overload.target().equals(member(name)));

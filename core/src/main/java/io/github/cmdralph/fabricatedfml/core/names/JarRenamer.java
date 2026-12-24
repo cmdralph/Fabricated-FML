@@ -29,6 +29,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 
 import io.github.cmdralph.fabricatedfml.core.Fence;
+import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
@@ -48,6 +49,8 @@ public final class JarRenamer {
 	private static final String REFMAP = "mixin.refmap.json";
 	/** The characters of all folders' names, which the writer of a jar keeps: a real one needs a few million. */
 	private static final long MAX_FOLDERS = 64L << 20;
+	/** As much as the report says of why it doubts an entry. */
+	private static final int MAX_REASON = 500;
 
 	/**
 	 * What a renamed jar depends on and lacks.
@@ -55,8 +58,10 @@ public final class JarRenamer {
 	 * @param outside   the classes that aren't the jar's whose supertypes were asked for, by the names that it uses: it has to
 	 *                  be written again when one of them changes
 	 * @param unrenamed the entries that stay as they are because they can't be read, each with why
+	 * @param doubtful  the entries that are renamed and in which something may not be found when the game runs, each with the
+	 *                  first such thing
 	 */
-	public record Report(Set<String> outside, Map<String, String> unrenamed) {
+	public record Report(Set<String> outside, Map<String, String> unrenamed, Map<String, String> doubtful) {
 	}
 
 	private final SafeArchive jar;
@@ -70,6 +75,7 @@ public final class JarRenamer {
 	private final Set<String> refmaps = new HashSet<>();
 	private final Set<String> outside = new TreeSet<>();
 	private final Map<String, String> unrenamed = new TreeMap<>();
+	private final Map<String, String> doubtful = new TreeMap<>();
 	private final Map<String, byte[]> files = new LinkedHashMap<>();
 	private final ClassRenamer renamer;
 
@@ -100,7 +106,7 @@ public final class JarRenamer {
 		}
 		run.checkFolders();
 		run.write(out);
-		return new Report(run.outside, run.unrenamed);
+		return new Report(run.outside, run.unrenamed, run.doubtful);
 	}
 
 	/** Reads the refmap of a mixin config. One that can't be read is Mixin's to complain about. */
@@ -201,7 +207,7 @@ public final class JarRenamer {
 		ClassWriter writer = new ClassWriter(0);
 		Members members = new Members(writer);
 		try {
-			if (visit(name, data, renamer.renaming(members))) {
+			if (visit(entry, name, data, renamer.renaming(members))) {
 				if (members.isTwice) problem = "two of its members would have the same name and descriptor";
 				else renamed = writer.toByteArray();
 			}
@@ -217,14 +223,19 @@ public final class JarRenamer {
 	}
 
 	/** Sends the class through {@code renaming}; false where it can't be read. */
-	private boolean visit(String name, byte[] data, ClassVisitor renaming) {
+	private boolean visit(String entry, String name, byte[] data, ClassVisitor renaming) {
 		ClassBytesSource source = source(data);
 		if (!mixins.containsKey(name)) return source.visit(name, renaming, 0);
 		ClassNode node = source.readNode(name, 0);
 		if (node == null || !name.equals(node.name)) return false;
-		MixinAnnotations.rename(node, names, this::above, references.getOrDefault(name, Map.of()));
+		MixinAnnotations.rename(node, names, this::above, references.getOrDefault(name, Map.of()), why -> doubt(entry, why));
 		node.accept(renaming);
 		return true;
+	}
+
+	/** Notes why something of an entry is doubted. A name of the mod's goes into the player's report. */
+	private void doubt(String entry, String why) {
+		doubtful.putIfAbsent(entry, Lines.clean(why, MAX_REASON));
 	}
 
 	private void write(Path out) throws IOException {

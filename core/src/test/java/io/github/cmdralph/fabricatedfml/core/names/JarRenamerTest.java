@@ -23,6 +23,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -42,6 +43,7 @@ class JarRenamerTest {
 			m f_1_ field_1
 			o game/Side UP field_7
 			o game/Side add (I)V method_30
+			o game/Living add (I)V add
 			""");
 	/** What is outside the jar: a class of another mod that is a side. */
 	private static final Names.Supertypes OUTSIDE = type -> type.equals("lib/Base") ? List.of("game/Side") : List.of();
@@ -160,6 +162,20 @@ class JarRenamerTest {
 		assertEquals("{\"mappings\":{\"mod/Mixin\":{\"m_1_\":\"Lgame/class_1;method_1()V\",\"Side\":\"game/class_1\"}}}",
 				renamed.text("mod.refmap.json"));
 		assertEquals("{\"mappings\":{\"mod/Other\":{\"a\":\"method_1\"}}}", renamed.text("mixin.refmap.json"));
+		assertEquals(Map.of(), renamed.report().unrenamed());
+	}
+
+	@Test
+	void aShadowThatTheTargetsOfAMixinCallDifferentlyIsReported() throws IOException {
+		ClassWriter mixin = type("mod/Both", "java/lang/Object");
+		AnnotationVisitor targets = mixin.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false).visitArray("value");
+		targets.visit(null, Type.getObjectType("game/Side"));
+		targets.visit(null, Type.getObjectType("game/Living"));
+		targets.visitEnd();
+		mixin.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "add", "(I)V", null, null).visitEnd();
+		Renamed renamed = rename(TestJars.create().bytes("mod/Both.class", bytes(mixin)));
+		assertEquals(Set.of("mod/Both.class"), renamed.report().doubtful().keySet());
+		assertEquals("add is method_30 in one target and add in another, and is written once", renamed.report().doubtful().get("mod/Both.class"));
 		assertEquals(Map.of(), renamed.report().unrenamed());
 	}
 
