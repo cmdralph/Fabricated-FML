@@ -3,7 +3,7 @@
   "minVersion": "0.8.7",
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.client",
   "compatibilityLevel": "JAVA_17",
-	"client": [
+  "client": [
     "AbstractWidgetMixin",
     "AdvancementTabTypeMixin",
     "BlockColorsMixin",
@@ -22,6 +22,7 @@
     "OptionsMixin",
     "ParticleEngineMixin",
     "RenderTypeMixin",
+    "ShaderInstanceMixin",
     "SimpleBakedModelMixin",
     "StitcherMixin",
     "WorldSelectionListMixin"
