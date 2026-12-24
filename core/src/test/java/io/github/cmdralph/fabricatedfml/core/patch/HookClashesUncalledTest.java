@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.patch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
@@ -111,6 +113,59 @@ class HookClashesUncalledTest {
 		files.put("m.json", "{\"required\": true, \"package\": \"mod\", \"mixins\": [\"M0\", \"Elsewhere\"]}".getBytes(StandardCharsets.UTF_8));
 		Installed calling = new Installed("m", mod.mixinConfigs(), null, files::get);
 		assertEquals(List.of(), find(calling, true));
+	}
+
+	/** Where there is too much to tell what the mod calls itself, it is taken to call nothing. */
+	@Test
+	void mixinsThatTakeTooMuchToLookThroughKeepTheHooksThatTookTheCalls() throws IOException {
+		Installed mod = HookClashesTest.mod("m", inject("wrap"), "@Shadow public static void wrap() { }\n@Unique private void call() { wrap(); }");
+		for (long work : new long[] {0, 10, 30, 100, 300, 1000, 3000}) {
+			Map<String, Set<String>> kept = HookClashes.kept(HookClashes.find(List.of(mod), GAME::get, ClassBytesSource.EMPTY, patches(TABLE), true, work));
+			assertTrue(!kept.containsKey(WORLD) || kept.get(WORLD).equals(CLIENT), work + ": " + kept);
+			if (work <= 10) assertEquals(CLIENT, kept.get(WORLD), "work " + work);
+		}
+	}
+
+	/** What only the dead method runs can't be what runs it. */
+	@Test
+	void aCallMadeInsideTheDeadMethodIsNone() throws IOException {
+		String shadow = "@Shadow public static void wrap() { }\n";
+		String again = "@Inject(method = \"wrap\", at = @At(\"HEAD\")) private static void at(CallbackInfo info) { wrap(); }";
+		assertEquals(CLIENT, kept(shadow + again).get(WORLD));
+		assertEquals(CLIENT, kept("@Overwrite public static void wrap() { wrap(); }").get(WORLD));
+		assertEquals(CLIENT, kept(inject("wrap"), "@Overwrite public static void wrap() { wrap(); }").get(WORLD));
+		String helped = "@Unique private static void again() { wrap(); }\n"
+				+ "@Inject(method = \"wrap\", at = @At(\"HEAD\")) private static void at(CallbackInfo info) { again(); }";
+		assertEquals(CLIENT, kept(shadow + helped).get(WORLD));
+		String later = "@Inject(method = \"wrap\", at = @At(\"HEAD\")) private static void at(CallbackInfo info) { Runnable run = () -> wrap(); }";
+		assertEquals(CLIENT, kept(shadow + later).get(WORLD));
+	}
+
+	@Test
+	void deadMethodsThatOnlyCallEachOtherStayDead() throws IOException {
+		Map<String, byte[]> game = MixinFixture.classes("""
+				package game;
+				public class World {
+					public void boot() { World.wrap(); World.wind(); }
+					public static void wrap() { }
+					public static void wind() { }
+				}
+				""");
+		byte[] table = """
+				{"client": {"game/World#wrap()V": ["game/World#boot()V"], "game/World#wind()V": ["game/World#boot()V"]}}
+				""".getBytes(StandardCharsets.UTF_8);
+		GamePatches patches = new GamePatches(List.of(GamePatches.UNCALLED), name -> table,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		Installed mod = HookClashesTest.mod("m", "@Shadow public static void wrap() { }\n@Shadow public static void wind() { }\n"
+				+ "@Inject(method = \"wrap\", at = @At(\"HEAD\")) private static void one(CallbackInfo info) { wind(); }\n"
+				+ "@Inject(method = \"wind\", at = @At(\"HEAD\")) private static void two(CallbackInfo info) { wrap(); }");
+		assertEquals(Map.of(WORLD, CLIENT), HookClashes.kept(HookClashes.find(List.of(mod), game::get, patches, true)));
+		// One call from elsewhere and both run.
+		Installed called = HookClashesTest.mod("m", "@Shadow public static void wrap() { }\n@Shadow public static void wind() { }\n"
+				+ "@Inject(method = \"wrap\", at = @At(\"HEAD\")) private static void one(CallbackInfo info) { wind(); }\n"
+				+ "@Inject(method = \"wind\", at = @At(\"HEAD\")) private static void two(CallbackInfo info) { wrap(); }\n"
+				+ "@Inject(method = \"boot\", at = @At(\"HEAD\")) private void three(CallbackInfo info) { wrap(); }");
+		assertEquals(Map.of(), HookClashes.kept(HookClashes.find(List.of(called), game::get, patches, true)));
 	}
 
 	@Test

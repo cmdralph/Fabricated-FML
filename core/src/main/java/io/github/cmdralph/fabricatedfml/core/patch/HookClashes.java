@@ -159,11 +159,18 @@ public final class HookClashes {
 			for (String method : moved.keySet()) targets.add(method.substring(0, method.indexOf('#')));
 			for (String method : uncalled.keySet()) targets.add(method.substring(0, method.indexOf('#')));
 		}
+		// What the mod calls itself can only be told with what its mixins make of all the classes that lose a call.
+		Map<String, MixinProbe.Look> dropping = new HashMap<>();
+		for (String type : targets) {
+			byte[] data = isOfAny(type, uncalled) ? classes.read(type) : null;
+			if (data != null) dropping.put(type, new HookClashes(patches, others, probe, type, data).side(Set.of()).look());
+		}
+		Set<String> called = dropping.isEmpty() ? Set.of() : probe.calls(uncalled.keySet(), dropping);
 		for (String type : targets) {
 			boolean isHooked = patches.hooked().contains(type);
-			boolean isLeft = moved.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
-			boolean isDropped = uncalled.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
-			byte[] data = isHooked || isLeft || isDropped ? classes.read(type) : null;
+			boolean isLeft = isOfAny(type, moved);
+			MixinProbe.Look dropped = dropping.get(type);
+			byte[] data = isHooked || isLeft || dropped != null ? classes.read(type) : null;
 			if (data == null) continue;
 			HookClashes one = new HookClashes(patches, others, probe, type, data);
 			if (isHooked) {
@@ -171,7 +178,7 @@ public final class HookClashes {
 						clashes.add(new Clash(type, method, mod.name(), difference.mixin(), difference.reason())));
 			}
 			if (isLeft) clashes.addAll(one.passedOver(mod.name(), moved));
-			if (isDropped) clashes.addAll(one.dropped(mod.name(), uncalled));
+			if (dropped != null) clashes.addAll(one.dropped(mod.name(), uncalled, dropped, called));
 		}
 		return clashes.stream().filter(distinctMethod()).toList();
 	}
@@ -196,31 +203,36 @@ public final class HookClashes {
 		return clash -> seen.add(clash.type() + "#" + clash.method());
 	}
 
+	/** Whether a method of this class is among those, as {@code class#name(args)ret}. */
+	private static boolean isOfAny(String type, Map<String, List<String>> methods) {
+		return methods.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
+	}
+
 	/** The hooks that no longer call a method a mixin changes, but another of its name that only the platform has. */
 	private List<Clash> passedOver(String mod, Map<String, List<String>> moved) throws IOException {
-		return without(mod, moved, Set.of(), method -> "it would no longer call " + method + ", which the mixin changes");
+		return without(mod, moved, side(Set.of()).look(), Set.of(), method -> "it would no longer call " + method + ", which the mixin changes");
 	}
 
 	/** The hooks that took the last calls of a method a mixin changes, unless the mod calls it itself. */
-	private List<Clash> dropped(String mod, Map<String, List<String>> uncalled) throws IOException {
-		return without(mod, uncalled, probe.calls(type), method -> "nothing would call " + method + " any more, which the mixin changes");
+	private List<Clash> dropped(String mod, Map<String, List<String>> uncalled, MixinProbe.Look look, Set<String> called) {
+		return without(mod, uncalled, look, called, method -> "nothing would call " + method + " any more, which the mixin changes");
 	}
 
 	/**
 	 * @param methods by a method, as {@code class#name(args)ret}, the hooks that leave it behind
-	 * @param mine    the methods of the class that run whatever the hooks call
+	 * @param look    what the mixins make of the class without its hooks
+	 * @param mine    the methods that run whatever the hooks call, as {@code class#name(args)ret}
 	 * @param reason  what to say of a method, by its readable name
 	 */
-	private List<Clash> without(String mod, Map<String, List<String>> methods, Set<String> mine, UnaryOperator<String> reason) throws IOException {
+	private List<Clash> without(String mod, Map<String, List<String>> methods, MixinProbe.Look look, Set<String> mine, UnaryOperator<String> reason) {
 		Map<String, String> mixins = new TreeMap<>();
-		MixinProbe.Look look = side(Set.of()).look();
 		look.points().keySet().forEach(key -> mixins.putIfAbsent(key.method(), key.mixin()));
 		List<Clash> clashes = new ArrayList<>();
 		methods.forEach((method, hooks) -> {
 			if (!method.startsWith(type + "#")) return;
 			String own = method.substring(type.length() + 1);
 			String mixin = mixins.getOrDefault(own, mixins.get(""));
-			if (mixin == null && look.complete() || mine.contains(own)) return;
+			if (mixin == null && look.complete() || mine.contains(method)) return;
 			for (String hook : hooks) {
 				int split = hook.indexOf('#');
 				clashes.add(new Clash(hook.substring(0, split), hook.substring(split + 1), mod, mixin == null ? "" : mixin,

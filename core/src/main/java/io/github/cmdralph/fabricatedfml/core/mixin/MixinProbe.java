@@ -195,15 +195,21 @@ public final class MixinProbe {
 	}
 
 	/**
-	 * The methods of a class that the mod's mixins call or hand on themselves, or open with an {@code @Invoker}, as
-	 * {@code name(args)ret}: those run whether or not the game calls them.
+	 * Which of some methods, that nothing of the game's calls any more, the mod's mixins call or hand on themselves, or open
+	 * with an {@code @Invoker}: those run all the same ({@link MixinCalls}). Where there is too much to tell, none.
+	 *
+	 * @param dead  as {@code class#name(args)ret}
+	 * @param looks what the mixins make of the classes of those methods, by class
+	 * @return as {@code class#name(args)ret}
 	 */
-	public Set<String> calls(String target) {
-		Set<String> calls = new TreeSet<>();
-		for (Config config : configs) {
-			for (MixinClass mixin : config.loaded().mixins()) MixinCalls.add(mixin, target, work, calls);
-		}
-		return calls;
+	public Set<String> calls(Set<String> dead, Map<String, Look> looks) {
+		Set<String> running = new TreeSet<>();
+		boolean told = MixinChecker.guard(new Findings("", false, false), "", "", () -> {
+			MixinCalls calls = new MixinCalls(dead, looks, work);
+			for (Config config : configs) config.loaded().mixins().forEach(calls::add);
+			running.addAll(calls.running());
+		});
+		return told ? running : Set.of();
 	}
 
 	/** @param world the game, with the class in the form to look at */
