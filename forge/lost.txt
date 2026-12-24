@@ -1,2 +1,37 @@
 # What Forge calls in methods that stay the game's and nothing of ours does, each with the reason why that is well, in the
 # form of neoforge/lost.txt and in Intermediary's names. What a mod or a player can notice of these is in docs/LIMITS.md.
+
+# Registries and data.
+# The registries and their maps are the game's, which VanillaForgeRegistry shows to Forge; Forge's versions make its own.
+net/minecraft/class_7923#<clinit>
+net/minecraft/class_2248#<clinit>
+net/minecraft/class_1792#<clinit>
+net/minecraft/class_7477#<clinit>
+net/minecraft/class_7477#method_43989
+
+# Forge holds and compares the entry by a delegate, which differs from the entry only where one is replaced; that isn't
+# supported.
+net/minecraft/class_1799#method_7909
+net/minecraft/class_1799#method_7960
+net/minecraft/class_2248#method_8389
+net/minecraft/class_1845#method_20361
+net/minecraft/class_1845#method_8070
+net/minecraft/class_1845#method_8071
+net/minecraft/class_1845#method_8074
+net/minecraft/class_1845#method_8075
+net/minecraft/class_1845#method_8078
+net/minecraft/class_1845$class_1846#<init>
+
+# Fabric API's DynamicRegistries, which gets the registries of Forge's mods too (DataPackRegistriesHooksMixin), lists the
+# registries read from data packs and sent to clients, and names their folders.
+net/minecraft/class_7237#method_42098
+net/minecraft/class_7782#<clinit>
+net/minecraft/class_7655#method_45119
+
+# Fabric API's RegistryCodecsMixin puts a codec there that skips what can't be read, as Forge's LenientUnboundedMapCodec does.
+net/minecraft/class_6895#method_45947
+# Fabric API's StructuresToConfiguredStructuresFixMixin passes every unknown structure through, so none is refused for its
+# namespace. StructuresBecomeConfiguredFixMixin asks for the conversions of mods.
+net/minecraft/class_7046#method_41022
+# The game's loot reader goes through LootDataType.deserialize, which LootDataTypeMixin passes to Forge's.
+net/minecraft/class_60#method_51194
