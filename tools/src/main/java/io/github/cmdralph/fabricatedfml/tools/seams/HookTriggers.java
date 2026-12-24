@@ -7,8 +7,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -31,26 +29,6 @@ import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 final class HookTriggers {
 	/** How many calls away a type test, an interface a mod implements or a game class like the mod's still counts. */
 	private static final int NEAR = 2;
-	private static final String BUS = "net/neoforged/bus/";
-	private static final String TAG = "Lnet/minecraft/tags/TagKey;";
-	/** Where the platform agrees on what each side of a connection can be sent, and hands on what arrives. */
-	private static final List<String> NETWORK = List.of("net/neoforged/neoforge/network/registration/",
-			"net/neoforged/neoforge/client/network/registration/");
-	private static final String LISTENER = "L" + BUS + "api/SubscribeEvent;";
-	/** What the game shows the player and calls back itself. */
-	private static final List<String> SHOWN = List.of("net/minecraft/client/gui/screens/Screen",
-			"net/minecraft/client/gui/components/AbstractWidget");
-
-	/** The getters the platform asks at launch where the game read a field, and the files whose modifiers change what they give. */
-	private static final Map<String, DataFiles> MODIFIED = Map.of(
-			"net/minecraft/world/level/biome/Biome.getModifiedClimateSettings", DataFiles.BIOME_MODIFIERS,
-			"net/minecraft/world/level/biome/Biome.getModifiedSpecialEffects", DataFiles.BIOME_MODIFIERS,
-			"net/minecraft/world/level/biome/Biome.getModifiedEnvironmentAttributes", DataFiles.BIOME_MODIFIERS,
-			"net/minecraft/world/level/levelgen/structure/Structure.getModifiedStructureSettings", DataFiles.STRUCTURE_MODIFIERS);
-	/** The platform's attributes, which a data file alone can give to what has none. */
-	private static final Set<String> ATTRIBUTES = Stream.of("SWIM_SPEED", "NAMETAG_DISTANCE", "CREATIVE_FLIGHT", "GLIDING_FLIGHT")
-			.map(name -> "net/neoforged/neoforge/common/NeoForgeMod." + name).collect(Collectors.toUnmodifiableSet());
-
 	/**
 	 * @param triggers each with the ids of the seams it belongs to
 	 * @param always   whether the method must load whatever the mods do, since what needs it can't be seen
@@ -60,9 +38,12 @@ final class HookTriggers {
 	}
 
 	private final Game game;
+	private final Vocabulary vocabulary;
 	private final Facts facts;
 	private final Walk walk;
 	private final Names names;
+	/** The getters that data files change the answers of, with the files. */
+	private final Map<String, DataFiles> modified;
 	/** Each event of the platform with those below it. */
 	private final Map<String, Set<String>> below = new TreeMap<>();
 	/** The events the platform's own features listen to. */
@@ -74,6 +55,8 @@ final class HookTriggers {
 
 	HookTriggers(Game game, Facts facts, Walk walk, Names names) {
 		this.game = game;
+		this.vocabulary = game.vocabulary;
+		this.modified = vocabulary.modified();
 		this.facts = facts;
 		this.walk = walk;
 		this.names = names;
@@ -84,7 +67,7 @@ final class HookTriggers {
 			}
 		}
 		for (String type : game.platformClasses()) {
-			if (type.startsWith(BUS)) continue;
+			if (vocabulary.isBus(type)) continue;
 			for (MethodNode method : game.node(type).methods) {
 				listeners(method);
 				tells(type, method);
@@ -109,7 +92,7 @@ final class HookTriggers {
 	private void makes(String owner, MethodNode method) {
 		if (!facts.isPublic(owner)) return;
 		for (AbstractInsnNode insn : method.instructions) {
-			if (insn instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW && type.desc.startsWith(Game.PLATFORM)
+			if (insn instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW && type.desc.startsWith(vocabulary.platform())
 					&& !type.desc.equals(owner)) {
 				makers.computeIfAbsent(type.desc, made -> new TreeSet<>()).add(owner);
 			}
@@ -117,7 +100,7 @@ final class HookTriggers {
 	}
 
 	private void told(String owner, String type) {
-		if (type.startsWith(Game.PLATFORM) && !outermost(type).equals(outermost(owner))) told.add(type);
+		if (type.startsWith(vocabulary.platform()) && !outermost(type).equals(outermost(owner))) told.add(type);
 	}
 
 	private static String outermost(String type) {
@@ -127,7 +110,7 @@ final class HookTriggers {
 
 	/** Notes the events a method of the platform's listens to: as a listener itself, or in one it makes. */
 	private void listeners(MethodNode method) {
-		if (method.visibleAnnotations != null && method.visibleAnnotations.stream().anyMatch(one -> one.desc.equals(LISTENER))) {
+		if (method.visibleAnnotations != null && method.visibleAnnotations.stream().anyMatch(one -> one.desc.equals(vocabulary.listener()))) {
 			heard(Type.getMethodType(method.desc));
 		}
 		for (AbstractInsnNode insn : method.instructions) {
@@ -147,7 +130,7 @@ final class HookTriggers {
 	private String superEvent(String type) {
 		ClassIndex.ClassInfo info = game.after.get(type);
 		String above = info == null ? null : info.superName();
-		return above == null || above.startsWith(BUS) || above.startsWith("java/") ? null : above;
+		return above == null || vocabulary.isBus(above) || above.startsWith("java/") ? null : above;
 	}
 
 	/**
@@ -161,10 +144,11 @@ final class HookTriggers {
 		for (HookPoint point : points) {
 			point.hits().keySet().forEach(trigger -> add(trigger, found));
 			always |= point.hits().keySet().stream().anyMatch(this::isHeard);
-			always |= isForAll(point.hook()) || isTold(point.hook());
+			always |= isForAll(point.hook()) || isTold(point.hook()) || isSidedThread(point.hook()) || isInherited(point.hook(), owner.name);
 			attribute(point.hook(), found);
 			for (Map.Entry<Ref, Integer> reached : walk.reached(point.hook()).entrySet()) {
 				int depth = reached.getValue();
+				always |= depth <= vocabulary.depth() && vocabulary.everyMod().stream().anyMatch(reached.getKey().owner()::startsWith);
 				// However far: extension methods hand on to one another, and a mod overrides or fills the last of them.
 				data(reached.getKey(), found);
 				extension(reached.getKey(), found);
@@ -182,7 +166,7 @@ final class HookTriggers {
 		modified(points, found);
 		game.asked(owner, method).forEach(getter -> put(found, getter,
 				"override:" + names.readable(owner.name) + "." + getter.substring(0, getter.indexOf('('))));
-		for (DataFiles files : DataFiles.values()) {
+		for (DataFiles files : vocabulary.dataFiles()) {
 			if (files.isReadIn(owner.name, method.name)) put(found, FileTriggers.PREFIX + files.trigger(), files.row());
 		}
 		return new Found(found, always || isSupplied(points, found.keySet()), mixable);
@@ -227,7 +211,7 @@ final class HookTriggers {
 	private void mixable(Ref ref, Set<String> mixable) {
 		if (!ref.isMethod()) return;
 		String declarer = game.declarer(ref);
-		if (declarer == null || !declarer.startsWith(Game.PLATFORM) || declarer.startsWith(BUS)) return;
+		if (declarer == null || !declarer.startsWith(vocabulary.platform()) || vocabulary.isBus(declarer)) return;
 		mixable.add(Seams.MIXED + declarer);
 		mixable.add(Seams.MIXED + declarer + "." + ref.name());
 	}
@@ -237,9 +221,9 @@ final class HookTriggers {
 	 * tells of a hook only where it is all the hook does: anything else it does may serve a mod these don't tell of.
 	 */
 	private void modified(List<HookPoint> points, Map<String, Set<String>> found) {
-		if (found.isEmpty() && !points.stream().allMatch(point -> MODIFIED.containsKey(key(point.hook())))) return;
+		if (found.isEmpty() && !points.stream().allMatch(point -> modified.containsKey(key(point.hook())))) return;
 		for (HookPoint point : points) {
-			DataFiles files = MODIFIED.get(key(point.hook()));
+			DataFiles files = modified.get(key(point.hook()));
 			if (files == null) continue;
 			put(found, FileTriggers.PREFIX + files.trigger(), files.row());
 			files.readers().forEach(reader -> put(found, reader, names.api(reader, null)));
@@ -286,19 +270,21 @@ final class HookTriggers {
 
 	/** A test or a cast: the mod's class is of that type, or it uses what is. */
 	private void type(String type, Map<String, Set<String>> found) {
-		if (!type.startsWith(Game.PLATFORM) || type.startsWith(BUS)) return;
+		if (!type.startsWith(vocabulary.platform()) || vocabulary.isBus(type)) return;
 		if (facts.isEvent(type)) event(type, "event:" + names.readable(Names.eventRoot(type)), found);
 		else if (facts.isPublic(type) && !facts.isHolder(type)) put(found, type, names.api(type, null));
 	}
 
-	private static void attribute(Ref ref, Map<String, Set<String>> found) {
-		if (ATTRIBUTES.contains(key(ref))) put(found, FileTriggers.PREFIX + DataFiles.ATTRIBUTES.trigger(), DataFiles.ATTRIBUTES.row());
+	private void attribute(Ref ref, Map<String, Set<String>> found) {
+		if (!vocabulary.attributes().contains(key(ref))) return;
+		DataFiles files = vocabulary.files("attributes");
+		put(found, FileTriggers.PREFIX + files.trigger(), files.row());
 	}
 
 	/** A file of one of the kinds the platform reads can fill what a hook reads. */
 	private void data(Ref ref, Map<String, Set<String>> found) {
 		attribute(ref, found);
-		for (DataFiles files : DataFiles.values()) {
+		for (DataFiles files : vocabulary.dataFiles()) {
 			for (String reader : files.readers()) {
 				if (!ref.owner().equals(reader) && !ref.desc().contains("L" + reader + ";")) continue;
 				put(found, FileTriggers.PREFIX + files.trigger(), names.api(reader, null));
@@ -317,7 +303,7 @@ final class HookTriggers {
 			// The first of the list is the interface itself; the rest are the game classes it is put on.
 			List<String> targets = trigger.on().subList(1, trigger.on().size());
 			for (String type : game.overriders(trigger.name(), targets)) {
-				if (type.startsWith(Game.PLATFORM)) {
+				if (type.startsWith(vocabulary.platform())) {
 					if (!facts.isPublic(type)) continue;
 					put(found, type, trigger.family());
 					makers.getOrDefault(type, Set.of()).forEach(maker -> put(found, maker, trigger.family()));
@@ -330,8 +316,8 @@ final class HookTriggers {
 	private void tested(Ref ref, Map<String, Set<String>> found) {
 		if (!ref.isMethod()) return;
 		String declarer = game.declarer(ref);
-		if (declarer == null || declarer.startsWith(BUS) || facts.isEvent(declarer) || facts.isHolder(declarer)
-				|| !declarer.startsWith(Game.PLATFORM) && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) {
+		if (declarer == null || vocabulary.isBus(declarer) || facts.isEvent(declarer) || facts.isHolder(declarer)
+				|| !declarer.startsWith(vocabulary.platform()) && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) {
 			return;
 		}
 		MethodNode method = game.method(declarer, ref.name(), ref.desc());
@@ -339,14 +325,32 @@ final class HookTriggers {
 	}
 
 	/**
-	 * Whether a use of the platform serves every mod without any of them saying so. The platform's own features send over
-	 * its network, such as a menu's or an entity's extra data, so what agrees on and hands on what is sent is always
-	 * needed. Its own screens and buttons are how the player gets at what mods put there.
+	 * Whether a use of the platform serves every mod without any of them saying so: its own screens and buttons are how the
+	 * player gets at what mods put there. What a hook calls for every mod is told where its calls are followed.
 	 */
 	private boolean isForAll(Ref hook) {
-		if (NETWORK.stream().anyMatch(hook.owner()::startsWith)) return true;
-		return hook.isConstructor() && hook.owner().startsWith(Game.PLATFORM)
-				&& SHOWN.stream().anyMatch(shown -> game.isBelow(hook.owner(), shown));
+		return hook.isConstructor() && hook.owner().startsWith(vocabulary.platform())
+				&& vocabulary.shown().stream().anyMatch(shown -> game.isBelow(hook.owner(), shown));
+	}
+
+	/** Whether a hook takes a group of the platform's for a thread it starts: the thread's side is told by that. */
+	private boolean isSidedThread(Ref hook) {
+		if (!vocabulary.does(Vocabulary.Habit.SIDED_THREADS) || hook.opcode() != Opcodes.GETSTATIC
+				|| !hook.owner().startsWith(vocabulary.platform())) {
+			return false;
+		}
+		Type type = Type.getType(hook.desc());
+		return type.getSort() == Type.OBJECT && game.isBelow(type.getInternalName(), "java/lang/ThreadGroup");
+	}
+
+	/**
+	 * Whether a game class does something with what the superclass the platform gives it keeps: filling it, saving it,
+	 * dropping it. A mod reads that through the class, so no hook tells that it has some there.
+	 */
+	private boolean isInherited(Ref hook, String owner) {
+		String above = game.givenSuperclass(owner);
+		return vocabulary.does(Vocabulary.Habit.INHERITED_STATE) && above != null && hook.isMethod() && !hook.isConstructor()
+				&& hook.opcode() != Opcodes.INVOKESTATIC && hook.owner().startsWith(vocabulary.platform()) && game.isBelow(above, hook.owner());
 	}
 
 	/**
@@ -389,7 +393,7 @@ final class HookTriggers {
 	private void implemented(Ref ref, Map<String, Set<String>> found) {
 		if (!ref.isMethod() || ref.opcode() != Opcodes.INVOKEINTERFACE) return;
 		String declarer = game.declarer(ref);
-		if (declarer == null || !declarer.startsWith(Game.PLATFORM) || declarer.startsWith(BUS) || facts.isEvent(declarer)
+		if (declarer == null || !declarer.startsWith(vocabulary.platform()) || vocabulary.isBus(declarer) || facts.isEvent(declarer)
 				|| facts.isHolder(declarer) || !facts.isPublic(declarer) || !game.extensionTargets(declarer).isEmpty()) {
 			return;
 		}
@@ -403,6 +407,6 @@ final class HookTriggers {
 
 	/** A tag of the platform's: a mod fills it with a data file that no trigger can see. */
 	private boolean isTag(Ref ref) {
-		return ref.opcode() == Opcodes.GETSTATIC && ref.owner().startsWith(Game.PLATFORM) && ref.desc().equals(TAG);
+		return ref.opcode() == Opcodes.GETSTATIC && ref.owner().startsWith(vocabulary.platform()) && ref.desc().equals(vocabulary.tag());
 	}
 }

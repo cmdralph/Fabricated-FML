@@ -14,8 +14,6 @@ import org.objectweb.asm.Type;
 
 /** Sorts hook points into seams: what is implemented as one thing. */
 final class Grouping {
-	private static final String BUS = "net/neoforged/bus/";
-
 	/** A seam being collected. */
 	record Group(Set<Trigger> triggers, Set<HookPoint> points) {
 		Group() {
@@ -23,11 +21,13 @@ final class Grouping {
 		}
 	}
 
+	private final Vocabulary vocabulary;
 	private final Facts facts;
 	private final Names names;
 	private final Map<String, Group> groups = new TreeMap<>();
 
-	Grouping(Facts facts, Names names) {
+	Grouping(Vocabulary vocabulary, Facts facts, Names names) {
+		this.vocabulary = vocabulary;
 		this.facts = facts;
 		this.names = names;
 	}
@@ -41,7 +41,7 @@ final class Grouping {
 
 	/** A mod needs a feature's hooks for its data files as much as for its code. */
 	private void addDataFiles() {
-		for (DataFiles files : DataFiles.values()) {
+		for (DataFiles files : vocabulary.dataFiles()) {
 			String family = files.readers().isEmpty() ? files.row() : names.api(files.readers().get(0), null);
 			Group group = groups.containsKey(family) ? groups.get(family) : groups.computeIfAbsent(files.row(), id -> new Group());
 			group.triggers().add(Trigger.of(Trigger.Type.DATA, files.trigger(), family));
@@ -99,7 +99,7 @@ final class Grouping {
 		boolean call = part.isMethod() && !part.isConstructor() && part.opcode() != Opcodes.INVOKESTATIC;
 		if (call && !part.owner().equals(hook.hook().owner()) && gives(type.getReturnType(), part.owner())) return true;
 		// A call on what the platform's hook is given, such as the object that carries an event's values.
-		if (call && part.owner().startsWith(Game.PLATFORM) && takes(type, part.owner())
+		if (call && part.owner().startsWith(vocabulary.platform()) && takes(type, part.owner())
 				&& hook.hits().keySet().stream().anyMatch(trigger -> trigger.type() == Trigger.Type.EVENT)) {
 			return true;
 		}
@@ -115,11 +115,12 @@ final class Grouping {
 	private boolean gives(Type returned, String owner) {
 		if (returned.getSort() != Type.OBJECT) return false;
 		String name = returned.getInternalName();
-		return name.equals(owner) || owner.startsWith(Game.PLATFORM) && facts.isBelow(name, owner);
+		return name.equals(owner) || owner.startsWith(vocabulary.platform()) && facts.isBelow(name, owner);
 	}
 
-	private static boolean takes(Type method, String name) {
-		return Arrays.stream(method.getArgumentTypes()).anyMatch(argument -> isClass(argument, name) && name.startsWith(Game.PLATFORM));
+	private boolean takes(Type method, String name) {
+		return Arrays.stream(method.getArgumentTypes())
+				.anyMatch(argument -> isClass(argument, name) && name.startsWith(vocabulary.platform()));
 	}
 
 	private static boolean isClass(Type type, String name) {
@@ -129,7 +130,8 @@ final class Grouping {
 	/** The bus and what holds it. */
 	private boolean isPlumbing(HookPoint point) {
 		Ref hook = point.hook();
-		return hook.owner().startsWith(BUS) || !hook.isMethod() && hook.desc().startsWith("L" + BUS) || hook.name().equals("postEvent");
+		return vocabulary.isBus(hook.owner()) || !hook.isMethod() && hook.desc().startsWith("L" + vocabulary.bus())
+				|| hook.name().equals("postEvent");
 	}
 
 	/** The seams a hook point belongs to by its own triggers; empty when it has none that says. */

@@ -33,11 +33,12 @@ public final class OwnSeamsCommand {
 	 *                resources; {@code seams}, the hand-written file; {@code out}
 	 */
 	public static void run(Options options) throws IOException {
-		OwnMixins.Own own = OwnMixins.read(options.paths("ours"));
+		OwnMixins.Own own = OwnMixins.read(options.paths("ours"), Vocabulary.of(options).platform());
 		Set<Listing.Method> all = new TreeSet<>();
 		own.mixins().values().forEach(all::addAll);
-		HookSeams.Result result = HookSeams.of(HookseamsCommand.game(options, own.classes()), HookseamsCommand.listing(options.path("listing")),
-				HookseamsCommand.files(options.paths("platform")), all);
+		Game game = Game.read(options, own.classes());
+		HookSeams.Result result = HookSeams.of(game, HookseamsCommand.listing(options.path("listing")),
+				HookseamsCommand.files(game.vocabulary, options.paths("platform")), all);
 
 		Map<String, Set<String>> always = always(options.path("hooks"));
 		// Our runtime listens to events and runs the platform's code too, whenever a mod is there.

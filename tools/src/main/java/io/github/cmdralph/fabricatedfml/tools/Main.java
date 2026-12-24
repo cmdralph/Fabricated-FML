@@ -27,6 +27,7 @@ public final class Main {
 			  --patched <jar> --forge <jar,...> --names <table> --lambdas <lambdas.json>
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
 			[--config <platform.json>] --out <hooks.json> [--needs <needs.json>] [--mods <jar,...> --report <txt>]
+			  for Forge, hookseams, ownseams and seams also take --kind forge --names <table>
 			ownseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> --hooks <hooks.json> \
 			--ours <folder,...> --seams <seams.json> --out <json>
 			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--listing <listing.json>] \
@@ -48,11 +49,11 @@ public final class Main {
 			case "hooks" -> Hooks.run(Options.parse(rest,
 					Set.of("vanilla", "server", "patched", "neoforge", "forge", "names", "lambdas", "patches", "members", "minecraft", "rules", "out")));
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,
-					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "needs", "mods", "report")));
+					Set.of("kind", "names", "vanilla", "patched", "platform", "listing", "config", "out", "needs", "mods", "report")));
 			case "ownseams" -> OwnSeamsCommand.run(Options.parse(rest,
-					Set.of("vanilla", "patched", "platform", "listing", "hooks", "ours", "seams", "out")));
+					Set.of("kind", "names", "vanilla", "patched", "platform", "listing", "hooks", "ours", "seams", "out")));
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
-					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
+					Set.of("kind", "names", "vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
 			case "names" -> NamesCommand.run(Options.parse(rest, Set.of("tsrg", "mojang", "intermediary", "obf", "server", "renamed", "out")));
 			case "games" -> GamesCommand.run(Options.parse(rest, Set.of("loader", "intermediary", "client", "server", "names", "srg", "patched", "forge", "patches", "libraries", "out")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);

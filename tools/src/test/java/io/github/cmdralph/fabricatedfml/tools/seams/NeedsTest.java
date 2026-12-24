@@ -285,7 +285,7 @@ class NeedsTest {
 	}
 
 	private static Map<String, List<List<String>>> needs(List<Listing.Method> methods) throws IOException {
-		Game game = new Game(Compiled.compile(Map.of(WORLD, side('-')), Map.of()),
+		Game game = new Game(Vocabulary.NEOFORGE, Compiled.compile(Map.of(WORLD, side('-')), Map.of()),
 				new PatchedClasses(Compiled.compile(Map.of(WORLD, side('+')), Map.of()), Set.of(), Map.of()), Map.of());
 		return HookSeams.of(game, new Listing(methods), Set.of(), Set.of()).needs();
 	}

@@ -12,7 +12,6 @@ import java.util.TreeMap;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
-import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 
 /**
@@ -20,27 +19,24 @@ import io.github.cmdralph.fabricatedfml.tools.Options;
  * how many mods reach them.
  */
 public final class SeamsCommand {
-	private static final Path CONFIG = Path.of("neoforge", "src", "main", "resources", "fabricated-fml", "platform.json");
-
 	private SeamsCommand() {
 	}
 
 	/**
 	 * @param options {@code vanilla}, {@code patched} and {@code platform} jars; {@code ours}, our runtime library;
 	 *                {@code mods}, those ranked, and {@code dependencies}, those they build on; {@code config}, our
-	 *                platform.json; {@code listing}, the methods the build generates hooks for; {@code out} and {@code markdown}
+	 *                platform.json; {@code listing}, the methods the build generates hooks for; {@code out} and {@code markdown};
+	 *                {@code kind}, {@code forge} for Forge's, which then needs {@code names}, the table of names
 	 */
 	public static void run(Options options) throws IOException {
-		Path config = options.has("config") ? options.path("config") : CONFIG;
+		Game game = Game.read(options, Map.of());
+		Path config = options.has("config") ? options.path("config") : game.vocabulary.config();
 		Map<?, ?> platform;
 		try {
 			platform = Json.parseObject(Files.readString(config));
 		} catch (JsonException e) {
 			throw new IOException(config + " is broken: " + e.getMessage(), e);
 		}
-		Map<String, byte[]> platformJars = Jars.read(options.paths("platform"));
-		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
-		Game game = new Game(vanilla, PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platformJars), platformJars);
 		SeamsReport report = analyse(game, options.has("ours") ? Jars.read(List.of(options.path("ours"))) : Map.of(),
 				options.has("listing") ? HookseamsCommand.listing(options.path("listing")) : new Listing(List.of()),
 				options.has("mods") ? options.paths("mods") : List.of(),
@@ -52,26 +48,27 @@ public final class SeamsCommand {
 
 	static SeamsReport analyse(Game game, Map<String, byte[]> ours, Listing listing, List<Path> mods, List<Path> dependencies, Map<?, ?> platform)
 			throws IOException {
-		Names names = new Names(game.platformClasses());
+		Names names = new Names(game.vocabulary, game.platformClasses());
 		Facts facts = new Facts(game, names);
 		List<List<HookPoint>> methods = HookPoints.find(game, new Walk(game, facts));
 		OurMixins mixins = OurMixins.read(game, ours, listing);
 
-		ModScan scan = new ModScan(strings(platform.get("unsupported")));
+		ModScan scan = new ModScan(game, strings(platform.get("unsupported")));
 		List<ModFacts> ranked = new ArrayList<>();
 		for (Path jar : mods) ranked.add(scan.scan(jar));
 		List<ModFacts> all = new ArrayList<>(ranked);
 		// Only their classes' hierarchy counts, so what they can't translate isn't reported; what couldn't be read of them is.
-		ModScan libraries = new ModScan(Map.of());
+		ModScan libraries = new ModScan(game, Map.of());
 		for (Path jar : dependencies) all.add(libraries.scan(jar));
 		scan.skippedJars.addAll(libraries.skippedJars);
 		Reach reach = new Reach(game, facts, all);
 
 		List<String> client = list(platform.get("clientPackages"));
 		List<SeamsReport.Entry> entries = new ArrayList<>();
-		new Grouping(facts, names).group(methods).forEach((id, group) -> {
+		new Grouping(game.vocabulary, facts, names).group(methods).forEach((id, group) -> {
 			List<HookPoint> points = List.copyOf(group.points());
-			boolean onlyClient = !points.isEmpty() && points.stream().allMatch(point -> client.stream().anyMatch(point.owner()::startsWith));
+			boolean onlyClient = !points.isEmpty() && points.stream()
+					.allMatch(point -> game.vocabulary.isClientClass(point.owner()) || client.stream().anyMatch(point.owner()::startsWith));
 			List<SeamsReport.Reached> reached = new ArrayList<>();
 			for (ModFacts mod : ranked.stream().sorted(Comparator.comparing(ModFacts::name)).toList()) {
 				List<String> via = group.triggers().stream().filter(trigger -> reach.hits(mod, trigger)).map(Trigger::name).distinct().toList();
@@ -82,7 +79,7 @@ public final class SeamsCommand {
 			entries.add(new SeamsReport.Entry(id, List.copyOf(group.triggers()), points, points.stream().map(mixins::status).toList(), reached,
 					onlyClient));
 		});
-		return new SeamsReport(entries, methods.size(), ranked, scan);
+		return new SeamsReport(game.vocabulary.product(), entries, methods.size(), ranked, scan);
 	}
 
 	private static Map<String, String> strings(Object value) {

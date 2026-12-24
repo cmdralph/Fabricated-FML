@@ -27,7 +27,6 @@ final class HookSeams {
 	static final String ALWAYS = "always";
 	/** What the id starts with of a feature that only a mod's mixin into the platform asks for. */
 	private static final String MIXIN = "mixin:";
-	private static final String EXTENSIBLE = "net/neoforged/fml/common/asm/enumextension/IExtensibleEnum";
 
 	/** @param methods the methods by their class */
 	record Seam(String id, Set<String> triggers, Map<String, Set<String>> methods) {
@@ -86,7 +85,7 @@ final class HookSeams {
 		this.listing = listing;
 		this.files = files;
 		this.own = own;
-		this.names = new Names(game.platformClasses());
+		this.names = new Names(game.vocabulary, game.platformClasses());
 		this.facts = new Facts(game, names);
 		this.walk = new Walk(game, facts);
 		this.needs = new Needs(game, facts, listing.with(own));
@@ -276,7 +275,8 @@ final class HookSeams {
 
 	/**
 	 * Adds, to the hooks that read state, what fills it from outside them: a call of the platform's, its files, and the
-	 * constants a mod adds to an enum of the game's, where the state is what the platform added to that.
+	 * constants a mod adds to an enum of the game's, where the state is what the platform added to that. A mod adds them
+	 * with a file, or by calling the enum's {@code create}.
 	 */
 	private void feeds() {
 		Set<Listing.Method> listed = Set.copyOf(listing.methods());
@@ -286,9 +286,9 @@ final class HookSeams {
 		});
 		read.forEach((field, readers) -> {
 			String owner = field.substring(0, field.indexOf('.'));
-			if (!game.isGame(owner) || !game.isBelow(owner, EXTENSIBLE)) return;
-			readers.keySet().stream().filter(listed::contains)
-					.forEach(part -> more(part, Seams.ENUM + owner, Seams.ENUM + names.readable(owner)));
+			if (!game.isGame(owner) || !game.isBelow(owner, game.vocabulary.extensible())) return;
+			String trigger = game.vocabulary.does(Vocabulary.Habit.FACTORIES) ? owner + ".create" : Seams.ENUM + owner;
+			readers.keySet().stream().filter(listed::contains).forEach(part -> more(part, trigger, Seams.ENUM + names.readable(owner)));
 		});
 	}
 
@@ -298,7 +298,7 @@ final class HookSeams {
 
 	/** Adds what a mod reads the state with that a method, or a helper of its own, writes. */
 	private void readers() {
-		Map<Listing.Method, Set<Trigger>> readers = needs.readers(new Names(game.platformClasses()));
+		Map<Listing.Method, Set<Trigger>> readers = needs.readers(names);
 		for (Listing.Method part : listing.methods()) {
 			if (part.kind() == Listing.Kind.ADDED) continue;
 			Set<Trigger> ways = new TreeSet<>(readers.getOrDefault(part, Set.of()));

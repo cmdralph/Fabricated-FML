@@ -16,8 +16,6 @@ import org.objectweb.asm.tree.MethodNode;
 /** Which hooks our runtime library already calls: in its mixins, by the class they target, or in a generated method. */
 final class OurMixins {
 	private static final String OURS = "io/github/cmdralph/fabricatedfml/";
-	private static final String BY_HAND = OURS + "neoforge/mixin/";
-	private static final String MEMBERS = OURS + "neoforge/members/";
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 
 	enum Status {
@@ -37,7 +35,13 @@ final class OurMixins {
 	/** The methods the build makes the platform's whole, as {@code class#name(args)ret}. */
 	private final Set<String> recipes = new HashSet<>();
 
+	/** The packages of the hand-written mixins and of the generated ones. */
+	private final String byHandPackage;
+	private final String membersPackage;
+
 	private OurMixins(Game game, Map<String, byte[]> runtime) {
+		this.byHandPackage = OURS + game.vocabulary.module() + "/mixin/";
+		this.membersPackage = OURS + game.vocabulary.module() + "/members/";
 		this.game = game;
 		this.runtime = runtime;
 	}
@@ -50,7 +54,9 @@ final class OurMixins {
 		OurMixins mixins = new OurMixins(game, runtime);
 		listing.methods().forEach(method -> mixins.recipes.add(method.at()));
 		runtime.forEach((path, bytes) -> {
-			if (path.endsWith(".class") && (path.startsWith(BY_HAND) || path.startsWith(MEMBERS))) mixins.add(node(bytes));
+			if (path.endsWith(".class") && (path.startsWith(mixins.byHandPackage) || path.startsWith(mixins.membersPackage))) {
+				mixins.add(node(bytes));
+			}
 		});
 		return mixins;
 	}
@@ -67,7 +73,7 @@ final class OurMixins {
 		for (String target : targets(mixin)) {
 			for (MethodNode method : mixin.methods) {
 				Set<String> hooks;
-				if (mixin.name.startsWith(BY_HAND)) {
+				if (mixin.name.startsWith(byHandPackage)) {
 					hooks = byHand.computeIfAbsent(target, name -> new HashSet<>());
 				} else {
 					// An injection is how a generated mixin sets a field at a constructor's end.

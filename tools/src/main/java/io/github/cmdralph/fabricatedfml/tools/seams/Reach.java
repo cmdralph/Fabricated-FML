@@ -13,8 +13,6 @@ import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 /** Which mods hit a trigger. */
 final class Reach {
-	private static final String BUS = "net/neoforged/bus/";
-
 	private final Game game;
 	/** The classes of every jar given, for a mod that builds on another's. */
 	private final Map<String, List<String>> libraries = new HashMap<>();
@@ -26,7 +24,7 @@ final class Reach {
 		jars.forEach(jar -> jar.supertypes().forEach(libraries::putIfAbsent));
 		for (String type : game.platformClasses()) {
 			if (!facts.isEvent(type)) continue;
-			for (String above = type; above != null && !above.startsWith(BUS); above = superName(above)) {
+			for (String above = type; above != null && !game.vocabulary.isBus(above); above = superName(above)) {
 				below.computeIfAbsent(above, name -> new HashSet<>()).add(type);
 			}
 		}
@@ -72,7 +70,7 @@ final class Reach {
 	/** Naming the event or one below it, or listening to one above it. */
 	private boolean hearsEvent(ModFacts mod, String event) {
 		if (below.getOrDefault(event, Set.of(event)).stream().anyMatch(mod.named()::contains)) return true;
-		for (String above = superName(event); above != null && !above.startsWith(BUS); above = superName(above)) {
+		for (String above = superName(event); above != null && !game.vocabulary.isBus(above); above = superName(above)) {
 			if (mod.listened().contains(above)) return true;
 		}
 		return false;

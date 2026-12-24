@@ -24,7 +24,6 @@ import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
 final class Feeds {
 	/** How many calls away from the method its writes are still looked for. */
 	private static final int DEPTH = 2;
-	private static final String BUS = "net/neoforged/bus/";
 
 	private final Game game;
 	private final Facts facts;
@@ -54,7 +53,7 @@ final class Feeds {
 	/** The methods a mod can call: the platform's public ones, and those it adds to the game's classes. */
 	private void calls() {
 		for (String type : game.platformClasses()) {
-			if (!type.startsWith(BUS) && facts.isPublic(type)) calls(game.node(type), false);
+			if (!game.vocabulary.isBus(type) && facts.isPublic(type)) calls(game.node(type), false);
 		}
 		for (String path : new TreeSet<>(game.patched.keySet())) {
 			if (path.endsWith(".class")) calls(game.after.readNode(path.substring(0, path.length() - 6)), true);
@@ -72,7 +71,7 @@ final class Feeds {
 	}
 
 	private void files() {
-		for (DataFiles files : DataFiles.values()) {
+		for (DataFiles files : game.vocabulary.dataFiles()) {
 			for (String reader : files.loaders()) {
 				ClassNode node = game.node(reader);
 				if (node == null) continue;
@@ -104,7 +103,7 @@ final class Feeds {
 			// What a constructor writes is its own object's.
 			if (!ref.isMethod() || ref.isConstructor()) continue;
 			String declarer = game.declarer(ref);
-			if (declarer == null || declarer.startsWith(BUS) || !declarer.startsWith(Game.PLATFORM)
+			if (declarer == null || game.vocabulary.isBus(declarer) || !declarer.startsWith(game.vocabulary.platform())
 					&& !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) {
 				continue;
 			}

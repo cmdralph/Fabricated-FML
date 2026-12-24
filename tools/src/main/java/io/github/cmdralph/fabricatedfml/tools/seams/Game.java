@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.tools.seams;
 
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -19,7 +20,9 @@ import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
+import io.github.cmdralph.fabricatedfml.tools.Options;
 import io.github.cmdralph.fabricatedfml.tools.PatchedClasses;
 import io.github.cmdralph.fabricatedfml.tools.References;
 
@@ -28,9 +31,11 @@ import io.github.cmdralph.fabricatedfml.tools.References;
  * vanilla's names for the anonymous and local ones.
  */
 final class Game {
-	static final String PLATFORM = "net/neoforged/";
+	/** What NeoForge's extension interfaces are named, unlike Forge's extension types. */
 	private static final String EXTENSION = "Extension";
 
+	/** The names of the platform whose game this is. */
+	final Vocabulary vocabulary;
 	final Map<String, byte[]> vanilla;
 	final Map<String, byte[]> patched;
 	private final Map<String, byte[]> platform;
@@ -40,21 +45,34 @@ final class Game {
 	final ClassIndex after;
 	private final Map<String, ClassNode> nodes = new HashMap<>();
 	private final Map<String, ClassNode> vanillaNodes = new HashMap<>();
-	/** The platform's extension interfaces the patches put on vanilla classes, and those classes. */
+	/** The platform's extension types the patches put on vanilla classes, and those classes. */
 	private final Map<String, Set<String>> extensions = new TreeMap<>();
+	/** By a vanilla class, the platform's class that the patches give it for a superclass. */
+	private final Map<String, String> superclasses = new HashMap<>();
 	/** The game's own getters that a method asks where vanilla's reads the field, by {@code class#name(args)ret}. */
 	private final Map<String, Set<String>> asked;
 	/** The game classes with an added method, by its {@code name(args)ret}; filled when first asked. */
 	private Map<String, Set<String>> overriding;
 
-	Game(Map<String, byte[]> vanilla, PatchedClasses patched, Map<String, byte[]> platform) {
+	Game(Vocabulary vocabulary, Map<String, byte[]> vanilla, PatchedClasses patched, Map<String, byte[]> platform) {
+		this.vocabulary = vocabulary;
 		this.vanilla = vanilla;
 		this.patched = NestedClasses.align(vanilla, patched.files());
-		this.asked = patched.asked();
+		this.asked = vocabulary.does(Vocabulary.Habit.GETTERS_IN_PLACE) ? Getters.asked(vanilla, this.patched) : patched.asked();
 		this.platform = platform;
 		this.before = new ClassIndex(name -> this.vanilla.get(name + ".class"));
 		this.after = new ClassIndex(this::bytes);
 		findExtensions();
+	}
+
+	/** The game and the platform as the programs' options name them; Forge's jars are given as NeoForge's are. */
+	static Game read(Options options, Map<String, byte[]> more) throws IOException {
+		Vocabulary vocabulary = Vocabulary.of(options);
+		Map<String, byte[]> platform = Jars.read(options.paths("platform"));
+		platform.putAll(more);
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		PatchedClasses patched = PatchedClasses.of(vanilla, Jars.read(List.of(options.path("patched"))), platform);
+		return new Game(vocabulary, vanilla, patched, platform);
 	}
 
 	private byte[] bytes(String name) {
@@ -84,7 +102,7 @@ final class Game {
 	Set<String> platformClasses() {
 		Set<String> names = new TreeSet<>();
 		for (String path : platform.keySet()) {
-			if (path.startsWith(PLATFORM) && path.endsWith(".class")) names.add(path.substring(0, path.length() - 6));
+			if (path.startsWith(vocabulary.platform()) && path.endsWith(".class")) names.add(path.substring(0, path.length() - 6));
 		}
 		return names;
 	}
@@ -215,7 +233,7 @@ final class Game {
 	boolean leadsToPlatform(Ref ref) {
 		// What an added anonymous class has of its own is part of the method that makes it.
 		if (isGame(ref.owner()) && addedAnonymous(ref.owner()) != null) return false;
-		return ref.owner().startsWith(PLATFORM) || isAdded(ref);
+		return ref.owner().startsWith(vocabulary.platform()) || isAdded(ref);
 	}
 
 	boolean isBelow(String type, String above) {
@@ -263,32 +281,48 @@ final class Game {
 		return below;
 	}
 
-	/** The vanilla classes the patches put an extension interface on; empty for any other class. */
+	/** The vanilla classes the patches put an extension type on; empty for any other class. */
 	Set<String> extensionTargets(String type) {
 		return extensions.getOrDefault(type, Set.of());
 	}
 
+	/** The platform's class that the patches give a game class for a superclass; null where they give none. */
+	String givenSuperclass(String type) {
+		return superclasses.get(type);
+	}
+
 	private void findExtensions() {
+		boolean unnamed = vocabulary.does(Vocabulary.Habit.UNNAMED_EXTENSIONS);
 		for (Map.Entry<String, byte[]> entry : patched.entrySet()) {
 			String path = entry.getKey();
 			if (!path.endsWith(".class") || !vanilla.containsKey(path)) continue;
-			List<String> had = List.of(new ClassReader(vanilla.get(path)).getInterfaces());
-			for (String added : new ClassReader(entry.getValue()).getInterfaces()) {
-				if (added.startsWith(PLATFORM) && !had.contains(added)) extend(added, path.substring(0, path.length() - 6));
+			String type = path.substring(0, path.length() - 6);
+			ClassReader before = new ClassReader(vanilla.get(path));
+			ClassReader after = new ClassReader(entry.getValue());
+			List<String> had = List.of(before.getInterfaces());
+			for (String added : after.getInterfaces()) {
+				if (added.startsWith(vocabulary.platform()) && !had.contains(added)) extend(added, type, unnamed);
+			}
+			String above = after.getSuperName();
+			if (above != null && above.startsWith(vocabulary.platform()) && !above.equals(before.getSuperName())) {
+				superclasses.put(type, above);
+				if (unnamed) extend(above, type, true);
 			}
 		}
 	}
 
-	/** An interface and those it extends, where they are named as extensions. */
-	private void extend(String type, String target) {
+	/** A type and those above it, where they are named as extensions or need no such name. */
+	private void extend(String type, String target, boolean unnamed) {
 		Deque<String> queue = new ArrayDeque<>(List.of(type));
 		Set<String> seen = new LinkedHashSet<>();
 		while (!queue.isEmpty()) {
 			String name = queue.poll();
-			if (!name.startsWith(PLATFORM) || !seen.add(name)) continue;
-			if (name.endsWith(EXTENSION)) extensions.computeIfAbsent(name, ignored -> new TreeSet<>()).add(target);
+			if (!name.startsWith(vocabulary.platform()) || !seen.add(name)) continue;
+			if (unnamed || name.endsWith(EXTENSION)) extensions.computeIfAbsent(name, ignored -> new TreeSet<>()).add(target);
 			ClassIndex.ClassInfo info = after.get(name);
-			if (info != null) queue.addAll(info.interfaces());
+			if (info == null) continue;
+			queue.addAll(info.interfaces());
+			if (unnamed && info.superName() != null) queue.add(info.superName());
 		}
 	}
 }
