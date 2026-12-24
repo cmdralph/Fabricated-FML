@@ -100,6 +100,31 @@ class LostCallsTest {
 		assertEquals(Set.of(ANVIL + "#create(I)I"), lost(library(), "redirect " + EVENTS + ".after(I)I io/github/Ours.after").keySet());
 	}
 
+	/** Code of ours may leave it to a method that the platform adds, which is generated. */
+	@Test
+	void whatAGeneratedMethodCallsForOursIsNotLost() throws Exception {
+		Map<String, String> sources = new TreeMap<>(PLATFORM);
+		sources.put(ANVIL, """
+				package net.minecraft;
+				import net.neoforged.neoforge.Events;
+				public class Anvil {
+					public int create(int x) { return x; }
+					public int take(int x) { return x; }
+					public int forge(int x) { return strike(x); }
+					public int strike(int x) { return Events.before(x); }
+				}
+				""");
+		sources.put("io/github/cmdralph/Ours", "package io.github.cmdralph; class Ours { int x = new net.minecraft.Anvil().forge(1); }");
+		Map<String, byte[]> compiled = Compiled.compile(sources, Map.of());
+		Map<String, byte[]> library = library();
+		library.put("io/github/cmdralph/Ours.class", compiled.get("io/github/cmdralph/Ours.class"));
+		assertEquals(Set.of(ANVIL + "#create(I)I", ANVIL + "#take(I)I"), lost(library, "").keySet());
+
+		library.put(ClassRecipes.MEMBERS + ANVIL + ClassRecipes.SUFFIX, ClassRecipes.write(MovedCalls.node(GAME.get(ANVIL + ".class")),
+				List.of(method(compiled, "forge"), method(compiled, "strike")), List.of()));
+		assertEquals(Set.of(ANVIL + "#take(I)I"), lost(library, "").keySet());
+	}
+
 	@Test
 	void eachLossNeedsAReasonAndEachReasonALoss() throws Exception {
 		Map<String, Set<String>> lost = lost(library(), "");

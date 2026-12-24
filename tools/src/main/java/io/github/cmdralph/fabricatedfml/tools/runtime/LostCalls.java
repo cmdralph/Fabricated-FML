@@ -24,6 +24,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
@@ -32,7 +33,9 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
 
 /**
  * Finds what the platform's version of a method of the game's calls and ours doesn't, of the platform's own methods and of
- * those it adds to the game's classes: neither the method with our hooks nor any code of our own names it. Each must have its reason in a file, where {@code #} starts a comment and a line is one of
+ * those it adds to the game's classes: neither the method with our hooks names it, nor any code of our own, nor a method of the
+ * platform's that such code calls and that is generated. Each must have its reason in a file, where {@code #} starts a comment
+ * and a line is one of
  *
  * <pre>
  * [&lt;first&gt;-&lt;last&gt;] &lt;package&gt;/         whatever the game's classes under it call
@@ -79,6 +82,7 @@ public final class LostCalls {
 		GamePatches patches = new GamePatches(library.keySet(), library::get, new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
 		Map<String, ClassNode> read = new HashMap<>();
 		Function<String, ClassNode> nodes = name -> read.computeIfAbsent(name, one -> MovedCalls.node(game.get(one + ".class")));
+		ours.addAll(generated(ours, library, patches, game, nodes));
 		Map<String, Set<String>> lost = new TreeMap<>();
 		for (Map.Entry<String, byte[]> file : NestedClasses.align(game, patched).entrySet()) {
 			byte[] before = game.get(file.getKey());
@@ -103,6 +107,25 @@ public final class LostCalls {
 			}
 		}
 		return lost;
+	}
+
+	/** What the generated methods call that these calls lead to, and those that these call in turn. */
+	private static Set<String> generated(Set<String> from, Map<String, byte[]> library, GamePatches patches, Map<String, byte[]> game,
+			Function<String, ClassNode> nodes) throws IOException {
+		Set<String> calls = new HashSet<>();
+		Deque<String> waiting = new ArrayDeque<>(from);
+		while (!waiting.isEmpty()) {
+			String call = waiting.poll();
+			String type = call.substring(0, call.indexOf('#'));
+			String method = call.substring(call.indexOf('#') + 1);
+			if (!library.containsKey(ClassRecipes.MEMBERS + type + ClassRecipes.SUFFIX) || MovedCalls.calls(nodes.apply(type), method) != null) continue;
+			Map<String, Integer> next = MovedCalls.calls(MovedCalls.node(patches.patch(type, game.get(type + ".class"), one -> true).bytes()), method);
+			if (next == null) continue;
+			for (String one : next.keySet()) {
+				if (calls.add(one)) waiting.add(one);
+			}
+		}
+		return calls;
 	}
 
 	/** Whether a method called through a class of the game's is none that the game has. */
