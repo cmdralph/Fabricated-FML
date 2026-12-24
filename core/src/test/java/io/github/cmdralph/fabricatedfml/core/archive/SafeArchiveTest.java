@@ -403,34 +403,37 @@ class SafeArchiveTest {
 
 	/** Java parses it for each jar that a class is loaded from, without a limit on any of these. */
 	@ParameterizedTest
-	@ValueSource(strings = {"a long class path", "much beside a class path", "a name again and again", "a section again and again", "two large sections of one name",
-			"names of one hash", "names of one hash in a section"})
+	@ValueSource(strings = {"a long class path", "a name again and again", "a section again and again", "large sections of one name", "a section in any case",
+			"names of one hash", "many sections with names of one hash", "very many sections"})
 	void refusesAManifestThatCostsJavaTooMuch(String what) throws Exception {
-		String many = repeated(700, "Name-%d: x\n");
-		String manifest = switch (what) {
-			case "a long class path" -> "class-path: " + repeated(101, "a%d/\n  ") + "\n\n";
-			case "much beside a class path" -> "Class-Path: a.jar\n\n" + repeated(300_000, "Name: a/C%d.class\n\n");
-			case "a name again and again" -> "A: \n".repeat(200) + "\n";
-			case "a section again and again" -> "\n" + repeated(200, "Name: a\nSealed: true\n\n");
-			case "two large sections of one name" -> "\nName: a\n" + many + "\nName: a\n" + many + "\n";
-			case "names of one hash" -> ofOneHash() + "\n";
-			default -> "\nName: a\n" + ofOneHash() + "\n";
+		String text = "Manifest-Version: 1.0\n" + switch (what) {
+			case "a long class path" -> "class-path: " + repeated(70, "a%d/\n  ") + "\n\n";
+			case "a name again and again" -> "A: \n".repeat(400) + "\n";
+			case "a section again and again" -> "\n" + repeated(400, "Name: a\nSealed: true\n\n");
+			case "large sections of one name" -> ("\nName: a\n" + repeated(400, "Name-%d: x\n")).repeat(2) + "\n";
+			case "a section in any case" -> "\nName: a\n" + repeated(400, "Name-%d: x\n") + "\nnAmE: a\n" + repeated(400, "Name-%d: x\n") + "\n";
+			case "names of one hash" -> ofOneHash(13) + "\n";
+			case "many sections with names of one hash" -> repeated(80, "\nName: %d\n" + ofOneHash(10)) + "\n";
+			default -> "\n" + repeated(300_000, "Name: %d\n\n");
 		};
-		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + manifest).write(tmp.resolve("costly.jar"));
-		ArchiveException refused = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
-		assertTrue(refused.getMessage().startsWith("Its META-INF/MANIFEST.MF has "), refused.getMessage());
+		for (String file : List.of("META-INF/MANIFEST.MF", "META-INF/a.sf")) {
+			Path jar = TestJars.create().text(file, text).write(tmp.resolve("costly.jar"));
+			ArchiveException refused = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
+			assertEquals("Its " + file + " would cost Java too much time and memory", refused.getMessage());
+		}
 	}
 
 	/** "Aa" and "BB" have the same hash, and so has all that is made of them. */
-	private static String ofOneHash() {
-		return IntStream.range(0, 2048).mapToObj(i -> IntStream.range(0, 11).mapToObj(bit -> (i >> bit & 1) == 0 ? "Aa" : "BB").collect(Collectors.joining("", "", ": x\n")))
+	private static String ofOneHash(int bits) {
+		return IntStream.range(0, 1 << bits)
+				.mapToObj(i -> IntStream.range(0, bits).mapToObj(bit -> (i >> bit & 1) == 0 ? "Aa" : "BB").collect(Collectors.joining("", "", ": x\n")))
 				.collect(Collectors.joining());
 	}
 
 	/** A name of more than seventy bytes goes on in the next line, and many begin alike. */
 	@Test
 	void opensASignedJarWithAClassPath() throws Exception {
-		String manifest = "Manifest-Version: 1.0\r\nClass-Path:" + repeated(100, " a%d.jar\r\n ") + "\r\n\r\n"
+		String manifest = "Manifest-Version: 1.0\r\nClass-Path:" + repeated(50, " a%d.jar\r\n ") + "\r\n\r\n"
 				+ repeated(5_000, "Name: " + "a/".repeat(32) + "\r\n Type%d.class\r\nSHA-256-Digest: abc\r\n\r\n");
 		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", manifest).write(tmp.resolve("signed.jar"));
 		SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close();

@@ -412,7 +412,7 @@ class HostileJarTest {
 	/** A signed jar's manifest names every entry, after the section that names the version. Java takes up to 16 MB of it. */
 	@Test
 	void ofAHugeManifestOnlyTheFirstSectionIsParsed() throws IOException {
-		String manifest = "Manifest-Version: 1.0\nImplementation-Version: 7\n\n" + sections(500_000);
+		String manifest = "Manifest-Version: 1.0\nImplementation-Version: 7\n\n" + sections(90_000, 64);
 		Path jar = Files.write(folder.resolve("signed.jar"), stored(toml("license = \"MIT\"\n[[mods]]\nmodId = \"signed\"\nversion = \"${file.jarVersion}\"\n")
 				.text("META-INF/MANIFEST.MF", manifest).toBytes()));
 		assertTimeoutPreemptively(Duration.ofSeconds(8), () -> discovery.add(jar));
@@ -420,15 +420,29 @@ class HostileJarTest {
 		assertEquals("7", discovery.mods().get(0).file().first().version());
 	}
 
-	private static String sections(int count) {
-		return IntStream.range(0, count).mapToObj(i -> "Name: x" + i + "\nSealed: true\n\n").collect(Collectors.joining());
+	private static String sections(int count, int digest) {
+		return IntStream.range(0, count).mapToObj(i -> "Name: assets/signed/textures/block/texture_number_" + i + ".png\nSHA-Digest: " + "x".repeat(digest) + "\n\n")
+				.collect(Collectors.joining());
 	}
 
 	/** Java's class loader finds nothing in such a jar. */
 	@Test
 	void aManifestThatIsTooLongForJavaIsRefused() throws IOException {
-		refused(stored(mod("signed", "").text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n\n" + sections(700_000)).toBytes()),
+		refused(stored(mod("signed", "").text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n\n" + sections(40_000, 420)).toBytes()),
 				"Java can't make sense of its META-INF/MANIFEST.MF");
+	}
+
+	/** Each alone costs little enough. */
+	@Test
+	void manyBundledJarsWithClassPathsAreRefused() throws IOException {
+		String[] entries = new String[20];
+		TestJars suite = mod("suite", "");
+		for (int i = 0; i < entries.length; i++) {
+			entries[i] = entry("part" + i, "part" + i + ".jar");
+			suite.bytes("part" + i + ".jar", mod("part" + i, "").text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nClass-Path: a/ b/ c/ d/\n").toBytes());
+		}
+		suite.text(BUNDLE, list(entries));
+		refused(suite.toBytes(), "its manifest and those of the jars it bundles would cost Java too much time and memory");
 	}
 
 	@Test

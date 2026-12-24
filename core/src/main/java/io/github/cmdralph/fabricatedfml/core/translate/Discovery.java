@@ -34,7 +34,7 @@ import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
-import io.github.cmdralph.fabricatedfml.core.archive.ManifestCheck;
+import io.github.cmdralph.fabricatedfml.core.archive.ManifestCost;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
@@ -239,7 +239,9 @@ public final class Discovery {
 	private static Attributes attributes(byte[] manifest) throws IOException {
 		int length = firstSection(manifest);
 		if (length > MAX_MANIFEST) return null;
-		ManifestCheck.check(MANIFEST, Arrays.copyOf(manifest, length));
+		if (ManifestCost.of(Arrays.copyOf(manifest, length)) > ManifestCost.MAX) {
+			throw new ArchiveException("Its " + MANIFEST + " would cost Java too much time and memory");
+		}
 		return new Manifest(new ByteArrayInputStream(manifest, 0, length)).getMainAttributes();
 	}
 

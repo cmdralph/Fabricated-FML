@@ -16,6 +16,7 @@ import java.util.jar.Attributes;
 import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.ManifestCost;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
@@ -56,6 +57,8 @@ final class JarScan {
 	private final ModLanguages.Allowance allowance = new ModLanguages.Allowance();
 	private int entries;
 	private long lists;
+	/** What the manifests of the jar and of all it bundles cost Java. */
+	private long manifests;
 	private int declared;
 	private int bundledJars;
 	private long bundledBytes;
@@ -87,6 +90,7 @@ final class JarScan {
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			// What it bundles is kept under its hash, also for later launches.
 			if (!cache.sha256(jar).equals(sha)) throw new ArchiveException("it changed while the game was starting; start the game again");
+			countManifest(archive);
 			String kind = modType(archive);
 			boolean brings = archive.contains(Discovery.serviceFile(platform));
 			// The platform takes a library that brings a language for no mod, even one that describes mods.
@@ -101,6 +105,11 @@ final class JarScan {
 		} catch (IOException | UncheckedIOException e) {
 			problem = e.getMessage();
 		}
+	}
+
+	private void countManifest(SafeArchive archive) throws ArchiveException {
+		manifests += archive.manifestCost();
+		if (manifests > ManifestCost.MAX) throw new ArchiveException("its manifest and those of the jars it bundles would cost Java too much time and memory");
 	}
 
 	/** About how many bytes what was found takes. */
@@ -231,6 +240,7 @@ final class JarScan {
 				entries += inner.entryNames().size();
 				lists += inner.listBytes();
 				if (entries > MAX_ENTRIES || lists > MAX_LISTS) throw new ArchiveException("the jars it bundles hold too many files");
+				countManifest(inner);
 				Candidate self = parent;
 				boolean described = inner.contains(platform.metadataPath());
 				String kind = modType(inner);

@@ -58,6 +58,7 @@ public final class SafeArchive implements Closeable {
 	/** By a file's own name, where Java takes another copy than the entry of that name. */
 	private final Map<String, ZipEntry> copies = new LinkedHashMap<>();
 	private final int listBytes;
+	private long manifestCost;
 	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
 	private final Set<String> counted = new HashSet<>();
 	private long totalRead;
@@ -161,12 +162,26 @@ public final class SafeArchive implements Closeable {
 	private void checkWhatJavaReadsWhole() throws ArchiveException {
 		for (ZipEntry entry : entries.values()) {
 			if (!isReadWholeByJava(entry.getName())) continue;
+			if (entry.getSize() > ManifestCost.MAX) throw costly(entry);
+			byte[] data;
 			try {
-				if (read(entry).length != entry.getSize()) throw new ArchiveException("Entry '" + entry.getName() + "' holds fewer bytes than its header declares");
+				data = read(entry);
+				if (data.length != entry.getSize()) throw new ArchiveException("Entry '" + entry.getName() + "' holds fewer bytes than its header declares");
 			} catch (ArchiveException e) {
 				throw new ArchiveException("Java can't read it whole: " + e.getMessage(), e);
 			}
+			if (isManifest(entry.getName())) manifestCost += ManifestCost.of(data);
+			if (manifestCost > ManifestCost.MAX) throw costly(entry);
 		}
+	}
+
+	private static ArchiveException costly(ZipEntry entry) {
+		return new ArchiveException("Its " + entry.getName() + " would cost Java too much time and memory");
+	}
+
+	/** A manifest or, of a signature's files, the one that has the same form. */
+	private static boolean isManifest(String name) {
+		return name.equalsIgnoreCase(JarFile.MANIFEST_NAME) || name.regionMatches(true, name.length() - 3, ".SF", 0, 3);
 	}
 
 	/**
@@ -174,13 +189,10 @@ public final class SafeArchive implements Closeable {
 	 * a class path. Java itself is asked, for a file that is there; so it looks nowhere else, whatever that class path names.
 	 */
 	private void checkJavaUsesIt() throws ArchiveException {
-		List<ZipEntry> manifests = entries.values().stream().filter(entry -> entry.getName().equalsIgnoreCase(JarFile.MANIFEST_NAME)).toList();
-		if (manifests.isEmpty()) return;
-		// Which one of several Java takes is up to it.
-		for (ZipEntry manifest : manifests) ManifestCheck.check(manifest.getName(), read(manifest));
-		String name = manifests.get(0).getName();
+		String manifest = entries.keySet().stream().filter(name -> name.equalsIgnoreCase(JarFile.MANIFEST_NAME)).findFirst().orElse(null);
+		if (manifest == null) return;
 		try (URLClassLoader loader = new URLClassLoader(new URL[] { path.toUri().toURL() }, null)) {
-			if (loader.findResource(name) == null) throw new ArchiveException("Java can't make sense of its " + name + ", and would find no class of it");
+			if (loader.findResource(manifest) == null) throw new ArchiveException("Java can't make sense of its " + manifest + ", and would find no class of it");
 		} catch (ArchiveException e) {
 			throw e;
 		} catch (IOException e) {
@@ -298,6 +310,11 @@ public final class SafeArchive implements Closeable {
 	/** About how long the archive's list of entries is, which stays in memory while it is open. */
 	public int listBytes() {
 		return listBytes;
+	}
+
+	/** What its manifest and the files of a signature cost Java, as {@link ManifestCost} counts. */
+	public long manifestCost() {
+		return manifestCost;
 	}
 
 	/** All entry names (including directories) in archive order. */
