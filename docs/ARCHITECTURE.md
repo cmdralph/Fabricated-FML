@@ -207,7 +207,8 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 - Java reads a manifest and signature files whole, with no such limits, and for the manifest each time it is asked about a jar
   that it could not read it from. So `SafeArchive` reads them first and refuses a jar where they aren't as long as their
   headers say. It refuses a folder named like a class too: the game's class loader would give nothing from it for another
-  mod's class of that name.
+  mod's class of that name. And it asks Java whether it uses the jar at all: with a manifest that it can't make sense of, it
+  leaves the jar out and says nothing.
 - What the game reads by name from the class path, as mixin configs and refmaps, is checked in the copy that Java gives
   (`SafeArchive.readFromClassPath`), which may be one for its version. What Fabric Loader reads from a jar's file is read as
   the jar has it.
@@ -226,7 +227,8 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 - No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
   jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
-  What was found wrong with a mod by itself, where not all of that was there, is looked for again beside it before it is told.
+  What was found wrong with a mod by itself, where not all of that was there, is looked for again beside it before it is told,
+  with copies of what it needs that it can use, and for three mods of a jar at most: each look may take a jar's whole time.
 - A jar that runs out of time or memory gets a second try, as what was there beside it may have been the reason. When it runs out
   again it is out for the launch, and all begins anew without it and without those found broken so far, which are tried at the end.
   One that did well in between is looked at again beside each mod that is tried, but forgiven three times at most.
