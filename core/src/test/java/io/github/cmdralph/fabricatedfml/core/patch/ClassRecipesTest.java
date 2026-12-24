@@ -165,6 +165,40 @@ class ClassRecipesTest {
 		assertEquals(List.of(), Log.SAID);
 	}
 
+	private static ClassNode declaring(int kind, String... methods) {
+		ClassNode node = new ClassNode();
+		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER | Opcodes.ACC_ABSTRACT | kind, "game/Kind", null, "java/lang/Object", null);
+		for (String name : methods) node.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, name, "()I", null, null);
+		return node;
+	}
+
+	private static MethodNode answering(String name) {
+		return recipe(Opcodes.ACC_PUBLIC, name, "()I", new InsnNode(Opcodes.ICONST_1), new InsnNode(Opcodes.IRETURN));
+	}
+
+	/** Else a mod can't add a constant to it, which has none of the bodies that the game's constants have. */
+	@Test
+	void anEnumWhoseMethodsAllGetABodyIsNoLongerAbstract() {
+		ClassNode type = declaring(Opcodes.ACC_ENUM, "first", "second");
+		ClassRecipes one = ClassRecipes.read(ClassRecipes.write(type, List.of(answering("first")), List.of()));
+		ClassRecipes both = ClassRecipes.read(ClassRecipes.write(type, List.of(answering("first"), answering("second")), List.of()));
+
+		assertEquals(Map.of(), new ClassPatcher(type).apply(one, method -> true));
+		assertTrue((type.access & Opcodes.ACC_ABSTRACT) != 0, "its second method has no body");
+
+		type = declaring(Opcodes.ACC_ENUM, "first", "second");
+		assertEquals(Map.of(), new ClassPatcher(type).apply(both, method -> true));
+		assertEquals(0, type.access & Opcodes.ACC_ABSTRACT);
+	}
+
+	@Test
+	void aClassThatIsNoEnumStaysAbstract() {
+		ClassNode type = declaring(0, "first");
+		ClassRecipes recipes = ClassRecipes.read(ClassRecipes.write(type, List.of(answering("first")), List.of()));
+		assertEquals(Map.of(), new ClassPatcher(type).apply(recipes, method -> true));
+		assertTrue((type.access & Opcodes.ACC_ABSTRACT) != 0);
+	}
+
 	@Test
 	void whatTheLoaderPutIntoAMethodStays() throws ReflectiveOperationException {
 		int size = Recipe.code(method(game, TWICE)).size();

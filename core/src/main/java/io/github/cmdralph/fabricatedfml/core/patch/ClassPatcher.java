@@ -172,11 +172,21 @@ public final class ClassPatcher {
 		MethodNode there = present.get(key);
 		if (there != null) {
 			take(result, there);
-			if (result.instructions.size() > 0) there.access &= ~Opcodes.ACC_ABSTRACT;
+			if (result.instructions.size() > 0 && (there.access & Opcodes.ACC_ABSTRACT) != 0) {
+				there.access &= ~Opcodes.ACC_ABSTRACT;
+				// An enum is abstract only for the methods that each of its constants has a body of its own for.
+				if ((target.access & Opcodes.ACC_ENUM) != 0 && target.methods.stream().noneMatch(ClassPatcher::isAbstract)) {
+					target.access &= ~Opcodes.ACC_ABSTRACT;
+				}
+			}
 		} else {
 			present.put(key, result);
 			target.methods.add(result);
 		}
+	}
+
+	private static boolean isAbstract(MethodNode method) {
+		return (method.access & Opcodes.ACC_ABSTRACT) != 0;
 	}
 
 	private Original find(String key, ClassRecipes recipes) {
