@@ -167,6 +167,7 @@ class LostCallsTest {
 		Set<String> missing = Set.of(ANVIL + "#<init>(I)V");
 		assertEquals(List.of(ANVIL + "#<init>(I)V is missing"), LostCalls.unexplained(Map.of(), missing, List.of(), "26.3"));
 		assertEquals(List.of(), LostCalls.unexplained(Map.of(), missing, List.of(ANVIL + ".<init>"), "26.3"));
+		assertEquals(List.of(), LostCalls.unexplained(Map.of(), missing, List.of(ANVIL.substring(0, ANVIL.lastIndexOf('/') + 1)), "26.3"));
 	}
 
 	@Test

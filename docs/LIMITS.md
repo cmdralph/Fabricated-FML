@@ -30,7 +30,6 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - Fabric API's `ClientCommands.refreshCommandCompletions` doesn't work on 26.4: the game doesn't note the packet it reads.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
-- Stencil formats of `TextureFormat` are missing on 26.1.2.
 - A mod's mixin that looks for NeoForge's code inside a method of the game doesn't find it where a mixin of ours does the same job, or
   where the method stays the game's. An `@Inject` or `@ModifyVariable` that names NeoForge's form of a call the game has too is moved
   to the game's; other injections aren't, since what they are handed would differ.

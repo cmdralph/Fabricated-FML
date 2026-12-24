@@ -5,11 +5,13 @@
 # The language that the game makes stands under our ModLanguage, which answers for both maps itself.
 net/minecraft/locale/Language$1.val$componentMap
 net/minecraft/locale/Language$1.val$loadedData
-# Read where a mod asks a stack whether it can be repaired by combining, or the game's repair hooks do; each of them brings
-# the constructor's hook, which fills it.
-net/minecraft/world/item/Item.canCombineRepair
+# Only methods of their own class read these, which are hooked whenever the constructor is (needs.json) and read NeoForge's
+# field in their place.
+net/minecraft/client/renderer/block/FluidModel.tintSource
+net/minecraft/client/renderer/block/FluidModel$Unbaked.tintSource
+net/minecraft/world/damagesource/DamageEffects.sound
+[26.4-26.4] net/minecraft/client/gui/screens/recipebook/OverlayRecipeComponent$OverlayRecipeButton.this$0
+# Empty means that there is none, which is what NeoForge's own form of the game's constructor says.
+net/minecraft/client/resources/model/cuboid/CuboidModel.rootTransform
 # Read by NeoForge's manager of decoration renderers, which only the drawing hook of the same seam and mods call.
 [26.4-26.4] net/minecraft/client/renderer/state/MapRenderState$MapDecorationRenderState.type
-# Read by NeoForge's data generation only, which no game runs.
-[26.3-26.4] net/minecraft/core/RegistrySetBuilder$BootstrappedRegistryState.conditions
-[26.3-26.4] net/minecraft/core/RegistrySetBuilder$PatchedRegistries.conditionsByRegistry

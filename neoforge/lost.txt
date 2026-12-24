@@ -2,9 +2,9 @@
 # The build fails for any other, so a rule in hooks.rules can't lose an event without a word. What a mod or a player can
 # notice of these is in docs/LIMITS.md.
 #
-#   [<first>-<last>] <package>/          every method of the classes in it
+#   [<first>-<last>] <package>/          every method of the classes in it, and every member they lack
 #   [<first>-<last>] <class>#<method>    every call of that method
-#   [<first>-<last>] <owner>.<member>    that call, wherever it is
+#   [<first>-<last>] <owner>.<member>    that call, wherever it is, or that member where the class lacks it
 
 # Fabric Loader starts the game, and our runtime library the mods.
 net/minecraft/client/main/Main#main
@@ -18,6 +18,13 @@ net/minecraft/network/chat/contents/TranslatableContents#<init>
 net/minecraft/client/ClientBrandRetriever#getClientModName
 net/minecraft/server/MinecraftServer#getServerModName
 net/minecraft/client/gui/screens/TitleScreen#extractRenderState
+
+# What NeoForge's own callers of these pass on, our mixins do without them. Nothing else calls them, and a mod that did would
+# be turned off with that as the reason.
+net/minecraft/client/renderer/texture/atlas/SpriteSourceList.list
+net/minecraft/network/protocol/common/ServerboundCustomPayloadPacket.CONFIG_STREAM_CODEC
+net/minecraft/resources/RegistryDataLoader.load
+net/minecraft/resources/ResourceManagerRegistryLoadTask.<init>
 
 # Data generation is a developer's tool and runs on NeoForge itself.
 net/minecraft/data/
@@ -62,12 +69,6 @@ net/minecraft/client/gui/screens/debug/DebugOptionsScreen$OptionList#updateSearc
 [26.2-26.2] com/mojang/blaze3d/vulkan/VulkanConst$1#<clinit>
 [26.3-26.3] com/mojang/renderpearl/backend/opengl/GlConst$1#<clinit>
 [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanConst$1#<clinit>
-
-# 26.1.2 has no texture format with a stencil.
-[26.1-26.1] com/mojang/blaze3d/opengl/DirectStateAccess.bindFrameBufferTextures
-[26.1-26.1] net/neoforged/neoforge/client/ClientHooks.getStencilFormat
-[26.1-26.1] com/mojang/blaze3d/resource/RenderTargetDescriptor#prepare
-[26.1-26.1] com/mojang/blaze3d/systems/CommandEncoder#clearStencilTexture
 
 # Our HudMixin draws the layers of mods between the game's parts, which stay in the game's own methods.
 [26.1-26.1] net/minecraft/client/gui/Gui#extractAirBubbles

@@ -316,6 +316,13 @@ redirect net/neoforged/neoforge/common/CommonHooks.getModDataPacksWithVanilla()L
 always net/minecraft/world/entity/LivingEntity#createLivingAttributes()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;
 always net/minecraft/world/entity/player/Player#createAttributes()Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;
 
+# A mod that asks for a stencil on the main render target names no format that has one. The hooks that give it one are always
+# there, and so have to be these, which attach, clear and copy it.
+always [26.1-26.1] com/mojang/blaze3d/opengl/GlTexture#getFbo(Lcom/mojang/blaze3d/opengl/DirectStateAccess;Lcom/mojang/blaze3d/textures/GpuTexture;)I
+always [26.1-26.1] com/mojang/blaze3d/opengl/GlTextureView#getFbo(Lcom/mojang/blaze3d/opengl/DirectStateAccess;Lcom/mojang/blaze3d/textures/GpuTexture;)I
+always [26.1-26.1] com/mojang/blaze3d/opengl/GlCommandEncoder#clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V
+always [26.1-26.1] com/mojang/blaze3d/opengl/GlCommandEncoder#copyTextureToTexture(Lcom/mojang/blaze3d/textures/GpuTexture;Lcom/mojang/blaze3d/textures/GpuTexture;IIIIIII)V
+
 # A fluid model's constructor, which is hooked whatever the mods need, keeps the tint in NeoForge's field. The game's
 # field stays empty, so these, which read it, would leave the game's water without its colour.
 always net/minecraft/client/renderer/block/FluidModel#tintSource()Lnet/minecraft/client/color/block/BlockTintSource;

@@ -82,14 +82,7 @@ public final class RenderCheck {
 		Minecraft minecraft = Minecraft.getInstance();
 		Object owner = Arrays.stream(Minecraft.class.getDeclaredFields()).anyMatch(one -> one.getName().equals("mainRenderTarget"))
 				? minecraft : minecraft.gameRenderer;
-		Object format = ((RenderTarget) field(owner, "mainRenderTarget")).getDepthTexture().getFormat();
-		// 26.1 names its formats TextureFormat, of which the game here has none with a stencil.
-		Class<?> type = ((Enum<?>) format).getDeclaringClass();
-		if (type.getSimpleName().equals("TextureFormat") || !stencils()) {
-			return null;
-		}
-		return (boolean) type.getMethod("hasStencilAspect").invoke(format) ? null
-				: "the main render target's depth format " + format + " has no stencil";
+		return stencils() ? Stencils.find((RenderTarget) field(owner, "mainRenderTarget")) : null;
 	}
 
 	/** Whether the check asks now; what it asks about is cancelled, so nothing is drawn. */
@@ -250,7 +243,7 @@ public final class RenderCheck {
 		Checks.report(check, level, found);
 	}
 
-	private static Object field(Object of, String name) throws ReflectiveOperationException {
+	static Object field(Object of, String name) throws ReflectiveOperationException {
 		for (Class<?> type = of.getClass(); type != null; type = type.getSuperclass()) {
 			for (Field field : type.getDeclaredFields()) {
 				if (field.getName().equals(name)) {

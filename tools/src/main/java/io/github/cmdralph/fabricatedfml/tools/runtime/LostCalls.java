@@ -209,8 +209,9 @@ public final class LostCalls {
 		});
 		for (String member : missing) {
 			String name = member.replaceAll("[(:].*", "").replace('#', '.');
-			unused.remove(name);
-			if (!known.contains(name)) wrong.add(member + " is missing");
+			List<String> found = known.stream().filter(one -> one.endsWith("/") ? name.startsWith(one) : one.equals(name)).toList();
+			found.forEach(unused::remove);
+			if (found.isEmpty()) wrong.add(member + " is missing");
 		}
 		for (String one : unused) wrong.add("nothing is lost by " + one);
 		return wrong;
