@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(MobBucketItem.class)
+@Mixin(value = MobBucketItem.class, priority = 500)
 abstract class MobBucketItemMixin extends BucketItemMixin implements SuppliedContent {
 	@Final
 	@Mutable
