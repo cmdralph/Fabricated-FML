@@ -61,6 +61,15 @@ class CorpusRunTest(unittest.TestCase):
         self.assertEqual({"result": "failed", "why": "the report doesn't name it"}, self.outcome())
         self.assertEqual("passed", self.outcome(on="platform")["result"])
 
+    def test_checks_that_only_show_a_mod_loading_leave_it_unchecked(self):
+        self.fine()
+        weak = dict(CHECK, id="one-config", proves="load")
+        self.assertEqual({"result": "unchecked", "checks": ["one-config"], "why": "its checks show no more than that it loads"},
+                         self.outcome([weak]))
+        self.assertEqual({"result": "passed", "checks": ["one-block", "one-config"]}, self.outcome([CHECK, weak]))
+        # Such a check still has to hold.
+        self.assertEqual({"result": "failed", "why": "one-config"}, self.outcome([dict(weak, pattern="never there")]))
+
     def test_a_side_the_mod_does_nothing_on_passes_without_a_check(self):
         self.fine()
         item = dict(ITEM, server_side="unsupported", client_side="required")
@@ -225,6 +234,13 @@ class ProbeContentTest(unittest.TestCase):
             self.assertEqual(set(), corpus_run.namespaces(jar))
             self.assertEqual(set(), corpus_run.namespaces(os.path.join(folder, "gone.jar")))
 
+    def test_a_jar_names_its_mods_to_forge_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar = os.path.join(folder, "mod.jar")
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("META-INF/mods.toml", TOML)
+            self.assertEqual({"one", "one_extra"}, corpus_run.namespaces(jar))
+
     def test_only_what_is_named_after_the_mod_is_its_content(self):
         for found in ({"registries": BLOCKS}, {"recipes": {"minecraft:smelting": ["one:ore"]}},
                       {"tags": {"minecraft:block #one:ores": []}}, {"tags": {"minecraft:block #minecraft:logs": ["one:log"]}},
@@ -349,7 +365,7 @@ class ProbeRunTest(unittest.TestCase):
                 self.assertEqual(result, self.probed(on, server(), result=result))
         self.assertFalse(os.path.exists(corpus_run.reference_path("26.3", "one")))
 
-    def run_side(self, on, side):
+    def run_side(self, on, side, minecraft="26.3"):
         seen = {}
 
         def prepare(directory, minecraft, run, _):
@@ -358,7 +374,7 @@ class ProbeRunTest(unittest.TestCase):
 
         with mock.patch.object(corpus_run.game, "ROOT", self.folder), \
                 mock.patch.multiple(corpus_run.smoke, prepare=prepare, command=lambda *_: [], launch=lambda *_: None):
-            corpus_run.run_side("26.3", dict(ITEM, dependencies=[]), [], side, [dict(CHECK, commands="say a")],
+            corpus_run.run_side(minecraft, dict(ITEM, dependencies=[]), [], side, [dict(CHECK, commands="say a")],
                                 argparse.Namespace(on=on, probe=True))
         return seen
 
@@ -374,6 +390,10 @@ class ProbeRunTest(unittest.TestCase):
         self.assertEqual((corpus_run.PROBE_MOD, "PROBE done"), (client["mods"], client["until"]))
         ours = self.run_side("fabric", "client")
         self.assertEqual((corpus_run.OURS + " harness " + corpus_run.PROBE_MOD, ""), (ours["mods"], ours["until"]))
+
+    def test_a_forge_version_runs_the_jar_of_forges_module(self):
+        seen = self.run_side("fabric", "server", minecraft="1.20.1")
+        self.assertEqual("file:forge/{mc}/build/libs/*.jar fabric-api " + corpus_run.PROBE_MOD, seen["mods"])
 
     def test_the_platforms_client_goes_without_the_harness(self):
         for name, text in (("out-1.txt", "PROBE done\n"), ("status-1.txt", "exit 0\n")):
@@ -418,6 +438,20 @@ class ProbeRunTest(unittest.TestCase):
         for text in ("0/2", "3/2", "1", "1/0", "a/b", "1/2/3"):
             with self.assertRaises(SystemExit, msg=text):
                 self.main(["--part", text])
+
+    def test_a_word_for_what_a_check_proves_that_means_nothing_stops_the_run(self):
+        row = dict(CHECK, mod="one", versions="26.3", side="server", proves="lod")
+        with self.assertRaises(SystemExit):
+            self.main([], rows=[row])
+        self.assertEqual([("one", "server"), ("one", "client")], self.main([], rows=[dict(row, proves="load")]))
+
+    def test_the_checks_of_forge_are_of_its_pinned_mods(self):
+        pinned = {item["slug"] for item in corpus_run.corpus.pins("1.20.1")}
+        rows = [row for row in check_log.table("corpus-checks.tsv") if check_log.names(row["versions"], "1.20.1")]
+        self.assertTrue(rows)
+        self.assertEqual(set(), {row["mod"] for row in rows} - pinned)
+        for row in rows:
+            self.assertIn(row["proves"], ("", "load"), row["id"])
 
     def test_a_need_nothing_can_give_stops_the_run_before_any_game(self):
         with self.assertRaises(SystemExit):
@@ -487,6 +521,12 @@ class ProbeRunTest(unittest.TestCase):
         client = self.needing("language=klf", on="platform", probe=True, jar=jar)
         self.assertEqual("PROBE done", client["until"])
         self.assertIn(corpus_run.PROBE_MOD, self.needing("language=klf", jar=jar)["mods"])
+
+    def test_the_probe_of_forge_is_given_another_mod_language_too(self):
+        jar = {"META-INF/mods.toml": 'modLoader="javafml"\nloaderVersion="[47,)"\n'}
+        ran = self.needing("language=klf", jar=jar)
+        with zipfile.ZipFile(os.path.join(ran["directory"], "mods", "ffmlprobe-1.jar")) as archive:
+            self.assertEqual(b'modLoader="klf"\nloaderVersion="[47,)"\n', archive.read("META-INF/mods.toml"))
 
     def test_a_probe_that_names_no_mod_language_cannot_be_given_another(self):
         with self.assertRaisesRegex(corpus_run.game.GameError, "no modLoader"):

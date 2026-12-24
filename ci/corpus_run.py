@@ -4,7 +4,7 @@
 A server first, then a client in the world it left. ci/corpus-checks.tsv says what has to be seen of a mod's own work,
 and what a run needs for that to be seen. A side that Modrinth lists a mod as unsupported on passes without a check, as
 long as all else holds. --part N/M runs the Nth of M shares of the mods, for runs that may not take long.
-Results go to ci/corpus/results/<minecraft>.json, or with --on platform, where the real NeoForge runs the same servers, to
+Results go to ci/corpus/results/<minecraft>.json, or with --on platform, where the real NeoForge or Forge runs the same servers, to
 <minecraft>-platform.json. Folders: run/<minecraft>/corpus/<slug>[-platform]-<side>. Use it through scripts/heavy.sh.
 
 With --probe both sides also get the test mod ffmlprobe (testmods/), which writes what a mod has added and what of it works
@@ -31,7 +31,10 @@ import smoke  # noqa: E402
 RESULTS = os.path.join(corpus.PINS, "results")
 PROBES = os.path.join(corpus.PINS, "probe")
 PROBE_MOD = "file:testmods/{mc}/build/libs/ffmlprobe-*.jar"
+# Our mod's jar in NeoForge's module; Forge's module is laid out the same under its own name.
 OURS = "file:neoforge/{mc}/build/libs/*.jar fabric-api"
+# Where a jar describes its mods, for NeoForge and for Forge: the "metadata" of each platform.json.
+DESCRIPTIONS = ("META-INF/neoforge.mods.toml", "META-INF/mods.toml")
 LINE = re.compile(r"\[([A-Z]+)\] (.*?) \((.*?)\)(?:: (.*))?$")
 LANGUAGE = re.compile(r"Mod language: .*? \((.*)\)$")
 # Checks of ci/checks.tsv that hold for every game, whatever mods are in it.
@@ -87,16 +90,19 @@ def namespaces(jar):
     """The ids of the mods a jar declares itself, which what they add is named after."""
     try:
         with zipfile.ZipFile(jar) as archive:
-            text = archive.read("META-INF/neoforge.mods.toml").decode("utf-8", "replace")
-    except (OSError, KeyError, zipfile.BadZipFile):
+            descriptions = [archive.read(name).decode("utf-8", "replace")
+                            for name in DESCRIPTIONS if name in archive.namelist()]
+    except (OSError, zipfile.BadZipFile):
         return set()
-    found, table = set(), ""
-    for line in text.splitlines():
-        header, mod = TOML_TABLE.match(line), TOML_MOD_ID.match(line)
-        if header:
-            table = header.group(1)
-        elif mod and table == "mods":
-            found.add(mod.group(1))
+    found = set()
+    for description in descriptions:
+        table = ""
+        for line in description.splitlines():
+            header, mod = TOML_TABLE.match(line), TOML_MOD_ID.match(line)
+            if header:
+                table = header.group(1)
+            elif mod and table == "mods":
+                found.add(mod.group(1))
     return found
 
 
@@ -249,8 +255,8 @@ def outcome(minecraft, item, run, directory, rows):
     """What a side's run shows: {"result", "why" or "checks"}.
 
     disabled: we turned the mod off and the game runs. failed: the game or a check of the mod did not do as it should.
-    unchecked: all went well, but nothing looks at the mod's own work. passed: something did, and it was there, or
-    "nothing_to_see" says why there is nothing of the mod's to look for on this side.
+    unchecked: all went well, but nothing looks at the mod's own work, or only at its loading. passed: something did, and
+    it was there, or "nothing_to_see" says why there is nothing of the mod's to look for on this side.
     fabric: the jar is for both platforms, and Fabric Loader runs it, not we.
     """
     lines = check_log.lines_of(directory, "report") if run["on"] == "fabric" else []
@@ -274,7 +280,10 @@ def outcome(minecraft, item, run, directory, rows):
     if lost:
         return {"result": "failed", "why": ", ".join(lost)}
     if rows:
-        return {"result": "passed", "checks": [row["id"] for row in rows]}
+        checks = [row["id"] for row in rows]
+        if all(row.get("proves") == "load" for row in rows):
+            return {"result": "unchecked", "checks": checks, "why": "its checks show no more than that it loads"}
+        return {"result": "passed", "checks": checks}
     if item.get(run["side"] + "_side") == "unsupported":
         return {"result": "passed", "nothing_to_see": "Modrinth lists the mod as unsupported on the " + run["side"]}
     return {"result": "unchecked"}
@@ -328,7 +337,7 @@ def speak(directory, language):
             entries = [(entry, archive.read(entry)) for entry in archive.infolist()]
         with zipfile.ZipFile(jar, "w") as archive:
             for entry, data in entries:
-                if entry.filename == "META-INF/neoforge.mods.toml":
+                if entry.filename in DESCRIPTIONS:
                     data, count = MOD_LOADER.subn(lambda _: b'modLoader="%s"' % language.encode(), data)
                     if not count:
                         raise game.GameError("%s has no modLoader line to change" % jar)
@@ -343,11 +352,12 @@ def run_side(minecraft, item, pinned, side, rows, options):
     probe = options.probe or asked["look"] or asked["language"]
     # The platform's recordings are of the probe as a javafml mod; in another language only the checks read its run.
     compared = options.probe and not asked["language"]
+    mod_jar = OURS.replace("neoforge", game.VERSIONS["versions"][minecraft]["platform"])
     # A server is told to stop only once the probe is through; the platform's client has nothing else that stops it.
     first = ["wait PROBE done"] if compared and side == "server" else []
     run = {"run": os.path.join("corpus", name + "-" + side), "side": side, "on": options.on, "config": "",
            "until": "PROBE done" if options.probe and side == "client" and not ours else "",
-           "mods": " ".join(filter(None, [OURS if ours else "", "harness" if side == "client" and ours else "",
+           "mods": " ".join(filter(None, [mod_jar if ours else "", "harness" if side == "client" and ours else "",
                                           PROBE_MOD if probe else ""])),
            "world": os.path.join("corpus", name + "-server") if side == "client" else "",
            "commands": " ; ".join(filter(None, first + [row["commands"] for row in rows]))}
@@ -427,6 +437,10 @@ def main():
         needs(rows)
     except ValueError as error:
         parser.error("ci/corpus-checks.tsv: %s" % error)
+    # A word nobody reads would count a check of no more than a mod's loading as one of its work.
+    odd = [row["id"] for row in rows if row.get("proves", "") not in ("", "load")]
+    if odd:
+        parser.error('ci/corpus-checks.tsv: "proves" is empty or "load", not as in ' + ", ".join(odd))
     with open(os.path.join(corpus.PINS, options.minecraft + ".json")) as f:
         mods = json.load(f)["mods"]
     failed = 0
