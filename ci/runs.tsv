@@ -21,6 +21,8 @@ self-test	*	server	fabric	1				no
 reference	*	server	platform	1				no
 reference-client	*	client	platform	1		reference		no
 idle	*	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api			no
+host-idle	*	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api harness-net			no
+joined-idle	*	client	fabric	1	fabric-api harness harness-net			no			host-idle
 testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	3	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no				.fabricated-fml/cache/*/entries/ffmltest-*/overlay.jar
 every-hook	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no		{"allHooks": true}
 testmod-client	26.1.2,26.2,26.3,26.4.1	client	fabric	2	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	testmod		no

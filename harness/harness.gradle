@@ -21,7 +21,7 @@ processResources {
 }
 
 // A second mod for the runs over the network. It needs Fabric API and runs on servers too, which the harness above does
-// not. Only for 26.x: 1.20.1's Fabric API has another networking.
+// not. 1.20.1, whose Fabric API has another networking, builds its own.
 if (pin.platform == 'neoforge') {
     sourceSets {
         net {

@@ -163,12 +163,12 @@ guard-asked-again	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS pres
 guard-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS done after \d+ ticks in the world	the world opens when the player says so
 guard-settled	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	!MissingModsScreen	after that nothing is asked
 guard-settled-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	HARNESS done after \d+ ticks in the world	and the world opens
-host-stopped	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vanilla refused-plain	host:status	^exit 0$	the server stayed up until it was told to stop, then stopped cleanly
-host-no-crash	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vanilla refused-plain	host:crash	!.	the server wrote no crash report
-host-no-exception	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain joined-vanilla refused-plain	host:out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard on the server
-net-tag	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS tag arrived	the client has the tag of a Fabric mod's synced dynamic registry
-net-large-client	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	out	#1 HARNESS large arrived \(client\)	a large configuration payload of a Fabric mod arrives whole (client)
-net-large-server	26.1.2,26.2,26.3,26.4.1	client	joined joined-plain	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
+host-stopped	*	client	joined joined-plain joined-vanilla refused-plain joined-idle	host:status	^exit 0$	the server stayed up until it was told to stop, then stopped cleanly
+host-no-crash	*	client	joined joined-plain joined-vanilla refused-plain joined-idle	host:crash	!.	the server wrote no crash report
+host-no-exception	*	client	joined joined-plain joined-vanilla refused-plain joined-idle	host:out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard on the server
+net-tag	*	client	joined joined-plain joined-idle	out	#1 HARNESS tag arrived	the client has the tag of a Fabric mod's synced dynamic registry
+net-large-client	*	client	joined joined-plain joined-idle	out	#1 HARNESS large arrived \(client\)	what a Fabric mod sends in one large piece before the world opens arrives whole (client)
+net-large-server	*	client	joined joined-plain joined-idle	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
 ffml-numbers-client	26.1.2,26.2,26.3,26.4.1	client	joined	out	#1 \[ffmltest\] PASS numbers CLIENT\b	registries and block states take the numbers of a server, and their own again when the client leaves
 ffml-particle-numbers-client	26.1.2,26.2,26.3,26.4.1	client	joined	out	#1 \[ffmltest\] PASS particle-numbers CLIENT\b	what makes each type's particles stays the same on a server that numbers them otherwise and after leaving it, and Fabric's mods are told of the numbers
 ffml-host-payload	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (dedicated server)
