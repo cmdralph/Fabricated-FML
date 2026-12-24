@@ -207,7 +207,7 @@ public final class JarRenamer {
 		ClassWriter writer = new ClassWriter(0);
 		Members members = new Members(writer);
 		try {
-			if (visit(entry, name, data, renamer.renaming(members))) {
+			if (visit(entry, name, data, renamer.renaming(members, why -> doubt(entry, why)))) {
 				if (members.isTwice) problem = "two of its members would have the same name and descriptor";
 				else renamed = writer.toByteArray();
 			}

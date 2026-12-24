@@ -85,7 +85,8 @@ class ClassRenamerTest {
 		annotation.values = new ArrayList<>(List.of("value", new ClassRenamer.Kept("m_1_"), "other", "m_1_"));
 		node.visibleAnnotations = new ArrayList<>(List.of(annotation));
 		ClassWriter renamed = new ClassWriter(0);
-		node.accept(new ClassRenamer(NAMES, type -> List.of(), (owner, name, descriptor) -> name.startsWith("shadow$") ? "shadow$" : "").renaming(renamed));
+		node.accept(new ClassRenamer(NAMES, type -> List.of(), (owner, name, descriptor) -> name.startsWith("shadow$") ? "shadow$" : "").renaming(renamed, doubt -> {
+		}));
 		ClassNode written = new ClassNode();
 		new ClassReader(renamed.toByteArray()).accept(written, 0);
 		assertEquals("shadow$method_1", written.methods.get(0).name);

@@ -1,6 +1,9 @@
 package io.github.cmdralph.fabricatedfml.core.names;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -12,6 +15,9 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.MethodRemapper;
 import org.objectweb.asm.commons.Remapper;
+import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.Fence;
 
 /** Writes a class of a Forge jar with the names of the game that Fabric Loader runs. */
 public final class ClassRenamer {
@@ -46,16 +52,32 @@ public final class ClassRenamer {
 	public byte[] rename(byte[] data) {
 		ClassReader reader = new ClassReader(data);
 		ClassWriter writer = new ClassWriter(0);
-		reader.accept(renaming(writer), 0);
+		reader.accept(renaming(writer, doubt -> {
+		}), 0);
 		return writer.toByteArray();
 	}
 
-	/** Passes a class on to {@code next} with the game's names. */
-	ClassVisitor renaming(ClassVisitor next) {
-		return new ClassRemapper(Opcodes.ASM9, next, new Mapper()) {
+	/**
+	 * Passes a class on to {@code next} with the game's names. For one class only.
+	 *
+	 * @param doubts is told what may not be found when the game runs
+	 */
+	ClassVisitor renaming(ClassVisitor next, Consumer<String> doubts) {
+		Mapper mapper = new Mapper();
+		return new ClassRemapper(Opcodes.ASM9, next, mapper) {
 			@Override
 			protected MethodVisitor createMethodRemapper(MethodVisitor visitor) {
-				return new Code(visitor, remapper);
+				Code code = new Code(visitor, remapper);
+				// A method is read as a whole first, as a switch says what it compares only further down.
+				return new MethodNode(Opcodes.ASM9) {
+					@Override
+					public void visitEnd() {
+						if (!StringSwitches.rekey(this, mapper::constant)) {
+							doubts.accept("a switch over strings in it has a case whose string is renamed and may not match");
+						}
+						accept(code);
+					}
+				};
 			}
 		};
 	}
@@ -65,14 +87,18 @@ public final class ClassRenamer {
 		return prefix + names.method(owner, name.substring(prefix.length()), descriptor, supertypes);
 	}
 
-	/** What a string of a class says once names are in it, or itself: see {@link Texts}. */
-	private Object constant(Object value) {
-		return value instanceof String text ? Texts.rename(text, names) : value;
-	}
-
 	private final class Mapper extends Remapper {
+		/** A class can name one long string thousands of times. */
+		private final Map<String, String> constants = new HashMap<>();
+
 		private Mapper() {
 			super(Opcodes.ASM9);
+		}
+
+		/** What a string of the class says once names are in it, or itself: see {@link Texts}. */
+		private String constant(String text) {
+			Fence.check();
+			return constants.computeIfAbsent(text, written -> Texts.rename(written, names));
 		}
 
 		@Override
@@ -93,7 +119,8 @@ public final class ClassRenamer {
 		@Override
 		public Object mapValue(Object value) {
 			if (value instanceof Kept kept) return kept.text();
-			return constant(super.mapValue(value));
+			Object mapped = super.mapValue(value);
+			return mapped instanceof String text ? constant(text) : mapped;
 		}
 	}
 

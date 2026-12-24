@@ -60,7 +60,8 @@ class MixinAnnotationsTest {
 		MixinAnnotations.rename(node, NAMES, TYPES, references, doubt -> {
 		});
 		ClassWriter writer = new ClassWriter(0);
-		node.accept(new ClassRenamer(NAMES, TYPES).renaming(writer));
+		node.accept(new ClassRenamer(NAMES, TYPES).renaming(writer, doubt -> {
+		}));
 		ClassNode written = new ClassNode();
 		new ClassReader(writer.toByteArray()).accept(written, 0);
 		return written;
