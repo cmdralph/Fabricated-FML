@@ -8,7 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** As {@link BlockStateModelDefaultsMixin}, for the set of all of them; NeoForge has it from 26.4 on. */
+/** As {@link BlockStateModelDefaultsMixin}, for the set of all of them. Before 26.4 NeoForge has the method in the class itself. */
 @Mixin(BlockStateModelSet.class)
 abstract class BlockStateModelSetDefaultsMixin implements FabricBlockStateModelSet {
 	@Override

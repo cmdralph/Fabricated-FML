@@ -276,6 +276,28 @@ class AddedMembersTest {
 		assertEquals(List.of(), NestedClasses.node(ours.recipes().get("net/minecraft/t/Action"), 0).fields, "an interface's field is a constant");
 	}
 
+	/** Of two of a member, one of which nothing would use, ours is the one. */
+	@Test
+	void whatOurOwnCodeAddsIsNotTakenThoughItCouldBe() throws IOException, MetadataException {
+		String base = "net/minecraft/t/Base";
+		List<String> byHand = List.of(THING + "#helper()I", THING + "#seven:I", base + "#<init>(I)V");
+		assertTrue(methods(THING).contains("helper") && fields(THING).contains("seven") && methods(base).contains("<init>"));
+		AddedMembers.Result ours = MembersGame.take(temp.resolve("ours"), byHand.toArray(String[]::new));
+		ClassNode thing = NestedClasses.node(ours.recipes().get(THING), 0);
+		assertTrue(thing.methods.stream().noneMatch(method -> method.name.equals("helper")));
+		assertTrue(thing.fields.stream().anyMatch(field -> field.name.equals("seven")), "it is declared");
+		assertFalse(ours.recipes().containsKey(base) && NestedClasses.node(ours.recipes().get(base), 0).methods.stream().anyMatch(method -> method.name.equals("<init>")));
+		List<Map<?, ?>> left = ((List<?>) ours.listing().get("left-out")).stream().<Map<?, ?>>map(entry -> (Map<?, ?>) entry).toList();
+		for (String key : byHand) {
+			assertEquals(List.of("by-hand"), left.stream().filter(one -> one.get("key").equals(key)).map(one -> one.get("reason")).toList(), key);
+		}
+		for (Object one : (List<?>) ours.listing().get("classes")) {
+			for (String kind : List.of("methods", "fields", "constructors")) {
+				assertTrue(((List<?>) ((Map<?, ?>) one).get(kind)).stream().noneMatch(byHand::contains), one.toString());
+			}
+		}
+	}
+
 	@Test
 	void writesTheSameBytesEveryTimeAndRemovesOldFiles() throws IOException, MetadataException {
 		AddedMembers.Result again = MembersGame.take(temp.resolve("again"));

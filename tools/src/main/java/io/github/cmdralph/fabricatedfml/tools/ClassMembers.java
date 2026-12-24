@@ -18,7 +18,6 @@ import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -252,7 +251,18 @@ final class ClassMembers {
 		return (vanilla.access & Opcodes.ACC_INTERFACE) != 0;
 	}
 
+	/** Whether our own code adds the member, which is then left out whether or not it could be taken. */
+	boolean isOurs(String key) {
+		if (!byHand.contains(key)) return false;
+		leave(key, LeftOut.Reason.BY_HAND, null);
+		return true;
+	}
+
 	private void field(FieldNode field) {
+		if (isOurs(key(field.name + ":" + field.desc))) {
+			fill(field);
+			return;
+		}
 		if ((field.access & Opcodes.ACC_ENUM) != 0) {
 			leave(key(field.name + ":" + field.desc), LeftOut.Reason.ENUM_CONSTANT, null);
 			return;
@@ -365,6 +375,7 @@ final class ClassMembers {
 
 	private void method(MethodNode method) {
 		String key = key(method.name + method.desc);
+		if (isOurs(key)) return;
 		if ((method.access & Opcodes.ACC_ABSTRACT) != 0 && (vanilla.access & Opcodes.ACC_ABSTRACT) == 0) {
 			leave(key, LeftOut.Reason.ABSTRACT_IN_CONCRETE_CLASS, null);
 			return;
@@ -512,14 +523,5 @@ final class ClassMembers {
 			else leave(key(bridge.name + bridge.desc), LeftOut.Reason.WOULD_NOT_VERIFY, error);
 			return;
 		}
-	}
-
-	/** Whether a handle or call is to one of the lambdas taken with the methods. */
-	boolean isLambda(String owner, String name, String desc) {
-		return owner.equals(vanilla.name) && lambdas.stream().anyMatch(lambda -> lambda.name.equals(name) && lambda.desc.equals(desc));
-	}
-
-	static Handle redirect(Handle handle, String owner) {
-		return new Handle(handle.getTag(), owner, handle.getName(), handle.getDesc(), handle.isInterface());
 	}
 }

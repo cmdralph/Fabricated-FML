@@ -48,6 +48,11 @@ final class WrittenConstructors {
 			ClassNode into = new ClassNode();
 			if (ours.containsKey(recipes)) into = read(ours.get(recipes));
 			else into.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, target, null, "java/lang/Object", null);
+			for (MethodNode method : renamed.methods) {
+				if (into.methods.stream().anyMatch(other -> other.name.equals(method.name) && other.desc.equals(method.desc))) {
+					throw new IllegalStateException(target + "." + method.name + method.desc + " is both generated and written in " + written.name);
+				}
+			}
 			AddedConstructors.add(into, renamed);
 			ClassWriter writer = new ClassWriter(0);
 			into.accept(writer);
