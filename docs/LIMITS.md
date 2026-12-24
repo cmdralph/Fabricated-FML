@@ -98,10 +98,14 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - Several crafted jars together may use up another mod's share of memory. Data in pack overlays isn't counted in the ranking.
 
 ## Also so on NeoForge
-- mafglib on a 26.2 server, ModernFix on a 26.1.2 client and Kambrik on 26.1.2 fail there too.
+- mafglib on a 26.2 server and Kambrik on 26.1.2 fail there too.
+- A mod can have the client stop at a list of warnings, which ModernFix (26.1.2) and Fantasy's Furniture without its sets do. A click goes
+  on, and `showLoadWarnings = false` in `config/neoforge-client.toml` leaves the list out.
 - 26.3: ArPhEx uses a kind of config that this NeoForge no longer has, and stops the game.
 - 26.4.1: Guard Villagers and TofuCraft Reload use a class of the client's on a server, and stop it. Kotlin Lang Forge stops the game
   because it doesn't know 26.4.1. FancyMenu, which Drippy Loading Screen needs, changes a call in the game's screens that is another one
   since 26.4, and stops the client.
 - FastQuit uses Cloth Config on the client (26.3, 26.4.1). There a client without it crashes; here the mod is off with that reason.
+- 26.4.1: with FastQuit and Middle Key Ping together the client crashes as it closes, once the world is saved: FastQuit draws one more
+  frame, for which a library of the other has no buffers any more.
 - On 26.4.1 (beta) a mod that asks for a stencil buffer on the main render target crashes the game.
