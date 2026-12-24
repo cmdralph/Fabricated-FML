@@ -10,6 +10,9 @@
 #                                                                      a call that has more arguments than the game's in its
 #                                                                      place is made after it, and a static method takes both
 #                                                                      results and gives one
+#   uncalled [<first>-<last>] <class>#<name(args)ret>                  the hooks may take the method's last call: what a mixin
+#                                                                      does there is done elsewhere, or can be done without
+#   unfilled [<first>-<last>] <class>#<init(args)V> <name:descriptor>   the game's constructor may leave the field unset
 
 # Fabric Loader starts the game and our runtime library loads the mods: NeoForge's client entry point would
 # start a second mod loader, open the early window and move the bootstrap behind Fabric's entry points.
@@ -396,3 +399,78 @@ game net/minecraft/server/dedicated/DedicatedServer$1#run()V
 
 # Mods fill the registries in the order in which the game made its own, which this notes: blocks need the fluids and sounds.
 always [26.4-26.4] net/minecraft/core/registries/BuiltinRegistryBuilder#internalRegister(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/WritableRegistry;Lnet/minecraft/core/registries/BuiltinRegistryBuilder$RegistryBootstrap;)Lnet/minecraft/core/WritableRegistry;
+
+# Where NeoForge's version of a method calls a private, static or final one of the game's no more, a mixin in that one
+# never runs. Each rule below keeps such a caller the game's, or says why the method may go without its call.
+
+# Fabric API (block) lets a tagged trapdoor be climbed above a ladder in trapdoorUsableAsLadder. NeoForge asks
+# IBlockExtension.isLadder instead, which only the climbable tag answers then.
+game net/minecraft/world/entity/LivingEntity#onClimbable()Z
+
+# Fabric API (content registries) maps a stripped block's state in getStripped, which NeoForge's axe no longer asks. The
+# game's use asks it, NeoForge's data map included; BlockToolModificationEvent and a block's own tool behaviour are lost.
+game [26.1-26.2] net/minecraft/world/item/AxeItem#useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;
+
+# Fabric API (block) lets mods stop a fluid in shouldSpreadLiquid. NeoForge's FluidInteractionRegistry takes its place,
+# so the fluid interactions that NeoForge mods register are lost.
+game [26.3-26.4] net/minecraft/world/level/block/LiquidBlock#neighborChanged(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;Lnet/minecraft/world/level/redstone/Orientation;Z)V
+game [26.3-26.4] net/minecraft/world/level/block/LiquidBlock#onPlace(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V
+
+# The section task's call of NeoForge's overload goes to SectionHooks.compile (a redirect above), which calls the game's.
+uncalled net/minecraft/client/renderer/chunk/SectionCompiler#compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderSectionRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;
+
+# NeoForge fills the fuels from its data map. Our DataMapHooksMixin posts Fabric API's events over it.
+uncalled [26.1-26.2] net/minecraft/world/level/block/entity/FuelValues#vanillaBurnTimes(Lnet/minecraft/core/HolderLookup$Provider;Lnet/minecraft/world/flag/FeatureFlagSet;I)Lnet/minecraft/world/level/block/entity/FuelValues;
+
+# HookedMainPass calls the game's main pass through LevelRendererInvoker, which runs its lambda.
+uncalled [26.2-26.2] net/minecraft/client/renderer/LevelRenderer#addMainPass(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;)V
+uncalled [26.2-26.2] net/minecraft/client/renderer/LevelRenderer#lambda$addMainPass$0(Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lnet/minecraft/client/renderer/state/level/LevelRenderState;Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;Lcom/mojang/blaze3d/resource/ResourceHandle;Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;Lcom/mojang/blaze3d/resource/ResourceHandle;Lcom/mojang/blaze3d/resource/ResourceHandle;Lcom/mojang/blaze3d/resource/ResourceHandle;Lcom/mojang/blaze3d/resource/ResourceHandle;)V
+
+# NeoForge's builder calls NeoForge's constructor, which sets what our CreativeModeTabMixin gives the game's. The mixin is
+# for where the builder stays the game's.
+uncalled net/minecraft/world/item/CreativeModeTab#<init>(Lnet/minecraft/world/item/CreativeModeTab$Row;ILnet/minecraft/world/item/CreativeModeTab$Type;Lnet/minecraft/network/chat/Component;Ljava/util/function/Supplier;Lnet/minecraft/world/item/CreativeModeTab$DisplayItemsGenerator;)V
+
+# The game reads NeoForge's factory instead. Our SavedDataTypeMixin answers the mods that ask for the game's constructor.
+uncalled [26.1-26.3] net/minecraft/world/level/saveddata/SavedDataType#constructor()Ljava/util/function/Supplier;
+
+# Fabric API (renderer) notes the position of the block in the view here. NeoForge's own method finds block and position:
+# Fabric's models give the overlay their particle without the level, which docs/LIMITS.md says.
+uncalled [26.2-26.2] net/minecraft/client/renderer/ScreenEffectRenderer#getViewBlockingState(Lnet/minecraft/world/entity/player/Player;)Lnet/minecraft/world/level/block/state/BlockState;
+uncalled [26.3-26.3] net/minecraft/client/renderer/extract/LevelExtractor#getViewBlockingState(Lnet/minecraft/client/player/LocalPlayer;Lnet/minecraft/client/renderer/culling/Frustum;)Lnet/minecraft/world/level/block/state/BlockState;
+
+# NeoForge builds the client's commands itself and the game's fromPacket is left out. Only Fabric API's
+# ClientCommands.refreshCommandCompletions misses the packet noted there; keeping the caller would take every NeoForge
+# mod's client commands away. docs/LIMITS.md says it.
+uncalled [26.4-26.4] net/minecraft/commands/SuggestionBox#fromPacket(Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;)Lnet/minecraft/commands/SuggestionBox;
+
+# A constructor of the game's stays beside NeoForge's, for Fabric mods and the game's own code that makes objects with it.
+# Each line says why it may leave a field of NeoForge's unset.
+
+# A pose without a transform, as every pose of the game's is.
+unfilled [26.1-26.2] net/minecraft/client/model/HumanoidModel$ArmPose#<init>(Ljava/lang/String;IZZ)V forgeArmPose:Lnet/neoforged/neoforge/client/IArmPoseTransformer;
+unfilled [26.3-26.4] net/minecraft/client/model/HumanoidModel$ArmPose#<init>(Ljava/lang/String;IZZ)V armPoseTransformer:Lnet/neoforged/neoforge/client/IArmPoseTransformer;
+
+# The constants of the game's are not a mod's.
+unfilled net/minecraft/world/item/ItemDisplayContext#<init>(Ljava/lang/String;IILjava/lang/String;)V isModded:Z
+
+# Only a constant without a modifyColor of its own reads it, and the game's have their own.
+unfilled [26.1-26.2] net/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier#<init>(Ljava/lang/String;ILjava/lang/String;)V delegate:Lnet/minecraft/world/level/biome/BiomeSpecialEffects$GrassColorModifier$ColorModifier;
+
+# A pool without a name, as one that data names none for.
+unfilled [26.1-26.2] net/minecraft/world/level/storage/loot/LootPool#<init>(Ljava/util/List;Ljava/util/List;Ljava/util/List;Lnet/minecraft/world/level/storage/loot/providers/number/NumberProvider;Lnet/minecraft/world/level/storage/loot/providers/number/NumberProvider;)V name:Ljava/lang/String;
+unfilled [26.3-26.4] net/minecraft/world/level/storage/loot/LootPool#<init>(Ljava/util/List;Ljava/util/Optional;Ljava/util/Optional;Lnet/minecraft/core/Holder;Lnet/minecraft/core/Holder;)V name:Ljava/lang/String;
+
+# A clock without its holder is taken to be in no tag.
+unfilled [26.1-26.2] net/minecraft/world/clock/ServerClockManager$ClockInstance#<init>()V holder:Lnet/minecraft/core/Holder;
+unfilled [26.3-26.4] net/minecraft/world/clock/ServerClockManager$ServerClockInstance#<init>()V holder:Lnet/minecraft/core/Holder;
+
+# No handle and no stencil: the game's code asks for neither.
+unfilled [26.2-26.2] com/mojang/blaze3d/vulkan/VulkanRenderPass#<init>(Lcom/mojang/blaze3d/vulkan/VulkanDevice;Lcom/mojang/blaze3d/vulkan/VulkanCommandEncoder;Lorg/lwjgl/vulkan/VkCommandBuffer;Lcom/mojang/blaze3d/vulkan/checkpoints/CheckpointExtension$CheckpointStorage;Lcom/mojang/blaze3d/systems/RenderPass$RenderArea;IIZLjava/util/function/Supplier;)V hasStencil:Z
+unfilled [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanRenderPass#<init>(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;Lcom/mojang/renderpearl/backend/vulkan/VulkanCommandEncoder;Lorg/lwjgl/vulkan/VkCommandBuffer;Lcom/mojang/renderpearl/backend/vulkan/checkpoints/CheckpointExtension$CheckpointStorage;Lcom/mojang/renderpearl/api/commands/RenderPass$RenderArea;IIZLjava/util/function/Supplier;)V hasStencil:Z
+unfilled [26.2-26.2] com/mojang/blaze3d/vulkan/VulkanRenderPipeline#<init>(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lcom/mojang/blaze3d/vulkan/VulkanDevice;JJJLcom/mojang/blaze3d/vulkan/VulkanBindGroupLayout;JJ)V withDepthStencilPipeline:J
+unfilled [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanRenderPipeline#<init>(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;JJJJLit/unimi/dsi/fastutil/longs/LongList;Ljava/util/List;)V withDepthStencilPipeline:J
+unfilled [26.3-26.3] com/mojang/renderpearl/backend/vulkan/VulkanRenderPipeline#<init>(Lcom/mojang/renderpearl/backend/vulkan/VulkanDevice;JJJJLit/unimi/dsi/fastutil/longs/LongList;Ljava/util/List;)V withStencilPipeline:J
+
+# The language that the game makes stands under our ModLanguage, which answers for both maps itself.
+unfilled net/minecraft/locale/Language$1#<init>(Ljava/util/Map;)V val$componentMap:Ljava/util/Map;
+unfilled net/minecraft/locale/Language$1#<init>(Ljava/util/Map;)V val$loadedData:Ljava/util/Map;

@@ -121,3 +121,9 @@ net/minecraft/world/item/ItemStack#useOn
 [26.1-26.2] net/minecraft/world/level/block/entity/FuelValues#vanillaBurnTimes
 net/minecraft/world/level/block/entity/HopperBlockEntity#ejectItems
 net/minecraft/world/level/block/entity/HopperBlockEntity#suckInItems
+
+# Fabric API's mixins change a method of the game's that only these callers call, so they stay the game's (hooks.rules).
+net/minecraft/world/entity/LivingEntity#onClimbable
+[26.1-26.2] net/minecraft/world/item/AxeItem#useOn
+[26.3-26.4] net/minecraft/world/level/block/LiquidBlock#neighborChanged
+[26.3-26.4] net/minecraft/world/level/block/LiquidBlock#onPlace

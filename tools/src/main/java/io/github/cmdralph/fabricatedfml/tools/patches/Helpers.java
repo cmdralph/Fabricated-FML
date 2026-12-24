@@ -69,6 +69,13 @@ final class Helpers {
 		}
 	}
 
+	/** The class with a switch's table that code under the game's names reads, or null for one there is none of. */
+	ClassNode table(String name) {
+		String helper = platformNames.get(name);
+		byte[] bytes = helper != null ? games.platform().patched.get(helper + ".class") : games.platform().vanilla.get(name + ".class");
+		return bytes == null ? null : Games.node(bytes, 0);
+	}
+
 	private boolean isTable(String name) {
 		return NestedClasses.isSwitchMap(Games.node(games.platform().patched.get(name + ".class"), ClassReader.SKIP_CODE));
 	}

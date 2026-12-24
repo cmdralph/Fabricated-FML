@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.objectweb.asm.Opcodes;
@@ -39,14 +40,19 @@ final class Selection {
 	private final Games games;
 	private final ClassNode game;
 	private final ClassNode platform;
+	private final Function<String, ClassNode> tables;
 	private final PatchLines lines;
 	private final List<LeftOut> leftOut;
 	private final Map<String, MethodNode> originals = new HashMap<>();
 	private final List<Picked> picked = new ArrayList<>();
 
-	/** @param platform the patched class, with the names its recipes use */
-	Selection(Games games, ClassNode game, ClassNode platform, PatchLines lines, List<LeftOut> leftOut) {
+	/**
+	 * @param platform the patched class, with the names its recipes use
+	 * @param tables   the class with the table of a switch, by the name the code of either class reads it under
+	 */
+	Selection(Games games, ClassNode game, ClassNode platform, Function<String, ClassNode> tables, PatchLines lines, List<LeftOut> leftOut) {
 		this.games = games;
+		this.tables = tables;
 		this.game = game;
 		this.platform = platform;
 		this.lines = lines;
@@ -92,7 +98,7 @@ final class Selection {
 	}
 
 	private void changed(MethodNode method, MethodNode original) throws AnalyzerException {
-		if (CanonicalCode.of(game, original).equals(CanonicalCode.of(platform, method))) return;
+		if (same(original, method)) return;
 		// One that has to be the platform's is, whatever tells it from the game's.
 		boolean required = games.required(game.name).contains(method.name + method.desc);
 		List<MethodNode> code = References.withLambdas(platform, method);
@@ -105,6 +111,11 @@ final class Selection {
 		} else if (required || !onlyValues(method, original)) {
 			pick(method, original, Kind.CHANGED);
 		}
+	}
+
+	/** Whether the two read the same but for what a compiler chooses. */
+	private boolean same(MethodNode original, MethodNode method) {
+		return CanonicalCode.of(game, original, tables).equals(CanonicalCode.of(platform, method, tables));
 	}
 
 	private void added(MethodNode method) throws AnalyzerException {
@@ -188,7 +199,7 @@ final class Selection {
 		if (!method.name.startsWith("<")) return false;
 		MethodNode rest = FieldStores.without(game.name, method, games.members().of(game.name));
 		if (rest == null) return false;
-		if (original != null) return CanonicalCode.of(game, original).equals(CanonicalCode.of(platform, rest));
+		if (original != null) return same(original, rest);
 		List<AbstractInsnNode> left = new ArrayList<>();
 		rest.instructions.forEach(insn -> {
 			if (insn.getOpcode() >= 0) left.add(insn);

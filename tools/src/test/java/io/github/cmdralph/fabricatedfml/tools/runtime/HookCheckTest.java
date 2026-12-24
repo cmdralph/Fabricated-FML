@@ -108,6 +108,23 @@ class HookCheckTest {
 	}
 
 	@Test
+	void namesTheRuleToWrite() {
+		assertEquals("Mixins that fit the game don't fit these hooks. Settle each with a mixin of ours, or keep it the game's with its line "
+				+ "in forge/hooks.rules:\n  game g/World#tick()V\n    for api, m/WorldMixin: it replaces tick()V",
+				HookCheck.failure(List.of("g/World#tick()V: api, m/WorldMixin: it replaces tick()V"), "forge/hooks.rules"));
+	}
+
+	/** The mixin still fits the method; the hook takes its last call. */
+	@Test
+	void namesTheHookThatTookTheLastCallOfAMethodAMixinChanges() throws Exception {
+		Map<String, byte[]> library = library();
+		library.put(GamePatches.UNCALLED, "{\"client\": {\"g/World#step(Ljava/lang/String;)V\": [\"g/World#tick()V\"]}, \"server\": {}}"
+				.getBytes(StandardCharsets.UTF_8));
+		assertEquals(List.of("g/World#tick()V: api, m/WorldMixin: nothing would call g.World#step any more, which the mixin changes"),
+				HookCheck.find(library, NO_SHAPES, GAME, List.of(mod("step(String what)", "\"api.mixins.json\""))));
+	}
+
+	@Test
 	void looksAtOurOwnMixinsToo() throws Exception {
 		Map<String, byte[]> library = library();
 		library.putAll(mixin("fabricated-fml.some.mixins.json", "tick()"));

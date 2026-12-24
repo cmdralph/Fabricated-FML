@@ -48,11 +48,21 @@ public final class HookCheck {
 		}
 		List<String> found = find(Jars.read(List.of(Path.of(args[1]))), ClassShapes.parse(Files.readString(Path.of(args[2]))), Jars.read(jars), mods);
 		if (!found.isEmpty()) {
-			System.err.println("Mixins that fit the game don't fit these hooks (see "
-					+ options.named().getOrDefault("rules", "neoforge/hooks.rules") + "):\n  " + String.join("\n  ", found));
+			System.err.println(failure(found, options.named().getOrDefault("rules", "neoforge/hooks.rules")));
 			System.exit(1);
 		}
 		Files.writeString(Path.of(args[0]), "");
+	}
+
+	/** What the build says, with the line for the rules that keeps each hook the game's. */
+	static String failure(List<String> found, String rules) {
+		StringBuilder failure = new StringBuilder("Mixins that fit the game don't fit these hooks. Settle each with a mixin of ours, or keep it "
+				+ "the game's with its line in " + rules + ":");
+		for (String line : found) {
+			int mod = line.indexOf(": ");
+			failure.append("\n  game ").append(line, 0, mod).append("\n    for ").append(line.substring(mod + 2));
+		}
+		return failure.toString();
 	}
 
 	/**

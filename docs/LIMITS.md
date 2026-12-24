@@ -28,6 +28,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - The game's own code doesn't ask an entity or block entity that overrides `getType()` (26.3, 26.4).
 - A Fabric mod's private mixin method that isn't `@Unique` and has the name of a default method of NeoForge's still hides it.
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
+- Fabric API's `ClientCommands.refreshCommandCompletions` doesn't work on 26.4: the game doesn't note the packet it reads.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
 - A mod's mixin that looks for NeoForge's code inside a method of the game doesn't find it where a mixin of ours does the same job, or
@@ -38,6 +39,10 @@ stops a mod from loading is told to the player in the report; the rest of this l
 
 ## Blocks, items and entities
 - A block is removed before its tool takes damage.
+- Only blocks of the climbable tag can be climbed: what NeoForge asks a block itself about that isn't asked.
+- An axe posts no `BlockToolModificationEvent` and doesn't ask a block what it turns into; NeoForge's data maps count
+  (26.1.2, 26.2).
+- Fluid interactions that NeoForge mods register don't happen (26.3, 26.4).
 - After NeoForge's use events the game's handling of use components stays, and the adventure mode check comes before the event.
 - The three-argument `hurtAndBreak` doesn't pass on the mob.
 - Hoppers prefer a container entity to a block that only has a capability. While a mod with item capabilities is installed, an idle hopper

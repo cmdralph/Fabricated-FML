@@ -67,7 +67,7 @@ public final class MovedCalls {
 		Files.writeString(Path.of(args[0]), Json.write(json, true));
 	}
 
-	private static void read(Path folder, String prefix, Map<String, byte[]> files) throws IOException {
+	static void read(Path folder, String prefix, Map<String, byte[]> files) throws IOException {
 		List<Path> found;
 		try (Stream<Path> all = Files.walk(folder)) {
 			found = all.filter(file -> file.toString().endsWith(ClassRecipes.SUFFIX)).toList();

@@ -207,3 +207,38 @@ game net/minecraft/class_3248#method_12642(Lnet/minecraft/class_2917;)V
 # register it, and nothing of its own calls what the hooks' seams look for.
 always net/minecraft/class_2943#method_12719(Lnet/minecraft/class_2941;)I
 always net/minecraft/class_2943#method_12721(I)Lnet/minecraft/class_2941;
+
+# Where Forge's version of a method no longer calls a private, static or final one of the game's, or one that nothing
+# overrides, a mixin of Fabric API's in that one never runs. Each rule here keeps such a caller the game's, or says why the
+# method may go without its call. Bootstrap's, the hopper's and the loot tables' callers are kept above.
+# content-registries answers isFuel with Fabric API's fuels; these two ask the stack instead. The fuel time is the game's
+# already (method_11200 above), so Forge's answer would only let in what does not burn.
+game net/minecraft/class_1720#method_16945(Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_2609#method_5437(ILnet/minecraft/class_1799;)Z
+# rendering's ArmorFeatureRendererMixin reads armor textures with a namespace in the material's name. Forge's
+# getArmorResource does that itself.
+uncalled net/minecraft/class_970#method_4174(Lnet/minecraft/class_1738;ZLjava/lang/String;)Lnet/minecraft/class_2960;
+# Indigo draws Fabric's models in the game's way to draw a block, which Forge keeps and calls no more. Our mixins call it
+# for such a model where Forge draws a single block, a falling one or one that a piston moves (FabricModels).
+uncalled net/minecraft/class_778#method_3374(Lnet/minecraft/class_1920;Lnet/minecraft/class_1087;Lnet/minecraft/class_2680;Lnet/minecraft/class_2338;Lnet/minecraft/class_4587;Lnet/minecraft/class_4588;ZLnet/minecraft/class_5819;JI)V
+
+# A constructor of the game's stays beside Forge's, for Fabric mods and the game's own code that makes objects with it.
+# Each line says why it may leave a field of Forge's unset.
+# A pose without a transform, as every pose of the game's is.
+unfilled net/minecraft/class_572$class_573#<init>(Ljava/lang/String;IZ)V forgeArmPose:Lnet/minecraftforge/client/IArmPoseTransformer;
+# The display contexts of the game's are not a mod's and fall back to none.
+unfilled net/minecraft/class_811#<init>(Ljava/lang/String;IILjava/lang/String;)V isModded:Z
+unfilled net/minecraft/class_811#<init>(Ljava/lang/String;IILjava/lang/String;)V fallback:Lnet/minecraft/class_811;
+# A pool without a name, as one that data names none for.
+unfilled net/minecraft/class_55#<init>([Lnet/minecraft/class_79;[Lnet/minecraft/class_5341;[Lnet/minecraft/class_117;Lnet/minecraft/class_5658;Lnet/minecraft/class_5658;)V name:Ljava/lang/String;
+# CreativeModeTabMixin fills these.
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V backgroundLocation:Lnet/minecraft/class_2960;
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V hasSearchBar:Z
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V labelColor:I
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V searchBarWidth:I
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V slotColor:I
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsAfter:Ljava/util/List;
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsBefore:Ljava/util/List;
+unfilled net/minecraft/class_1761#<init>(Lnet/minecraft/class_1761$class_7915;ILnet/minecraft/class_1761$class_7916;Lnet/minecraft/class_2561;Ljava/util/function/Supplier;Lnet/minecraft/class_1761$class_7914;)V tabsImage:Lnet/minecraft/class_2960;
+# ServerStatusMixin answers for this one where it is unset.
+unfilled net/minecraft/class_2926#<init>(Lnet/minecraft/class_2561;Ljava/util/Optional;Ljava/util/Optional;Ljava/util/Optional;Z)V forgeData:Ljava/util/Optional;

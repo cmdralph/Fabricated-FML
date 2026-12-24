@@ -3,7 +3,7 @@ package io.github.cmdralph.fabricatedfml.forge.mixin.client;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
+import io.github.cmdralph.fabricatedfml.forge.FabricModels;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.resources.model.BakedModel;
@@ -16,8 +16,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Forge's methods for drawing one block go to its renderer's added method, where Fabric API's renderer does not look. A
- * model Fabric API calls not vanilla is drawn by the game's method instead, which it draws such a model in.
+ * A single block, as the cracks on one or what a mod draws itself: {@link FabricModels}.
  */
 // The class in Intermediary and nothing renamed: Forge's method or field is in no mapping, which the renaming would report.
 @Mixin(targets = "net.minecraft.class_776", remap = false)
@@ -31,8 +30,6 @@ abstract class BlockRenderDispatcherMixin {
 	private boolean ffml$fabricModel(ModelBlockRenderer renderer, BlockAndTintGetter level, BakedModel model, BlockState state,
 			BlockPos pos, PoseStack pose, VertexConsumer consumer, boolean cull, RandomSource random, long seed, int overlay,
 			ModelData data, RenderType layer) {
-		if (((FabricBakedModel) model).isVanillaAdapter()) return true;
-		renderer.tesselateBlock(level, model, state, pos, pose, consumer, cull, random, seed, overlay);
-		return false;
+		return FabricModels.leaves(renderer, level, model, state, pos, pose, consumer, cull, random, seed, overlay);
 	}
 }
