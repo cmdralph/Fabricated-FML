@@ -162,11 +162,19 @@ public final class GamePatches {
 		return needs ? files.read(NEEDS) : null;
 	}
 
+	/** The constructors that call another of their new superclass's where their hook isn't there, with that superclass. */
+	Map<String, String> handedOver(String type) {
+		Map<String, String> handed = new TreeMap<>();
+		shapes.superCalls().getOrDefault(type, Map.of()).keySet().forEach(constructor -> handed.put(constructor, shapes.superclasses().get(type)));
+		return handed;
+	}
+
 	/** The classes to patch when these have hooks that are wanted: those, and all that get additions or another shape. */
 	public Set<String> classes(Set<String> wanted) {
 		Set<String> classes = new TreeSet<>(membered);
 		classes.addAll(shapes.superclasses().keySet());
 		classes.addAll(shapes.unsealed());
+		classes.addAll(shapes.concrete());
 		classes.addAll(shapes.nested().keySet());
 		classes.addAll(hidden.keySet());
 		for (String type : wanted) {

@@ -201,6 +201,11 @@ public record PatchedGame(Path jar, List<String> errors, List<String> warnings) 
 			if (one.after().failure() != null) {
 				errors.add(Lines.clean("Nothing of the platform's could be put into " + type + ": " + one.after().failure(), MAX_LINE));
 			}
+			patches.handedOver(one.type()).forEach((constructor, parent) -> {
+				if (wanted.getOrDefault(one.type(), Set.of()).contains(constructor) && !without(one, wanted).contains(constructor)) return;
+				warnings.add(Lines.clean(type + "." + constructor + " is the game's, so what " + parent.replace('/', '.') + " sets up there is missing",
+						MAX_LINE));
+			});
 		}
 		why.forEach((hook, reason) -> warnings.add(Lines.clean(type(hook).replace('/', '.') + "." + method(hook) + " stays the game's: " + reason,
 				MAX_LINE)));

@@ -37,7 +37,7 @@ import io.github.cmdralph.fabricatedfml.tools.Shapes;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
- * it changes, the classes it unseals and the classes it nests in the game's; {@code data/enums.json}, the enums it lets mods
+ * it changes, the classes it unseals or makes concrete and the classes it nests in the game's; {@code data/enums.json}, the enums it lets mods
  * add to; {@code data/calls.json}, the calls it gives other arguments; and {@code data/bundled.json}, what its own jar, the
  * first of the platform's, bundles.
  *
@@ -73,6 +73,7 @@ public final class PlatformTables {
 		write(out.resolve("data/bundled.json"), bundled(Path.of(args[3].split(",")[0])).getBytes(StandardCharsets.UTF_8));
 		System.out.println("Calls: other arguments in " + calls.methods().size() + " methods");
 		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, "
+				+ found.shapes().concrete().size() + " made concrete, "
 				+ found.shapes().nested().size() + " with new nested classes, not possible: "
 				+ found.unfit());
 		enums.enums().forEach((name, info) -> {
@@ -126,8 +127,26 @@ public final class PlatformTables {
 		superclasses.putAll(replacedSuperclasses(listing));
 		Set<String> unfit = new TreeSet<>(fitting.unfit());
 		unfit.removeAll(superclasses.keySet());
+		// An enum mods add constants to loses the flag where they do, as core/enums does it.
+		Set<String> concrete = new TreeSet<>(fitting.table().concrete());
+		concrete.removeIf(name -> patched.readNode(name, ClassReader.SKIP_CODE).interfaces.contains(ENUMS + "IExtensibleEnum"));
 		// The added constructors are in the files of the members.
-		return new Found(new ClassShapes(superclasses, fitting.table().unsealed(), Map.of(), nested(generated, Jars.classes(game))), unfit);
+		return new Found(new ClassShapes(superclasses, fitting.table().unsealed(), concrete, superCalls(game, patched, superclasses), Map.of(),
+				nested(generated, Jars.classes(game))), unfit);
+	}
+
+	/** How each class with a new superclass calls that one where the hook on a constructor of it isn't there. */
+	private static Map<String, Map<String, List<String>>> superCalls(Map<String, byte[]> game, ClassBytesSource patched,
+			Map<String, String> superclasses) {
+		ClassBytesSource vanilla = Jars.classes(game);
+		Map<String, Map<String, List<String>>> superCalls = new TreeMap<>();
+		superclasses.forEach((name, parent) -> {
+			Map<String, List<String>> calls = Shapes.superCalls(vanilla.readNode(name, ClassReader.SKIP_DEBUG),
+					patched.readNode(name, ClassReader.SKIP_DEBUG), patched.readNode(parent, ClassReader.SKIP_CODE));
+			if (calls == null) throw new IllegalStateException("Without its hook, a constructor of " + name + " can't call one of " + parent);
+			if (!calls.isEmpty()) superCalls.put(name, calls);
+		});
+		return superCalls;
 	}
 
 	private static Map<String, String> replacedSuperclasses(String text) throws JsonException {

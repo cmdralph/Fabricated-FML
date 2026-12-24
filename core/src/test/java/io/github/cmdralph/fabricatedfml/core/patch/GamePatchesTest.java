@@ -27,6 +27,7 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 class GamePatchesTest {
@@ -104,6 +105,28 @@ class GamePatchesTest {
 		assertEquals("game/Base", TestRecipes.node(mob).superName);
 		assertEquals(Set.of(LEVEL, "game/Mob"), patches().classes(Set.of(LEVEL, "game/Sky")));
 		assertEquals(Set.of(LEVEL, "game/Mob"), patches().classes(Set.of()), "what is added is added without any hook");
+	}
+
+	@Test
+	void aConstructorThatGetsItsNewSuperclassWithoutItsHookIsSaid() throws Exception {
+		Map<String, byte[]> game = MixinFixture.classes("package game; public class Part { public Part(int size) { } }");
+		Map<String, byte[]> platform = MixinFixture.classes("package game; public class Base { public Base(String name) { } }",
+				"package game; public class Part extends Base { public Part(int size) { super(\"part\"); } }");
+		String path = ClassRecipes.HOOKS + "game/Part" + ClassRecipes.SUFFIX;
+		byte[] hook = TestRecipes.file(game.get("game/Part"), platform.get("game/Part"), List.of("<init>(I)V"));
+		ClassShapes shapes = new ClassShapes(Map.of("game/Part", "game/Base"), Set.of(), Set.of(),
+				Map.of("game/Part", Map.of("<init>(I)V", List.of("(Ljava/lang/String;)V", "null"))), Map.of(), Map.of());
+		GamePatches patches = new GamePatches(List.of(path), name -> name.equals(path) ? hook : null, shapes);
+		PatchedGame made = PatchedGame.of(new TranslationCache(folder, true, true), List.of("key"), patches, game::get,
+				Seams.parse("{\"seams\": []}"), List.of(), Map.of("game/Part", Set.of("<init>(I)V")));
+		assertEquals(List.of("game.Part.<init>(I)V is the game's, so what game.Base sets up there is missing"), made.warnings());
+		assertEquals(List.of(), made.errors());
+	}
+
+	@Test
+	void aClassThatIsMadeConcreteIsPatched() {
+		GamePatches patches = new GamePatches(List.of(), name -> null, new ClassShapes(Map.of(), Set.of(), Set.of("game/Kind"), Map.of(), Map.of(), Map.of()));
+		assertEquals(Set.of("game/Kind"), patches.classes(Set.of()));
 	}
 
 	/** The classes that hooks and additions bring along use the private members of the game's class they stand in. */

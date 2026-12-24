@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -21,6 +22,7 @@ import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
@@ -98,6 +100,71 @@ class PlatformTablesTest {
 	}
 
 	private static final String ENUMS = "net/neoforged/fml/common/asm/enumextension/";
+
+	/** A class whose constructor keeps its number and then calls its superclass's with these arguments. */
+	private static byte[] handing(String parent, String constructor, String call, Consumer<MethodVisitor> arguments) {
+		ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, "g/Part", null, parent, null);
+		MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", constructor, null, null);
+		method.visitCode();
+		method.visitVarInsn(Opcodes.ALOAD, 0);
+		arguments.accept(method);
+		method.visitMethodInsn(Opcodes.INVOKESPECIAL, parent, "<init>", call, false);
+		method.visitInsn(Opcodes.RETURN);
+		method.visitMaxs(0, 0);
+		method.visitEnd();
+		writer.visitEnd();
+		return writer.toByteArray();
+	}
+
+	/** What the launch calls instead, where the platform's constructor isn't put in the place of the game's. */
+	@Test
+	void findsHowToCallANewSuperclassWithoutTheHook() throws JsonException, IOException {
+		Map<String, byte[]> game = new TreeMap<>();
+		Map<String, byte[]> patched = new TreeMap<>();
+		game.put("g/Part.class", handing("java/lang/Object", "(Lg/Owner;J)V", "()V", method -> { }));
+		add(patched, "p/Base", "java/lang/Object", "(Ljava/lang/Class;Lg/Owner;ZII)V");
+		patched.put("g/Part.class", handing("p/Base", "(Lg/Owner;J)V", "(Ljava/lang/Class;Lg/Owner;ZII)V", method -> {
+			method.visitLdcInsn(Type.getObjectType("g/Part"));
+			method.visitVarInsn(Opcodes.ALOAD, 1);
+			method.visitInsn(Opcodes.ICONST_1);
+			method.visitIntInsn(Opcodes.SIPUSH, 300);
+			method.visitLdcInsn(100000);
+		}));
+		String listing = "{\"classes\": [{\"target\": \"g/Part\", \"superclass\": \"p/Base\"}]}";
+		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched), List.of(), listing);
+		assertEquals(Map.of("g/Part", Map.of("<init>(Lg/Owner;J)V",
+				List.of("(Ljava/lang/Class;Lg/Owner;ZII)V", "Lg/Part;", "1", "=1", "=300", "=100000"))),
+				found.shapes().superCalls());
+
+		// An argument that the platform's constructor has to work out can't be handed over without it.
+		patched.put("g/Part.class", handing("p/Base", "(Lg/Owner;J)V", "(Ljava/lang/Class;Lg/Owner;)V", method -> {
+			method.visitLdcInsn(Type.getObjectType("g/Part"));
+			method.visitMethodInsn(Opcodes.INVOKESTATIC, "g/Owner", "of", "()Lg/Owner;", false);
+		}));
+		assertThrows(IllegalStateException.class, () -> PlatformTables.shapes(game, Jars.classes(patched), List.of(), listing));
+	}
+
+	/** What mods add constants to loses the flag where they do; the rest the shapes make concrete. */
+	@Test
+	void findsTheClassesThatThePlatformMakesConcrete() throws JsonException, IOException {
+		Map<String, byte[]> game = new TreeMap<>();
+		Map<String, byte[]> patched = new TreeMap<>();
+		for (String name : List.of("g/Opened", "g/Stays", "g/Extensible")) {
+			game.put(name + ".class", flagged(name, Opcodes.ACC_ABSTRACT));
+			patched.put(name + ".class", flagged(name, name.equals("g/Stays") ? Opcodes.ACC_ABSTRACT : 0,
+					name.equals("g/Extensible") ? new String[] {ENUMS + "IExtensibleEnum"} : new String[0]));
+		}
+		PlatformTables.Found found = PlatformTables.shapes(game, Jars.classes(patched), List.of(), "{\"classes\": []}");
+		assertEquals(Set.of("g/Opened"), found.shapes().concrete());
+	}
+
+	private static byte[] flagged(String name, int flags, String... interfaces) {
+		ClassWriter writer = new ClassWriter(0);
+		writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | flags, name, null, "java/lang/Object", interfaces);
+		writer.visitEnd();
+		return writer.toByteArray();
+	}
 
 	/** An enum with one constant and these constructors; the platform's is extensible and names its first parameter. */
 	private static byte[] kind(boolean extensible, String... constructors) {
