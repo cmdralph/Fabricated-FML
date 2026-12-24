@@ -114,6 +114,11 @@ ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launc
 ffml-cached	*	*	testmod testmod-client	report#2	\bTranslated: 0\b	the second launch translated nothing
 ffml-cache-trusted	*	*	testmod testmod-client	out#2	All is as at the last launch, so the cache is not read for damage	the second launch takes the cache as the first left it
 ffml-launched-once	*	*	testmod testmod-client	out#2	!Reading the whole cache	the second launch ends as the first did, so nothing is done twice
+ffml-damage-noticed	*	*	testmod	out#3	Reading the whole cache, as this launch isn't like the last one	the third launch meets a damaged file in the cache and does all again
+ffml-damage-mended	*	*	testmod	report#3	\bTranslated: 1\b	the third launch translates again only what the damaged file belongs to
+ffml-damage-server	*	*	testmod	out#3	#36 \[ffmltest\] PASS [a-z]+ SERVER\b	the third launch passes every server check
+ffml-damage-no-fail	*	*	testmod	out#3	!\[ffmltest\] FAIL|Not loading|Mixin apply .* failed|Encountered an unexpected exception	the third launch blames no mod and nothing fails
+ffml-damage-stopped	*	*	testmod	status#3	^exit 0$	the third launch quit cleanly
 broken-link	*	server	broken	report	\[DISABLED\] ffmlbroken_link\b.*\bffmlMissingMethod\b	the mod calling a missing method is disabled for it
 broken-mixin	*	server	broken	report	\[DISABLED\] ffmlbroken_mixin\b.*\bffmlNoSuchMethod\b	the mod whose mixin misses its target is disabled for it
 broken-dep	*	server	broken	report	\[DISABLED\] ffmlbroken_dep\b.*\bnotinstalled\b	the mod requiring an absent mod is disabled for it
