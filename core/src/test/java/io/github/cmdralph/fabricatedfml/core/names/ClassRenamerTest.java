@@ -78,14 +78,16 @@ class ClassRenamerTest {
 		ClassWriter writer = type();
 		MethodVisitor method = writer.visitMethod(0, "say", "()V", null, null);
 		method.visitCode();
-		List<String> texts = List.of("m_1_", "game.Side", "game/Side", "(ILgame/Side;)[Lgame/Side;", "[Lgame/Side;", "m_1_ is it", "a game.Side", "UP", "m_9_", "");
+		List<String> texts = List.of("m_1_", "game.Side", "game/Side", "(ILgame/Side;)[Lgame/Side;", "[Lgame/Side;", "m_1_ is it", "a game.Side", "UP", "m_9_", "",
+				"m_1_(Lgame/Side;)V", "m_1_(game.Side)", "m_9_()V", "run(Lgame/Side;)V");
 		texts.forEach(method::visitLdcInsn);
 		method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "[Lgame/Side;", "clone", "()Ljava/lang/Object;", false);
 		method.visitMaxs(1, 1);
 		method.visitEnd();
 		ClassNode node = renamed(writer);
 		List<Object> found = IntStream.range(0, texts.size()).mapToObj(i -> ((LdcInsnNode) node.methods.get(0).instructions.get(i)).cst).toList();
-		assertEquals(List.of("method_1", "game.class_1", "game/class_1", "(ILgame/class_1;)[Lgame/class_1;", "[Lgame/class_1;", "m_1_ is it", "a game.Side", "UP", "m_9_", ""), found);
+		assertEquals(List.of("method_1", "game.class_1", "game/class_1", "(ILgame/class_1;)[Lgame/class_1;", "[Lgame/class_1;", "m_1_ is it", "a game.Side", "UP", "m_9_", "",
+				"method_1(Lgame/class_1;)V", "m_1_(game.Side)", "m_9_()V", "run(Lgame/Side;)V"), found);
 		assertEquals("[Lgame/class_1;", ((MethodInsnNode) node.methods.get(0).instructions.get(texts.size())).owner);
 	}
 }
