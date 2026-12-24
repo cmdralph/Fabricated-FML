@@ -18,6 +18,7 @@
     "ItemBlockRenderTypesMixin",
     "ItemColorsMixin",
     "KeyMappingMixin",
+    "ModelBakerMixin",
     "OptionsMixin",
     "ParticleEngineMixin",
     "RenderTypeMixin",
