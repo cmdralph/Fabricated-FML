@@ -64,6 +64,13 @@ public final class JarRenamer {
 	public record Report(Set<String> outside, Map<String, String> unrenamed, Map<String, String> doubtful) {
 	}
 
+	/** A change that is made to each renamed class before it is written. */
+	@FunctionalInterface
+	public interface ClassStep {
+		/** @return the class to write, {@code data} itself where it stays, or null to leave it out */
+		byte[] apply(String entry, byte[] data);
+	}
+
 	private final SafeArchive jar;
 	private final Names names;
 	private final Names.Supertypes others;
@@ -78,11 +85,13 @@ public final class JarRenamer {
 	private final Map<String, String> doubtful = new TreeMap<>();
 	private final Map<String, byte[]> files = new LinkedHashMap<>();
 	private final ClassRenamer renamer;
+	private final ClassStep step;
 
-	private JarRenamer(SafeArchive jar, Names names, Names.Supertypes others) {
+	private JarRenamer(SafeArchive jar, Names names, Names.Supertypes others, ClassStep step) {
 		this.jar = jar;
 		this.names = names;
 		this.others = others;
+		this.step = step;
 		this.renamer = new ClassRenamer(names, this::above, this::prefix);
 	}
 
@@ -96,7 +105,29 @@ public final class JarRenamer {
 	 */
 	public static Report rename(SafeArchive jar, Path out, Names names, Names.Supertypes supertypes, Collection<String> mixinConfigs,
 			Collection<String> accessTransformers) throws IOException {
-		JarRenamer run = new JarRenamer(jar, names, supertypes);
+		JarRenamer run = renamed(jar, names, supertypes, mixinConfigs, accessTransformers, (entry, data) -> data);
+		// The file is made only once the jar isn't refused.
+		try (OutputStream file = Files.newOutputStream(out)) {
+			run.write(file);
+		}
+		return run.report();
+	}
+
+	/**
+	 * The same, written to a stream, with {@code step} made on each class that could be renamed. It is told the class's entry
+	 * in the copy. Nothing is written before every entry has been looked at.
+	 */
+	public static Report rename(SafeArchive jar, OutputStream out, Names names, Names.Supertypes supertypes, Collection<String> mixinConfigs,
+			Collection<String> accessTransformers, ClassStep step) throws IOException {
+		JarRenamer run = renamed(jar, names, supertypes, mixinConfigs, accessTransformers, step);
+		run.write(out);
+		return run.report();
+	}
+
+	/** Makes all entries of the copy, which is then to be written. */
+	private static JarRenamer renamed(SafeArchive jar, Names names, Names.Supertypes supertypes, Collection<String> mixinConfigs,
+			Collection<String> accessTransformers, ClassStep step) throws IOException {
+		JarRenamer run = new JarRenamer(jar, names, supertypes, step);
 		for (String config : mixinConfigs) run.refmap(config);
 		// The classes as Java loads them here, those that are only for its version among them.
 		for (String entry : jar.classEntryNames()) run.survey(entry);
@@ -105,8 +136,11 @@ public final class JarRenamer {
 			if (!entry.endsWith("/") && !Unsigned.isSignature(entry)) run.entry(entry, transformers.contains(entry));
 		}
 		run.checkFolders();
-		run.write(out);
-		return new Report(run.outside, run.unrenamed, run.doubtful);
+		return run;
+	}
+
+	private Report report() {
+		return new Report(outside, unrenamed, doubtful);
 	}
 
 	/** Reads the refmap of a mixin config. One that can't be read is Mixin's to complain about. */
@@ -218,7 +252,9 @@ public final class JarRenamer {
 			unrenamed.put(entry, problem);
 			put(entry, data);
 		} else {
-			put(entry.substring(0, start) + names.type(name) + CLASS, renamed);
+			String written = entry.substring(0, start) + names.type(name) + CLASS;
+			byte[] stepped = step.apply(written, renamed);
+			if (stepped != null) put(written, stepped);
 		}
 	}
 
@@ -238,11 +274,11 @@ public final class JarRenamer {
 		doubtful.putIfAbsent(entry, Lines.clean(why, MAX_REASON));
 	}
 
-	private void write(Path out) throws IOException {
+	private void write(OutputStream out) throws IOException {
 		// A jar is written in many small pieces, byte by byte for its headers: unbuffered, that takes most of the time.
-		try (OutputStream file = new BufferedOutputStream(Files.newOutputStream(out), 1 << 16)) {
-			DeterministicJarWriter.write(file, files);
-		}
+		OutputStream buffered = new BufferedOutputStream(out, 1 << 16);
+		DeterministicJarWriter.write(buffered, files);
+		buffered.flush();
 	}
 
 	private void put(String entry, byte[] data) throws ArchiveException {

@@ -52,9 +52,9 @@ final class LanguageCheck {
 		return implementsService(name) ? null : provider + " is none";
 	}
 
-	/** On a dedicated server, code for the client is never run and its classes aren't there. */
+	/** Code for the other side is never run, and its classes aren't there. */
 	private boolean counts(LinkProblem problem) {
-		return client || !platform.isClientOnly(problem.owner());
+		return !platform.isAbsent(problem.owner(), client);
 	}
 
 	private boolean implementsService(String name) {

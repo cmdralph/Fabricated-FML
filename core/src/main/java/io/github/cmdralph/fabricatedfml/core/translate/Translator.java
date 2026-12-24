@@ -290,7 +290,8 @@ public final class Translator {
 		for (Path library : bundledBy(mod, libraries)) {
 			if (jars.get(library) == null || !cache.isStill(library, TranslationCache.nestedSha(library))) return false;
 		}
-		return cache.isStill(mod.path(), mod.sha256());
+		if (!mod.path().equals(mod.found()) && !cache.isStill(mod.path(), TranslationCache.nestedSha(mod.path()))) return false;
+		return cache.isStill(mod.found(), mod.sha256());
 	}
 
 	private interface Reads {
@@ -304,7 +305,7 @@ public final class Translator {
 	/** @return nothing when what was read may not be used */
 	private List<Translated> translate(List<ModJar> all, Set<ModJar> checked, List<Library> libraries, OpenJars jars, World world, Set<String> loaded,
 			int round, Reads reads) throws IOException {
-		Map<String, String> hashes = new ConcurrentHashMap<>();
+		Map<String, String> hashes = hashes(platform, world);
 		Map<ModJar, String> refused = new HashMap<>();
 		fence.restart();
 		Map<ModJar, List<MixinConfig>> applied = new HashMap<>();
@@ -333,7 +334,7 @@ public final class Translator {
 		bundled.forEach((parent, some) -> some.forEach(library -> owners.putIfAbsent(library.jar(), parent)));
 		for (ModJar mod : all) {
 			owners.put(jars.get(mod.path()), mod.candidate());
-			files.put(jars.get(mod.path()), mod.sha256());
+			files.put(jars.get(mod.path()), mod.content());
 		}
 
 		List<Surroundings> surroundings = fenced(mods, mod -> mod, () -> null, (none, mod) -> {
@@ -355,7 +356,7 @@ public final class Translator {
 			ModJar mod = mods.get(i);
 			List<MixinConfig> configs = applied.get(mod);
 			List<String> its = own.getOrDefault(mod.candidate(), List.of());
-			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.sha256(), opened, configs.toString(), its.toString(),
+			String key = Hashing.sha256(String.join("\n", FORMAT, parts.text(), mod.content(), opened, configs.toString(), its.toString(),
 					surroundings.get(i).contested()));
 			jobs.add(new Job(mod, jars.get(mod.path()), bundled.getOrDefault(mod.candidate(), List.of()), its, surroundings.get(i).copied(), configs,
 					surroundings.get(i).access(), TranslationCache.entryName(FabricMetadata.fabricId(mod.file().first().id()), key), List.of(), null, null));
@@ -720,6 +721,22 @@ public final class Translator {
 		} catch (IOException e) {
 			return "unreadable";
 		}
+	}
+
+	/**
+	 * What is known of other mods' classes before any was read. A class that was left out of its jar says so where no mod has
+	 * it: its absence counts for nothing, and another jar may lack it altogether.
+	 */
+	static Map<String, String> hashes(Platform platform, World world) {
+		Map<String, String> hashes = new ConcurrentHashMap<>();
+		for (String name : platform.leftOut()) {
+			try {
+				if (!world.mods().contains(name)) hashes.put(name, "left out");
+			} catch (IOException e) {
+				// Whoever reads it says so.
+			}
+		}
+		return hashes;
 	}
 
 	/** The hash of another mod's class, empty when no mod has it. */

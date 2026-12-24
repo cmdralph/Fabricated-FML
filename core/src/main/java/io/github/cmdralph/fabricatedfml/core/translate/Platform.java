@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.jar.Attributes;
@@ -48,12 +49,16 @@ import io.github.cmdralph.fabricatedfml.core.resolve.PlatformRules;
  * @param dialect           how its jars describe themselves; {@code dialect} in the file, {@code neoforge} where it has none
  * @param versionOverrides  versions that a range is also tried with, because the platform counts what was made for them as
  *                          made for its own, by {@code mod.<id>} or {@code languageloader.<name>}
+ * @param names             the file with the table of names by which its jars are written again for the game that runs; empty
+ *                          where its mods have the game's own names
+ * @param clientClasses     the classes a dedicated server doesn't have that no prefix tells, from that table
+ * @param leftOut           the classes of its mods that are not in the jars as they are used, being of the other side
  */
 public record Platform(String id, String name, String version, String minecraft, String namespace, String metadataPath, Map<String, String> loaders,
 		Map<String, String> mixinLevels, String defaultMixin, List<String> modMarkers, List<String> hookMarkers, List<String> tweakable,
 		List<String> clientPackages, List<String> suppliedLibraries, Map<String, String> unsupported, String languageService,
 		String languageBase, String versionLookup, Map<String, String> redirects, Map<String, String> typeChecks, Dialect dialect,
-		Map<String, List<String>> versionOverrides) {
+		Map<String, List<String>> versionOverrides, String names, Set<String> clientClasses, Set<String> leftOut) {
 	public Platform {
 		loaders = Map.copyOf(loaders);
 		mixinLevels = Map.copyOf(mixinLevels);
@@ -67,6 +72,8 @@ public record Platform(String id, String name, String version, String minecraft,
 		redirects = Map.copyOf(redirects);
 		typeChecks = Map.copyOf(typeChecks);
 		versionOverrides = Map.copyOf(versionOverrides);
+		clientClasses = Set.copyOf(clientClasses);
+		leftOut = Set.copyOf(leftOut);
 	}
 
 	/** A platform of NeoForge's dialect, which takes every range by itself. */
@@ -77,7 +84,14 @@ public record Platform(String id, String name, String version, String minecraft,
 			Map<String, String> redirects, Map<String, String> typeChecks) {
 		this(id, name, version, minecraft, namespace, metadataPath, loaders, mixinLevels, defaultMixin, modMarkers, hookMarkers, tweakable,
 				clientPackages, suppliedLibraries, unsupported, languageService, languageBase, versionLookup, redirects, typeChecks,
-				Dialect.NEOFORGE, Map.of());
+				Dialect.NEOFORGE, Map.of(), "", Set.of(), Set.of());
+	}
+
+	/** This platform once its jars were written again, with what that told about the other side's classes. */
+	Platform withAbsent(Set<String> ofClient, Set<String> ofOtherSide) {
+		return new Platform(id, name, version, minecraft, namespace, metadataPath, loaders, mixinLevels, defaultMixin, modMarkers, hookMarkers,
+				tweakable, clientPackages, suppliedLibraries, unsupported, languageService, languageBase, versionLookup, redirects, typeChecks, dialect,
+				versionOverrides, names, ofClient, ofOtherSide);
 	}
 
 	public static Platform parse(String text) throws JsonException {
@@ -87,7 +101,7 @@ public record Platform(String id, String name, String version, String minecraft,
 				list(json, "hookMarkers"), list(json, "tweakable"),
 				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"), string(json, "languageService"),
 				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"), strings(json, "typeChecks"),
-				dialect(json), overrides(json));
+				dialect(json), overrides(json), json.containsKey("names") ? string(json, "names") : "", Set.of(), Set.of());
 	}
 
 	/**
@@ -132,9 +146,19 @@ public record Platform(String id, String name, String version, String minecraft,
 		return startsWithAny(internalName, tweakable);
 	}
 
-	/** Whether a dedicated server lacks this class, so that naming it there says nothing about the mod. */
+	/** Whether a dedicated server lacks this class. */
 	public boolean isClientOnly(String internalName) {
-		return startsWithAny(internalName, clientPackages);
+		return clientClasses.contains(internalName) || startsWithAny(internalName, clientPackages);
+	}
+
+	/**
+	 * Whether this side may lack the class, so that naming it says nothing about the mod: one that only a client has, or one
+	 * that was left out of a mod's jar as it is of the other side.
+	 *
+	 * @param client whether this side is a client
+	 */
+	public boolean isAbsent(String internalName, boolean client) {
+		return leftOut.contains(internalName) || !client && isClientOnly(internalName);
 	}
 
 	private static boolean startsWithAny(String name, List<String> prefixes) {

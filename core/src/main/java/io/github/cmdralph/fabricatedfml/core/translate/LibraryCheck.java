@@ -159,7 +159,7 @@ public final class LibraryCheck {
 		WatchedSource base = new WatchedSource(world.base());
 		World watched = new World(game, base, world.mods(), world.tweaks(), world.additions(), world.fabric(), world.packages());
 		String without = state(watched);
-		Map<String, String> hashes = new ConcurrentHashMap<>();
+		Map<String, String> hashes = Translator.hashes(platform, world);
 		fence.restart();
 		List<Fence.Outcome<Found<Offers>>> offered = fence.run(owners, () -> index(watched),
 				(index, i) -> offers(alone.get(i), without, round, jars, index, watched, hashes), Found::size);

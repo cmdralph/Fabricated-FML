@@ -20,9 +20,11 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 import java.util.stream.Collectors;
@@ -96,7 +98,8 @@ public final class Discovery {
 		}
 	}
 
-	private final Platform platform;
+	/** As given, and once the jars are written again with what that told about the classes this side lacks. */
+	private Platform platform;
 	private final TranslationCache cache;
 	private final boolean client;
 	/** The names of the jars in the mods folder that a dedicated server does without, as they are for the client only. */
@@ -118,6 +121,8 @@ public final class Discovery {
 	private final Map<Path, Path> overlays = new HashMap<>();
 	private final Fence fence;
 	private final Map<Candidate, List<EnumEntry>> enums = new HashMap<>();
+	/** What there is to say about the copies of the jars that were written again. */
+	private final List<String> renamed = new ArrayList<>();
 	/** The jars that no candidate stands for and that the platform's lists hold all the same. */
 	private final List<JarTree> files = new ArrayList<>();
 
@@ -275,7 +280,7 @@ public final class Discovery {
 
 	/** Whether the mod's jar is still the one that was found. */
 	boolean isAsFound(ModJar mod) {
-		return cache.isStill(mod.path(), mod.sha256());
+		return cache.isStill(mod.found(), mod.sha256());
 	}
 
 	/** Adds a jar from the mods folder that {@link #isCandidate}. */
@@ -360,6 +365,93 @@ public final class Discovery {
 	/** The jars that rely on what Fabricated-FML doesn't do, with the reason. */
 	public Map<Candidate, String> unsupported() {
 		return Collections.unmodifiableMap(unsupported);
+	}
+
+	/**
+	 * Writes every jar that was found again for the game that runs, and goes on with those copies. A jar that can't be written
+	 * costs the jar in the mods folder that brings it. To be called once, after the last jar was added and before the mod
+	 * languages are checked.
+	 */
+	public void rename(Renaming renaming) throws IOException {
+		Map<Path, Renaming.Jar> jars = new LinkedHashMap<>();
+		Map<Path, String> sources = new HashMap<>();
+		for (ModJar mod : mods) {
+			Set<String> configs = mod.file().mixins().stream().map(ModFile.MixinConfig::config).collect(Collectors.toSet());
+			jars.put(mod.path(), new Renaming.Jar(mod.path(), mod.sha256(), configs, Set.copyOf(mod.file().accessTransformers())));
+			sources.put(mod.path(), mod.candidate().source());
+		}
+		bundled.all().forEach(found -> sources.putIfAbsent(found.handle().path(), found.source()));
+		languages.forEach(offer -> sources.putIfAbsent(offer.language().jar(), offer.language().source()));
+		carriers.forEach(sources::putIfAbsent);
+		// What is no mod is kept under its hash, which is its name.
+		sources.keySet().forEach(path -> jars.computeIfAbsent(path, jar -> new Renaming.Jar(jar, TranslationCache.nestedSha(jar), Set.of(), Set.of())));
+
+		Map<Path, Renaming.Outcome> outcomes = renaming.write(List.copyOf(jars.values()), fence);
+		refuseUnwritten(outcomes, sources);
+		Set<String> leftOutClasses = new HashSet<>();
+		outcomes.entrySet().stream().filter(one -> one.getValue().copy() != null)
+				.sorted(Comparator.comparing(one -> sources.get(one.getKey()))).forEach(one -> {
+					leftOutClasses.addAll(one.getValue().copy().leftOut());
+					tell(sources.get(one.getKey()), one.getValue().copy());
+				});
+		Function<Path, Path> copy = path -> outcomes.get(path).copy().path();
+		mods.replaceAll(mod -> new ModJar(mod.candidate(), copy.apply(mod.path()), mod.sha256(), mod.path()));
+		UnaryOperator<NestedJars.Found<Library>> found = one -> new NestedJars.Found<>(one.jar(), one.source(), one.owner(),
+				new Library(copy.apply(one.handle().path()), one.handle().parent(), one.handle().shadowed()));
+		bundled.replace(found);
+		languages.replaceAll(offer -> {
+			Language language = offer.language();
+			return new ModLanguages.Offer(new Language(language.name(), language.version(), language.provider(), copy.apply(language.jar()),
+					language.source(), language.packageVersion(), language.packages()), offer.bundled() == null ? null : found.apply(offer.bundled()));
+		});
+		Map<Path, String> carried = new LinkedHashMap<>(carriers);
+		carriers.clear();
+		carried.forEach((path, name) -> carriers.putIfAbsent(copy.apply(path), name));
+		platform = platform.withAbsent(renaming.clientClasses(), leftOutClasses);
+	}
+
+	/** Takes out all that a jar in the mods folder brings, where one of the jars it brings couldn't be written again. */
+	private void refuseUnwritten(Map<Path, Renaming.Outcome> outcomes, Map<Path, String> sources) {
+		// By the name of the jar in the mods folder, why.
+		Map<String, String> broken = new TreeMap<>();
+		Function<Path, String> problem = path -> outcomes.get(path).problem();
+		BiConsumer<Path, String> note = (path, owner) -> {
+			String why = problem.apply(path);
+			if (why == null) return;
+			String source = sources.get(path);
+			broken.putIfAbsent(owner, source.equals(owner) ? why : JarScan.unusable(source, why));
+		};
+		mods.forEach(mod -> note.accept(mod.path(), mod.candidate().jar()));
+		bundled.all().forEach(found -> note.accept(found.handle().path(), found.owner()));
+		languages.forEach(offer -> note.accept(offer.language().jar(), offer.owner()));
+		carriers.forEach(note);
+		broken.forEach((owner, why) -> {
+			List<Candidate> known = mods.stream().map(ModJar::candidate).filter(mod -> mod.jar().equals(owner)).toList();
+			refused.add(new Refused(owner, "the jar can't be used: " + why, known));
+		});
+		mods.removeIf(mod -> broken.containsKey(mod.candidate().jar()));
+		enums.keySet().removeIf(mod -> broken.containsKey(mod.jar()));
+		bundled.removeIf(found -> broken.containsKey(found.owner()));
+		languages.removeIf(offer -> broken.containsKey(offer.owner()));
+		carriers.values().removeIf(broken::containsKey);
+	}
+
+	/** What the player is told of a copy in which not all is as it should be. */
+	private void tell(String source, Renaming.Copy copy) {
+		tell(source, copy.unrenamed(), " of its files can't be given the game's names and stay as they are, the first ");
+		tell(source, copy.refused(), " of its classes can't be changed as " + platform.name() + " changes them and stay as they are, the first ");
+		tell(source, copy.doubtful(), " of its files may name what isn't found when the game runs, the first ");
+	}
+
+	private void tell(String source, Map<String, String> entries, String what) {
+		if (entries.isEmpty()) return;
+		Map.Entry<String, String> first = new TreeMap<>(entries).firstEntry();
+		renamed.add(Lines.clean(source + ": " + entries.size() + what + first.getKey() + ": " + first.getValue(), 2000));
+	}
+
+	/** The platform to go on with: after {@link #rename} it knows which classes this side lacks. */
+	public Platform platform() {
+		return platform;
 	}
 
 	/** A language jar as a jar in the mods folder brings it: {@code owner}, whose time it takes to check it. */
@@ -484,7 +576,8 @@ public final class Discovery {
 		Stream<String> unmet = bundled.choose(Set.copyOf(loaded)).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
 		Stream<String> absent = leftOut.stream().sorted()
 				.map(name -> name + " isn't loaded: it says it is for the client only, and this is a dedicated server");
-		return Stream.of(absent, unused, choice(loaded, copies(loaded)).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
+		return Stream.of(absent, renamed.stream(), unused, choice(loaded, copies(loaded)).warnings().stream(), unmet).flatMap(Function.identity())
+				.distinct().toList();
 	}
 
 	/** The languages that are offered beside these mods. */

@@ -223,9 +223,9 @@ final class Verifier {
 		problems.add(problems.size() < MAX_PROBLEMS ? Lines.clean(problem, MAX_LENGTH) : Verdict.MORE);
 	}
 
-	/** On a dedicated server, code for the client is never run and its classes aren't there. */
+	/** Code for the other side is never run, and its classes aren't there. */
 	private boolean counts(LinkProblem problem) {
-		return client || !platform.isClientOnly(problem.owner());
+		return !platform.isAbsent(problem.owner(), client);
 	}
 
 	private static String describe(MixinProblem problem) {

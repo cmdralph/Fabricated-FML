@@ -368,7 +368,7 @@ final class JarScan {
 		}
 	}
 
-	private static String unusable(String name, String reason) {
+	static String unusable(String name, String reason) {
 		return "its bundled jar " + fileName(name) + " can't be used: " + reason;
 	}
 

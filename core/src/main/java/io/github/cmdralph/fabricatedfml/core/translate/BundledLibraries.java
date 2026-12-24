@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -33,6 +34,11 @@ final class BundledLibraries {
 
 	void add(Collection<Found<Library>> found) {
 		for (Found<Library> copy : found) copies.computeIfAbsent(copy.jar().library(), name -> new ArrayList<>()).add(copy);
+	}
+
+	/** Goes on with other jars in place of these, as {@code copy} gives them. */
+	void replace(UnaryOperator<Found<Library>> copy) {
+		copies.values().forEach(some -> some.replaceAll(copy));
 	}
 
 	void removeIf(Predicate<Found<Library>> unusable) {

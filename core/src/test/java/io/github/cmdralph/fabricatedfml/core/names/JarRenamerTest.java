@@ -3,13 +3,16 @@ package io.github.cmdralph.fabricatedfml.core.names;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -251,6 +254,27 @@ class JarRenamerTest {
 		assertArrayEquals(deepBytes, renamed.entries().get("mod/Deep.class"));
 		assertTrue(renamed.report().unrenamed().get("mod/Twice.class").contains("same name"));
 		assertEquals("game/class_1", renamed.node("mod/Fine.class").superName);
+	}
+
+	@Test
+	void aStepChangesAndLeavesOutClassesByTheNamesOfTheCopy() throws IOException {
+		Path in = TestJars.create().bytes("game/Side.class", bytes(type("game/Side", "java/lang/Object")))
+				.bytes("mod/Gone.class", bytes(type("mod/Gone", "java/lang/Object"))).text("kept.txt", "x").write(folder.resolve("in.jar"));
+		List<String> told = new ArrayList<>();
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (SafeArchive archive = SafeArchive.open(in, ArchiveLimits.DEFAULTS)) {
+			JarRenamer.rename(archive, out, NAMES, OUTSIDE, List.of(), List.of(), (entry, data) -> {
+				told.add(entry);
+				return entry.equals("mod/Gone.class") ? null : new byte[] {1};
+			});
+		}
+		assertEquals(Set.of("game/class_1.class", "mod/Gone.class"), Set.copyOf(told));
+		Path copy = Files.write(folder.resolve("copy.jar"), out.toByteArray());
+		try (SafeArchive archive = SafeArchive.open(copy, ArchiveLimits.DEFAULTS)) {
+			assertArrayEquals(new byte[] {1}, archive.read("game/class_1.class"));
+			assertNull(archive.read("mod/Gone.class"));
+			assertArrayEquals(new byte[] {'x'}, archive.read("kept.txt"));
+		}
 	}
 
 	@Test

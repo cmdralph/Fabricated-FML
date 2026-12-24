@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
 
@@ -19,7 +20,8 @@ final class TestPlatform {
 	static final Platform FORGE = new Platform("testforge", "Test Forge", "47.4", "20.1", "intermediary", "META-INF/mods.toml",
 			Map.of("javafml", "47"), Map.of("0.9.2", "0.11.0"), "0.9.2", List.of("Lapi/Mod;"), List.of("Lapi/Hook;"), List.of("game/"),
 			List.of("game/client/"), List.of("lib:supplied"), Map.of("META-INF/coremods.json", "it changes classes itself"), "api.Language", "",
-			"api/Jar.version(Ljava/lang/Class;)Ljava/util/Optional;", Map.of(), Map.of(), Dialect.FORGE, Map.of("mod.testforge", List.of("47.1")));
+			"api/Jar.version(Ljava/lang/Class;)Ljava/util/Optional;", Map.of(), Map.of(), Dialect.FORGE, Map.of("mod.testforge", List.of("47.1")),
+			"", Set.of(), Set.of());
 
 	private TestPlatform() {
 	}
