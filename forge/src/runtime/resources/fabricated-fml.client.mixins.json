@@ -7,6 +7,7 @@
     "AbstractWidgetMixin",
     "AdvancementTabTypeMixin",
     "BlockColorsMixin",
+    "BlockRenderDispatcherMixin",
     "BlockModelMixin",
     "ContainerScreenMixin",
     "CreativePagesMixin",
@@ -22,6 +23,7 @@
     "RenderTypeMixin",
     "SimpleBakedModelMixin",
     "StitcherMixin",
+    "TesselateInvoker",
     "WorldSelectionListMixin"
   ],
   "injectors": {
