@@ -12,7 +12,9 @@ home() {
 	return 1
 }
 j17="$(home 17)"
+# Only for the test mods of 1.20.1, whose game NeoForge's toolchain prepares with it.
+j21="$(home 21 2>/dev/null || true)"
 JAVA_HOME="$(home 25)"
 export JAVA_HOME
 cd "$root"
-exec ./gradlew "-Porg.gradle.java.installations.paths=$j17,$JAVA_HOME" "$@"
+exec ./gradlew "-Porg.gradle.java.installations.paths=$j17,${j21:+$j21,}$JAVA_HOME" "$@"

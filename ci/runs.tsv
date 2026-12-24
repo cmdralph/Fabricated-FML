@@ -30,8 +30,8 @@ every-class	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/lib
 every-class-client	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar harness	every-class		no		{"allHooks": true}
 language	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmllang-*.jar file:testmods/{mc}/build/libs/ffmlin_lang-*.jar file:testmods/{mc}/build/libs/ffmlplain-*.jar		wait \[ffmlin_lang\] DONE	no
 language-reference	26.1.2,26.2,26.3,26.4.1	server	platform	1	file:testmods/{mc}/build/libs/ffmllang-*.jar file:testmods/{mc}/build/libs/ffmlin_lang-*.jar file:testmods/{mc}/build/libs/ffmlplain-*.jar		wait \[ffmlin_lang\] DONE	no
-testmod-reference	26.1.2,26.2,26.3,26.4.1	server	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no
-testmod-reference-client	26.1.2,26.2,26.3,26.4.1	client	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar	testmod-reference		no	\[ffmltest\] DONE CLIENT
+testmod-reference	*	server	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no
+testmod-reference-client	*	client	platform	1	file:testmods/{mc}/build/libs/ffmltest-*.jar	testmod-reference		no	\[ffmltest\] DONE CLIENT
 published	26.3	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api pinned:simple-backups		simplebackups backup start ; wait Backup completed in	no
 published-reference	26.3	server	platform	1	pinned:simple-backups		simplebackups backup start ; wait Backup completed in	no
 guard	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api	testmod		no

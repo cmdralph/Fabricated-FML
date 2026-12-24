@@ -1,5 +1,5 @@
-// The NeoForge test mods, a build of its own: they are built with NeoForge's toolchain, as any mod is, and share
-// nothing with our code but the version pins. scripts/testmods.sh build
+// The test mods, a build of its own: they are built with NeoForge's toolchain, as any mod is, and share nothing with our
+// code but the version pins. Those for NeoForge are in src, those for Forge in forge-src. scripts/testmods.sh build
 pluginManagement {
 	repositories {
 		gradlePluginPortal()
@@ -10,10 +10,11 @@ pluginManagement {
 	}
 	plugins {
 		id 'net.neoforged.moddev' version providers.gradleProperty('moddev_version').get()
+		id 'net.neoforged.moddev.legacyforge' version providers.gradleProperty('moddev_version').get()
 	}
 }
 
 rootProject.name = 'ffml-testmods'
 
 def versions = new groovy.json.JsonSlurper().parse(file('../ci/versions.json')).versions
-versions.findAll { it.value.platform == 'neoforge' }.keySet().each { include it }
+versions.keySet().findAll { file(it).directory }.each { include it }

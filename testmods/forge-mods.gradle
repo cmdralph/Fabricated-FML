@@ -1,0 +1,57 @@
+// The test mods of a Minecraft version with Forge, the counterpart of mods.gradle. The ids and the lines they log are those
+// of the NeoForge ones, so that one row of ci/checks.tsv can cover both; no code is, as nothing of Forge's looks the same.
+//
+// They are written in Mojang's names and end up in SRG's, as published mods do.
+def minecraft = project.name
+def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
+def shared = "${rootDir}/forge-src"
+
+version = "1+${minecraft}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
+
+sourceSets {
+	main {
+		java.srcDirs = ["${shared}/ffmltest/java"]
+		resources.srcDirs = ["${shared}/ffmltest/resources"]
+	}
+}
+
+legacyForge {
+	enable {
+		forgeVersion = "${minecraft}-${pin.platform_version}"
+		disableRecompilation = true
+	}
+	accessTransformers.from("${shared}/ffmltest/resources/META-INF/accesstransformer.cfg")
+	validateAccessTransformers = true
+}
+
+mixin {
+	add sourceSets.main, 'ffmltest.refmap.json'
+	config 'ffmltest.mixins.json'
+}
+
+dependencies {
+	annotationProcessor "org.spongepowered:mixin:${mixin_version}:processor"
+}
+
+tasks.named('jar', Jar) {
+	archiveBaseName = 'ffmltest'
+	manifest { attributes('MixinConfigs': 'ffmltest.mixins.json') }
+}
+
+tasks.withType(ProcessResources).configureEach {
+	def values = [minecraft: minecraft, forge: pin.platform_version]
+	inputs.properties(values)
+	filesMatching('META-INF/mods.toml') { expand(values) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = pin.java as int
+	options.compilerArgs.addAll(['-Xlint:all,-processing,-serial,-classfile,-options', '-Werror'])
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}
