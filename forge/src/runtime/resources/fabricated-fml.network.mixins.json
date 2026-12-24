@@ -4,12 +4,15 @@
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.network",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "FabricInstallChannelMixin",
     "LoginNegotiationMixin",
     "ServerRegisterChannelsMixin",
-    "ServerStatusMixin"
+    "ServerStatusMixin",
+    "SyncedRegistriesMixin"
   ],
   "client": [
-    "client.ClientRegisterChannelsMixin"
+    "client.ClientRegisterChannelsMixin",
+    "client.ForeignServerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
