@@ -34,6 +34,12 @@
     "net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V",
     "net/minecraft/server/MinecraftServer#method_29741()V"
   ],
-  "redirects": {},
-  "typeChecks": {}
+  "redirects": {
+    "java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;": "io/github/cmdralph/fabricatedfml/forge/Layers.findModule",
+    "java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class;": "io/github/cmdralph/fabricatedfml/forge/Layers.forName"
+  },
+  "typeChecks": {
+    "cpw/mods/cl/ModuleClassLoader": "io/github/cmdralph/fabricatedfml/forge/GameLoader.is",
+    "cpw/mods/modlauncher/TransformingClassLoader": "io/github/cmdralph/fabricatedfml/forge/GameLoader.is"
+  }
 }
