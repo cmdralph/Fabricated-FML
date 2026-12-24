@@ -16,6 +16,7 @@ import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 /**
  * The instructions of one method that an {@code @At} or a {@code @Constant} picks. A result of {@code null} means that
@@ -59,6 +60,59 @@ final class InjectionPoints {
 	/** The same for an injector without slice ids, where the declared slice bounds every point. */
 	List<AbstractInsnNode> atInOnlySlice(AnnotationNode at, List<AnnotationNode> slices) {
 		return within(at, slices.isEmpty() ? whole() : bounds(slices.get(0)));
+	}
+
+	/**
+	 * Whether what an {@code @At} picks in this constructor may lie further along: an initialiser that Mixin merges into it
+	 * first counts as well, or ends the slice.
+	 *
+	 * @param brought the methods with those initialisers, or {@code null} where they aren't all known
+	 */
+	boolean countsInitialisers(AnnotationNode at, List<AnnotationNode> slices, List<MethodNode> brought) {
+		return isAmong(slices, brought) || isCounted(at) && isAmong(at, brought);
+	}
+
+	/** The same for a {@code @Constant}. */
+	boolean countsInitialisersFor(AnnotationNode constant, List<AnnotationNode> slices, List<MethodNode> brought) {
+		if (isAmong(slices, brought)) return true;
+		if (Annotations.number(constant, "ordinal", -1) < 0) return false;
+		ConstantMatch wanted = ConstantMatch.of(constant);
+		return wanted == null || brought == null || brought.stream().anyMatch(method -> {
+			InjectionPoints there = new InjectionPoints(method, resolve, budget, level);
+			return !there.select(0, there.code.size() - 1, wanted::matches).isEmpty();
+		});
+	}
+
+	private boolean isAmong(List<AnnotationNode> slices, List<MethodNode> brought) {
+		for (AnnotationNode slice : slices) {
+			for (String end : new String[] {"from", "to"}) {
+				if (Annotations.value(slice, end) instanceof AnnotationNode at && isAmong(at, brought)) return true;
+			}
+		}
+		return false;
+	}
+
+	/** Whether what is added in front of an instruction may have an {@code @At} take another. */
+	private boolean isCounted(AnnotationNode at) {
+		return Annotations.number(at, "ordinal", -1) >= 0 || Annotations.constant(at, "shift", "NONE").equals("BY")
+				|| !specifier(at, "ALL").equals("ALL");
+	}
+
+	private boolean isAmong(AnnotationNode at, List<MethodNode> brought) {
+		String kind = kind(at);
+		// An initialiser has no return in it.
+		if (kind.equals("HEAD") || kind.equals("CTOR_HEAD") || kind.equals("RETURN") || kind.equals("TAIL")) return false;
+		if (brought == null) return true;
+		boolean isShifted = Annotations.constant(at, "shift", "NONE").equals("BY");
+		return brought.stream().anyMatch(method -> isShifted || new InjectionPoints(method, resolve, budget, level).mayHave(at));
+	}
+
+	/** Whether an {@code @At} may match something in this mixin's method, which loads the target itself all the time. */
+	private boolean mayHave(AnnotationNode at) {
+		String kind = kind(at);
+		if (kind.equals("LOAD") || kind.equals("STORE")) return code.stream().anyMatch(insn -> insn instanceof VarInsnNode used && used.var != 0);
+		List<AbstractInsnNode> found = matches(at, 0, code.size() - 1);
+		return found == null || !found.isEmpty();
 	}
 
 	private List<AbstractInsnNode> within(AnnotationNode at, int[] range) {
@@ -197,9 +251,15 @@ final class InjectionPoints {
 	}
 
 	private List<AbstractInsnNode> match(AnnotationNode at, int from, int to) {
+		List<AbstractInsnNode> found = matches(at, from, to);
+		String kind = kind(at);
+		return found == null || kind.equals("HEAD") || kind.equals("TAIL") ? found : ordinal(found, at);
+	}
+
+	/** All that an {@code @At} matches, whichever of them it takes. */
+	private List<AbstractInsnNode> matches(AnnotationNode at, int from, int to) {
 		if (code.isEmpty()) return null;
-		String value = kind(at);
-		List<AbstractInsnNode> found = switch (value) {
+		return switch (kind(at)) {
 			// A slice may have no instruction, only a label.
 			case "HEAD" -> from > to ? null : List.of(code.get(from));
 			case "RETURN" -> select(from, to, InjectionPoints::isReturn);
@@ -221,8 +281,6 @@ final class InjectionPoints {
 			case "STORE" -> variables(from, to, Opcodes.ISTORE, Opcodes.ASTORE);
 			default -> null;
 		};
-		if (found == null) return null;
-		return value.equals("HEAD") || value.equals("TAIL") ? found : ordinal(found, at);
 	}
 
 	private List<AbstractInsnNode> variables(int from, int to, int first, int last) {

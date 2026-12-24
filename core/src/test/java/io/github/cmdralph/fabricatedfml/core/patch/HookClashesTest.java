@@ -198,12 +198,47 @@ class HookClashesTest {
 	@Test
 	void whatIsKeptIsNotUsedForAModThatRunsByOtherRules() throws IOException {
 		TranslationCache cache = new TranslationCache(folder, true, true);
-		Installed mod = mod("m", "@Inject(method = \"move\", at = @At(value = \"INVOKE:LAST\", shift = At.Shift.AFTER, "
-				+ STEP + ")) private void at(CallbackInfo info) { }");
-		Installed old = new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), 14000);
+		Installed mod = mod("m", "@Inject(method = \"tick\", at = @At(value = \"INVOKE:LAST\", shift = At.Shift.AFTER, "
+				+ STEP + "), allow = 2) private void at(CallbackInfo info) { }");
+		// By the older rules a shifted point takes all it matches.
+		Installed old = at(14000, mod);
 		assertEquals(Map.of(), FabricEffects.of(cache, "fabric-mods", List.of(mod), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
-		assertEquals(Map.of(WORLD, Set.of("move()V")),
+		assertEquals(Map.of(WORLD, Set.of("tick()V")),
 				FabricEffects.of(cache, "fabric-mods", List.of(old), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
+	}
+
+	private static Installed at(int level, Installed mod) {
+		return new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), level);
+	}
+
+	/** Mixin merges the initialisers of all older mods before it looks for what one of them counts in a constructor. */
+	@Test
+	void whatOneOldModCountsInAConstructorDependsOnWhatTheOthersBring() throws IOException {
+		byte[] ours = MixinFixture.classes("""
+				package game;
+				public class World {
+					public World() { step("a"); step("b"); }
+					public void step(String what) { }
+				}
+				""").get(WORLD);
+		byte[] theirs = MixinFixture.classes("""
+				package game;
+				public class World {
+					public World() { step("a"); step("b"); step("theirs"); }
+					public void step(String what) { }
+				}
+				""").get(WORLD);
+		byte[] file = TestRecipes.file(ours, theirs, List.of("<init>()V"));
+		String path = ClassRecipes.HOOKS + WORLD + ClassRecipes.SUFFIX;
+		GamePatches patches = new GamePatches(List.of(path), name -> name.equals(path) ? file : null,
+				new ClassShapes(Map.of(), Set.of(), Map.of(), Map.of()));
+		Installed counting = at(MixinLevel.V0_17_0, mod("counting", inject("\"<init>\"", "@At(value = \"INVOKE\", " + STEP + ", ordinal = 1)")));
+		Installed bringing = mod("bringing", "{ ((World) (Object) this).step(\"brought\"); }");
+		ClassBytesSource game = name -> name.equals(WORLD) ? ours : null;
+		assertEquals(List.of(), HookClashes.find(List.of(counting, bringing), game, patches, true));
+		List<HookClashes.Clash> found = HookClashes.find(List.of(counting, at(MixinLevel.V0_10_0, bringing)), game, patches, true);
+		assertEquals(Map.of(WORLD, Set.of("<init>()V")), HookClashes.kept(found));
+		assertEquals("counting", found.get(0).mod());
 	}
 
 	@Test

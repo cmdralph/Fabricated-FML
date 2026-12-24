@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.objectweb.asm.tree.MethodNode;
+
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /** What the parts of one config's check share. */
@@ -21,6 +23,7 @@ final class CheckContext {
 	private final Function<String, MixinClass> mixins;
 	private final Listed listed;
 	private final int level;
+	private Initialisers initialisers;
 
 	/** What the injectors pick, where someone asks; null otherwise. */
 	private PointNotes notes;
@@ -87,6 +90,16 @@ final class CheckContext {
 
 	Budget budget() {
 		return budget;
+	}
+
+	/** @param initialisers those the other mods bring as well, or {@code null} where nothing is known of them */
+	void among(Initialisers initialisers) {
+		this.initialisers = initialisers;
+	}
+
+	/** The mixins' methods with initialisers that go into a method; {@code null} where they aren't all known. */
+	List<MethodNode> initialisers(String target, MethodNode method) {
+		return initialisers == null ? null : initialisers.into(target, method);
 	}
 
 	/** The {@link MixinLevel} by whose rules Mixin runs the mixins. */

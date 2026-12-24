@@ -33,6 +33,7 @@ import org.objectweb.asm.tree.TypeInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.core.mixin.Initialisers;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProblem;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
@@ -102,6 +103,9 @@ public final class HookClashes {
 		return find(mods, game, rest, patches, client, MixinProbe.WORK);
 	}
 
+	private record Probed(Installed mod, MixinProbe probe) {
+	}
+
 	/** @param work as {@link MixinProbe} takes it, for each mod */
 	static List<Clash> find(List<Installed> mods, ClassBytesSource game, ClassBytesSource rest, GamePatches patches, boolean client, long work)
 			throws IOException {
@@ -110,10 +114,14 @@ public final class HookClashes {
 		ClassBytesSource others = patches.over(classes, (type, method) -> false).or(rest).memoised();
 		try {
 			// Each mod is looked at for itself, and there may be many.
-			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
+			List<Probed> probes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).map(mod -> new Probed(mod,
+					new MixinProbe(all, mod.mixinConfigs(), mod.onClassPath(), client, work, mod.mixinLevel()))).toList();
+			Initialisers initialisers = new Initialisers();
+			for (Probed one : probes) one.probe().bring(initialisers);
+			List<Clash> clashes = probes.parallelStream().flatMap(one -> {
 				try {
-					MixinProbe probe = new MixinProbe(all, mod.mixinConfigs(), mod.onClassPath(), client, work, mod.mixinLevel());
-					return of(mod, others, patches, probe, classes, client).stream();
+					one.probe().among(initialisers);
+					return of(one.mod(), others, patches, one.probe(), classes, client).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}

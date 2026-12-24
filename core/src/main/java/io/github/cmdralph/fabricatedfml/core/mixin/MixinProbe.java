@@ -84,6 +84,7 @@ public final class MixinProbe {
 	private final Set<String> targets = new TreeSet<>();
 	private final Budget work;
 	private final int level;
+	private Initialisers initialisers;
 
 	/**
 	 * @param game  the game's classes
@@ -106,6 +107,28 @@ public final class MixinProbe {
 			configs.add(new Config(name, loaded));
 			loaded.mixins().forEach(mixin -> mixin.targets().stream().filter(target -> !target.startsWith("java/")).forEach(targets::add));
 		}
+	}
+
+	/** Adds the initialisers that the mod's mixins bring, where it is one of those whose injection points they may move. */
+	public void bring(Initialisers all) {
+		if (level >= MixinLevel.V0_17_1) return;
+		if (isPartial()) all.leaveOut();
+		for (Config config : configs) {
+			for (MixinClass mixin : config.loaded().mixins()) {
+				boolean told = guard(config, mixin, () -> {
+					for (MethodNode method : mixin.node().methods) {
+						work.spend(1);
+						if (method.name.startsWith("<")) mixin.targets().forEach(target -> all.add(target, method));
+					}
+				});
+				if (!told) all.leaveOut();
+			}
+		}
+	}
+
+	/** @param all what {@link #bring} was given for every installed mod; without it nothing is known of the others */
+	public void among(Initialisers all) {
+		initialisers = all;
 	}
 
 	/** Whether some of the mixins weren't read, so that they may go into any class. */
@@ -228,6 +251,7 @@ public final class MixinProbe {
 			Findings findings = new Findings(config.name(), settings.isRequired(), settings.plugin());
 			CheckContext context = checker.context(world, findings, work);
 			context.note(notes);
+			context.among(initialisers);
 			List<MixinClass> used = new ArrayList<>();
 			for (MixinClass mixin : into) {
 				complete &= MixinChecker.guard(findings, mixin.name(), "", () -> {

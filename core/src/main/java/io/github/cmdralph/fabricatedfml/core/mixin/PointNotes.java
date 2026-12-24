@@ -63,16 +63,16 @@ final class PointNotes {
 	/**
 	 * What one {@code @At} or {@code @Constant} of a handler picks.
 	 *
-	 * @param picked null where that can't be told
+	 * @param picked   null where that can't be told
+	 * @param isUntold whether it may be another in the game ({@link Initialisers})
 	 */
-	void point(String mixin, MethodNode handler, MethodNode method, int index, AnnotationNode at, List<AbstractInsnNode> picked) {
+	void point(String mixin, MethodNode handler, MethodNode method, int index, AnnotationNode at, List<AbstractInsnNode> picked, boolean isUntold) {
 		AnnotationNode injector = InjectorType.annotation(handler);
 		String value = Annotations.string(at, "value", "").replaceFirst(":(FIRST|LAST|ONE|ALL)$", "");
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
 		List<LocalWant> wants = LocalWant.of(mixin, target, handler, injector, method);
 		LocalWant changed = LocalWant.changed(mixin, target, handler, injector);
-		boolean isShiftedAmiss = level < MixinLevel.V0_16_5 && forgetsSpecifier(at, injector);
-		if (isShiftedAmiss || level < MixinLevel.V0_17_1 && method.name.startsWith("<") && countsInitialisers(value, at, injector)) {
+		if (isUntold) {
 			put(key, Kind.WHOLE, List.of());
 			return;
 		}
@@ -189,38 +189,6 @@ final class PointNotes {
 			budget.spend(1L + places.size());
 			points.put(own, new Point(want.isNamed() ? Kind.NAMED : Kind.LOCAL, places, taken, guessed, missing));
 		}
-	}
-
-	/**
-	 * Whether an {@code @At} that picks one of several by a specifier picks another below 0.16.5: from there on a shifted one
-	 * keeps its specifier, before that it takes all, and as the end of a slice the first.
-	 */
-	private static boolean forgetsSpecifier(AnnotationNode at, AnnotationNode injector) {
-		if (isShifted(at) && Annotations.string(at, "value", "").matches(".*:(FIRST|LAST|ONE)")) return true;
-		for (AnnotationNode slice : Annotations.annotations(injector, "slice")) {
-			for (String end : new String[] {"from", "to"}) {
-				if (Annotations.value(slice, end) instanceof AnnotationNode bound && isShifted(bound)
-						&& Annotations.string(bound, "value", "").endsWith(":LAST")) return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Whether what an {@code @At} counts to in a constructor may lie further along below 0.17.1: there Mixin merges the mixins'
-	 * field initialisers into it before it looks for injection points, so what they call and write counts too, and may end a
-	 * slice. Which mods' mixins bring some isn't known here.
-	 */
-	private static boolean countsInitialisers(String value, AnnotationNode at, AnnotationNode injector) {
-		if (!Annotations.annotations(injector, "slice").isEmpty()) return true;
-		// An initialiser has no return in it.
-		if (value.equals("HEAD") || value.equals("CTOR_HEAD") || value.equals("RETURN") || value.equals("TAIL")) return false;
-		return Annotations.number(at, "ordinal", -1) >= 0 || Annotations.constant(at, "shift", "NONE").equals("BY")
-				|| Annotations.string(at, "value", "").matches(".*:(FIRST|LAST|ONE)");
-	}
-
-	private static boolean isShifted(AnnotationNode at) {
-		return !Annotations.constant(at, "shift", "NONE").equals("NONE");
 	}
 
 	/** The instruction, label or frame that Mixin injects at, which an {@code @At} may move away from the one picked. */

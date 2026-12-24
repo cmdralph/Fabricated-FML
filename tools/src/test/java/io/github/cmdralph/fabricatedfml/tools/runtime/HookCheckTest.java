@@ -133,7 +133,10 @@ class HookCheckTest {
 		assertTrue(found.get(0).startsWith("g/World#tick()V: fabricated-fml, m/WorldMixin"), found.get(0));
 	}
 
-	/** The build judges a mod by the rules a launch would: those of the lowest Loader it accepts. */
+	/**
+	 * The build judges a mod by the rules a launch would: those of the lowest Loader it accepts. By the older ones a shifted
+	 * point takes all it matches.
+	 */
 	@Test
 	void judgesEachModByTheRulesItsLoaderGoesBy() throws Exception {
 		Map<String, byte[]> against = new TreeMap<>(GAME);
@@ -148,7 +151,7 @@ class HookCheckTest {
 				}
 				""", "org/spongepowered/asm/mixin/injection/Inject", """
 				package org.spongepowered.asm.mixin.injection;
-				public @interface Inject { String method(); At at(); }
+				public @interface Inject { String method(); At at(); int allow() default -1; }
 				"""), Map.of()));
 		Map<String, byte[]> files = new TreeMap<>(Compiled.compile(Map.of("m/WorldMixin", """
 				package m;
@@ -157,7 +160,7 @@ class HookCheckTest {
 				@org.spongepowered.asm.mixin.Mixin(g.World.class)
 				abstract class WorldMixin {
 					@Inject(method = "tick", at = @At(value = "INVOKE:LAST", target = "Lg/World;step(Ljava/lang/String;)V",
-							shift = At.Shift.AFTER))
+							shift = At.Shift.AFTER), allow = 1)
 					private void after() { }
 				}
 				"""), against));

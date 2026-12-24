@@ -168,6 +168,8 @@ final class InjectorCheck {
 		}
 		InjectionPoints points = new InjectionPoints(method, mixin::resolve, context.budget(), context.level());
 		PointNotes notes = context.notes();
+		boolean isLate = context.level() < MixinLevel.V0_17_1 && method.name.startsWith("<");
+		List<MethodNode> brought = isLate ? context.initialisers(target.name(), method) : List.of();
 		if (notes != null) notes.injector(mixin.name(), handler, method);
 		// Mixin injects once at an instruction, however many points pick it.
 		Set<AbstractInsnNode> found = new LinkedHashSet<>();
@@ -178,7 +180,10 @@ final class InjectorCheck {
 			if (constants.isEmpty()) count.unknown = true;
 			for (int i = 0; i < constants.size(); i++) {
 				List<AbstractInsnNode> picked = points.constant(constants.get(i), slices());
-				if (notes != null) notes.point(mixin.name(), handler, method, i, constants.get(i), picked);
+				if (notes != null) {
+					boolean isUntold = isLate && points.countsInitialisersFor(constants.get(i), slices(), brought);
+					notes.point(mixin.name(), handler, method, i, constants.get(i), picked, isUntold);
+				}
 				add(found, picked, count);
 			}
 		} else {
@@ -186,7 +191,10 @@ final class InjectorCheck {
 			if (ats.isEmpty()) count.unknown = true;
 			for (int i = 0; i < ats.size(); i++) {
 				List<AbstractInsnNode> picked = type.hasSliceIds() ? points.at(ats.get(i), slices()) : points.atInOnlySlice(ats.get(i), slices());
-				if (notes != null) notes.point(mixin.name(), handler, method, i, ats.get(i), picked);
+				if (notes != null) {
+					boolean isUntold = isLate && points.countsInitialisers(ats.get(i), slices(), brought);
+					notes.point(mixin.name(), handler, method, i, ats.get(i), picked, isUntold);
+				}
 				add(found, picked, count);
 			}
 		}
