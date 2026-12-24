@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -128,8 +129,9 @@ final class ServerContent {
 		}
 	}
 
-	/** A mod's tabs with all they show, and of the game's tabs what mods have put into them. */
+	/** A mod's tabs with all they show, and of the game's tabs what mods have put into them; each with what it says of itself. */
 	private void creativeTabs() {
+		DynamicOps<JsonElement> ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 		CreativeModeTabs.tryRebuildTabContents(server.getWorldData().enabledFeatures(), true, server.registryAccess());
 		for (CreativeModeTab tab : CreativeModeTabs.allTabs()) {
 			// The others are the search, the hotbar and the inventory.
@@ -141,13 +143,22 @@ final class ServerContent {
 			for (ItemStack stack : tab.getDisplayItems()) {
 				Identifier item = BuiltInRegistries.ITEM.getKey(stack.getItem());
 				if (Findings.wanted(id) || Findings.wanted(item)) {
-					counts.merge(item.toString(), 1, Integer::sum);
+					counts.merge(item + components(stack, ops), 1, Integer::sum);
 				}
 			}
 			if (Findings.wanted(id) || !counts.isEmpty()) {
 				findings.section("creative_tabs").put(id.toString(), counts);
 			}
 		}
+	}
+
+	private String components(ItemStack stack, DynamicOps<JsonElement> ops) {
+		if (stack.getComponentsPatch().isEmpty()) {
+			return "";
+		}
+		String[] text = new String[1];
+		String error = findings.attempt(() -> text[0] = canonical(DataComponentPatch.CODEC.encodeStart(ops, stack.getComponentsPatch()).getOrThrow()));
+		return " " + (error != null ? error : findings.plain(text[0]));
 	}
 
 	/** The names a command can start with. */
