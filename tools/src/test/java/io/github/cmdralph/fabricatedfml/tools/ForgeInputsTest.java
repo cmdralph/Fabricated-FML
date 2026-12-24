@@ -161,7 +161,7 @@ class ForgeInputsTest {
 				}
 				"""), Map.of());
 
-		assertEquals(Set.of("net/minecraft/Biome#asked()I"), FieldGetters.asked(vanilla, patched));
+		assertEquals(Map.of("net/minecraft/Biome#asked()I", Set.of("climate()Ljava/lang/String;")), FieldGetters.asked(vanilla, patched));
 	}
 
 	@Test

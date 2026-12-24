@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import org.objectweb.asm.ClassReader;
@@ -15,16 +16,17 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 /**
- * The methods that ask a getter of their class where the game reads the field, which a platform has done at launch or ahead
- * of time. No patch touches them and they may name nothing the game lacks, but they are changes like the others.
+ * The getters that methods of a patched game ask where the game reads the field, which a platform has done at launch or
+ * ahead of time. No patch touches such a method and it may name nothing the game lacks, but it is a change like the others:
+ * a mod's subclass with its own such getter needs it.
  */
-final class FieldGetters {
+public final class FieldGetters {
 	private FieldGetters() {
 	}
 
-	/** @return the methods, as {@code class#name(args)ret} */
-	static Set<String> asked(Map<String, byte[]> vanilla, Map<String, byte[]> patched) {
-		Set<String> asked = new TreeSet<>();
+	/** @return by method, as {@code class#name(args)ret}, the getters of its class it asks, as {@code name(args)ret} */
+	public static Map<String, Set<String>> asked(Map<String, byte[]> vanilla, Map<String, byte[]> patched) {
+		Map<String, Set<String>> asked = new TreeMap<>();
 		vanilla.forEach((path, bytes) -> {
 			byte[] after = patched.get(path);
 			if (!path.endsWith(".class") || after == null || Arrays.equals(bytes, after)) return;
@@ -33,34 +35,49 @@ final class FieldGetters {
 			ClassNode node = NestedClasses.node(after, ClassReader.SKIP_DEBUG);
 			for (MethodNode method : node.methods) {
 				MethodNode game = games.get(method.name + method.desc);
-				if (game != null && asks(node.name, game, method)) asked.add(node.name + "#" + method.name + method.desc);
+				Set<String> getters = game == null ? Set.of() : getters(node.name, game, method);
+				if (!getters.isEmpty()) asked.put(node.name + "#" + method.name + method.desc, getters);
 			}
 		});
 		return asked;
 	}
 
-	/** Whether a field of the class is read less often than in the game, and a getter of its type called more often. */
-	private static boolean asks(String owner, MethodNode game, MethodNode method) {
-		Map<String, Integer> before = uses(owner, game);
-		Map<String, Integer> after = uses(owner, method);
-		return before.entrySet().stream().anyMatch(read -> {
-			if (!read.getKey().startsWith(":") || after.getOrDefault(read.getKey(), 0) >= read.getValue()) return false;
-			String getter = "()" + read.getKey().substring(1, read.getKey().indexOf(' '));
-			return after.entrySet().stream()
-					.anyMatch(call -> call.getKey().endsWith(getter) && call.getValue() > before.getOrDefault(call.getKey(), 0));
+	/** The getters of the class that are called more often than in the game, where a field of their type is read less often. */
+	private static Set<String> getters(String owner, MethodNode game, MethodNode method) {
+		Map<String, Integer> readBefore = reads(owner, game);
+		Map<String, Integer> readAfter = reads(owner, method);
+		Map<String, Integer> calledBefore = calls(owner, game);
+		Set<String> getters = new TreeSet<>();
+		calls(owner, method).forEach((call, times) -> {
+			if (times <= calledBefore.getOrDefault(call, 0)) return;
+			String type = call.substring(call.indexOf(')') + 1);
+			boolean fewer = readBefore.entrySet().stream()
+					.anyMatch(read -> read.getKey().endsWith(":" + type) && readAfter.getOrDefault(read.getKey(), 0) < read.getValue());
+			if (fewer) getters.add(call);
 		});
+		return getters;
 	}
 
-	/** How often the class's own fields are read, by {@code :type} and name, and its methods are called. */
-	private static Map<String, Integer> uses(String owner, MethodNode method) {
-		Map<String, Integer> uses = new HashMap<>();
+	/** How often each of the class's own fields is read, by {@code name:desc}. */
+	private static Map<String, Integer> reads(String owner, MethodNode method) {
+		Map<String, Integer> reads = new HashMap<>();
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETFIELD && field.owner.equals(owner)) {
-				uses.merge(":" + field.desc + " " + field.name, 1, Integer::sum);
-			} else if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEVIRTUAL && call.owner.equals(owner)) {
-				uses.merge(call.name + call.desc, 1, Integer::sum);
+				reads.merge(field.name + ":" + field.desc, 1, Integer::sum);
 			}
 		}
-		return uses;
+		return reads;
+	}
+
+	/** How often each of the class's own methods without arguments is called, by {@code name()ret}. */
+	private static Map<String, Integer> calls(String owner, MethodNode method) {
+		Map<String, Integer> calls = new HashMap<>();
+		for (AbstractInsnNode insn : method.instructions) {
+			if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEVIRTUAL && call.owner.equals(owner)
+					&& call.desc.startsWith("()")) {
+				calls.merge(call.name + call.desc, 1, Integer::sum);
+			}
+		}
+		return calls;
 	}
 }

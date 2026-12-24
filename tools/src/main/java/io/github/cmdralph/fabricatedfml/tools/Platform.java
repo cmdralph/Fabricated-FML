@@ -88,7 +88,7 @@ public final class Platform {
 		this.patched = NestedClasses.align(vanilla, prepared.files());
 		getters = prepared.getters();
 		asking = new TreeSet<>(prepared.asked().keySet());
-		if (kind.changedAhead()) asking.addAll(FieldGetters.asked(vanilla, this.patched));
+		if (kind.changedAhead()) asking.addAll(FieldGetters.asked(vanilla, this.patched).keySet());
 		this.patches = patches;
 		for (String path : this.patched.keySet()) {
 			if (!path.endsWith(".class") || vanilla.containsKey(path)) continue;

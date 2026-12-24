@@ -204,6 +204,31 @@ class HookSoundnessTest {
 				.check());
 	}
 
+	private static final String NAMED = "public final String name;\npublic String name() { return name; }\n";
+
+	@Test
+	void findsAFieldOfTheGamesThatAHookOnItsConstructorLeavesEmpty() throws Exception {
+		assertFaults(game().game("World", NAMED + "public World(String name) { this.name = name; }")
+				.platform("World", NAMED + "public World(String name) { this.name = null; name.length(); }").certain("World#<init>(Ljava/lang/String;)V").check(),
+				"net/minecraft/World#<init>(Ljava/lang/String;)V, client and server: leaves net/minecraft/World.name empty,"
+						+ " which the game's fills and name()Ljava/lang/String; reads");
+	}
+
+	@Test
+	void takesWhatTheHookedConstructorFillsThroughAnotherOne() throws Exception {
+		assertFaults(game().game("World", NAMED + "public World(String name) { this.name = name; }")
+				.platform("World", NAMED + "public World(String name) { this(name, 1); }\npublic World(String name, int size) { this.name = name; }")
+				.certain("World#<init>(Ljava/lang/String;)V").check());
+	}
+
+	@Test
+	void takesTheValueThatAMixinOfOursGivesTheField() throws Exception {
+		String own = NAMED.replace("final ", "");
+		assertFaults(game().game("World", own + "public World(String name) { this.name = name; }")
+				.platform("World", own + "public World(String name) { name.length(); }").certain("World#<init>(Ljava/lang/String;)V")
+				.mixin("WorldMixin", "@Mixin(World.class) abstract class WorldMixin { @Shadow public String name; void fill() { name = \"x\"; } }").check());
+	}
+
 	@Test
 	void allowsWhatHasAReason() throws Exception {
 		assertFaults(game().game("World", TICK).platform("World", MOOD).check("# It is zero there too.", "net/minecraft/World.mood"));

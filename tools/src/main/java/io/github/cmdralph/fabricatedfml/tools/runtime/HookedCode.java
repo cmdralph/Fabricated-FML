@@ -59,6 +59,7 @@ final class HookedCode {
 	private final Set<String> added = new TreeSet<>();
 	/** Classes as the game has them in the end, without their code. */
 	private final Map<String, ClassNode> headers = new HashMap<>();
+	private final List<EmptiedFields.Emptied> emptied = new ArrayList<>();
 	private final Set<String> unchecked = new TreeSet<>();
 
 	private HookedCode(ClassFiles game, ClassFiles library) {
@@ -107,6 +108,7 @@ final class HookedCode {
 		}
 		Set<String> hooks = new TreeSet<>(patches.hooks(type));
 		hooks.removeAll(patched.refused().keySet());
+		emptied.addAll(EmptiedFields.of(before, after, hooks));
 		byte[] members = library.file(ClassRecipes.MEMBERS + type + ClassRecipes.SUFFIX);
 		Set<String> always = members == null ? Set.of() : ClassRecipes.read(members).methods();
 		Set<String> roots = new TreeSet<>(hooks);
@@ -188,6 +190,10 @@ final class HookedCode {
 
 	Set<String> fields() {
 		return fields;
+	}
+
+	List<EmptiedFields.Emptied> emptied() {
+		return emptied;
 	}
 
 	boolean isStatic(String field) {

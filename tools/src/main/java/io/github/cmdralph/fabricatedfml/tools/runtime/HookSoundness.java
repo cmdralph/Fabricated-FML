@@ -26,9 +26,9 @@ import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 /**
- * Finds two faults of our generated hooks and additions that the game shows only when it runs them: a class they use that a
- * side doesn't have ({@link MissingClasses}), and a field they add and read that nothing writes ({@link UnwrittenFields}).
- * Both are looked for on each side that a game comes as, with what a normal Fabric install of that side has.
+ * Finds three faults of our generated hooks and additions that the game shows only when it runs them: a class they use that a
+ * side doesn't have ({@link MissingClasses}), a field they add and read that nothing writes ({@link UnwrittenFields}), and
+ * one of the game's that they no longer fill ({@link EmptiedFields}). All are looked for on each side that a game comes as, with what a normal Fabric install of that side has.
  *
  * <p>Arguments: the file to write, the runtime library, then the class path with the game's libraries, Fabric API and
  * whatever else the mod runs with. Before them {@code --mod <jars and folders, by commas>} names the mod's files,
@@ -137,6 +137,11 @@ public final class HookSoundness {
 				}
 				ClassBytesSource beside = library.or(own).or(others);
 				List<UnwrittenFields.Mixin> merged = merged(mixins, game.or(beside), isClient, unchecked);
+				for (EmptiedFields.Emptied field : code.emptied()) {
+					if (merged.stream().noneMatch(mixin -> EmptiedFields.isWritten(field, mixin))) {
+						note(cases, new Case(field.place(), field.subject(), field.problem(), ""), side);
+					}
+				}
 				for (UnwrittenFields.Read read : UnwrittenFields.find(code, libraryClasses, merged, certain, all, states)) {
 					note(cases, new Case(read.place(), read.subject(), read.problem(), read.states()), side);
 				}

@@ -20,6 +20,7 @@ import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
+import io.github.cmdralph.fabricatedfml.tools.FieldGetters;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
 import io.github.cmdralph.fabricatedfml.tools.Options;
@@ -58,7 +59,7 @@ final class Game {
 		this.vocabulary = vocabulary;
 		this.vanilla = vanilla;
 		this.patched = NestedClasses.align(vanilla, patched.files());
-		this.asked = vocabulary.does(Vocabulary.Habit.GETTERS_IN_PLACE) ? Getters.asked(vanilla, this.patched) : patched.asked();
+		this.asked = vocabulary.does(Vocabulary.Habit.GETTERS_IN_PLACE) ? FieldGetters.asked(vanilla, this.patched) : patched.asked();
 		this.platform = platform;
 		this.before = new ClassIndex(name -> this.vanilla.get(name + ".class"));
 		this.after = new ClassIndex(this::bytes);

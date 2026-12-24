@@ -60,7 +60,8 @@ public final class NestedClasses {
 	 * The platform's files with each anonymous or local class under the name of its vanilla counterpart: the one made in
 	 * the same method, of the same kind, at the same position among those; failing that, of any kind, when the platform
 	 * changed what it extends or implements. A numbered class with no counterpart keeps its name, or gets {@code _added}
-	 * behind it when vanilla or a counterpart uses that name for something else.
+	 * behind it when vanilla or a counterpart uses that name for something else. The fields for what such a class captures
+	 * get the vanilla names too.
 	 */
 	public static Map<String, byte[]> align(Map<String, byte[]> vanilla, Map<String, byte[]> patched) {
 		Map<String, String> pairs = new TreeMap<>();
@@ -79,7 +80,7 @@ public final class NestedClasses {
 			boolean bothTables = vanilla.containsKey(path) && isSwitchMap(vanilla.get(path)) && isSwitchMap(bytes);
 			if (taken.contains(name) || vanilla.containsKey(path) && !bothTables) renames.put(name, name + "_added");
 		});
-		return renames.isEmpty() ? patched : rename(patched, renames);
+		return CapturedFields.align(vanilla, renames.isEmpty() ? patched : rename(patched, renames));
 	}
 
 	public static boolean isSwitchMap(byte[] bytes) {
@@ -124,7 +125,11 @@ public final class NestedClasses {
 		return groups;
 	}
 
-	/** Every class file with the classes renamed, in its name and wherever it refers to them. */
+	/**
+	 * Every class file with classes and fields renamed, wherever it refers to them.
+	 *
+	 * @param renames by class, or by field as {@code class.name}, the new name
+	 */
 	static Map<String, byte[]> rename(Map<String, byte[]> files, Map<String, String> renames) {
 		Map<String, byte[]> renamed = new HashMap<>();
 		SimpleRemapper remapper = new SimpleRemapper(Opcodes.ASM9, renames);
