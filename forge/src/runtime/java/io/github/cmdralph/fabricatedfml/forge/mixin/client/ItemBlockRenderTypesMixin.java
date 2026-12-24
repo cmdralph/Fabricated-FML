@@ -9,12 +9,12 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.client.ChunkRenderTypeSet;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -62,10 +62,10 @@ abstract class ItemBlockRenderTypesMixin {
 			at = @At("HEAD"), cancellable = true, remap = false)
 	private static void ffml$toGame(Block block, ChunkRenderTypeSet layers, CallbackInfo ci) {
 		ci.cancel();
-		List<RenderType> list = layers.asList();
-		if (list.isEmpty()) return;
+		// A block with no layer is left out by what draws Forge's sets. The game's table can't say that, so it keeps what it had.
 		ffml$sets.put(block, layers);
-		TYPE_BY_BLOCK.put(block, list.get(list.size() - 1));
+		List<RenderType> list = layers.asList();
+		if (!list.isEmpty()) TYPE_BY_BLOCK.put(block, list.get(list.size() - 1));
 	}
 
 	@Inject(method = "setRenderLayer(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/client/renderer/RenderType;)V",
@@ -75,19 +75,20 @@ abstract class ItemBlockRenderTypesMixin {
 		TYPE_BY_FLUID.put(fluid, layer);
 	}
 
-	/** Leaves go by the graphics setting, as in the game. */
-	@Inject(method = "getRenderLayers", at = @At("HEAD"), cancellable = true, remap = false)
-	private static void ffml$layers(BlockState state, CallbackInfoReturnable<ChunkRenderTypeSet> cir) {
+	/**
+	 * Forge's method, which its added members put here. It is replaced whole, not cut short by an injection, as every chunk
+	 * build asks it for every block.
+	 *
+	 * @author Fabricated-FML
+	 * @reason The sets and the layers are in the tables above. Leaves go by the graphics setting, as in the game.
+	 */
+	@Overwrite(remap = false)
+	public static ChunkRenderTypeSet getRenderLayers(BlockState state) {
 		Block block = state.getBlock();
-		if (block instanceof LeavesBlock) {
-			cir.setReturnValue(ffml$single.get(renderCutout ? RenderType.cutoutMipped() : RenderType.solid()));
-			return;
-		}
+		if (block instanceof LeavesBlock) return ffml$single.get(renderCutout ? RenderType.cutoutMipped() : RenderType.solid());
 		ChunkRenderTypeSet set = ffml$sets.get(block);
-		if (set == null) {
-			RenderType layer = TYPE_BY_BLOCK.get(block);
-			set = ffml$single.get(layer == null ? RenderType.solid() : layer);
-		}
-		cir.setReturnValue(set);
+		if (set != null) return set;
+		RenderType layer = TYPE_BY_BLOCK.get(block);
+		return ffml$single.get(layer == null ? RenderType.solid() : layer);
 	}
 }

@@ -7,8 +7,8 @@
 	"refmap": "ffmltest.refmap.json",
 	"mixins": ["EntityMixin", "MinecraftServerMixin", "RaidAccess"],
 	"client": [
-		"ClientLevelMixin", "EntityEyesAccess", "GameModeAccess", "ItemInHandAccess", "KeyMappingAccess", "LevelRendererMixin",
-		"MinecraftAccess", "ScreenMixin"
+		"ClientLevelMixin", "EntityEyesAccess", "GameModeAccess", "HudBlitMixin", "HudGuiMixin", "ItemInHandAccess", "KeyMappingAccess",
+		"LevelRendererMixin", "MinecraftAccess", "ScreenMixin"
 	],
 	"injectors": {"defaultRequire": 1}
 }

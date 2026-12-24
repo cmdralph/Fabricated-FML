@@ -28,6 +28,7 @@
     "SimpleBakedModelMixin",
     "StitcherMixin",
     "TerrainParticleMixin",
+    "ToggleKeyMappingMixin",
     "WorldSelectionListMixin"
   ],
   "injectors": {

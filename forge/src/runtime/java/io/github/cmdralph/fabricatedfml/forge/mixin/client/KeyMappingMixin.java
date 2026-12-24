@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.forge.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -41,6 +42,9 @@ abstract class KeyMappingMixin {
 	private static Map<InputConstants.Key, KeyMapping> MAP;
 
 	@Shadow
+	private boolean isDown;
+
+	@Shadow
 	private int clickCount;
 
 	@Shadow(remap = false)
@@ -78,6 +82,15 @@ abstract class KeyMappingMixin {
 	private static Object ffml$clickAll(Map<?, ?> game, Object key, Operation<Object> original, InputConstants.Key pressed) {
 		for (KeyMapping mapping : ffml$lookup.getAll(pressed)) ((KeyMappingMixin) (Object) mapping).clickCount++;
 		return null;
+	}
+
+	/**
+	 * Forge reads a key of its own context for play as up while a screen is open. The game lets every key go when a screen
+	 * opens, so one that is down then was set on purpose, as Fabric mods set the game's keys. A mod's context still counts.
+	 */
+	@ModifyReturnValue(method = "isDown", at = @At("RETURN"))
+	private boolean ffml$setOnPurpose(boolean down) {
+		return down || isDown && keyConflictContext == KeyConflictContext.IN_GAME && keyModifier.isActive(keyConflictContext);
 	}
 
 	@Inject(method = "resetMapping", at = @At("HEAD"))

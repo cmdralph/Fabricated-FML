@@ -2,11 +2,12 @@ package io.github.cmdralph.fabricatedfml.forge.mixin.hud;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import io.github.cmdralph.fabricatedfml.forge.HudOverlays;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
 import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
-import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -31,7 +32,8 @@ abstract class DebugTextMixin {
 		ArrayList<String> left = new ArrayList<>(original.call(debug));
 		ArrayList<String> right = new ArrayList<>(getSystemInformation());
 		Minecraft game = Minecraft.getInstance();
-		MinecraftForge.EVENT_BUS.post(new CustomizeGuiOverlayEvent.DebugText(game.getWindow(), graphics, game.getFrameTime(), left, right));
+		HudOverlays.ask(VanillaGuiOverlay.DEBUG_TEXT,
+				new CustomizeGuiOverlayEvent.DebugText(game.getWindow(), graphics, game.getFrameTime(), left, right));
 		ffml$right = right;
 		return left;
 	}

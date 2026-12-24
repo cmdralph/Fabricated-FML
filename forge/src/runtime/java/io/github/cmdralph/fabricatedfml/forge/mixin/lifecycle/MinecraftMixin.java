@@ -5,7 +5,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.realmsclient.client.RealmsClient;
-import io.github.cmdralph.fabricatedfml.forge.ClientSetup;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -98,7 +97,6 @@ abstract class MinecraftMixin {
 	@Inject(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Window;updateVsync(Z)V"))
 	private void ffml$clientSetup(GameConfig config, CallbackInfo info) {
 		ForgeHooksClient.initClientHooks((Minecraft) (Object) this, resourceManager);
-		ClientSetup.begin((Minecraft) (Object) this);
 	}
 
 	@WrapOperation(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
