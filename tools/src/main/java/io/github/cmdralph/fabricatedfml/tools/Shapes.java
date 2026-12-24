@@ -64,7 +64,7 @@ public record Shapes(ClassShapes table, Map<String, List<String>> constructors, 
 				superclasses.put(name, after.superName);
 				continue;
 			}
-			List<String> replaced = parent == null || superCalls(before, after, parent) == null ? null : replaced(before, after, kept);
+			List<String> replaced = parent == null ? null : replaced(before, after, kept);
 			if (replaced == null) {
 				unfit.add(name);
 			} else {
