@@ -1,0 +1,14 @@
+# What tools/RuntimeJar changes in the platform's published jars. See tools/runtime/Rules for the format.
+
+# Build input, or handed to Fabric Loader in another form.
+drop META-INF/MANIFEST.MF
+drop META-INF/accesstransformer.cfg
+drop META-INF/coremods.json
+drop coremods/
+drop forge.exc
+drop forge.sas
+drop forge.srg
+drop changelog.txt
+drop log4j2.xml
+drop module-info.class
+drop META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "fabricated-fml-runtime",
+  "version": "${platform}",
+  "name": "Forge runtime for Fabricated-FML",
+  "license": "LGPL-2.1-only",
+  "environment": "*",
+  "depends": {"fabricloader": ">=0.19.0"},
+  "accessWidener": "fabricated-fml/runtime.classtweaker",
+  "mixins": ["fabricated-fml.extensions.mixins.json", "fabricated-fml.lifecycle.mixins.json", "fabricated-fml.registries.mixins.json",
+    "fabricated-fml.network.mixins.json", "fabricated-fml.client.mixins.json"]
+}

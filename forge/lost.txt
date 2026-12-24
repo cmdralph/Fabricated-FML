@@ -1,0 +1,2 @@
+# What Forge calls in methods that stay the game's and nothing of ours does, each with the reason why that is well, in the
+# form of neoforge/lost.txt and in Intermediary's names. What a mod or a player can notice of these is in docs/LIMITS.md.

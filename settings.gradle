@@ -29,7 +29,9 @@ if (unknown) {
 
 selected.each { version ->
     include "harness:${version}"
-    if (versions[version].platform == 'neoforge') {
-        include "neoforge:${version}"
+    // A platform's folder is only on the branches that have its backend.
+    def project = "${versions[version].platform}/${version}"
+    if (file(project).directory) {
+        include project.replace('/', ':')
     }
 }
