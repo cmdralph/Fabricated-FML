@@ -7,6 +7,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.CopyOption;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -83,6 +84,13 @@ public final class TranslationCache {
 	private final Set<String> stuck = ConcurrentHashMap.newKeySet();
 	private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
 	private final long launch;
+	/** How a stored jar gets into its place: another only in the tests, as no file system here refuses as Windows does. */
+	Mover mover = AtomicFiles::move;
+
+	/** As {@link AtomicFiles#move}. */
+	interface Mover {
+		void move(Path source, Path target, CopyOption... options) throws IOException;
+	}
 
 	/**
 	 * @param reuse  whether existing entries may be reused (config {@code cache.enabled})
@@ -333,8 +341,13 @@ public final class TranslationCache {
 		Path target = nestedJar(sha);
 		try {
 			if (!intactNested(target, sha)) {
-				AtomicFiles.writeAtomically(target, data, root.resolve("tmp"));
-				remember(target, sha);
+				Path tmp = Files.createTempFile(root.resolve("tmp"), ".nested", ".tmp");
+				try {
+					Files.write(tmp, data);
+					place(tmp, target, sha);
+				} finally {
+					deleteQuietly(tmp);
+				}
 			}
 		} catch (IOException e) {
 			throw new CacheException(root, e);
@@ -384,10 +397,7 @@ public final class TranslationCache {
 			String sha = HexFormat.of().formatHex(digest.digest());
 			Path target = nestedJar(sha);
 			try {
-				if (!intactNested(target, sha)) {
-					AtomicFiles.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-					remember(target, sha);
-				}
+				if (!intactNested(target, sha)) place(tmp, target, sha);
 			} catch (IOException e) {
 				throw new CacheException(root, e);
 			}
@@ -440,6 +450,17 @@ public final class TranslationCache {
 	/** {@link #nestedIndex}'s key for {@code entry} of the jar hashed {@code parentSha}. */
 	private static String nestedRef(String parentSha, String entry) {
 		return parentSha + "!/" + entry;
+	}
+
+	/** Moves a jar written to tmp/ to where it is stored. */
+	private void place(Path tmp, Path target, String sha) throws IOException {
+		try {
+			mover.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			remember(target, sha);
+		} catch (IOException e) {
+			// Another launch sharing the game directory may have just stored the same jar, and hold it open (Windows).
+			if (!intactNested(target, sha)) throw e;
+		}
 	}
 
 	/** Whether the nested jar stored at {@code target} is there and, when verifying, holds what its hash says. */
