@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -188,6 +189,31 @@ class ModLanguagesTest {
 		assertEquals(List.of("language"), classPath(List.of(), new HashMap<>()));
 		assertEquals(language.jar(), discovery.libraries(List.of(), new HashMap<>()).get(0).path());
 		assertEquals(cache.sha256(folder.resolve("kotlin.jar")), TranslationCache.nestedSha(language.jar()));
+	}
+
+	/** The copy in the cache is that content's, whether or not the index says whose: a launch with it writes nothing. */
+	@Test
+	void aLibraryThatIsInTheCacheIsNotWrittenThereAgain() throws IOException {
+		add("kotlin.jar", library("kotlin", "2.5"));
+		Path stored = discovery.languages(all()).get(0).jar();
+		// The index is not saved, as where a launch couldn't, and a file is where the cache writes first.
+		TranslationCache next = new TranslationCache(folder.resolve("game"), true, true);
+		Files.delete(next.root().resolve("tmp"));
+		Files.writeString(next.root().resolve("tmp"), "in the way");
+		discovery = new Discovery(TestPlatform.PLATFORM, next);
+		discovery.add(folder.resolve("kotlin.jar"));
+		assertEquals(stored, discovery.languages(all()).get(0).jar());
+	}
+
+	@Test
+	void aDamagedCopyOfALibraryIsWrittenAgain() throws IOException {
+		add("kotlin.jar", library("kotlin", "2.5"));
+		Path stored = discovery.languages(all()).get(0).jar();
+		Files.write(stored, new byte[] {1});
+		discovery = new Discovery(TestPlatform.PLATFORM, cache);
+		discovery.add(folder.resolve("kotlin.jar"));
+		assertEquals(stored, discovery.languages(all()).get(0).jar());
+		assertArrayEquals(Files.readAllBytes(folder.resolve("kotlin.jar")), Files.readAllBytes(stored));
 	}
 
 	@Test

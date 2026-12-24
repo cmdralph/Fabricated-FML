@@ -130,8 +130,9 @@ final class JarScan {
 		if (unread != null) throw new ArchiveException(unread);
 		if (libraryProblem != null) throw new ArchiveException(libraryProblem);
 		if (provided.isEmpty() && languages.size() == languagesBefore) throw new ArchiveException("it is a library and no mod, which isn't supported yet");
-		// Kept under its hash, as what mods bundle is: it can't change while the game runs.
-		Path stored = cache.storeNested(out -> Files.copy(jar, out), sha, "");
+		// Kept under its hash, as what mods bundle is: it can't change while the game runs. A copy that is there is used as it is.
+		Path stored = cache.storedNested(sha).orElse(null);
+		if (stored == null) stored = cache.storeNested(out -> Files.copy(jar, out), sha, "");
 		if (!TranslationCache.nestedSha(stored).equals(sha)) throw new ArchiveException("it changed while the game was starting; start the game again");
 		if (provided.isEmpty()) carriers.add(stored);
 		else offer(archive, provided, stored, name, null);
