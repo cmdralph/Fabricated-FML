@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -102,14 +103,14 @@ final class Launch {
 	}
 
 	/** Everything is found out before anything is handed to Fabric Loader, so that it can be done again. */
-	static void start(LoaderBridge loader) throws IOException, JsonException, ReflectiveOperationException {
+	static void start(Supplier<LoaderBridge> loader) throws IOException, JsonException, ReflectiveOperationException {
 		long start = System.nanoTime();
-		if (!new Launch(loader).run(start, true)) new Launch(loader).run(start, false);
+		if (!new Launch(loader.get()).run(start, true)) new Launch(loader.get()).run(start, false);
 	}
 
 	/**
 	 * @param start    when the first try began
-	 * @param mayTrust whether the cache may be trusted, if the last launch like this one went well
+	 * @param mayTrust whether the cache may be trusted, if the last launch was like this one and went well
 	 * @return false if it was trusted and can't be: all is to be done again without
 	 */
 	private boolean run(long start, boolean mayTrust) throws IOException, JsonException, ReflectiveOperationException {
@@ -128,7 +129,7 @@ final class Launch {
 		Given given;
 		try {
 			begin(config.config());
-			if (mayTrust && cache.trust(kind(settings))) LOGGER.info("All is as at the last launch, so the cache is not read for damage");
+			if (cache.trust(kind(settings), mayTrust)) LOGGER.info("All is as at the last launch, so the cache is not read for damage");
 			runtime = runtime(cache, loader.file(MOD_ID, RUNTIME), build);
 			discover(jars);
 			try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric),
@@ -144,6 +145,8 @@ final class Launch {
 			cache.abandon();
 			return false;
 		}
+		outcome.resolution().disabled().forEach(rejection -> notLoading(rejection.candidate().source(), rejection.reason()));
+		discovery.refused().forEach(refused -> notLoading(refused.file(), refused.reason()));
 		if (given != null) handOver(given);
 		LateFailures.watch(report.translations(translated.size(), reused.size()), loader.gameDir());
 		WorldGuard.set(new WorldGuard(InstalledNow.of(outcome.resolution().loaded(), outcome.resolution().disabled(), discovery.refused()),
@@ -531,11 +534,9 @@ final class Launch {
 			for (ModFile.Mod one : rejection.candidate().file().mods()) {
 				report.mod(Report.Status.DISABLED, one.id(), one.version(), rejection.candidate().source(), List.of(rejection.reason()));
 			}
-			notLoading(rejection.candidate().source(), rejection.reason());
 		}
 		for (Discovery.Refused refused : discovery.refused()) {
 			report.mod(Report.Status.DISABLED, refused.file(), "", refused.file(), List.of(refused.reason()));
-			notLoading(refused.file(), refused.reason());
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);

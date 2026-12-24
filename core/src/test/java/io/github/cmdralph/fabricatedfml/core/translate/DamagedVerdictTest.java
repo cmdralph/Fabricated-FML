@@ -89,6 +89,23 @@ class DamagedVerdictTest extends SettlingCase {
 		healthyWithDamaged("inner/Main.class");
 	}
 
+	/** Between the look at it and the checks. What they find would be kept under the hash the copy had. */
+	@Test
+	void aLibraryDamagedAfterItWasFoundLeavesNothingBehind() throws Exception {
+		byte[] library = TestJars.create().bytes("lib/Base.class", TranslationFixture.type("lib/Base", null,
+				writer -> constructor(writer, "java/lang/Object"))).toBytes();
+		TestJars outer = extending("outer", "lib/Base").text("META-INF/jarjar/metadata.json", TranslationFixture.bundle("code", "1", "code.jar"))
+				.bytes("code.jar", library);
+		start();
+		add("outer", outer);
+		Path copy = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>()).get(0).path();
+		Files.write(copy, DamagedCopyTest.zeroed(library, "lib/Base.class"));
+		assertEquals(List.of(), loaded(settle()));
+		cache.finish(5);
+		assertEquals(List.of("outer"), loaded(launch(outer)));
+		assertArrayEquals(library, Files.readAllBytes(copy), "made again");
+	}
+
 	@Test
 	void aBundledModThatIsBrokenInItselfIsStillBlamedOnce() throws Exception {
 		TestJars outer = outer(inner(false).toBytes());

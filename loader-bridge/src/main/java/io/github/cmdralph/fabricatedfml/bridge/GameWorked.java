@@ -1,8 +1,8 @@
 package io.github.cmdralph.fabricatedfml.bridge;
 
 /**
- * What waits for the game to have worked with what the launch gave it: that a world was loaded or the game was closed as
- * usual, not by a crash.
+ * What waits for the game to have worked with what the launch gave it: that it was closed or the server stopped as usual, not
+ * by a crash, and that no mod failed before.
  */
 public final class GameWorked {
 	private static Runnable waiting;
@@ -12,6 +12,11 @@ public final class GameWorked {
 
 	static synchronized void then(Runnable step) {
 		waiting = step;
+	}
+
+	/** A mod failed as it was loaded: the game goes on, and what the launch gave it may be why. */
+	static synchronized void failed() {
+		waiting = null;
 	}
 
 	/** Does what waits, once. */

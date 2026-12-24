@@ -5,6 +5,7 @@ import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.type;
 import static io.github.cmdralph.fabricatedfml.core.translate.TranslationFixture.withInterfaces;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -144,6 +145,19 @@ class LibraryCheckTest {
 		assertEquals(library.path(), next.storeNested(content));
 		next.finish(3);
 		assertEquals(sound.toString(), check(library).toString());
+	}
+
+	@Test
+	void nothingIsKeptOfALibraryDamagedAfterItWasFound() throws IOException {
+		byte[] content = mixins().toBytes();
+		Library library = new Library(new TranslationCache(folder.resolve("game"), true, true).storeNested(content), null);
+		Files.write(library.path(), DamagedCopyTest.zeroed(content, "good.json"));
+		List<Checked> damaged = check(library);
+		assertEquals(library.path(), new TranslationCache(folder.resolve("game"), true, true).storeNested(content));
+		int before = looks.get();
+		List<Checked> sound = check(library);
+		assertNotEquals(damaged.toString(), sound.toString());
+		assertTrue(looks.get() > before, "it is looked into again");
 	}
 
 	private List<Checked> check(Library... libraries) throws IOException {

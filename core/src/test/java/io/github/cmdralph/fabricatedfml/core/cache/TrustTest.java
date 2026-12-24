@@ -37,7 +37,7 @@ class TrustTest {
 	void firstLaunch() throws IOException {
 		TranslationCache cache = new TranslationCache(game, true, true);
 		root = cache.root();
-		assertFalse(cache.trust("mods"), "nothing vouches for an empty cache");
+		assertFalse(cache.trust("mods", true), "nothing vouches for an empty cache");
 		cache.store(NAME, FILES, Map.of());
 		cache.storeNested(NESTED);
 		end(cache, "given").run();
@@ -59,7 +59,7 @@ class TrustTest {
 
 	private TranslationCache next(boolean trusted) throws IOException {
 		TranslationCache cache = new TranslationCache(game, true, true);
-		assertEquals(trusted, cache.trust("mods"));
+		assertEquals(trusted, cache.trust("mods", true));
 		return cache;
 	}
 
@@ -79,7 +79,7 @@ class TrustTest {
 		CacheDamage.keepingTheStamp(root, overlay(), new byte[] {9, 9, 9});
 		CacheDamage.keepingTheStamp(root, nested(), new byte[] {9});
 		TranslationCache cache = new TranslationCache(game, true, true);
-		assertFalse(cache.trust("other mods"));
+		assertFalse(cache.trust("other mods", true));
 		assertTrue(cache.lookup(NAME).isEmpty());
 		assertTrue(cache.storedNested(Hashing.sha256(NESTED)).isEmpty());
 		cache.store(NAME, FILES, Map.of());
@@ -171,24 +171,37 @@ class TrustTest {
 
 	@Test
 	void aMarkThatIsNoneVouchesForNothing() throws IOException {
-		Path mark = root.resolve(Mark.FOLDER).resolve(Hashing.sha256("mods"));
+		Path mark = root.resolve(Mark.FILE);
 		assertTrue(Files.isRegularFile(mark));
-		Files.write(mark, new byte[64]);
+		Files.write(mark, new byte[128]);
 		TranslationCache cache = next(false);
 		end(cache, "given").run();
 		Files.delete(mark);
 		Files.createDirectories(mark.resolve("full"));
+		TranslationCache barred = next(false);
+		end(barred, "given").run();
 		next(false);
 	}
 
+	/** Whoever swaps mods to find out which one crashes the game isn't to meet the same damage once for each set. */
 	@Test
-	void marksOfLaunchesLongAgoGo() throws IOException {
-		Path mark = root.resolve(Mark.FOLDER).resolve(Hashing.sha256("mods"));
-		for (int i = 0; i < 7; i++) {
-			TranslationCache cache = new TranslationCache(game, true, true);
-			cache.trust("other mods");
-			cache.finish(5);
-		}
-		assertFalse(Files.exists(mark));
+	void onlyTheLastLaunchCounts() throws IOException {
+		TranslationCache other = new TranslationCache(game, true, true);
+		assertFalse(other.trust("other mods", true));
+		end(other, "given");
+		// It crashed.
+		next(false);
+	}
+
+	/** The second try of a launch that was done twice reads all, and the launch after it needn't. */
+	@Test
+	void aLaunchMayBeForbiddenToTrust() throws IOException {
+		TranslationCache first = next(true);
+		first.abandon();
+		Mark.take(root, "mods").putBack("given").run();
+		TranslationCache second = new TranslationCache(game, true, true);
+		assertFalse(second.trust("mods", false));
+		end(second, "given").run();
+		next(true);
 	}
 }

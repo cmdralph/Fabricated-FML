@@ -133,6 +133,21 @@ class CacheRepairTest {
 		assertArrayEquals(DATA, Files.readAllBytes(cache.storeNested(DATA)));
 	}
 
+	/** Its record is the same as the damaged one's, which this launch had just read. */
+	@Test
+	void anEntryThatAnotherLaunchJustMadeAgainStays() throws IOException {
+		TranslationCache cache = cache();
+		Path dir = cache.store(NAME, FILES, Map.of()).dir();
+		String stamp = TranslationCache.stamp(dir.resolve("entry.json"));
+		Files.write(dir.resolve("overlay.jar"), new byte[] {9});
+		assertTrue(cache().lookup(NAME).isEmpty());
+		cache().store(NAME, FILES, Map.of());
+		cache.setAsideIfStill(dir, stamp);
+		assertTrue(cache().lookup(NAME).isPresent());
+		cache.setAsideIfStill(dir, TranslationCache.stamp(dir.resolve("entry.json")));
+		assertTrue(Files.notExists(dir));
+	}
+
 	/** Another launch takes it for unused, or damaged, before this one has noted what it moved there. */
 	@Test
 	void whatIsTakenAwayRightAfterItsMoveIsPutThereAgain() throws IOException {

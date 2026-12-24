@@ -172,17 +172,19 @@ public final class LibraryCheck {
 			// What a disk that failed once gave must not be kept.
 			game.check();
 			base.check();
-			store(offered, round);
-			store(looked, round);
+			store(paths, offered, round);
+			store(paths, looked, round);
 			Set<String> excessive = excessive(owners, looked);
 			if (!drop(owners, excessive, offered, looked, dropped) || looks == MAX_LOOKS) return checked(paths, owners, excessive, looked);
 		}
 	}
 
-	private <T> void store(List<Fence.Outcome<Found<T>>> outcomes, int round) throws IOException {
-		for (Fence.Outcome<Found<T>> outcome : outcomes) {
-			Found<T> one = outcome.value();
-			if (one != null && one.draft() != null) cache.store(Translator.inRound(one.entry(), round), one.draft());
+	/** Keeps what was found out, but not of a library that is no longer the one whose hash it would be kept under. */
+	private <T> void store(List<Path> paths, List<Fence.Outcome<Found<T>>> outcomes, int round) throws IOException {
+		for (int i = 0; i < paths.size(); i++) {
+			Found<T> one = outcomes.get(i).value();
+			if (one == null || one.draft() == null || !cache.isStill(paths.get(i), TranslationCache.nestedSha(paths.get(i)))) continue;
+			cache.store(Translator.inRound(one.entry(), round), one.draft());
 		}
 	}
 

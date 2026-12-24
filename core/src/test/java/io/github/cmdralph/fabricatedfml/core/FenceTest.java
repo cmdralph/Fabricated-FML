@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -17,8 +18,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.github.cmdralph.fabricatedfml.core.Fence.Outcome;
+import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
+import io.github.cmdralph.fabricatedfml.core.cache.UnlikeLastLaunch;
 
 class FenceTest {
 	private static final Fence.Limits SHORT = new Fence.Limits(Duration.ofMillis(300), Duration.ofSeconds(20), 1000);
@@ -233,4 +237,18 @@ class FenceTest {
 			throw new UncheckedIOException(new IOException("disk"));
 		}, value -> 1)).getMessage());
 	}
+	/** The launch is done again, and until then no mod is to be blamed for what the cache lost. */
+	@Test
+	void aCacheThatMayNotBeWrittenIsNoJarsFault(@TempDir Path game) throws IOException {
+		TranslationCache first = new TranslationCache(game, true, true);
+		first.trust("mods", true);
+		first.endsWith("given");
+		first.finish(5);
+		first.worked().run();
+		TranslationCache cache = new TranslationCache(game, true, true);
+		assertTrue(cache.trust("mods", true));
+		assertThrows(UnlikeLastLaunch.class, () -> new Fence(Fence.Limits.DEFAULT).run(List.of("a", "b"), () -> 1,
+				(shared, part) -> cache.storeNested(new byte[] {1}), value -> 1));
+	}
+
 }

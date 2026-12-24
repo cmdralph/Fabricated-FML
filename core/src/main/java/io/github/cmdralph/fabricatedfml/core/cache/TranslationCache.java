@@ -121,7 +121,7 @@ public final class TranslationCache {
 		try {
 			CacheFiles.createRealDirectories(realGame, candidate);
 			// Cleanup deletes inside these, so they must not lead out of the game directory either.
-			for (String dir : new String[] {"entries", "nested", "tmp", Mark.FOLDER}) CacheFiles.createRealDirectory(root.resolve(dir));
+			for (String dir : new String[] {"entries", "nested", "tmp"}) CacheFiles.createRealDirectory(root.resolve(dir));
 		} catch (IOException e) {
 			throw new IOException(CacheException.message(root, e), e);
 		}
@@ -135,19 +135,19 @@ public final class TranslationCache {
 	}
 
 	/**
-	 * Believes the hashes remembered for the cache's own files if the last launch of this kind went well. Until this is
-	 * called, and else, each file is read before it is used.
+	 * Believes the hashes remembered for the cache's own files if the last launch was of this kind and went well. Until this
+	 * is called, and else, each file is read before it is used.
 	 *
 	 * <p>Whoever trusts the cache has to find all in it: what would store something, or give the game something else than the
-	 * last launch, throws {@link UnlikeLastLaunch}. Everything is then to be done again with a new cache, from which this is
-	 * not asked ({@link #abandon}).
+	 * last launch, throws {@link UnlikeLastLaunch}. Everything is then to be done again with a new cache that may not be
+	 * trusted ({@link #abandon}).
 	 *
 	 * @param launch what tells one kind of launch from another: all that is installed, the game and the settings
+	 * @param may    false for a launch that has to read the files whatever the last one was
 	 */
-	public boolean trust(String launch) {
+	public boolean trust(String launch, boolean may) {
 		mark = Mark.take(root, launch);
-		lastUsed.put(mark.name(), this.launch);
-		trusting = reuse && mark.isThere();
+		trusting = reuse && may && mark.isThere();
 		return trusting;
 	}
 
@@ -234,10 +234,10 @@ public final class TranslationCache {
 		Path dir = root.resolve("entries").resolve(name);
 		Path entryJson = dir.resolve(ENTRY_FILE);
 		if (Files.isSymbolicLink(dir) || !Files.isRegularFile(entryJson, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
-		String text = null;
+		String stamp = null;
 		try {
-			text = Files.readString(entryJson, StandardCharsets.UTF_8);
-			Map<String, Object> meta = Json.parseObject(text, MAX_RECORD_LENGTH);
+			stamp = stamp(entryJson);
+			Map<String, Object> meta = Json.parseObject(Files.readString(entryJson, StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
 			if (verify && !recordHash(meta).equals(meta.get(RECORD_HASH))) throw new JsonException("hash mismatch for " + ENTRY_FILE);
 			if (!(meta.get("files") instanceof Map<?, ?> files)) throw new JsonException("missing files");
 			for (String required : requiredFiles) {
@@ -253,17 +253,17 @@ public final class TranslationCache {
 			return Optional.of(new Entry(dir, meta));
 		} catch (IOException | JsonException | RuntimeException e) {
 			notes.add("Cache entry " + name + " failed verification (" + e.getMessage() + ") and will be rebuilt");
-			// Unless another launch sharing the game directory replaced it meanwhile, which a game may be using.
-			if (text != null && text.equals(readQuietly(entryJson))) setAsideQuietly(dir);
+			setAsideIfStill(dir, stamp);
 			return Optional.empty();
 		}
 	}
 
-	private static String readQuietly(Path file) {
+	/** Unless another launch sharing the game directory has put a sound entry there meanwhile, which a game may be using. */
+	void setAsideIfStill(Path dir, String recordStamp) {
 		try {
-			return Files.readString(file, StandardCharsets.UTF_8);
+			if (stamp(dir.resolve(ENTRY_FILE)).equals(recordStamp)) setAside(dir);
 		} catch (IOException e) {
-			return null;
+			// In use (Windows) or gone already: the next store replaces it, or finds it replaced.
 		}
 	}
 
@@ -680,7 +680,6 @@ public final class TranslationCache {
 	private void cleanAndSave(long savedLaunch, int maxUnusedLaunches, boolean beside) {
 		gcDirectory(root.resolve("entries"), "", maxUnusedLaunches, beside);
 		gcDirectory(root.resolve("nested"), "nested/", maxUnusedLaunches, beside);
-		gcDirectory(root.resolve(Mark.FOLDER), Mark.FOLDER + "/", maxUnusedLaunches, beside);
 		// What is left that long unused has no file to clean: a name looked up but never stored (a failed translation).
 		// An item cleanup left stays, to be tried again.
 		lastUsed.entrySet().removeIf(e -> launch - e.getValue() > maxUnusedLaunches && !left.contains(e.getKey()));

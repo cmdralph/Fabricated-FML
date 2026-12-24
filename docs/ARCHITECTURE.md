@@ -196,13 +196,15 @@ What takes time for a large one, writing and hashing its record, counts as work 
 
 A launch reads each file of the cache that it uses once and compares it with its hash; a damaged one is made again like one that is
 missing. Only a launch of the same kind as the last one doesn't, if the game worked then (`TranslationCache.trust`): of the same kind
-with the same mods, libraries, game and settings, and it worked if a world was loaded or the game was closed without a crash
-(`GameWorked`). It believes the hashes the index remembers for files whose size and times are as they were. The mark in `worked/`
-that allows this is taken away as the launch begins, so after a crash the next one reads everything. A launch that trusts the cache may store nothing
-there and has to give the game just what the last one did; until that is certain, nothing is handed to Fabric Loader. If anything goes
-another way, all is done once more by reading the files. So nothing is ever made from a damaged file and kept, nor a mod
-blamed for one. Unseen stays a file that is damaged with its size and times unchanged while all else is the same, until the game
-fails over it. The index remembers only files that are on the disk for certain (`Written`), also those another launch left.
+with the same mods, libraries, game and settings, and it worked if the client was closed or the server stopped without a crash and no
+mod failed while loading (`GameWorked`). It believes the hashes the index remembers for files whose size and times are as they were.
+The file `worked` that allows this is taken away as a launch begins, so after a crash the next one reads everything. A launch that
+trusts the cache may store nothing there and has to give the game just what the last one did; until that is certain, nothing is
+handed to Fabric Loader. If anything goes another way, all is done once more by reading the files. What was found out about a jar
+is kept only if its copy is still as it was found. So nothing is ever made from a damaged file and kept, nor a mod blamed for one
+for good. Unseen stays a file that is damaged with its size and times unchanged while all else is the same, until the game fails
+over it once. The index remembers only files that are on the disk for certain (`Written`), also those another launch left.
+On Windows a damaged file that another running game holds open can't be made again: the launch ends and says so.
 
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, which of its

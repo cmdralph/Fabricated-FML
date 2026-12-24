@@ -12,9 +12,18 @@ class GameWorkedTest {
 		GameWorked.note();
 		GameWorked.then(() -> done[0]++);
 		assertEquals(0, done[0]);
-		// A world is opened, and another one, and the game is closed.
 		GameWorked.note();
 		GameWorked.note();
 		assertEquals(1, done[0]);
+	}
+
+	/** The mod may have met a damaged file of the cache's, which the next launch has to look for. */
+	@Test
+	void aGameInWhichAModFailedDidNotWork() {
+		int[] done = {0};
+		GameWorked.then(() -> done[0]++);
+		LateFailures.add("some_mod", "its class can't be read");
+		GameWorked.note();
+		assertEquals(0, done[0]);
 	}
 }

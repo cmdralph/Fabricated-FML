@@ -26,6 +26,7 @@ public final class LateFailures {
 
 	public static synchronized void add(String id, String reason) {
 		WorldGuard.failed(id, reason);
+		GameWorked.failed();
 		if (report == null) return;
 		report.failed(id, reason);
 		write();
