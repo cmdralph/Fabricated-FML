@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Kind;
@@ -65,14 +67,36 @@ class PointNotesTest {
 		assertEquals(Kind.VARIABLES, noted(false, null, handler).kind());
 	}
 
+	/** The game without variable tables, so that no label comes between two stores. */
+	private static byte[] stripped() {
+		ClassWriter writer = new ClassWriter(0);
+		new ClassReader(GAME.get(WORLD)).accept(writer, ClassReader.SKIP_DEBUG);
+		return writer.toByteArray();
+	}
+
+	/** Mixin looks at a store at what follows it, and doesn't see a store that is right there. */
+	@Test
+	void aStoreThatFollowsAStoreIsNotPicked() {
+		Point point = noted(stripped(), true, null, """
+				@Inject(method = "load", at = @At("STORE"))
+				private void at(CallbackInfo info) { }
+				""");
+		// The stores of first and second, and none of third, which takes what is left of the same value.
+		assertEquals(2, point.positions().size());
+	}
+
 	/** The first point of that kind, or of any, that is noted of a handler in a mixin into the world. */
 	private static Point noted(boolean old, Kind kind, String handler) {
+		return noted(GAME.get(WORLD), old, kind, handler);
+	}
+
+	private static Point noted(byte[] world, boolean old, Kind kind, String handler) {
 		Map<String, byte[]> files = new HashMap<>();
 		MixinFixture.classes(MixinFixture.source("@Mixin(World.class)\nabstract class Taking {\n" + handler + "}\n"),
 				"package game; public class World { }").forEach((type, data) -> files.put(type + ".class", data));
 		files.put("mod.json", "{\"required\": true, \"package\": \"mod\", \"mixins\": [\"Taking\"]}".getBytes(StandardCharsets.UTF_8));
 		MixinProbe probe = new MixinProbe(GAME::get, List.of("mod.json"), files::get, true, MixinProbe.WORK, old);
-		MixinProbe.Look look = probe.look(WORLD, new ClassIndex(GAME::get));
+		MixinProbe.Look look = probe.look(WORLD, new ClassIndex(name -> name.equals(WORLD) ? world : GAME.get(name)));
 		return look.points().entrySet().stream().filter(entry -> entry.getKey().index() >= 0)
 				.map(Map.Entry::getValue).filter(point -> kind == null || point.kind() == kind).findFirst().orElseThrow();
 	}

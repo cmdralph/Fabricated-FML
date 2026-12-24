@@ -132,11 +132,15 @@ final class PointNotes {
 		List<Integer> found = new ArrayList<>();
 		List<AbstractInsnNode> nodes = new ArrayList<>();
 		int place = -1;
+		AbstractInsnNode pending = null;
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn.getOpcode() < 0) continue;
 			place++;
+			// Mixin asks about a store at what follows it, and doesn't look for another store there.
+			if (!load && pending != null && insn.getPrevious() == pending) continue;
 			if (!(insn instanceof VarInsnNode variable) || insn.getOpcode() < first || insn.getOpcode() > first + Opcodes.ALOAD - Opcodes.ILOAD
 					|| only >= 0 && insn.getOpcode() != only) continue;
+			pending = insn;
 			// A store is asked about, and injected, behind it.
 			AbstractInsnNode node = there == null ? null : load ? there.instruction(place) : there.instruction(place).getNext();
 			if (changed != null) {
