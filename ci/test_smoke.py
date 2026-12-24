@@ -52,7 +52,8 @@ ON_FABRIC_CHECKS = ("fake-player",)
 ON_FABRIC_STATUS_CHECKS = ("status-answer",)
 ON_FABRIC_FLUID_CHECKS = ("fluid", "fluid-tag")
 ON_FABRIC_TRAVEL_CHECKS = ("fluid-travel",)
-FORGE_ON_FABRIC_CHECKS = ("placed-player", "heard-channels", "host-name", "potion-numbers")
+FORGE_ON_FABRIC_CHECKS = ("placed-player", "heard-channels", "host-name", "potion-numbers", "told-fuel", "tilling",
+                          "biomes", "loot", "forced-chunk", "milk")
 # What a server with mods shows of a Fabric mod's side, by the row that looks for it.
 HOST_LINES = {"net-attributes": "HARNESS a mob has more than the game's attributes: neoforge:nametag_distance neoforge:swim_speed",
               "net-eyes": "HARNESS eyes under water are in water",

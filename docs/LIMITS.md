@@ -141,6 +141,11 @@ Blocks, items and entities:
 - `getBedOrientation` keeps the game's null where Forge answers up.
 - A food that a Forge mod gives an effect as a supplier holds the supplier in the game's own list. `getEffects` asks it, but a
   Fabric mod that reads the list's field finds the supplier there.
+- What a Fabric mod's registry says of tilling a block is done by hoes, and by tools that use the game's hoe for it. A Forge
+  mod's tool that asks the block itself (`getToolModifiedState`) isn't told of it.
+- A Fabric mod that asks Fabric API how long an item burns gets the answer kept since data packs or a config were last read. A
+  Forge mod whose answer changes with something else, such as the state of a world, is asked again only then.
+- A fluid of a Forge mod doesn't count for a Fabric mod's fluid tag that lists it: entities are in it by its type only.
 
 On the screen:
 - Fabric API places the creative tabs on their pages. A tab's wish to stand before or after another isn't followed.

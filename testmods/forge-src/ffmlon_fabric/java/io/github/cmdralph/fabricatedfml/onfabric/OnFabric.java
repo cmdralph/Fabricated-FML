@@ -47,7 +47,7 @@ public final class OnFabric {
 	public OnFabric(FMLJavaModLoadingContext context) {
 		IEventBus modBus = context.getModEventBus();
 		ITEMS.register(modBus);
-		FuelCheck.register(modBus);
+		FuelCheck.register(context);
 		FluidCheck.register(modBus);
 		SuppliedCheck.register(modBus);
 		NetworkCheck.register(modBus);
@@ -57,6 +57,11 @@ public final class OnFabric {
 		CopiedDropsCheck.register(modBus);
 		TagFolderCheck.register();
 		FoodCheck.register();
+		TillingCheck.register(modBus);
+		BiomeCheck.register();
+		LootCheck.register();
+		ForcedChunkCheck.register();
+		MilkCheck.register();
 		report("dependency", ModList.get().isLoaded("fabric_api") ? null : "fabric_api isn't in the mod list");
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, TickEvent.ServerTickEvent.class, this::tick);
 	}

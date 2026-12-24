@@ -11,7 +11,7 @@ def shared = "${rootDir}/forge-src"
 def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep',
 		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe', every: 'ffmlevery', plain: 'ffmlplain']
 // Those whose mixin names a method of the game, which SRG has another name for. ffmlbroken_mixin's names none that exists.
-def refmapped = [language: 'ffmllang']
+def refmapped = [language: 'ffmllang', onFabric: 'ffmlon_fabric']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
@@ -81,6 +81,9 @@ tasks.matching { it.name.startsWith('reobf') }.configureEach {
 // A library and no mod, which is what makes the platform look for a language in it.
 tasks.named('languageJar', Jar) {
 	manifest { attributes('FMLModType': 'LANGPROVIDER', 'Implementation-Version': '1', 'MixinConfigs': 'ffmllang.mixins.json') }
+}
+tasks.named('onFabricJar', Jar) {
+	manifest { attributes('MixinConfigs': 'ffmlon_fabric.mixins.json') }
 }
 tasks.named('brokenMixinJar', Jar) {
 	manifest { attributes('MixinConfigs': 'ffmlbroken_mixin.mixins.json') }

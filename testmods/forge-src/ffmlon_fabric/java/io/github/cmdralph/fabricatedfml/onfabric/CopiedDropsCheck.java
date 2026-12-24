@@ -1,6 +1,5 @@
 package io.github.cmdralph.fabricatedfml.onfabric;
 
-import java.lang.reflect.Method;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -15,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Blocks that drop what another drops, as a Fabric mod makes them: by Fabric API's copy of a block's settings, and by calling
- * {@code dropsLike} on settings that had no table. Fabric API is named by reflection, as the test mods are built without it.
+ * {@code dropsLike} on settings that had no table.
  */
 @SuppressWarnings("deprecation") // dropsLike is the game's, which Forge marks for mods.
 final class CopiedDropsCheck {
@@ -38,17 +37,7 @@ final class CopiedDropsCheck {
 	}
 
 	private static BlockBehaviour.Properties copy(Block block) {
-		try {
-			Class<?> settings = Class.forName("net.fabricmc.fabric.api.object.builder.v1.block.FabricBlockSettings");
-			for (Method method : settings.getMethods()) {
-				if (method.getName().equals("copyOf") && method.getParameterTypes()[0].isInstance(block)) {
-					return (BlockBehaviour.Properties) method.invoke(null, block);
-				}
-			}
-			throw new IllegalStateException("FabricBlockSettings copies no block");
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException("Fabric API's block settings can't be used", e);
-		}
+		return (BlockBehaviour.Properties) FabricApi.call("net.fabricmc.fabric.api.object.builder.v1.block.FabricBlockSettings", null, "copyOf", block);
 	}
 
 	private static void started() {

@@ -1,7 +1,10 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
@@ -11,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.util.FakePlayer;
@@ -22,6 +26,8 @@ import org.jetbrains.annotations.Nullable;
  * in the mod's fluid, which a bucket pours and picks up again, and whether one can start to swim.
  */
 final class FluidCheck {
+	private static final TagKey<Fluid> IN_OIL = TagKey.create(Registries.FLUID, ResourceLocation.fromNamespaceAndPath(FfmlTest.ID, "oil"));
+
 	private FluidCheck() {
 	}
 
@@ -109,12 +115,18 @@ final class FluidCheck {
 		Pig dry = swimmer(level, pos);
 		if (dry.getFluidTypeHeight(Oil.TYPE.get()) <= 0) return "a pig in the mod's fluid is not in it";
 		if (dry.isSwimming()) return "a pig swims in a fluid whose type says it can't";
+		if (isInTag(dry)) return "a fluid with a type of its own counts for its tag, which Forge knows only water and lava by";
 		Oil.swims = true;
 		if (!swimmer(level, pos).isSwimming()) return "a pig doesn't swim in a fluid whose type says it can";
 
 		held = use(level, player, new ItemStack(Items.BUCKET));
 		return held.is(Oil.BUCKET.get()) && level.getBlockState(pos).isAir() ? null
 				: "a bucket picking up the mod's fluid gave " + held + " and left " + level.getBlockState(pos);
+	}
+
+	@SuppressWarnings("deprecation") // Forge has its own way to ask, and keeps the game's for water and lava.
+	private static boolean isInTag(Pig pig) {
+		return pig.isEyeInFluid(IN_OIL) || pig.updateFluidHeightAndDoFluidPushing(IN_OIL, 0.014);
 	}
 
 	private static @Nullable String drown(ServerLevel level, BlockPos pos) {

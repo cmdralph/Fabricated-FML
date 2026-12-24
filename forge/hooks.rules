@@ -72,6 +72,11 @@ always net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V
 always net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V
 always net/minecraft/class_6306#method_3823()Z
 always net/minecraft/server/MinecraftServer#method_29741()V
+# Milk asks an effect what cures it, and an effect saves and reads that. Mods change the list of an effect they have, which
+# doesn't show that they need these.
+always net/minecraft/class_1805#method_7861(Lnet/minecraft/class_1799;Lnet/minecraft/class_1937;Lnet/minecraft/class_1309;)Lnet/minecraft/class_1799;
+always net/minecraft/class_1293#method_24275(Lnet/minecraft/class_1291;Lnet/minecraft/class_2487;)Lnet/minecraft/class_1293;
+always net/minecraft/class_1293#method_24277(Lnet/minecraft/class_2487;)V
 
 # Registries and data.
 # Forge's versions make the game's registries its own wrappers, which would hand every entry back to the game's registry
