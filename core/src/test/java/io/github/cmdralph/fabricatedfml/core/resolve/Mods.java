@@ -87,7 +87,12 @@ final class Mods {
 		return Resolver.resolve(candidates, unusable, environment, Releases.of(candidates));
 	}
 
+	/** By id. */
 	static List<String> loaded(Resolution resolution) {
+		return order(resolution).stream().sorted().toList();
+	}
+
+	static List<String> order(Resolution resolution) {
 		return resolution.loaded().stream().map(c -> c.file().first().id()).toList();
 	}
 

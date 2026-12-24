@@ -31,7 +31,7 @@ class ResolverDependencyTest {
 	@Test
 	void requiredDependencyPresentInRangeLoads() {
 		Resolution result = resolve(jar("app", requires("lib", "[1.0,)"), requires("minecraft", "[26.3]")), jar("lib"));
-		assertEquals(List.of("lib", "app"), loaded(result));
+		assertEquals(List.of("app", "lib"), loaded(result));
 		assertEquals(List.of(), result.disabled());
 		assertEquals(List.of(), result.warnings());
 	}
@@ -58,7 +58,7 @@ class ResolverDependencyTest {
 
 	@Test
 	void jarWithoutAVersionFitsEveryRange() {
-		assertEquals(List.of("lib", "app"), loaded(resolve(jar("app", requires("lib", "[2.0,)")), jar(mod("lib", "0.0NONE")))));
+		assertEquals(List.of("app", "lib"), loaded(resolve(jar("app", requires("lib", "[2.0,)")), jar(mod("lib", "0.0NONE")))));
 	}
 
 	@Test
@@ -87,7 +87,7 @@ class ResolverDependencyTest {
 	@Test
 	void optionalDependencyOnlyCountsWhenPresent() {
 		assertEquals(List.of("app"), loaded(resolve(jar("app", optional("lib", "[2.0,)")))));
-		assertEquals(List.of("lib", "app"), loaded(resolve(jar("app", optional("lib", "[1.0,)")), jar("lib"))));
+		assertEquals(List.of("app", "lib"), loaded(resolve(jar("app", optional("lib", "[1.0,)")), jar("lib"))));
 		Resolution result = resolve(jar("app", optional("lib", "[2.0,)")), jar("lib"));
 		assertEquals("APP (app) only works with LIB (lib) 2.0 or later, but 1.0 is installed", reason(result, "app"));
 	}

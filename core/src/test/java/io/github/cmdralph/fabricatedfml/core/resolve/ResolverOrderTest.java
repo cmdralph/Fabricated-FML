@@ -3,9 +3,11 @@ package io.github.cmdralph.fabricatedfml.core.resolve;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.after;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.before;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.disabled;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.environment;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.jar;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.loaded;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.mod;
+import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.order;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.reason;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.requires;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.resolve;
@@ -16,28 +18,67 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
 
 class ResolverOrderTest {
 	@Test
-	void orderingAndRequirementsDecideTheOrder() {
-		assertEquals(List.of("c", "b", "a"), loaded(resolve(jar("a", after("b")), jar("b", requires("c")), jar("c"))));
-		assertEquals(List.of("z", "a"), loaded(resolve(jar("a"), jar("z", before("a")))));
-		assertEquals(List.of("a", "b"), loaded(resolve(jar("b"), jar("a", after("absent")))));
+	void orderingDecidesTheOrderAndRequirementsDont() {
+		assertEquals(List.of("b", "a", "c"), order(resolve(jar("a", after("b")), jar("b", requires("c")), jar("c"))));
+		assertEquals(List.of("z", "a"), order(resolve(jar("a"), jar("z", before("a")))));
+		assertEquals(List.of("a", "b"), order(resolve(jar("b"), jar("a", after("absent")))));
+		assertEquals(List.of("a", "b"), order(resolve(jar("b"), jar("a", before("b"), requires("b")))));
 	}
 
+	/** What NeoForge 26.4.1 made of eighty mods: its jars with what their mods want to load after, and then its order. */
 	@Test
-	void orderingBeatsTheRequirementItContradicts() {
-		assertEquals(List.of("a", "b"), loaded(resolve(jar("b"), jar("a", before("b"), requires("b")))));
+	void modsLoadInTheOrderNeoForgeLoadsThemIn() throws Exception {
+		List<Candidate> jars = new ArrayList<>();
+		Set<String> order = new LinkedHashSet<>();
+		try (InputStream in = getClass().getResourceAsStream("neoforge-order.txt")) {
+			for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+				String[] parts = line.split(": ");
+				if (parts[0].equals("order")) {
+					order.addAll(List.of(parts[1].split(" ")));
+					continue;
+				}
+				ModFile.Mod[] mods = Arrays.stream(parts[1].split(", ")).map(one -> one.split(" >"))
+						.map(one -> mod(one[0], "1.0", Arrays.stream(one).skip(1).map(Mods::after).toArray(Dependency[]::new))).toArray(ModFile.Mod[]::new);
+				jars.add(jar(parts[0], parts[0].contains(" > "), mods));
+			}
+		}
+		assertEquals(80, order.size());
+		Set<String> firsts = jars.stream().map(jar -> jar.file().first().id()).collect(Collectors.toSet());
+		assertEquals(order.stream().filter(firsts::contains).toList(), order(resolve(shuffled(jars, 1).toArray(Candidate[]::new))));
+	}
+
+	/** Both the platform and a Fabric mod are in the list that FML sorts. */
+	@Test
+	void whatIsNoCandidateStandsBetweenModsToo() {
+		assertEquals(List.of("b", "a"), order(resolve(jar("a", after("neoforge")), jar("b", before("neoforge")))));
+		assertEquals(List.of("b", "a"), order(Mods.resolve(List.of(jar("a", after("sodium")), jar("b", before("sodium"))), Map.of(),
+				environment(false, Map.of("sodium", "1.0")))));
+	}
+
+	/** FML has mods in a list, and jars in the order their first mods come in there. */
+	@Test
+	void aJarGoesWhereTheFirstOfItsModsDoes() {
+		assertEquals(List.of("b", "a"), order(resolve(jar(mod("a", "1.0", after("b")), mod("a_two", "1.0", after("b"))), jar("b"))));
+		assertEquals(List.of("a", "b"), order(resolve(jar(mod("a", "1.0", after("b")), mod("a_two", "1.0", before("b"))), jar("b"))));
 	}
 
 	@Test
@@ -82,7 +123,7 @@ class ResolverOrderTest {
 	void newestCopyWinsWithAWarning() {
 		Resolution result = resolve(jar(mod("lib", "1.0")), jar(mod("lib", "1.10")), jar(mod("lib", "1.9")),
 				jar("app", requires("lib", "[1.10,)")));
-		assertEquals(List.of("lib-1.10.jar", "app-1.0.jar"), result.loaded().stream().map(Candidate::source).toList());
+		assertEquals(List.of("app-1.0.jar", "lib-1.10.jar"), result.loaded().stream().map(Candidate::source).sorted().toList());
 		assertEquals(List.of(), result.disabled());
 		assertEquals(List.of("LIB (lib) is there more than once: lib-1.10.jar (1.10) is used and lib-1.0.jar (1.0) is ignored",
 				"LIB (lib) is there more than once: lib-1.10.jar (1.10) is used and lib-1.9.jar (1.9) is ignored"), result.warnings());
@@ -174,7 +215,7 @@ class ResolverOrderTest {
 		assertEquals("these mods ask to load before one another in a circle: APP (app), EVIL (evil), LIB (lib)", reason(result, "evil"));
 		// Here c isn't the one: without it the other two still ask for a circle, and without a there is none.
 		Resolution between = resolve(jar("a", after("b")), jar("b", after("a")), jar("c", after("a"), before("b")));
-		assertEquals(List.of("c", "b"), loaded(between));
+		assertEquals(List.of("c", "b"), order(between));
 	}
 
 	@Test
@@ -182,7 +223,7 @@ class ResolverOrderTest {
 		Resolution result = resolve(jar("app", after("lib")), jar("lib"),
 				jar("evil.jar", false, mod("evil", "1.0", after("app"), before("evil_two"))),
 				jar("evil.jar > two.jar", true, mod("evil_two", "1.0", after("evil"), before("lib"))));
-		assertEquals(List.of("lib", "app"), loaded(result));
+		assertEquals(List.of("lib", "app"), order(result));
 	}
 
 	/** Nobody names it, but the circle is there without it. */
@@ -190,7 +231,7 @@ class ResolverOrderTest {
 	void aModInTheMiddleOfAnothersCircleStays() {
 		Resolution result = resolve(jar("app", after("lib")), jar("lib"), jar("between", after("lib"), before("app")),
 				jar("evil", after("app"), before("lib")));
-		assertEquals(List.of("lib", "between", "app"), loaded(result));
+		assertEquals(List.of("lib", "between", "app"), order(result));
 	}
 
 	/** An id that others only mention, or ask for without an order, says nothing about who closes the circle. */

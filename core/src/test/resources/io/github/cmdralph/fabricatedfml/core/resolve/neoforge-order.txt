@@ -1,0 +1,75 @@
+appliedenergistics2-26.4.1-alpha.jar: ae2
+bagus_lib-26.4.1-30.0.0.jar: bagus_lib
+bigbrain-4.0.0-26.4.0.jar: bigbrain
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar: c2me
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-base-mc26.4.1-0.4.2-alpha.0.117-all.jar: c2me_base
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-client-uncapvd-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_client_uncapvd
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-fixes-chunkio-threading-issues-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_fixes_chunkio_threading_issues
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-fixes-general-threading-issues-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_fixes_general_threading_issues
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-fixes-worldgen-threading-issues-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_fixes_worldgen_threading_issues
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-fixes-worldgen-vanilla-bugs-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_fixes_worldgen_vanilla_bugs
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-notickvd-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_notickvd
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-allocs-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_allocs
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-chunkio-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_chunkio
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-dfc-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_dfc
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-math-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_math
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-natives-math-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_natives_math
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-scheduling-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_scheduling
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-worldgen-general-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_worldgen_general
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-opts-worldgen-vanilla-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_opts_worldgen_vanilla
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-rewrites-chunk-serializer-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_rewrites_chunk_serializer
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-rewrites-chunk-system-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_rewrites_chunk_system
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-rewrites-chunkio-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_rewrites_chunkio
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-server-utils-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_server_utils
+c2me-neoforge-mc26.4.1-0.4.2-alpha.0.117.jar > c2me-neoforge-threading-lighting-mc26.4.1-0.4.2-alpha.0.117.jar: c2me_threading_lighting
+camera-neoforge-1.1.12+26.4.1.jar: camera
+car-neoforge-1.0.52+26.4.1.jar: car
+cloth-config-neoforge-26.4.173.jar: cloth_config
+commoncapabilities-26.4.1-neoforge-2.11.8-445.jar: commoncapabilities
+corpse-neoforge-1.1.23+26.4.1.jar: corpse
+cyclopscore-26.4.1-neoforge-1.30.0-1330.jar: cyclopscore
+DefaultWorldType-26.4.0.jar: defaultworldtype
+DisableAccessibilityScreen-1.2.1+26.4.jar: disableaccessibilityscreen
+easy-piglins-neoforge-1.1.10+26.4.1.jar: easy_piglins
+easy-villagers-neoforge-1.1.50+26.4.1.jar: easy_villagers
+enchantwithmob-26.4-38.2.0.jar: enchantwithmob
+evilcraft-26.4.1-neoforge-1.2.98-1281.jar: evilcraft, evilcraftcompat
+fastquit-3.0.2+26.4.1neoforge.jar: fastquit
+ffmlprobe-1+26.4.1.jar: ffmlprobe
+FiveHead-26.4.1-15.0.0.jar: fivehead
+FoodEffectTooltips-2.1.2+26.4.jar: foodeffecttooltips
+GeOre-26.4.1-10.0.2.jar: geore
+gravestone-neoforge-1.0.43+26.4.1.jar: gravestone
+guideme-26.4.3-alpha.jar: guideme
+HeadInTheClouds-2.3.0+26.4.jar: head_in_the_clouds
+hunters_return-26.4-35.1.0.jar: hunters_return
+illagersweararmor-26.4.0-6.0.0.jar: illagersweararmor
+integratedcrafting-26.4.1-neoforge-1.4.7-954.jar: integratedcrafting
+integrateddynamics-26.4.1-neoforge-1.33.4-2611.jar: integrateddynamics >cyclopscore, integrateddynamicscompat >integrateddynamics
+integratedterminals-26.4.1-neoforge-1.7.0-1175.jar: integratedterminals, integratedterminalscompat
+integratedtunnels-26.4.1-neoforge-1.9.6-905.jar: integratedtunnels, integratedtunnelscompat
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar: middle_key_ping
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-config-neoforge-26.4-2.0.1+snapshot.747.jar: anvillib_config
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-integration-neoforge-26.4-2.0.1+snapshot.747.jar: anvillib_integration
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-network-neoforge-26.4-2.0.1+snapshot.747.jar: anvillib_network
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-wheel-neoforge-26.4-2.0.1+snapshot.747.jar: anvillib_wheel
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-codec-neoforge-26.4-2.0.1+snapshot.747-slim.jar: anvillib_codec
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-rendering-neoforge-26.4-2.0.1+snapshot.747-slim.jar: anvillib_rendering
+middle_key_ping-neoforge-26.4.1-2.0.0+build.87.jar > anvillib-util-neoforge-26.4-2.0.1+snapshot.747-slim.jar: anvillib_util
+pipez-neoforge-1.2.34+26.4.1.jar: pipez
+plane-neoforge-1.5.10+26.4.1.jar: plane >car
+reap-neoforge-1.2.1+26.4.1.jar: reap
+reliquary-26.4.1-2.0.105.1621.jar: reliquary
+repurposed_structures-7.9.2+26.4-neoforge.jar: repurposed_structures
+revampedwolf-26.4-28.0.0.jar: revampedwolf
+SimpleBackups-26.4.0.jar: simplebackups
+sirius_ui-0.5.0-pre.1.jar: sirius_ui
+sophisticatedbackpacks-26.4.1-3.26.30.2303.jar: sophisticatedbackpacks
+sophisticatedcore-26.4.1-1.5.50.2548.jar: sophisticatedcore
+sophisticatedinventoryinteractions-26.4.1-0.1.25.256.jar: sophisticatedinventoryinteractions >sophisticatedcore
+sophisticateditemactions-26.4.1-0.4.22.463.jar: sophisticateditemactions
+sophisticatedstorage-26.4.1-1.5.142.2289.jar: sophisticatedstorage
+sophisticatedstorageinmotion-26.4.1-0.10.43.425.jar: sophisticatedstorageinmotion
+ToolSwap-26.4.0.jar: toolswap
+visuality-3.0.0.jar: visuality
+order: cyclopscore c2me_fixes_worldgen_threading_issues c2me_threading_lighting bigbrain sophisticateditemactions sophisticatedstorage c2me_rewrites_chunk_serializer integratedterminals integratedterminalscompat ae2 middle_key_ping c2me_opts_natives_math anvillib_config sophisticatedcore reap sirius_ui c2me_fixes_general_threading_issues neoforge anvillib_network geore ffmlprobe evilcraft evilcraftcompat anvillib_rendering bagus_lib sophisticatedbackpacks c2me_opts_math c2me c2me_rewrites_chunk_system guideme anvillib_codec c2me_base anvillib_util cloth_config hunters_return c2me_fixes_worldgen_vanilla_bugs c2me_opts_worldgen_vanilla revampedwolf c2me_opts_scheduling easy_piglins corpse integratedcrafting minecraft simplebackups repurposed_structures commoncapabilities toolswap c2me_fixes_chunkio_threading_issues c2me_client_uncapvd anvillib_integration c2me_server_utils fivehead head_in_the_clouds disableaccessibilityscreen defaultworldtype car plane easy_villagers c2me_opts_dfc pipez reliquary integrateddynamics integrateddynamicscompat gravestone camera c2me_notickvd integratedtunnels integratedtunnelscompat fastquit illagersweararmor c2me_opts_worldgen_general c2me_opts_chunkio sophisticatedinventoryinteractions visuality anvillib_wheel enchantwithmob c2me_rewrites_chunkio foodeffecttooltips c2me_opts_allocs sophisticatedstorageinmotion

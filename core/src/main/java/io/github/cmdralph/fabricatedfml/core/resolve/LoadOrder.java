@@ -4,23 +4,26 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Ordering;
-import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 
-/** The order jars load in: what their mods' {@code ordering} asks for, then dependencies first where that is possible. */
+/** The order jars load in, and which can't load because their mods ask for one that there isn't. */
 final class LoadOrder {
 	/** A circle's message names this many of its mods. */
 	private static final int NAMED = 5;
@@ -172,35 +175,54 @@ final class LoadOrder {
 		return List.copyOf(circles.values());
 	}
 
-	/** @param jars without {@link #cycles circles} */
-	static List<Candidate> sort(Collection<Candidate> jars, boolean client) {
-		List<Candidate> units = jars.stream().sorted((a, b) -> a.file().first().id().compareTo(b.file().first().id())).toList();
+	/**
+	 * The jars as FML's sorter has them, which is the order their mixins are applied in: each mod after those its
+	 * {@code ordering} asks for, and otherwise by where a hash map of all jars has theirs.
+	 *
+	 * @param jars     without {@link #cycles circles}
+	 * @param platform the ids of the game and the platform, which are jars of their own in that map
+	 * @param others   the ids of what else is in the list our runtime gives FML
+	 */
+	static List<Candidate> sort(Collection<Candidate> jars, Set<String> platform, Set<String> others) {
+		Map<String, Candidate> byFirst = new HashMap<>();
+		for (Candidate jar : jars) byFirst.put(jar.file().first().id(), jar);
+		Comparator<Candidate> found = Comparator.<Candidate, String>comparing(jar -> jar.jar().toLowerCase(Locale.ROOT))
+				.thenComparing(jar -> jar.file().first().id());
+		List<String> files = new ArrayList<>(new TreeSet<>(platform));
+		jars.stream().filter(jar -> !jar.nested()).sorted(found).forEach(jar -> files.add(jar.file().first().id()));
+		// FML does so with the mods folder, again with what those jars bring, and once more as it sorts them all.
+		List<String> all = new ArrayList<>(hashed(files));
+		jars.stream().filter(Candidate::nested).sorted(found).forEach(jar -> all.add(jar.file().first().id()));
+
+		List<Candidate> owners = new ArrayList<>();
 		Map<String, Integer> index = new HashMap<>();
-		for (int i = 0; i < units.size(); i++) {
-			for (Mod mod : units.get(i).file().mods()) index.put(mod.id(), i);
+		for (String first : hashed(hashed(all))) {
+			Candidate jar = byFirst.get(first);
+			for (String id : jar == null ? List.of(first) : jar.file().mods().stream().map(Mod::id).toList()) {
+				index.put(id, owners.size());
+				owners.add(jar);
+			}
 		}
-		List<int[]> asked = new ArrayList<>();
-		List<int[]> needed = new ArrayList<>();
-		for (int i = 0; i < units.size(); i++) {
-			for (Mod mod : units.get(i).file().mods()) {
+		for (String id : new TreeSet<>(others)) {
+			if (index.putIfAbsent(id, owners.size()) == null) owners.add(null);
+		}
+		Graph graph = new Graph(owners.size());
+		for (Candidate jar : jars) {
+			for (Mod mod : jar.file().mods()) {
+				int self = index.get(mod.id());
 				for (Dependency dependency : mod.dependencies()) {
 					Integer target = index.get(dependency.id());
-					if (target == null || target == i) continue;
-					if (dependency.ordering() == Ordering.BEFORE) {
-						asked.add(new int[] { i, target });
-					} else if (dependency.ordering() == Ordering.AFTER) {
-						asked.add(new int[] { target, i });
-					} else if (dependency.side().includes(client)
-							&& (dependency.type() == Type.REQUIRED || dependency.type() == Type.OPTIONAL)) {
-						needed.add(new int[] { target, i });
-					}
+					if (target == null || target == self) continue;
+					if (dependency.ordering() == Ordering.BEFORE) graph.add(self, target);
+					else if (dependency.ordering() == Ordering.AFTER) graph.add(target, self);
 				}
 			}
 		}
-		// Mods of several jars can ask for an order no order of the jars has, and two mods can require each other.
-		Graph graph = new Graph(units.size());
-		graph.addWithoutCircles(asked);
-		graph.addWithoutCircles(needed);
-		return graph.order().stream().map(units::get).toList();
+		return graph.order().stream().map(owners::get).filter(Objects::nonNull).distinct().toList();
+	}
+
+	/** In a hash map's order. That depends on how the map is filled too, so this fills it as FML does. */
+	private static List<String> hashed(List<String> ids) {
+		return List.copyOf(ids.stream().collect(Collectors.groupingBy(Function.identity())).keySet());
 	}
 }

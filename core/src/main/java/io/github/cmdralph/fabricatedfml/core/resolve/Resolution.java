@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * Which jars load and which don't.
  *
- * @param loaded   in load order, dependencies first
+ * @param loaded   in load order
  * @param replaced the jars that another with the same mod takes the place of, with that one, whether it loads or not
  */
 public record Resolution(List<Candidate> loaded, List<Rejection> disabled, Map<Candidate, Candidate> replaced, List<String> warnings) {

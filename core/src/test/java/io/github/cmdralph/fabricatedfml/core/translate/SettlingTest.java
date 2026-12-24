@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
@@ -179,7 +180,7 @@ class SettlingTest extends SettlingCase {
 				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { })));
 		Settling.Outcome outcome = settle();
 		assertEquals(List.of("good", "user"), loaded(outcome));
-		assertEquals("good.jar", outcome.mods().get(0).mod().candidate().source());
+		assertEquals(Set.of("good.jar", "user.jar"), sources(outcome));
 		assertEquals(List.of("evil.jar"), outcome.resolution().disabled().stream().map(one -> one.candidate().source()).toList());
 		assertEquals(2, rounds, "one with evil and one with good in its place");
 	}
@@ -361,7 +362,7 @@ class SettlingTest extends SettlingCase {
 				.bytes("evil/Main.class", TranslationFixture.type("evil/Main", "gone/Type", "Lapi/Mod;", writer -> { })));
 		add("app", TranslationFixture.mod("app", dependency("app", "lib", "")));
 		add("other", TranslationFixture.mod("other", dependency("other", "app", "type = \"incompatible\"")));
-		assertEquals(List.of("lib", "app"), loaded(settle()));
+		assertEquals(List.of("app", "lib"), loaded(settle()));
 	}
 
 	/** The same where it shows before anything is translated. */
@@ -372,8 +373,8 @@ class SettlingTest extends SettlingCase {
 		add("app", TestJars.create().text(TestPlatform.METADATA, TestPlatform.toml("app", dependency("app", "lib", "")).replace("1.0", "2.0")));
 		add("old", TranslationFixture.mod("app", ""));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("lib", "app"), loaded(outcome));
-		assertEquals("app.jar", outcome.mods().get(1).mod().candidate().source());
+		assertEquals(List.of("app", "lib"), loaded(outcome));
+		assertEquals(Set.of("app.jar", "lib.jar"), sources(outcome));
 	}
 
 	@Test
@@ -385,8 +386,8 @@ class SettlingTest extends SettlingCase {
 				.replace("1.0", "2.0")));
 		add("old", TranslationFixture.mod("app", ""));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("lib", "app"), loaded(outcome));
-		assertEquals("app.jar", outcome.mods().get(1).mod().candidate().source());
+		assertEquals(List.of("app", "lib"), loaded(outcome));
+		assertEquals(Set.of("app.jar", "lib.jar"), sources(outcome));
 	}
 
 	/** Its config is only applied beside the other mod, and that isn't the one it was made for. */
@@ -409,7 +410,7 @@ class SettlingTest extends SettlingCase {
 				.bytes("lib/Api.class", TranslationFixture.type("lib/Api", null, writer -> { })));
 		add("lib", TranslationFixture.mod("lib", "", api));
 		add("app", TranslationFixture.mod("app", dependency("app", "lib", ""), calls));
-		assertEquals(List.of("lib", "app"), loaded(settle()));
+		assertEquals(List.of("app", "lib"), loaded(settle()));
 	}
 
 	@Test
@@ -468,5 +469,9 @@ class SettlingTest extends SettlingCase {
 			entries.add(TranslationFixture.bundle("m" + i, "1", path).replaceFirst("^\\{\"jars\": \\[", "").replaceFirst("]}$", ""));
 		}
 		add("chain", chain.text("META-INF/jarjar/metadata.json", "{\"jars\": [" + String.join(",", entries) + "]}"));
+	}
+
+	private static Set<String> sources(Settling.Outcome outcome) {
+		return outcome.mods().stream().map(one -> one.mod().candidate().source()).collect(Collectors.toSet());
 	}
 }

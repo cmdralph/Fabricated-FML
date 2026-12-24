@@ -85,8 +85,9 @@ abstract class SettlingCase {
 		constructor.visitEnd();
 	}
 
+	/** By id. */
 	static List<String> loaded(Settling.Outcome outcome) {
-		return outcome.resolution().loaded().stream().map(one -> one.file().first().id()).toList();
+		return outcome.resolution().loaded().stream().map(one -> one.file().first().id()).sorted().toList();
 	}
 
 	static Map<String, String> disabled(Settling.Outcome outcome) {

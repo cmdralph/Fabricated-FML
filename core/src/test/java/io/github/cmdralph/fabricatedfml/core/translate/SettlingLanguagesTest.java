@@ -184,7 +184,7 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("bundles", bundling(TranslationFixture.mod("bundles", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""), "language", "2", "[2,)", language()));
 		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,)\""));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("bundles", "user"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("bundles", "user"), loaded(outcome));
 	}
 
 	/** The newer copy is dropped, so the older one and the language it brings are what is there, in whatever order. */
@@ -199,7 +199,7 @@ class SettlingLanguagesTest extends SettlingCase {
 			for (String name : order) add(name, name.equals("older") ? older : newer);
 			add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\"\nloaderVersion = \"[2,3)\""));
 			Settling.Outcome outcome = settle();
-			assertEquals(List.of("lib", "user"), loaded(outcome).stream().sorted().toList(), order.toString());
+			assertEquals(List.of("lib", "user"), loaded(outcome), order.toString());
 			assertEquals(List.of("2"), discovery.languages(outcome.resolution().loaded()).stream().map(Discovery.Language::version).toList());
 		}
 	}
@@ -211,7 +211,7 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[2,)", stdlib("2")));
 		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome));
 		assertEquals("user needs the language loader kotlin, which is not available: a.jar > inner.jar brings it, "
 				+ "but another copy of its library is used", disabled(outcome).get("user"));
 		assertEquals(List.of("2"), versions(outcome));
@@ -222,7 +222,7 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", stdlib("1")));
 		add("b", bundling(TranslationFixture.mod("mod_b", "modLoader = \"kotlin\""), "k", "2", "[2,)", language("2")));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome));
 		assertEquals(1, outcome.libraries().size());
 		assertEquals(discovery.languages(outcome.resolution().loaded()).get(0).jar(), outcome.libraries().get(0).path());
 	}
@@ -244,7 +244,7 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", language("1")));
 		add("b", bundling(TranslationFixture.mod("mod_b", "[[dependencies.mod_b]]\nmodId = \"gone\"\n"), "k", "2", "[2,)", stdlib("2")));
 		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
-		assertEquals(List.of("mod_a", "user"), loaded(settle()).stream().sorted().toList());
+		assertEquals(List.of("mod_a", "user"), loaded(settle()));
 	}
 
 	/** Which version of the test's library each of the jars for the class path is. */
@@ -397,7 +397,7 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("a", bundling(TranslationFixture.mod("mod_a", ""), "k", "1", "[1,)", stdlib("1")));
 		add("b", bundling(TranslationFixture.mod("mod_b", ""), "k", "2", "[1,)", languageExtending("gone/Base", "2")));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome));
 		assertEquals(List.of("1"), versions(outcome));
 	}
 
@@ -409,7 +409,7 @@ class SettlingLanguagesTest extends SettlingCase {
 		add("c", bundling(TranslationFixture.mod("mod_c", "[[dependencies.mod_c]]\nmodId = \"gone\"\n"), "k", "1", "[1,2)", stdlib("1")));
 		add("user", TranslationFixture.mod("user", "modLoader = \"kotlin\""));
 		Settling.Outcome outcome = settle();
-		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome).stream().sorted().toList());
+		assertEquals(List.of("mod_a", "mod_b"), loaded(outcome));
 		assertEquals(List.of("2"), versions(outcome));
 		assertTrue(disabled(outcome).get("user").endsWith("but another copy of its library is used"), disabled(outcome).get("user"));
 	}

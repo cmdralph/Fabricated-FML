@@ -17,17 +17,6 @@ final class Graph {
 		successors.get(from).add(to);
 	}
 
-	/** Adds the edges that close no circle together with the ones already here, which must have none. */
-	void addWithoutCircles(List<int[]> edges) {
-		Graph all = new Graph(successors.size());
-		for (int from = 0; from < successors.size(); from++) all.successors.get(from).addAll(successors.get(from));
-		for (int[] edge : edges) all.add(edge[0], edge[1]);
-		int[] component = all.components();
-		for (int[] edge : edges) {
-			if (component[edge[0]] != component[edge[1]]) add(edge[0], edge[1]);
-		}
-	}
-
 	/** Tarjan's strongly connected components: nodes that reach each other have the same number. */
 	int[] components() {
 		int size = successors.size();

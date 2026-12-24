@@ -77,7 +77,7 @@ public final class Resolver {
 		survivors.remove(LoadOrder.cycles(survivors.alive(), environment.listed(), names));
 		Set<String> warnings = new TreeSet<>(Rules.discouraged(survivors));
 		warnings.addAll(twice(replaced, names, releases));
-		return new Resolution(LoadOrder.sort(survivors.alive(), environment.client()), sorted(survivors.rejected()), replaced, List.copyOf(warnings));
+		return new Resolution(LoadOrder.sort(survivors.alive(), environment.provided().keySet(), environment.fabricMods().keySet()), sorted(survivors.rejected()), replaced, List.copyOf(warnings));
 	}
 
 	/**

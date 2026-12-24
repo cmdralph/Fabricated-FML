@@ -226,6 +226,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   a circle, so all versions of a mod are put in one order first (`Releases`): ordinary ones, among which it has none, before odd
   ones, so that an odd version can't turn two others around. Of the copies that can't load, those that need none of the others go
   first (`Needs`), as the rest may do with an older copy of what they need.
+- Mods load in the order NeoForge gives them: after what their `ordering` names, and else by their place in a hash map of all
+  jars, which FML's sorter starts from (`LoadOrder`). Mixins are applied and data packs laid over one another in it, so mods that
+  meet there do so as on NeoForge.
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 
