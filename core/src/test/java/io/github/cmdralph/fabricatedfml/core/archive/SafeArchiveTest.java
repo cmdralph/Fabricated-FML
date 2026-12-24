@@ -76,16 +76,6 @@ class SafeArchiveTest {
 		}
 	}
 
-	/** What translating a jar may hold in memory is sized from this, not from the compressed file. */
-	@Test
-	void reportsTheDeclaredUncompressedSize(@TempDir Path tmp) throws Exception {
-		Path jar = TestJars.create().bytes("zeros.bin", new byte[300_000]).text("a.txt", "hello").write(tmp.resolve("big.jar"));
-		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			assertEquals(300_005, archive.declaredUncompressedSize());
-			assertTrue(Files.size(jar) < 300_000 / 10, "zeros compress well: the file is a small fraction of the data");
-		}
-	}
-
 	/** A class is read again by each check that needs it, which adds nothing to what the archive holds. */
 	@Test
 	void anEntryReadAgainCountsOnce() throws Exception {
@@ -193,7 +183,6 @@ class SafeArchiveTest {
 				"assetz/", "assets/", "dir-twice.jar");
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			assertEquals(java.util.List.of("assets/", "assets/x/a.txt"), archive.entryNames());
-			assertTrue(archive.isDirectory("assets/"));
 			assertNull(archive.read("assets/"));
 			assertEquals("1", archive.readText("assets/x/a.txt"));
 		}
@@ -273,7 +262,6 @@ class SafeArchiveTest {
 		}
 		Path jar = Files.write(tmp.resolve("lying.jar"), bytes);
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			assertEquals(1005, archive.declaredUncompressedSize());
 			ArchiveException e = assertThrows(ArchiveException.class, () -> archive.read("big.bin"));
 			assertTrue(e.getMessage().contains("more bytes than its header declares"), e.getMessage());
 			assertEquals("hello", archive.readText("small.txt"));

@@ -48,20 +48,18 @@ public final class SafeArchive implements Closeable {
 	private final Map<String, ZipEntry> entries;
 	/** By a class's own name, where Java takes another copy than the entry of that name. */
 	private final Map<String, ZipEntry> copies;
-	private final long declaredSize;
 	private final int listBytes;
 	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
 	private final Set<String> counted = new HashSet<>();
 	private long totalRead;
 
-	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, Map<String, ZipEntry> copies, long declaredSize,
+	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, Map<String, ZipEntry> copies,
 			int listBytes) {
 		this.path = path;
 		this.limits = limits;
 		this.zip = zip;
 		this.entries = entries;
 		this.copies = copies;
-		this.declaredSize = declaredSize;
 		this.listBytes = listBytes;
 	}
 
@@ -127,7 +125,7 @@ public final class SafeArchive implements Closeable {
 					throw new ArchiveException("Entry '" + name + "' has a suspicious compression ratio of " + declared / compressed + ":1");
 				}
 			}
-			return new SafeArchive(path, limits, zip, entries, copies(path, entries), declaredTotal, (int) listed);
+			return new SafeArchive(path, limits, zip, entries, copies(path, entries), (int) listed);
 		} catch (ArchiveException e) {
 			closeQuietly(zip, e);
 			throw e;
@@ -226,11 +224,6 @@ public final class SafeArchive implements Closeable {
 		}
 	}
 
-	/** The uncompressed size the archive's entries declare (unchecked until read, but within the limits). */
-	public long declaredUncompressedSize() {
-		return declaredSize;
-	}
-
 	/** About how long the archive's list of entries is, which stays in memory while it is open. */
 	public int listBytes() {
 		return listBytes;
@@ -259,11 +252,6 @@ public final class SafeArchive implements Closeable {
 	public long declaredSize(String name) {
 		ZipEntry entry = entry(name);
 		return entry == null ? -1 : entry.getSize();
-	}
-
-	public boolean isDirectory(String name) {
-		ZipEntry e = entry(name);
-		return e != null && e.isDirectory();
 	}
 
 	/**
