@@ -36,8 +36,10 @@ public final class OnFabric {
 	private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
 	private static final RegistryObject<Item> CHANGELING = ITEMS.register("changeling", () -> new Changeling(new Item.Properties()));
 
+	private final FurnaceCheck furnace = new FurnaceCheck();
 	private @Nullable ItemEntity dropped;
 	private int ticks;
+	private boolean itemChecked;
 	private boolean done;
 
 	public OnFabric(FMLJavaModLoadingContext context) {
@@ -62,14 +64,25 @@ public final class OnFabric {
 			level.getChunk(spawn);
 			dropped = new ItemEntity(level, spawn.getX() + 0.5, DROP_HEIGHT, spawn.getZ() + 0.5, new ItemStack(CHANGELING.get()));
 			level.addFreshEntity(dropped);
-		} else if (Changeling.replacement != null && Changeling.replacement.isAlive()
-				&& level.getEntity(Changeling.replacement.getUUID()) != null) {
-			report("entity", dropped.isAlive() ? "the plain item is still there" : null);
-			finish(level, dropped);
-		} else if (++ticks == GIVE_UP_TICKS) {
-			report("entity", "the item never got its own entity");
+		} else if (!itemChecked) {
+			itemChecked = checkItem(level, dropped);
+		} else if (furnace.tick(level)) {
 			finish(level, dropped);
 		}
+	}
+
+	/** Whether the dropped item's check is over. */
+	private boolean checkItem(ServerLevel level, ItemEntity item) {
+		if (Changeling.replacement != null && Changeling.replacement.isAlive()
+				&& level.getEntity(Changeling.replacement.getUUID()) != null) {
+			report("entity", item.isAlive() ? "the plain item is still there" : null);
+			return true;
+		}
+		if (++ticks == GIVE_UP_TICKS) {
+			report("entity", "the item never got its own entity");
+			return true;
+		}
+		return false;
 	}
 
 	private void finish(ServerLevel level, ItemEntity item) {
