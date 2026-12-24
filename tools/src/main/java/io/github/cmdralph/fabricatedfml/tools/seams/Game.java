@@ -164,7 +164,7 @@ final class Game {
 
 	/**
 	 * The class of vanilla's that declares a field, looked for from a class up, whether or not the patches leave it there;
-	 * null when vanilla has none, or only the compiler's own.
+	 * null when vanilla has none, or only the compiler's own in a class without a name, which the class around it fills.
 	 *
 	 * @param field as {@code name:desc}
 	 */
@@ -176,7 +176,7 @@ final class Game {
 			ClassIndex.ClassInfo info = seen.add(name) ? before.get(name) : null;
 			if (info == null) continue;
 			Integer access = info.fields().get(field);
-			if (access != null) return (access & Opcodes.ACC_SYNTHETIC) == 0 ? name : null;
+			if (access != null) return (access & Opcodes.ACC_SYNTHETIC) == 0 || !NestedClasses.isNumbered(name) ? name : null;
 			if (info.superName() != null) queue.add(info.superName());
 			queue.addAll(info.interfaces());
 		}

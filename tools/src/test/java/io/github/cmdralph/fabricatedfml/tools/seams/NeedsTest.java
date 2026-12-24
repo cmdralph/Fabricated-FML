@@ -267,8 +267,8 @@ class NeedsTest {
 
 	private static Map<String, List<List<String>>> needs;
 
-	private static String side(char kept) {
-		return Arrays.stream(SOURCE.split("\n"))
+	private static String side(String source, char kept) {
+		return Arrays.stream(source.split("\n"))
 				.filter(line -> !line.startsWith("+") && !line.startsWith("-") || line.charAt(0) == kept)
 				.map(line -> line.startsWith("+") || line.startsWith("-") ? line.substring(1) : line)
 				.collect(Collectors.joining("\n"));
@@ -285,8 +285,12 @@ class NeedsTest {
 	}
 
 	private static Map<String, List<List<String>>> needs(List<Listing.Method> methods) throws IOException {
-		Game game = new Game(Vocabulary.NEOFORGE, Compiled.compile(Map.of(WORLD, side('-')), Map.of()),
-				new PatchedClasses(Compiled.compile(Map.of(WORLD, side('+')), Map.of()), Set.of(), Map.of()), Map.of());
+		return needs(SOURCE, methods);
+	}
+
+	private static Map<String, List<List<String>>> needs(String source, List<Listing.Method> methods) throws IOException {
+		Game game = new Game(Vocabulary.NEOFORGE, Compiled.compile(Map.of(WORLD, side(source, '-')), Map.of()),
+				new PatchedClasses(Compiled.compile(Map.of(WORLD, side(source, '+')), Map.of()), Set.of(), Map.of()), Map.of());
 		return HookSeams.of(game, new Listing(methods), Set.of(), Set.of()).needs();
 	}
 
@@ -374,6 +378,33 @@ class NeedsTest {
 	@Test
 	void aFieldThePlatformHasNoLongerIsEmptiedAsWell() {
 		assertEquals(List.of(List.of("range()I")), groups("widen(I)V"));
+	}
+
+	/** As the buttons of the recipe book, which NeoForge makes a class that is told what it belongs to. */
+	@Test
+	void theObjectAroundAnInnerClassIsAFieldThatAHookCanEmptyToo() throws IOException {
+		String constructor = "<init>(Lnet/minecraft/World;)V";
+		String reader = "world()Lnet/minecraft/World;";
+		Map<String, List<List<String>>> needs = needs("""
+				package net.minecraft;
+				public class World {
+				-	public class Button {
+				+	public static class Button {
+				+		private final World parent;
+				-		public Button() {
+				+		public Button(World parent) {
+				+			this.parent = parent;
+						}
+						public World world() {
+				-			return World.this;
+				+			return parent;
+						}
+					}
+				}
+				""", List.of(new Listing.Method(WORLD + "$Button", constructor, Listing.Kind.CHANGED, true),
+				new Listing.Method(WORLD + "$Button", reader, Listing.Kind.CHANGED, false)));
+		assertEquals(List.of(List.of(WORLD + "$Button#" + reader)), needs.get(WORLD + "$Button#" + constructor));
+		assertEquals(List.of(List.of(WORLD + "$Button#" + constructor)), needs.get(WORLD + "$Button#" + reader));
 	}
 
 	/** What it makes has nothing in the game's field, which a method that stays the game's would read. */
