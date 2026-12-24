@@ -7,12 +7,15 @@ the phases is pushed.
 
 | Branch | Worktree | What it holds |
 |---|---|---|
-| `dev/phase-3` | `agent-a8bad65fdf13fe9be` | the end of phase 3: the 26.x backend |
-| `hooks-needs` | `hooks-needs` | the same; fixes for 26.x go here first |
-| `p3-hooks` | `wf_91e47484-d3a-1` | builds and game runs; fast-forwarded to `hooks-needs` when no job runs there |
-| `legacy-shared` | `legacy-shared` | phase 4: `hooks-needs` with the shared code for 1.20.1 and `forge/` |
-| `legacy-inputs` | `legacy-inputs` | faults in the shared code that the review of the 1.20.1 design found |
-| `forge-loader`, `-registries`, `-gameplay`, `-network`, `-client` | the same names | the five areas of the Forge runtime library |
+| `dev/phase-3` | none | the end of phase 3: the 26.x backend |
+| `p3-hooks` | `wf_91e47484-d3a-1` | the same; builds and game runs of 26.x, and `.cache`, which every run of every worktree uses |
+| `legacy-shared` | `legacy-shared` | phase 4, with all that is merged of it: the shared code and `forge/` |
+| `legacy-inputs` | `legacy-inputs` | faults in the shared code that the review of the 1.20.1 design found; being reviewed |
+| `forge-testmods` | `forge-testmods` | the Forge test mods, with their runs and checks |
+| `hook-soundness` | `hook-soundness` | a build check: hooks that name a class their side lacks, fields that nothing fills |
+
+Worktrees of merged branches are removed, the branches stay. `fix-cache`, `hooks-clash`, `hooks-joined` and `hooks-load` have commits
+that were taken over in another form and never merged as they are.
 
 The main checkout has the old code of phase 2. Don't edit or judge anything there. `main` has only the first commits. The way in:
 `main` takes `dev/phase-3`, then the shared code of phase 4; `forge/` goes to `legacy`.
@@ -47,7 +50,8 @@ As one pack (`ci/pack_run.py`), compared with the same pack on NeoForge: 78, 72,
 
 ## Phase 4
 The design is in [`work/legacy/plan.md`](../legacy/plan.md), with one page for each area; read that page first, as it corrects them.
-`scripts/build.sh 1.20.1` generates everything for Forge 47.4.32 from the published files. No game has run with our mod on 1.20.1.
+`scripts/build.sh 1.20.1` generates everything for Forge 47.4.32 from the published files. The five areas of the runtime library are
+merged. A server with the test mod starts and generates its world; its checks have not all passed yet, and no client has run.
 
 ## Known gaps
 What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
@@ -65,6 +69,7 @@ What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
 - `*-client` runs need the world that their server run leaves.
 - A mod that only calls one of NeoForge's methods loads no hook for it; one that overrides it does. A check of a hook needs the second.
 - `scripts/heavy.sh` locks per worktree: never run heavy jobs in two worktrees at once.
+- The disk is short of space: a corpus pass leaves about 10 GB a version in `run/`. Delete it once the results are committed.
 - On a busy Mac a client falls behind its server. The harness and the probe count the world's ticks and drawn frames, so a check that
   goes by time alone will fail now and then.
 - `HostileModTest manyConfigsOfTheSameMixinsEnd` can time out when the Mac is overloaded.

@@ -95,6 +95,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
 - Where a method stays the game's, a mixin of ours has to do what NeoForge does there. The build compares what NeoForge calls in
   such a method with what ours does, and stops at a call that is lost unless [`neoforge/lost.txt`](../neoforge/lost.txt) says why
   that is well (`LostCalls`).
+- Each of our own mixins is held against the game's classes of either side as they are at launch, without the optional hooks, with
+  each of them and with all. The build stops at one that wouldn't apply, and at one that no config lists (`OwnMixinCheck`).
 - A mod's mixin was made for NeoForge's code. Where the method stays the game's, an `@Inject` or `@ModifyVariable` at NeoForge's form
   of a call is moved to the game's form of the same call (`MovedPoints`). Which calls those are is worked out by the build and
   lies in `calls.json` (`PlatformCalls`).
