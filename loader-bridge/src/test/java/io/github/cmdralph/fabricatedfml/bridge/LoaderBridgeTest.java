@@ -2,20 +2,33 @@ package io.github.cmdralph.fabricatedfml.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.ClosedFileSystemException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 
 import net.fabricmc.loader.impl.ModContainerImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
@@ -80,6 +93,63 @@ class LoaderBridgeTest {
 		String json = "{\"schemaVersion\": 1, \"id\": \"mod\", \"version\": \"1\"" + (relations.equals("{}") ? "" : ", " + relations) + "}";
 		return ModMetadataParser.parseMetadata(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)), "m.jar", List.of(),
 				new VersionOverrides(), new DependencyOverrides(config), false);
+	}
+
+	/** Whether a class is there is seen without reading it, and is yes only where reading gives one. */
+	@Test
+	void aSourceSaysThatItHasAClassOnlyWhereItCanBeRead(@TempDir Path folder) throws IOException {
+		Path root = Files.createDirectory(folder.resolve("game"));
+		Files.write(root.resolve("There.class"), new byte[] {1});
+		Files.createDirectory(root.resolve("Folder.class"));
+		ClassBytesSource source = LoaderBridge.roots(List.of(folder.resolve("none"), root));
+		assertTrue(source.contains("There"));
+		for (String gone : List.of("Gone", "Folder", "nul\0name")) {
+			assertFalse(source.contains(gone), gone);
+			assertNull(source.read(gone), gone);
+		}
+		Path jar = jarWith(folder.resolve("game.jar"), "There.class", new byte[] {1});
+		FileSystem zip = FileSystems.newFileSystem(jar);
+		ClassBytesSource inJar = LoaderBridge.roots(List.of(zip.getPath("/")));
+		assertTrue(inJar.contains("There"));
+		zip.close();
+		assertThrows(ClosedFileSystemException.class, () -> inJar.read("There"));
+		assertThrows(ClosedFileSystemException.class, () -> inJar.contains("There"));
+	}
+
+	@Test
+	void aClassThatMayNotBeReadIsNotReadToSayWhetherItIsThere(@TempDir Path root) throws IOException {
+		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+		Path file = Files.write(root.resolve("There.class"), new byte[] {1});
+		Files.setPosixFilePermissions(file, Set.of());
+		assumeTrue(!Files.isReadable(file), "not as a user who may read anything");
+		assertFalse(LoaderBridge.roots(List.of(root)).contains("There"));
+	}
+
+	@Test
+	void aLibraryIsNotReadToSayThatItHasAClass(@TempDir Path folder) throws IOException {
+		byte[] data = new byte[1000];
+		Path jar = jarWith(folder.resolve("library.jar"), "a/There.class", data);
+		byte[] bytes = Files.readAllBytes(jar);
+		// The first byte of its compressed data, behind a local header of 30 bytes and the name: a block of no known type.
+		bytes[30 + "a/There.class".length()] = 7;
+		Files.write(jar, bytes);
+		try (LoaderBridge.Libraries libraries = new LoaderBridge.Libraries(List.of(jar))) {
+			assertThrows(ZipException.class, () -> libraries.read("a/There"));
+			assertTrue(libraries.contains("a/There"));
+			assertFalse(libraries.contains("a/Gone"));
+		}
+		LoaderBridge.Libraries closed = new LoaderBridge.Libraries(List.of(jar));
+		closed.close();
+		assertThrows(IllegalStateException.class, () -> closed.contains("a/There"));
+	}
+
+	/** A jar of one file. */
+	private static Path jarWith(Path jar, String name, byte[] data) throws IOException {
+		try (OutputStream file = Files.newOutputStream(jar); ZipOutputStream zip = new ZipOutputStream(file)) {
+			zip.putNextEntry(new ZipEntry(name));
+			zip.write(data);
+		}
+		return jar;
 	}
 
 	@Test
