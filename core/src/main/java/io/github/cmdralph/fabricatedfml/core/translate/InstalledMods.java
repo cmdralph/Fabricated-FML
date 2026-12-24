@@ -20,11 +20,19 @@ public final class InstalledMods {
 	 * @param name         its id
 	 * @param mixinConfigs those for this side
 	 * @param tweaker      the path of its class tweaker or access widener, or null
-	 * @param files        a file of the mod by its path, or null where it has none
+	 * @param files        a file of the mod by its path as Fabric Loader reads it, or null where it has none
 	 * @param oldMixin     whether Fabric Loader has Mixin run its mixins by the rules of before 0.10.0
+	 * @param onClassPath  a file as Java's class loader gives it from the mod, which is how Mixin reads one: a jar may hold
+	 *                     other copies for newer versions of Java; null where it has none
 	 */
-	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin) {
-		/** A mod whose mixins go by the current rules. */
+	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin,
+			Function<String, byte[]> onClassPath) {
+		/** A mod whose files are the same however they are read. */
+		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin) {
+			this(name, mixinConfigs, tweaker, files, oldMixin, files);
+		}
+
+		/** And whose mixins go by the current rules. */
 		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
 			this(name, mixinConfigs, tweaker, files, false);
 		}
@@ -41,9 +49,9 @@ public final class InstalledMods {
 	public static Map<String, List<String>> additions(List<Installed> mods, ClassIndex world, boolean client) {
 		Map<String, List<String>> additions = new HashMap<>();
 		for (Installed mod : mods) {
-			MixinChecker mixins = new MixinChecker(world, name -> mod.files().apply(name + ".class"), name -> false, client);
+			MixinChecker mixins = new MixinChecker(world, name -> mod.onClassPath().apply(name + ".class"), name -> false, client);
 			for (String config : mod.mixinConfigs()) {
-				mixins.additions(config, mod.files().apply(config), mod.files())
+				mixins.additions(config, mod.onClassPath().apply(config), mod.onClassPath())
 						.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));
 			}
 		}

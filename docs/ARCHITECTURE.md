@@ -193,6 +193,20 @@ can't be written ends the launch (`CacheException`), if it isn't there already. 
 of that launch with all it holds, and the settling begins again without it. One whose bytes are the same as before may only have got a link or other rights, so the mods are looked at
 anew, three times at most. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
 What takes time for a large one, writing and hashing its record, counts as work on the jar.
+
+A launch reads each file of the cache that it uses once and compares it with its hash; a damaged one is made again like one that is
+missing. Only a launch of the same kind as the last one doesn't, if the game worked then (`TranslationCache.trust`): of the same kind
+with the same mods, libraries, game and settings, and it worked if the client was closed or the server stopped without a crash and no
+mod failed while loading (`GameWorked`). It believes the hashes the index remembers for files whose size and times are as they were.
+The file `worked` that allows this is taken away as a launch begins, so after a crash the next one reads everything. A launch that
+trusts the cache may store nothing there and has to give the game just what the last one did; until that is certain, nothing is
+handed to Fabric Loader. If anything goes another way, all is done once more by reading the files. What was found out about a jar
+is kept only if its copy is still as it was found. So nothing is ever made from a damaged file and kept, nor a mod blamed for one
+for good. Unseen stays a file that is damaged with its size and times unchanged while all else is the same, until the game crashes
+over it once. The game may take it for something else, a lost connection for one, and be closed as usual; so every tenth launch in a
+row reads everything whatever came before. The index remembers only files that are on the disk for certain (`Written`), also those another launch left.
+On Windows a damaged file that another running game holds open can't be made again: the launch ends and says so.
+
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.
 A library that no mod brings has an entry too, so a later launch doesn't read its classes. Its key covers the jar, which of its
 configs are shadowed, what a mod's covers for all mods alike, what the platform, the Fabric mods and these libraries open and add, and other jars' copies

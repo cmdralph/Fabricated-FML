@@ -13,13 +13,14 @@
 # host: for a client that joins a server over the network: the server run that is started for it, in host/ inside the
 #   client's folder, with that row's mods, config and world (not its commands), and told to stop when the client is done.
 #   A client without mods needs a host without harness-net, whose synced dynamic registry it couldn't take.
-run	versions	side	on	launches	mods	world	commands	default	until	config	host
+# damage: a pattern for the one file in the run's folder that is damaged before the last launch, for a run of several.
+run	versions	side	on	launches	mods	world	commands	default	until	config	host	damage
 server	*	server	fabric	1	fabric-api			yes
 client	*	client	fabric	1	fabric-api harness	server		yes
 self-test	*	server	fabric	1				no
 reference	*	server	platform	1				no
 reference-client	*	client	platform	1		reference		no
-testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no
+testmod	26.1.2,26.2,26.3,26.4.1	server	fabric	3	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no				.fabricated-fml/cache/*/entries/ffmltest-*/overlay.jar
 every-hook	26.1.2,26.2,26.3,26.4.1	server	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar		wait \[ffmltest\] DONE SERVER	no		{"allHooks": true}
 testmod-client	26.1.2,26.2,26.3,26.4.1	client	fabric	2	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	testmod		no
 every-hook-client	26.1.2,26.2,26.3,26.4.1	client	fabric	1	file:neoforge/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	every-hook		no		{"allHooks": true}

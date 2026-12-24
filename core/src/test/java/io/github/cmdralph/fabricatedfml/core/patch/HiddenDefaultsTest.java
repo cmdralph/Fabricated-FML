@@ -84,6 +84,16 @@ class HiddenDefaultsTest {
 		assertEquals(Map.of(), hidden("Mob", "@Unique private String none() { return null; }"));
 	}
 
+	/** Of a jar with copies for newer versions of Java, Mixin is given those and not the files Fabric Loader reads. */
+	@Test
+	void theMixinsThatJavaGivesAreTheOnesLookedAt() throws IOException {
+		Installed read = mod("Mob", "@Unique private String self() { return null; }");
+		Installed given = mod("Mob", "@Unique private String self(int times, long more) { return null; }");
+		Installed mod = new Installed(read.name(), read.mixinConfigs(), null, read.files(), false, given.files());
+		assertEquals(Map.of(MOB, Map.of("self(IJ)Ljava/lang/String;", "platform/Extension")),
+				HiddenDefaults.find(List.of(mod), GAME::get, PLATFORM::get, patches(), true));
+	}
+
 	@Test
 	void subclassesFindTheDefaultMethodAgain() throws Exception {
 		TranslationCache cache = new TranslationCache(folder, true, true);

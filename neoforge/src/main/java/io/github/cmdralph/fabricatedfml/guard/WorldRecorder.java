@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.guard;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import io.github.cmdralph.fabricatedfml.bridge.GameWorked;
 import io.github.cmdralph.fabricatedfml.bridge.WorldGuard;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -20,6 +21,10 @@ public final class WorldRecorder implements ModInitializer {
 	public void onInitialize() {
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> note(server, WorldGuard.get()::starting));
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> note(server, WorldGuard.get()::started));
+		// One that crashes stops too, but nothing told it to. Of a client's own server ClientClosing knows more.
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			if (server.isDedicatedServer() && !server.isRunning()) GameWorked.note();
+		});
 	}
 
 	private static void note(MinecraftServer server, Step step) {

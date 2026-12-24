@@ -44,7 +44,10 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 				new TreeMap<>(platform.redirects()).toString()));
 		String name = TranslationCache.entryName("language", key);
 		TranslationCache.Entry known = cache.lookup(name).orElse(null);
-		return new LanguageOverlay(name, known, known == null ? TranslationCache.draft(rewritten(jar, platform), Map.of()) : null);
+		if (known != null) return new LanguageOverlay(name, known, null);
+		Map<String, byte[]> rewritten = rewritten(jar, platform);
+		if (!cache.isStill(jar, TranslationCache.nestedSha(jar))) throw new IOException("its jar was changed while it was read; start the game again");
+		return new LanguageOverlay(name, null, TranslationCache.draft(rewritten, Map.of()));
 	}
 
 	/** How many bytes it holds in memory until it is kept. */

@@ -31,6 +31,8 @@ LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
 PLAIN_TOLD = "[x] (ffmlplain) ffmlplain sent a joining player what only a NeoForge client can read"
 PLAIN_READ = "[x] [System] [CHAT] ffmlplain sent everything"
+TRUSTED = "All is as at the last launch, so the cache is not read for damage"
+REREAD = "Reading the whole cache, as this launch isn't like the last one: ffmltest-1 is not in the cache any more, or damaged"
 MISSING = "[x] (fabric-registry-sync-v0) Registry entry (%s) is missing from local registry (minecraft:item)"
 # What the server can only check once a client is there.
 JOINED_SERVER_CHECKS = ("payload", "channel", "config", "large")
@@ -191,9 +193,9 @@ with open(%(events)r, "a") as f:
 class HostTest(unittest.TestCase):
     """A client run with a host, with small scripts for both games."""
     ROWS = [{"run": "host", "side": "server", "on": "fabric", "launches": "1", "mods": "", "world": "made",
-             "commands": "say not for a host", "config": "{}", "until": "", "host": ""},
+             "commands": "say not for a host", "config": "{}", "until": "", "host": "", "damage": ""},
             {"run": "joiner", "side": "client", "on": "fabric", "launches": "1", "mods": "", "world": "",
-             "commands": "", "config": "", "until": "", "host": "host"}]
+             "commands": "", "config": "", "until": "", "host": "host", "damage": ""}]
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -282,6 +284,21 @@ class HostTest(unittest.TestCase):
         self.assertEqual("did not stop within 1 s", self.read("host", "status-1.txt"))
         self.assert_host_gone()
 
+    def test_one_file_is_damaged_before_the_last_launch(self):
+        # Each launch notes what the file is; the first makes it.
+        self.client = [sys.executable, "-c", "import os; f = 'made.jar'; os.path.exists(f) or open(f, 'wb').write(b'x' * 8); print(open(f, 'rb').read())"]
+        run = dict(self.ROWS[1], host="", launches="3", damage="*.jar")
+        with mock.patch.object(self, "ROWS", [self.ROWS[0], run]):
+            self.play()
+        whole = str(b"x" * 8)
+        self.assertEqual([whole, whole, str(b"xx" + bytes(4) + b"xx")], [self.read("out-%d.txt" % number) for number in (1, 2, 3)])
+
+    def test_there_has_to_be_one_file_to_damage(self):
+        self.client = [sys.executable, "-c", "pass"]
+        with mock.patch.object(self, "ROWS", [self.ROWS[0], dict(self.ROWS[1], host="", launches="2", damage="*.jar")]):
+            with self.assertRaisesRegex(smoke.game.GameError, "0 files are"):
+                self.play()
+
     def test_the_host_is_not_left_running_when_the_client_cannot_start(self):
         self.client = [os.path.join(self.root, "no-such-java")]
         with self.assertRaises(FileNotFoundError):
@@ -293,7 +310,7 @@ class HostTest(unittest.TestCase):
 class TestModChecksTest(unittest.TestCase):
     """The rows of ci/checks.tsv for the test mod, on logs made as a good run would write them."""
 
-    def check(self, name, change=lambda files: None):
+    def check(self, name, change=lambda files: None, third=lambda files: None):
         run = next(r for r in check_log.table("runs.tsv") if r["run"] == name)
         lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in SERVER_CHECKS]
         host = []
@@ -310,9 +327,9 @@ class TestModChecksTest(unittest.TestCase):
                 lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
-        lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"']
+        lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"', TRUSTED]
         if name == "refused-plain":
-            lines = [lines[-2], MISSING % "ffmlon_fabric:changeling"]
+            lines = [lines[-3], MISSING % "ffmlon_fabric:changeling"]
         if name == "joined-vanilla":
             lines = [line for line in lines if "HARNESS" not in line]
         files = {"out": lines, "status": ["exit 0"], "report": [
@@ -321,11 +338,14 @@ class TestModChecksTest(unittest.TestCase):
             "[DISABLED] ffmlbroken_dep: needs notinstalled [2,)"]}
         if run["host"]:
             files.update({"host/out": host, "host/status": ["exit 0"]})
+        damaged = {"out": [REREAD if line == TRUSTED else line for line in lines],
+                   "report": ["Translated: 1"] + files["report"][1:]} if name == "testmod" else {}
         change(files)
+        third(damaged)
         with tempfile.TemporaryDirectory() as folder:
             os.mkdir(os.path.join(folder, "host"))
-            for file, content in files.items():
-                for number in (1, 2):
+            for number in (1, 2, 3):
+                for file, content in {**files, **(damaged if number == 3 else {})}.items():
                     with open(os.path.join(folder, "%s-%d.txt" % (file, number)), "w") as f:
                         f.write("\n".join(content) + "\n")
             checks = [c for c in check_log.table("checks.tsv") if c["file"] != "shot"]
@@ -436,6 +456,27 @@ class TestModChecksTest(unittest.TestCase):
         def translate(files):
             files["report"][0] = "Translated: 1"
         self.assertEqual(["ffml-cached"], self.check("testmod", translate))
+
+    def test_a_second_launch_that_reads_the_whole_cache_fails(self):
+        def drop(files):
+            files["out"].remove(TRUSTED)
+        self.assertEqual(["ffml-cache-trusted"], self.check("testmod", drop))
+
+    def test_a_second_launch_that_is_done_twice_fails(self):
+        def add(files):
+            files["out"].append(REREAD)
+        self.assertEqual(["ffml-launched-once"], self.check("testmod-client", add))
+
+    def test_a_launch_that_does_not_see_the_damaged_file_fails(self):
+        def trusts(files):
+            files["out"][files["out"].index(REREAD)] = TRUSTED
+            files["report"][0] = "Translated: 0"
+        self.assertEqual(["ffml-damage-noticed", "ffml-damage-mended"], self.check("testmod", third=trusts))
+
+    def test_a_mod_blamed_for_the_damaged_file_fails(self):
+        def blames(files):
+            files["out"] = [line for line in files["out"] if "PASS" not in line] + ["Not loading ffmltest-1.jar: it can't be read"]
+        self.assertEqual(["ffml-damage-server", "ffml-damage-no-fail"], self.check("testmod", third=blames))
 
 
 if __name__ == "__main__":

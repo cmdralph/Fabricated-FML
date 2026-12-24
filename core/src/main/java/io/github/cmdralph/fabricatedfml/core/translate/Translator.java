@@ -244,7 +244,7 @@ public final class Translator {
 			WatchedSource base = new WatchedSource(given.base());
 			World world = new World(game, base, given.mods(), given.tweaks(), given.additions(), given.fabric(), given.packages());
 			Map<ModJar, String> stamps = new HashMap<>();
-			mods.forEach(mod -> stamps.put(mod, stamp(mod)));
+			mods.forEach(mod -> stamps.put(mod, stamp(mod, libraries)));
 			// Beside a jar that is no longer the one that was found the others can't be checked: some may use its classes.
 			List<Translated> results = replaced(mods, mod -> isAsFound(mod, libraries, jars));
 			if (results.isEmpty()) {
@@ -252,7 +252,7 @@ public final class Translator {
 				results = translate(mods, new HashSet<>(checked), libraries, jars, world, loaded, round, () -> {
 					game.check();
 					base.check();
-					touched.addAll(replaced(mods, mod -> stamp(mod).equals(stamps.get(mod))));
+					touched.addAll(replaced(mods, mod -> stamp(mod, libraries).equals(stamps.get(mod))));
 					return touched.isEmpty();
 				});
 				if (!touched.isEmpty()) {
@@ -269,17 +269,27 @@ public final class Translator {
 		return mods.stream().filter(isAsBefore.negate()).map(Translated::replaced).toList();
 	}
 
-	private static String stamp(ModJar mod) {
+	/** The libraries' too: a result is kept under what their jars hold as well. */
+	private static String stamp(ModJar mod, List<Library> libraries) {
+		StringBuilder stamps = new StringBuilder();
 		try {
-			return TranslationCache.stamp(mod.path());
+			stamps.append(TranslationCache.stamp(mod.path()));
+			for (Path library : bundledBy(mod, libraries)) stamps.append('\n').append(TranslationCache.stamp(library));
 		} catch (IOException e) {
 			return "";
 		}
+		return stamps.toString();
+	}
+
+	private static List<Path> bundledBy(ModJar mod, List<Library> libraries) {
+		return libraries.stream().filter(library -> mod.candidate().equals(library.parent())).map(Library::path).toList();
 	}
 
 	private boolean isAsFound(ModJar mod, List<Library> libraries, OpenJars jars) {
 		if (jars.get(mod.path()) == null) return false;
-		if (libraries.stream().anyMatch(library -> mod.candidate().equals(library.parent()) && jars.get(library.path()) == null)) return false;
+		for (Path library : bundledBy(mod, libraries)) {
+			if (jars.get(library) == null || !cache.isStill(library, TranslationCache.nestedSha(library))) return false;
+		}
 		return cache.isStill(mod.path(), mod.sha256());
 	}
 

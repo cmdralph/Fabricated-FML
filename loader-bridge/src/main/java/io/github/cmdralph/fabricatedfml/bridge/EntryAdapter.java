@@ -11,7 +11,7 @@ import net.fabricmc.loader.api.ModContainer;
  */
 public final class EntryAdapter implements LanguageAdapter {
 	public EntryAdapter() throws Exception {
-		new Launch(new LoaderBridge()).run();
+		Launch.start(LoaderBridge::new);
 	}
 
 	@Override

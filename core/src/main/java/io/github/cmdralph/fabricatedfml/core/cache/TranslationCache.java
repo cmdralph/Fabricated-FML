@@ -3,19 +3,14 @@ package io.github.cmdralph.fabricatedfml.core.cache;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.CopyOption;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
@@ -31,6 +26,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.regex.Pattern;
 
 import io.github.cmdralph.fabricatedfml.core.archive.AtomicFiles;
@@ -46,13 +42,17 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  *       a link (a symbolic link, or a Windows junction, which the real path shows); cleanup deletes no link's
  *       target.</li>
  *   <li><b>Integrity-checked:</b> every entry records the SHA-256 of each file it contains and of the record; entries are
- *       verified before use and rebuilt if anything differs. A file's hash is memoised by its metadata, which
- *       is trusted as the mods folder's files are.</li>
+ *       verified before use and rebuilt if anything differs. For that a launch reads each file of the cache's that it uses.
+ *       Only one that begins as the last one that went well did believes the hashes remembered for them, and it has to end as
+ *       that did, writing nothing ({@link #trust}): so nothing is ever made from a damaged file and kept.</li>
+ *   <li><b>Durable where remembered:</b> what a launch wrote is flushed to the disk before the index remembers its hash
+ *       ({@link Written}), so that a file a power cut left empty is read again, and made again.</li>
  *   <li><b>Atomic:</b> entries are written to a temporary directory and moved into place. Launches sharing one
  *       game directory keep each other's entries: one already there that is the same stays, and the index is
  *       merged under a lock.</li>
  *   <li><b>Self-cleaning:</b> entries and nested jars unused for a configurable number of launches are deleted; an
- *       item that can't be deleted (a jar in use on Windows) is tried again the next launch.</li>
+ *       item that can't be deleted (a jar in use on Windows) is tried again the next launch. Nothing is deleted while
+ *       another launch may have taken it and not saved that yet ({@link RunningLaunch}).</li>
  * </ul>
  */
 public final class TranslationCache {
@@ -65,24 +65,43 @@ public final class TranslationCache {
 	/** In an entry's record: the hash of the rest of it. */
 	private static final String RECORD_HASH = "recordSha256";
 	private static final String INDEX_FILE = "index.json";
-	/** Held while a launch merges its use into the index and cleans up, so launches sharing the directory take turns. */
-	private static final String INDEX_LOCK = "index.lock";
-	/** How long a launch waits for another to finish with the index before going ahead without the lock. */
-	private static final long INDEX_LOCK_WAIT_MS = 5_000;
 	/** How many times a store tries again when another launch is storing the same entry. */
 	private static final int STORE_ATTEMPTS = 3;
 
 	private final Path root;
 	private final boolean reuse;
 	private final boolean verify;
-	private final Map<String, Long> lastUsed = new ConcurrentSkipListMap<>();
+	/** By name, whatever its case: a folder found under another case than it has is the one that was used. */
+	private final Map<String, Long> lastUsed = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 	private final Map<String, Memo> hashMemo = new ConcurrentSkipListMap<>();
 	/** {@code <parent jar sha>!/<entry>} → the nested jar extracted from it, so unchanged parents aren't re-read. */
 	private final Map<String, NestedRef> nestedIndex = new ConcurrentSkipListMap<>();
-	/** The items cleanup could not delete this launch (in use on Windows): kept in the index, tried again next launch. */
-	private final Set<String> stuck = ConcurrentHashMap.newKeySet();
+	/**
+	 * The unused items cleanup left this launch, as they were in use (Windows) or another launch was running: kept in the
+	 * index, to be tried again next launch.
+	 */
+	private final Set<String> left = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
 	private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
 	private final long launch;
+	private final RunningLaunch running;
+	/** What this launch wrote, to be on the disk before the index remembers it. */
+	final Written written = new Written();
+	/** The files of the cache's own that this launch read for their hash. */
+	private final Set<String> read = ConcurrentHashMap.newKeySet();
+	private Mark mark;
+	private volatile boolean trusting;
+	/** Something was to be stored though the cache is trusted; whoever wanted that may have taken the refusal for its own trouble. */
+	private volatile boolean unlikeLast;
+	/** What this launch gives the game ({@link #endsWith}). */
+	private String outcome;
+	private boolean kept;
+	/** How what is stored or set aside is moved: another only in the tests, as no file system here refuses as Windows does. */
+	Mover mover = AtomicFiles::move;
+
+	/** As {@link AtomicFiles#move}. */
+	interface Mover {
+		void move(Path source, Path target, CopyOption... options) throws IOException;
+	}
 
 	/**
 	 * @param reuse  whether existing entries may be reused (config {@code cache.enabled})
@@ -100,44 +119,66 @@ public final class TranslationCache {
 		this.reuse = reuse;
 		this.verify = verify;
 		try {
-			createRealDirectories(realGame, candidate);
+			CacheFiles.createRealDirectories(realGame, candidate);
 			// Cleanup deletes inside these, so they must not lead out of the game directory either.
-			for (String dir : new String[] {"entries", "nested", "tmp"}) createRealDirectory(root.resolve(dir));
+			for (String dir : new String[] {"entries", "nested", "tmp"}) CacheFiles.createRealDirectory(root.resolve(dir));
 		} catch (IOException e) {
 			throw new IOException(CacheException.message(root, e), e);
 		}
+		this.running = new RunningLaunch(root);
 		this.launch = readIndex(false) + 1;
 		cleanTmp();
 	}
 
-	/** Creates each directory from {@code realBase} (a real path) down to {@code dir}, refusing a link of any kind among them. */
-	private static void createRealDirectories(Path realBase, Path dir) throws IOException {
-		Path p = realBase;
-		for (Path part : realBase.relativize(dir)) {
-			p = p.resolve(part);
-			createRealDirectory(p);
-		}
-	}
-
-	/** Creates {@code p}, whose parent is a real directory, refusing it where it is a link of any kind. */
-	private static void createRealDirectory(Path p) throws IOException {
-		if (Files.isSymbolicLink(p)) throw new IOException("Refusing to use a cache path containing a symbolic link: " + p);
-		if (Files.exists(p, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
-			throw new IOException("Cache path component is not a directory: " + p);
-		}
-		Files.createDirectories(p);
-		// A Windows junction is no symbolic link to Java, but its real path is elsewhere.
-		if (leavesItsParent(p)) throw new IOException("Refusing to use a cache path containing a link: " + p);
-	}
-
-	/** Whether {@code path}'s real path isn't its real parent's with its own name: it is a link (or junction). */
-	private static boolean leavesItsParent(Path path) throws IOException {
-		Path parent = path.toAbsolutePath().getParent();
-		return parent != null && !path.toRealPath().equals(parent.toRealPath().resolve(path.getFileName().toString()));
-	}
-
 	public Path root() {
 		return root;
+	}
+
+	/**
+	 * Believes the hashes remembered for the cache's own files if the last launch was of this kind and went well. Until this
+	 * is called, and else, each file is read before it is used.
+	 *
+	 * <p>Whoever trusts the cache has to find all in it: what would store something, or give the game something else than the
+	 * last launch, throws {@link UnlikeLastLaunch}. Everything is then to be done again with a new cache that may not be
+	 * trusted ({@link #abandon}).
+	 *
+	 * @param launch what tells one kind of launch from another: all that is installed, the game and the settings
+	 * @param may    false for a launch that has to read the files whatever the last one was
+	 */
+	public boolean trust(String launch, boolean may) {
+		mark = Mark.take(root, launch);
+		trusting = reuse && may && mark.allowsTrust();
+		return trusting;
+	}
+
+	public boolean isTrusting() {
+		return trusting;
+	}
+
+	/** @param given all that this launch gives the game, the same for two that give it the same */
+	public void endsWith(String given) {
+		if (trusting && (unlikeLast || !mark.isSame(given))) throw new UnlikeLastLaunch("the game would get something else than at the last launch");
+		outcome = given;
+	}
+
+	/** Ends a launch that is done again. */
+	public void abandon() {
+		running.end();
+	}
+
+	/**
+	 * To be run once the game works that this launch led to, after {@link #finish}: the next one like it may trust the cache.
+	 * Keeps nothing of the cache in memory.
+	 */
+	public Runnable worked() {
+		return mark == null || outcome == null || !kept ? () -> {
+		} : mark.putBack(outcome, trusting);
+	}
+
+	private void beforeWriting(String what) {
+		if (!trusting) return;
+		unlikeLast = true;
+		throw new UnlikeLastLaunch(what + " is not in the cache any more, or damaged");
 	}
 
 	/** Notes about cache maintenance (rebuilt entries, deletions) for the report. */
@@ -193,10 +234,10 @@ public final class TranslationCache {
 		Path dir = root.resolve("entries").resolve(name);
 		Path entryJson = dir.resolve(ENTRY_FILE);
 		if (Files.isSymbolicLink(dir) || !Files.isRegularFile(entryJson, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
-		String text = null;
+		String stamp = null;
 		try {
-			text = Files.readString(entryJson, StandardCharsets.UTF_8);
-			Map<String, Object> meta = Json.parseObject(text, MAX_RECORD_LENGTH);
+			stamp = stamp(entryJson);
+			Map<String, Object> meta = Json.parseObject(Files.readString(entryJson, StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
 			if (verify && !recordHash(meta).equals(meta.get(RECORD_HASH))) throw new JsonException("hash mismatch for " + ENTRY_FILE);
 			if (!(meta.get("files") instanceof Map<?, ?> files)) throw new JsonException("missing files");
 			for (String required : requiredFiles) {
@@ -212,17 +253,17 @@ public final class TranslationCache {
 			return Optional.of(new Entry(dir, meta));
 		} catch (IOException | JsonException | RuntimeException e) {
 			notes.add("Cache entry " + name + " failed verification (" + e.getMessage() + ") and will be rebuilt");
-			// Unless another launch sharing the game directory replaced it meanwhile, which a game may be using.
-			if (text != null && text.equals(readQuietly(entryJson))) setAsideQuietly(dir);
+			setAsideIfStill(dir, stamp);
 			return Optional.empty();
 		}
 	}
 
-	private static String readQuietly(Path file) {
+	/** Unless another launch sharing the game directory has put a sound entry there meanwhile, which a game may be using. */
+	void setAsideIfStill(Path dir, String recordStamp) {
 		try {
-			return Files.readString(file, StandardCharsets.UTF_8);
+			if (stamp(dir.resolve(ENTRY_FILE)).equals(recordStamp)) setAside(dir);
 		} catch (IOException e) {
-			return null;
+			// In use (Windows) or gone already: the next store replaces it, or finds it replaced.
 		}
 	}
 
@@ -257,21 +298,23 @@ public final class TranslationCache {
 	}
 
 	private Entry write(String name, Draft draft) throws IOException {
+		beforeWriting(name);
 		Path tmp = Files.createTempDirectory(root.resolve("tmp"), "entry");
 		try {
-			for (Map.Entry<String, byte[]> f : draft.files().entrySet()) Files.write(tmp.resolve(f.getKey()), f.getValue());
-			Files.write(tmp.resolve(ENTRY_FILE), draft.record());
+			fill(tmp, draft);
 			Path target = root.resolve("entries").resolve(name);
 			for (int attempt = 1; ; attempt++) {
 				if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
 					try {
-						AtomicFiles.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
+						// An attempt before this one moved it, and another launch took it away.
+						if (!Files.exists(tmp)) fill(Files.createDirectory(tmp), draft);
+						mover.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
 						lastUsed.put(name, launch);
 						for (Map.Entry<?, ?> h : hashes(draft.metadata()).entrySet()) remember(target.resolve((String) h.getKey()), (String) h.getValue());
 						return new Entry(target, draft.metadata());
 					} catch (IOException e) {
 						// Another launch sharing the game directory moved its copy in first: look at it below.
-						if (attempt == STORE_ATTEMPTS) throw e;
+						if (attempt == STORE_ATTEMPTS) return storedByAnother(name, target, draft, e);
 						continue;
 					}
 				}
@@ -280,34 +323,56 @@ public final class TranslationCache {
 				// of them other than this translation's is written over (an edited entry.json, which reading it rejected:
 				// kept, the mod would be translated again each launch), the files staying.
 				try {
-					if (holdsSameFiles(target, hashes(draft.metadata()))) {
-						if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
-							AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
-							notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+					// An entry that is a link is never used (lookup): it goes, and what it leads to stays.
+					if (!CacheFiles.isLink(target)) {
+						// Without the rights to it, it can't be read, written over or moved away.
+						CacheFiles.giveRights(target);
+						if (holdsSameFiles(target, hashes(draft.metadata()))) {
+							if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
+								AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
+								notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+							}
+							lastUsed.put(name, launch);
+							return new Entry(target, draft.metadata());
 						}
-						lastUsed.put(name, launch);
-						return new Entry(target, draft.metadata());
 					}
 					if (attempt == STORE_ATTEMPTS) throw new IOException("Could not replace the cache entry " + name + ": another launch keeps storing it");
 					setAside(target);
 				} catch (NoSuchFileException e) {
 					// Another launch cleaned it up meanwhile, or set it aside to put its own there.
-					if (attempt == STORE_ATTEMPTS) throw e;
+					if (attempt == STORE_ATTEMPTS) return storedByAnother(name, target, draft, e);
 				}
 			}
 		} finally {
-			deleteQuietly(tmp);
+			CacheFiles.deleteQuietly(tmp);
 		}
+	}
+
+	private static void fill(Path dir, Draft draft) throws IOException {
+		for (Map.Entry<String, byte[]> f : draft.files().entrySet()) Files.write(dir.resolve(f.getKey()), f.getValue());
+		Files.write(dir.resolve(ENTRY_FILE), draft.record());
+	}
+
+	/** The entry that another launch stored while this one was still trying to; where there is none, the trouble is thrown. */
+	private Entry storedByAnother(String name, Path target, Draft draft, IOException trouble) throws IOException {
+		if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || CacheFiles.isLink(target) || !holdsSameFiles(target, hashes(draft.metadata()))) {
+			throw trouble;
+		}
+		lastUsed.put(name, launch);
+		return new Entry(target, draft.metadata());
 	}
 
 	private static Map<?, ?> hashes(Map<String, Object> metadata) {
 		return (Map<?, ?>) metadata.get("files");
 	}
 
-	/** Whether the entry at {@code dir} holds exactly the files {@code hashes} lists, each intact. */
+	/** Whether the entry at {@code dir} holds a record of its own and exactly the files {@code hashes} lists, each intact. */
 	private boolean holdsSameFiles(Path dir, Map<?, ?> hashes) {
 		try {
-			Map<String, Object> meta = Json.parseObject(Files.readString(dir.resolve(ENTRY_FILE), StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
+			Path record = dir.resolve(ENTRY_FILE);
+			// A link isn't one: it would never be used, so the entry is replaced.
+			if (!Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) return false;
+			Map<String, Object> meta = Json.parseObject(Files.readString(record, StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
 			if (!hashes.equals(meta.get("files"))) return false;
 			for (Map.Entry<?, ?> h : hashes.entrySet()) {
 				Path file = dir.resolve((String) h.getKey());
@@ -341,8 +406,8 @@ public final class TranslationCache {
 	 */
 	private void setAside(Path path) throws IOException {
 		Path aside = root.resolve("tmp").resolve(path.getFileName() + ".old-" + System.nanoTime());
-		AtomicFiles.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
-		deleteQuietly(aside);
+		mover.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
+		CacheFiles.deleteQuietly(aside);
 	}
 
 	private void setAsideQuietly(Path path) {
@@ -359,8 +424,15 @@ public final class TranslationCache {
 		Path target = nestedJar(sha);
 		try {
 			if (!intactNested(target, sha)) {
-				AtomicFiles.writeAtomically(target, data, root.resolve("tmp"));
-				remember(target, sha);
+				beforeWriting(nestedUse(sha));
+				Path tmp = Files.createTempFile(root.resolve("tmp"), ".nested", ".tmp");
+				try {
+					Content content = out -> out.write(data);
+					hashed(content, tmp);
+					place(tmp, target, sha, content);
+				} finally {
+					CacheFiles.deleteQuietly(tmp);
+				}
 			}
 		} catch (IOException e) {
 			throw new CacheException(root, e);
@@ -388,6 +460,7 @@ public final class TranslationCache {
 	 * that is there already.
 	 */
 	public Path storeNested(Content content, String parentSha, String entry) throws IOException {
+		beforeWriting(nestedRef(parentSha, entry));
 		Path tmp;
 		try {
 			tmp = Files.createTempFile(root.resolve("tmp"), ".nested", ".tmp");
@@ -395,25 +468,10 @@ public final class TranslationCache {
 			throw new CacheException(root, e);
 		}
 		try {
-			MessageDigest digest = Hashing.sha256Digest();
-			WatchedOutput watched = null;
-			try (OutputStream file = Files.newOutputStream(tmp)) {
-				watched = new WatchedOutput(new DigestOutputStream(new BufferedOutputStream(file), digest));
-				try (OutputStream out = watched) {
-					content.writeTo(out);
-				}
-			} catch (IOException e) {
-				// What the content itself can't read is the caller's to report.
-				if (watched != null && !watched.failed()) throw e;
-				throw new CacheException(root, e);
-			}
-			String sha = HexFormat.of().formatHex(digest.digest());
+			String sha = hashed(content, tmp);
 			Path target = nestedJar(sha);
 			try {
-				if (!intactNested(target, sha)) {
-					AtomicFiles.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-					remember(target, sha);
-				}
+				if (!intactNested(target, sha)) place(tmp, target, sha, content);
 			} catch (IOException e) {
 				throw new CacheException(root, e);
 			}
@@ -421,8 +479,25 @@ public final class TranslationCache {
 			nestedIndex.put(nestedRef(parentSha, entry), new NestedRef(sha, launch));
 			return target;
 		} finally {
-			deleteQuietly(tmp);
+			CacheFiles.deleteQuietly(tmp);
 		}
+	}
+
+	/** Writes it to {@code file} and returns its hash. */
+	private String hashed(Content content, Path file) throws IOException {
+		MessageDigest digest = Hashing.sha256Digest();
+		WatchedOutput watched = null;
+		try (OutputStream opened = Files.newOutputStream(file)) {
+			watched = new WatchedOutput(new DigestOutputStream(new BufferedOutputStream(opened), digest));
+			try (OutputStream out = watched) {
+				content.writeTo(out);
+			}
+		} catch (IOException e) {
+			// What the content itself can't read is the caller's to report.
+			if (watched != null && !watched.failed()) throw e;
+			throw new CacheException(root, e);
+		}
+		return HexFormat.of().formatHex(digest.digest());
 	}
 
 	/**
@@ -468,6 +543,38 @@ public final class TranslationCache {
 		return parentSha + "!/" + entry;
 	}
 
+	/**
+	 * Moves a jar written to tmp/ to where it is stored.
+	 *
+	 * @param content what was written there
+	 */
+	private void place(Path tmp, Path target, String sha, Content content) throws IOException {
+		for (int attempt = 1; ; attempt++) {
+			try {
+				// A folder in the way, which a file can't be moved onto.
+				if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+					CacheFiles.giveRights(target);
+					try {
+						setAside(target);
+					} catch (NoSuchFileException e) {
+						// Another launch sharing the game directory did it first.
+					}
+				}
+				// An attempt before this one moved it, and another launch took it away.
+				if (!Files.exists(tmp) && !hashed(content, tmp).equals(sha)) {
+					throw new CacheException(root, new IOException("What " + target + " is made from has changed"));
+				}
+				mover.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+				remember(target, sha);
+				return;
+			} catch (IOException e) {
+				// Another launch may have just stored the same jar, and hold it open (Windows).
+				if (intactNested(target, sha)) return;
+				if (attempt == STORE_ATTEMPTS) throw e;
+			}
+		}
+	}
+
 	/** Whether the nested jar stored at {@code target} is there and, when verifying, holds what its hash says. */
 	private boolean intactNested(Path target, String sha) {
 		try {
@@ -490,14 +597,23 @@ public final class TranslationCache {
 	 * copying a jar over another with its old timestamp kept ({@code cp -p}, a restored backup) still changes the change
 	 * time. Windows has neither, so there the creation time tells, which a jar copied in as a new file gets; one
 	 * written over the old file in place may keep that file's. A file changed with all of them kept, its size
-	 * included, isn't seen: the cache trusts its files' metadata as the game trusts the mods folder, rather than read
-	 * every translated jar again on each launch.
+	 * included, isn't seen. One of the cache's own is therefore read once by each launch that doesn't {@link #trust}.
 	 */
 	public String sha256(Path file) throws IOException {
 		String key = memoKey(file);
 		String stamp = stamp(file);
 		Memo memo = hashMemo.get(key);
-		String sha = memo != null && memo.stamp().equals(stamp) ? memo.sha256() : Hashing.sha256(file);
+		boolean isKnown = memo != null && memo.stamp().equals(stamp);
+		if (isKnown && (trusting || read.contains(key) || !Path.of(key).startsWith(root))) {
+			hashMemo.put(key, new Memo(stamp, memo.sha256(), launch));
+			return memo.sha256();
+		}
+		String sha = Hashing.sha256(file);
+		if (Path.of(key).startsWith(root)) {
+			read.add(key);
+			// Whoever wrote it may have been stopped before it was on the disk.
+			if (!isKnown || !memo.sha256().equals(sha)) written.add(key);
+		}
 		hashMemo.put(key, new Memo(stamp, sha, launch));
 		return sha;
 	}
@@ -513,7 +629,9 @@ public final class TranslationCache {
 
 	/** Records the hash of a file this cache just wrote, so the next launch doesn't hash it again. */
 	private void remember(Path file, String sha) throws IOException {
-		hashMemo.put(memoKey(file), new Memo(stamp(file), sha, launch));
+		String key = memoKey(file);
+		hashMemo.put(key, new Memo(stamp(file), sha, launch));
+		written.add(key);
 	}
 
 	private static String memoKey(Path file) {
@@ -542,64 +660,29 @@ public final class TranslationCache {
 	 * the index. Call once per launch after all lookups.
 	 */
 	public void finish(int maxUnusedLaunches) {
-		IndexLock lock = indexLock();
+		// Before the lock, which others wait for. What can't be flushed isn't remembered, so it is read again next time.
+		List<String> unflushed = written.flush();
+		IndexLock lock = IndexLock.of(root, notes);
 		try {
+			// Asked before the index is read: a launch that has ended by then has saved there what it used.
+			boolean beside = running.beside();
 			// What other launches sharing the game directory recorded since this one read the index.
 			long saved = readIndex(true);
-			cleanAndSave(Math.max(launch, saved), maxUnusedLaunches);
+			unflushed.forEach(hashMemo::remove);
+			kept = unflushed.isEmpty();
+			cleanAndSave(Math.max(launch, saved), maxUnusedLaunches, beside);
 		} finally {
+			running.end();
 			if (lock != null) lock.close();
 		}
 	}
 
-	/** The index's lock; closing its channel releases it. */
-	private record IndexLock(FileChannel channel, FileLock lock) implements AutoCloseable {
-		@Override
-		public void close() {
-			closeQuietly(channel);
-		}
-	}
-
-	/**
-	 * The lock on the index, or null where the file system has none or another launch held it too long (then this one
-	 * goes ahead without it, as before locks).
-	 */
-	private IndexLock indexLock() {
-		FileChannel channel = null;
-		try {
-			channel = FileChannel.open(root.resolve(INDEX_LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-			long deadline = System.nanoTime() + INDEX_LOCK_WAIT_MS * 1_000_000;
-			while (true) {
-				FileLock lock = channel.tryLock();
-				if (lock != null) return new IndexLock(channel, lock);
-				if (System.nanoTime() > deadline) break;
-				Thread.sleep(20);
-			}
-			notes.add("Another launch held the cache index for over " + INDEX_LOCK_WAIT_MS / 1000 + " s; saved it without waiting");
-		} catch (IOException | OverlappingFileLockException | UnsupportedOperationException e) {
-			// A file system without locks, or this JVM holding it already: as before locks.
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		}
-		closeQuietly(channel);
-		return null;
-	}
-
-	private static void closeQuietly(FileChannel channel) {
-		if (channel == null) return;
-		try {
-			channel.close();
-		} catch (IOException e) {
-			// Nothing written through it.
-		}
-	}
-
-	private void cleanAndSave(long savedLaunch, int maxUnusedLaunches) {
-		gcDirectory(root.resolve("entries"), "", maxUnusedLaunches);
-		gcDirectory(root.resolve("nested"), "nested/", maxUnusedLaunches);
+	private void cleanAndSave(long savedLaunch, int maxUnusedLaunches, boolean beside) {
+		gcDirectory(root.resolve("entries"), "", maxUnusedLaunches, beside);
+		gcDirectory(root.resolve("nested"), "nested/", maxUnusedLaunches, beside);
 		// What is left that long unused has no file to clean: a name looked up but never stored (a failed translation).
-		// An item cleanup could not delete stays, to be tried again.
-		lastUsed.entrySet().removeIf(e -> launch - e.getValue() > maxUnusedLaunches && !stuck.contains(e.getKey()));
+		// An item cleanup left stays, to be tried again.
+		lastUsed.entrySet().removeIf(e -> launch - e.getValue() > maxUnusedLaunches && !left.contains(e.getKey()));
 		hashMemo.values().removeIf(m -> launch - m.launch() > maxUnusedLaunches);
 		nestedIndex.values().removeIf(n -> launch - n.launch() > maxUnusedLaunches);
 		try {
@@ -612,13 +695,22 @@ public final class TranslationCache {
 			Map<String, Object> nested = new TreeMap<>();
 			nestedIndex.forEach((k, n) -> nested.put(k, List.of(n.sha256(), n.launch())));
 			index.put("nested", nested);
-			AtomicFiles.writeAtomically(root.resolve(INDEX_FILE), Json.write(index, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"));
+			Path saved = root.resolve(INDEX_FILE);
+			// A folder in the way, which a file can't be moved onto.
+			if (Files.isDirectory(saved, LinkOption.NOFOLLOW_LINKS)) {
+				CacheFiles.giveRights(saved);
+				setAside(saved);
+			}
+			// An index that a power cut empties is only reset, so a launch that wrote nothing doesn't wait for the disk.
+			AtomicFiles.writeAtomically(saved, Json.write(index, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"),
+					written.isEmpty() ? file -> {
+					} : written.flusher);
 		} catch (IOException e) {
 			notes.add("Could not save cache index: " + e.getMessage());
 		}
 	}
 
-	private void gcDirectory(Path dir, String prefix, int maxUnused) {
+	private void gcDirectory(Path dir, String prefix, int maxUnused, boolean beside) {
 		if (!Files.isDirectory(dir)) return;
 		try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
 			for (Path p : stream) {
@@ -630,10 +722,15 @@ public final class TranslationCache {
 					continue;
 				}
 				if (launch - used > maxUnused) {
-					deleteQuietly(p);
+					// Asked again for each: one may have started since.
+					if (beside || running.beside()) {
+						left.add(name);
+						continue;
+					}
+					CacheFiles.deleteQuietly(p);
 					if (Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
 						// In use (a jar FML has open, on Windows): the item stays, as unused as before, for the next launch.
-						stuck.add(name);
+						left.add(name);
 						notes.add("Could not remove unused cache item " + name + "; it is tried again next launch");
 						continue;
 					}
@@ -694,47 +791,10 @@ public final class TranslationCache {
 		long cutoff = System.currentTimeMillis() - 60 * 60 * 1000L;
 		try (DirectoryStream<Path> stream = Files.newDirectoryStream(root.resolve("tmp"))) {
 			for (Path p : stream) {
-				if (Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff) deleteQuietly(p);
+				if (Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff) CacheFiles.deleteQuietly(p);
 			}
 		} catch (IOException e) {
 			notes.add("Could not clean temporary cache files: " + e.getMessage());
-		}
-	}
-
-	/**
-	 * Deletes a file or directory tree, best effort: a leftover is harmless and cleaned next launch. A link inside it,
-	 * symbolic or a Windows junction (which Java walks as a directory), is deleted itself, never what it leads to.
-	 */
-	static void deleteQuietly(Path path) {
-		if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return;
-		try {
-			Files.walkFileTree(path, new SimpleFileVisitor<>() {
-				@Override
-				public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-					if (!attrs.isOther() && !leavesItsParent(dir)) return FileVisitResult.CONTINUE;
-					Files.delete(dir);
-					return FileVisitResult.SKIP_SUBTREE;
-				}
-
-				@Override
-				public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-					Files.delete(file);
-					return FileVisitResult.CONTINUE;
-				}
-
-				@Override
-				public FileVisitResult visitFileFailed(Path file, IOException e) {
-					return FileVisitResult.CONTINUE;
-				}
-
-				@Override
-				public FileVisitResult postVisitDirectory(Path dir, IOException e) throws IOException {
-					Files.delete(dir);
-					return FileVisitResult.CONTINUE;
-				}
-			});
-		} catch (IOException ignored) {
-			// Best effort, as above.
 		}
 	}
 }

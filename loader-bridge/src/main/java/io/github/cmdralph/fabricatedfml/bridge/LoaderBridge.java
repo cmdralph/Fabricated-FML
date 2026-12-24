@@ -18,10 +18,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import net.fabricmc.api.EnvType;
@@ -64,6 +67,13 @@ public final class LoaderBridge {
 	private List<Path> modRoots;
 	/** Why a file of a mod in {@link #mods} could not be read, if one couldn't. */
 	private volatile IOException unreadable;
+	/** How a Fabric mod's jar is opened: another only in the tests, which count. */
+	Opening opening = path -> SafeArchive.open(path, ArchiveLimits.DEFAULTS);
+
+	/** As {@link SafeArchive#open}. */
+	interface Opening {
+		SafeArchive open(Path jar) throws IOException;
+	}
 
 	public boolean isClient() {
 		return loader.getEnvironmentType() == EnvType.CLIENT;
@@ -147,21 +157,65 @@ public final class LoaderBridge {
 	public List<Installed> mods() {
 		List<Installed> mods = new ArrayList<>();
 		for (ModContainerImpl mod : loader.getModsInternal()) {
-			if (mod.getMetadata().getType().equals("builtin")) continue;
-			Function<String, byte[]> files = path -> {
-				try {
-					Path file = mod.findPath(path).orElse(null);
-					return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
-				} catch (IOException e) {
-					unreadable = e;
-					return null;
-				}
-			};
-			LoaderModMetadata metadata = mod.getMetadata();
-			mods.add(new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(loader.getEnvironmentType())), metadata.getClassTweaker(), files,
-					isOldMixin(metadata)));
+			if (!mod.getMetadata().getType().equals("builtin")) mods.add(installed(mod, loader.getEnvironmentType()));
 		}
 		return mods;
+	}
+
+	Installed installed(ModContainerImpl mod, EnvType side) {
+		Function<String, byte[]> files = path -> {
+			try {
+				Path file = mod.findPath(path).orElse(null);
+				return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
+			} catch (IOException e) {
+				unreadable = e;
+				return null;
+			}
+		};
+		LoaderModMetadata metadata = mod.getMetadata();
+		return new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(side)), metadata.getClassTweaker(), files, isOldMixin(metadata),
+				onClassPath(mod, files));
+	}
+
+	/**
+	 * A mod's files as Java's class loader gives them: from a multi-release jar, the copy for this version of Java. Which have
+	 * one is worked out when a file is first asked for, and the mod's jar is opened again only for those, as that takes a
+	 * while.
+	 *
+	 * @param plain a file as Fabric Loader reads it, which is the same for all others
+	 */
+	private Function<String, byte[]> onClassPath(ModContainerImpl mod, Function<String, byte[]> plain) {
+		AtomicReference<Set<String>> versioned = new AtomicReference<>();
+		return name -> {
+			Set<String> names = versioned.get();
+			if (names == null) versioned.set(names = versioned(mod));
+			if (names.contains(name)) {
+				for (Path path : mod.getCodeSourcePaths()) {
+					if (!Files.isRegularFile(path)) continue;
+					try (SafeArchive jar = opening.open(path)) {
+						if (jar.isOnClassPath(name)) return jar.readFromClassPath(name);
+					} catch (IOException e) {
+						// As below.
+					}
+				}
+			}
+			return plain.apply(name);
+		};
+	}
+
+	/** The names under which Java takes another copy than the plain one out of one of the mod's jars. */
+	private Set<String> versioned(ModContainerImpl mod) {
+		Set<String> names = new HashSet<>();
+		if (mod.findPath("META-INF/versions").isEmpty()) return names;
+		for (Path path : mod.getCodeSourcePaths()) {
+			if (!Files.isRegularFile(path)) continue;
+			try (SafeArchive jar = opening.open(path)) {
+				names.addAll(jar.versionedNames());
+			} catch (IOException e) {
+				// A jar that Loader takes and we don't: it goes by what Loader reads.
+			}
+		}
+		return names;
 	}
 
 	/**

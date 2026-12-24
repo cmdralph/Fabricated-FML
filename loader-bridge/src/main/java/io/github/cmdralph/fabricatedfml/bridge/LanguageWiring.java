@@ -25,13 +25,16 @@ record LanguageWiring(List<Path> classPath, List<LaunchState.Language> languages
 	 * @param overlays  what goes before a language's jar, by the jar, or null
 	 * @param libraries the languages' jars and all other libraries
 	 */
-	static LanguageWiring of(List<Discovery.Language> chosen, Function<Path, Path> overlays, List<Discovery.Library> libraries, Packages packages)
-			throws ReflectiveOperationException {
+	static LanguageWiring of(List<Discovery.Language> chosen, Function<Path, Path> overlays, List<Discovery.Library> libraries) {
+		return new LanguageWiring(classPath(chosen, overlays, libraries), chosen.stream()
+				.map(language -> new LaunchState.Language(language.name(), language.version(), language.provider())).toList());
+	}
+
+	/** What the classes of the languages ask their packages for. */
+	static void define(List<Discovery.Language> chosen, Packages packages) throws ReflectiveOperationException {
 		for (Discovery.Language language : chosen) {
 			if (language.packageVersion() != null) packages.define(language.packages(), language.packageVersion());
 		}
-		return new LanguageWiring(classPath(chosen, overlays, libraries), chosen.stream()
-				.map(language -> new LaunchState.Language(language.name(), language.version(), language.provider())).toList());
 	}
 
 	/** The {@link #classPath} of {@link #of}, for where nothing is to be defined yet. */

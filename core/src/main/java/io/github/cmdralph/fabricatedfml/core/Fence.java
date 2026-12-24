@@ -16,6 +16,7 @@ import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
 
 import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
+import io.github.cmdralph.fabricatedfml.core.cache.UnlikeLastLaunch;
 
 /**
  * Runs the work on each jar so that one made to use up time or memory only loses itself, whatever in it does so. Each jar
@@ -191,7 +192,7 @@ public final class Fence {
 			}
 			if (interrupted) Thread.currentThread().interrupt();
 			if (failure instanceof IOException e) throw e;
-			if (failure instanceof CacheException e) throw e;
+			if (failure instanceof RuntimeException e) throw e;
 			return trouble;
 		}
 
@@ -268,7 +269,7 @@ public final class Fence {
 					try {
 						T value = work.of(shared, part);
 						done(worker, new Outcome<>(value, null), size.applyAsLong(value));
-					} catch (Stopped | OutOfMemoryError | CacheException e) {
+					} catch (Stopped | OutOfMemoryError | CacheException | UnlikeLastLaunch e) {
 						throw e;
 					} catch (UncheckedIOException e) {
 						throw e.getCause();
@@ -278,7 +279,7 @@ public final class Fence {
 				}
 			} catch (Stopped e) {
 				// Its jar was given up, and another took its place.
-			} catch (IOException | CacheException e) {
+			} catch (IOException | CacheException | UnlikeLastLaunch e) {
 				failed(worker, e);
 			} catch (OutOfMemoryError e) {
 				ranOut(worker);

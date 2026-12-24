@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -120,7 +121,7 @@ class ModLanguagesTest {
 	}
 
 	/** A library that brings the language {@code language}, its class in the package {@code lang}. */
-	private static TestJars library(String language, String version) {
+	static TestJars library(String language, String version) {
 		return TestJars.create().text(MANIFEST, manifest("LIBRARY", version)).text(SERVICE, "# one\nlang.Loader # it\n\n")
 				.bytes("lang/Loader.class", type("lang/Loader", language, null));
 	}
@@ -521,6 +522,16 @@ class ModLanguagesTest {
 		assertEquals(Map.of(), broken);
 		assertEquals(1, discovery.warnings(all()).size());
 		assertTrue(discovery.warnings(all()).get(0).startsWith("klf.jar > stdlib.jar asks for lib:stdlib"), discovery.warnings(all()).get(0));
+	}
+
+	/** What was redirected in a damaged copy would be kept under the hash of the jar it should be. */
+	@Test
+	void theCallsOfALanguageDamagedMeanwhileAreNotKept() throws IOException {
+		add("calls.jar", library("calls", "1"));
+		Path calls = discovery.languages(all()).get(0).jar();
+		Files.write(calls, DamagedCopyTest.zeroed(Files.readAllBytes(calls), "lang/Loader.class"));
+		assertTrue(assertThrows(IOException.class, () -> LanguageOverlay.of(calls, TestPlatform.PLATFORM, cache, "build")).getMessage()
+				.contains("changed while it was read"));
 	}
 
 	@Test

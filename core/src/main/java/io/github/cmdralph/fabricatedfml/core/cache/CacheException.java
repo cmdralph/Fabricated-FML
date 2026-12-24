@@ -15,7 +15,7 @@ public final class CacheException extends RuntimeException {
 	}
 
 	static String message(Path folder, IOException cause) {
-		return "Fabricated-FML can't write to its cache folder " + folder + " (" + cause + "). Free some disk space or make the folder"
-				+ " writable, then start the game again. The folder may be deleted: it is built anew.";
+		return "Fabricated-FML can't write to its cache folder " + folder + " (" + cause + "). Close other games that run in"
+				+ " this folder, free some disk space or make the folder writable, then start the game again. The folder may be deleted: it is built anew.";
 	}
 }

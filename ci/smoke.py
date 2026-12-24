@@ -284,6 +284,17 @@ def hosting(argv, directory, options):
             server.end("did not stop within %d s" % STOP_SECONDS)
 
 
+def damage(directory, pattern):
+    """Zeroes the middle of the one file in a run's folder that the pattern names: its size stays, and its hash doesn't."""
+    found = glob.glob(os.path.join(directory, pattern))
+    if len(found) != 1:
+        raise game.GameError("%d files are %s: one is to be damaged" % (len(found), pattern))
+    size = os.path.getsize(found[0])
+    with open(found[0], "r+b") as f:
+        f.seek(size // 4)
+        f.write(bytes(size // 2))
+
+
 def play(minecraft, run, rows, options):
     """Every launch of a run, with the server it joins up around them if it names one. Returns the run's folder."""
     directory = run_folder(minecraft, run["run"])
@@ -300,6 +311,8 @@ def play(minecraft, run, rows, options):
         server = contextlib.nullcontext()
     with server:
         for number in range(1, int(run["launches"]) + 1):
+            if number > 1 and str(number) == run["launches"] and run["damage"]:
+                damage(directory, run["damage"])
             launch(argv, run, directory, number, options)
     return directory
 
