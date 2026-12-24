@@ -107,7 +107,7 @@ class ClassRenamerTest {
 		ClassNode node = renamed(writer);
 		List<Object> found = IntStream.range(0, texts.size()).mapToObj(i -> ((LdcInsnNode) node.methods.get(0).instructions.get(i)).cst).toList();
 		assertEquals(List.of("method_1", "game.class_1", "game/class_1", "(ILgame/class_1;)[Lgame/class_1;", "[Lgame/class_1;", "m_1_ is it", "a game.Side", "UP", "m_9_", "",
-				"method_1(Lgame/class_1;)V", "m_1_(game.Side)", "m_9_()V", "run(Lgame/Side;)V"), found);
+				"method_1(Lgame/class_1;)V", "m_1_(game.Side)", "m_9_()V", "run(Lgame/class_1;)V"), found);
 		assertEquals("[Lgame/class_1;", ((MethodInsnNode) node.methods.get(0).instructions.get(texts.size())).owner);
 	}
 }

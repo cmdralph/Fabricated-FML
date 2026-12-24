@@ -190,7 +190,7 @@ final class MixinAnnotations {
 		return switch (attribute) {
 			case "targets" -> type.equals("Mixin") ? selectors.className(text) : text;
 			case "args" -> type.equals("At") ? argument(text) : text;
-			case "stringValue" -> Texts.rename(text, names);
+			case "stringValue" -> Texts.rename(text, names, supertypes);
 			case "aliases" -> alias(text, member);
 			default -> text;
 		};
@@ -207,7 +207,7 @@ final class MixinAnnotations {
 			case "target", "class" -> selectors.rename(value, Kind.EITHER, self, null);
 			case "classValue" -> selectors.className(value);
 			// A constant that the method holds, which is renamed there as any string is.
-			case "ldc", "stringValue" -> Texts.rename(value, names);
+			case "ldc", "stringValue" -> Texts.rename(value, names, supertypes);
 			default -> value;
 		};
 		return key + "=" + renamed;
