@@ -14,11 +14,16 @@ public final class CraftingRemainders {
 
 	/** What Forge's item leaves of the stack, maybe nothing, or null where it says what every item says by itself. */
 	public static @Nullable ItemStack ofForge(ItemStack stack) {
-		ItemStack left = stack.hasCraftingRemainingItem() ? stack.getCraftingRemainingItem() : ItemStack.EMPTY;
+		ItemStack left = of(stack);
 		Item item = stack.getItem();
 		boolean usual = item.hasCraftingRemainingItem()
 				? left.is(item.getCraftingRemainingItem()) && left.getCount() == 1 && !left.hasTag()
 				: left.isEmpty();
 		return usual ? null : left;
+	}
+
+	/** What Forge has crafting leave of the stack, maybe nothing. */
+	public static ItemStack of(ItemStack stack) {
+		return stack.hasCraftingRemainingItem() ? stack.getCraftingRemainingItem() : ItemStack.EMPTY;
 	}
 }

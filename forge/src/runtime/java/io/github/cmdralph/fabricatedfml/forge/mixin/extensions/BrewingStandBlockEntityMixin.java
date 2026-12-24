@@ -45,7 +45,9 @@ abstract class BrewingStandBlockEntityMixin {
 	private static void ffml$brewed(Level level, BlockPos pos, NonNullList<ItemStack> slots, CallbackInfo info,
 			@Share("remainder") LocalRef<ItemStack> remainder) {
 		ForgeEventFactory.onPotionBrewed(slots);
-		remainder.set(CraftingRemainders.ofForge(slots.get(3)));
+		ItemStack ingredient = slots.get(3);
+		// The game, and so Fabric API, asks a stack that is used up by then, which for the last of it is air and leaves nothing.
+		remainder.set(ingredient.getCount() == 1 ? CraftingRemainders.of(ingredient) : CraftingRemainders.ofForge(ingredient));
 	}
 
 	/** Where Forge's item has said what it leaves, the game is not to ask. */
