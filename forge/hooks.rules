@@ -201,6 +201,10 @@ game net/minecraft/class_3248#method_12641(Lnet/minecraft/class_2915;)V
 game net/minecraft/class_3248#method_12640(Lnet/minecraft/class_2913;)V
 game net/minecraft/class_3248$1#run()V
 
+# Forge sends the server list an answer that it encoded up to five seconds before, in place of the status it was given,
+# which a Fabric mod may change. The game's method encodes that one, with Forge's codec.
+game net/minecraft/class_3251#method_12698(Lnet/minecraft/class_2937;)V
+
 # Forge's only change here is the thread group of the thread that asks Mojang who the player is, which the mixin gives
 # as well. Its form passes what the thread needs to a constructor of Forge's, into a field that the game's run() does
 # not read: every player of a server in online mode would be turned away.
