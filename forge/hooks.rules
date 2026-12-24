@@ -178,6 +178,9 @@ game net/minecraft/class_442#method_25394(Lnet/minecraft/class_332;IIF)V
 game net/minecraft/class_5944#<init>(Lnet/minecraft/class_5912;Ljava/lang/String;Lnet/minecraft/class_293;)V
 game net/minecraft/class_5944$1#method_34233(ZLjava/lang/String;)Ljava/lang/String;
 
+# Fabric API already offers every mod's files as packs, so there are none of Forge's to enable.
+redirect net/minecraftforge/common/ForgeHooks.getModPacks()Ljava/util/List; io/github/cmdralph/fabricatedfml/forge/PacksFromFabric.getPackNames
+
 # Networking. Forge negotiates at login in a state of its own, which its changes to these four methods enter and leave.
 # Ours is one required mixin instead (LoginNegotiationMixin), so that no half of the negotiation can be there without
 # the other: a state that only half knows makes every player wait until the login times out.
