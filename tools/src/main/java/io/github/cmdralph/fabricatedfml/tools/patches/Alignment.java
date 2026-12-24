@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.tools.patches;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -36,10 +37,22 @@ final class Alignment {
 		this.matched = matched;
 	}
 
-	/** @param lambda what a handle to a lambda reads as, so that those that only differ in name are one */
-	static Alignment of(MethodNode before, Function<Handle, String> lambdaBefore, MethodNode after, Function<Handle, String> lambdaAfter) {
-		String[] one = tokens(before, lambdaBefore);
-		String[] other = tokens(after, lambdaAfter);
+	/**
+	 * @param lambda what a handle to a lambda reads as, so that those that only differ in name are one
+	 * @param named  whether both call their local variables the same, else they are told apart by what they are
+	 */
+	static Alignment of(MethodNode before, Function<Handle, String> lambdaBefore, MethodNode after, Function<Handle, String> lambdaAfter,
+			boolean named) {
+		if (named) {
+			return common(tokens(before, lambdaBefore, names(before)), tokens(after, lambdaAfter, names(after)));
+		}
+		// Once without telling variables apart, to see which stands where which does; then as those pairs say.
+		Alignment rough = common(tokens(before, lambdaBefore, at -> ""), tokens(after, lambdaAfter, at -> ""));
+		VariablePairs pairs = VariablePairs.of(before, after, rough.original);
+		return common(tokens(before, lambdaBefore, pairs::games), tokens(after, lambdaAfter, pairs::platforms));
+	}
+
+	private static Alignment common(String[] one, String[] other) {
 		int[] original = new int[other.length];
 		Arrays.fill(original, -1);
 		int start = 0;
@@ -69,18 +82,22 @@ final class Alignment {
 		return new Alignment(original, matched);
 	}
 
-	private static String[] tokens(MethodNode method, Function<Handle, String> lambda) {
+	/** The name of each instruction's local variable, by the instruction's place in the code. */
+	private static IntFunction<String> names(MethodNode method) {
 		List<AbstractInsnNode> code = Recipe.code(method);
-		String[] tokens = new String[code.size()];
-		for (int i = 0; i < tokens.length; i++) tokens[i] = token(method, code.get(i), lambda);
-		return tokens;
+		return at -> variable(method, code.get(at));
 	}
 
-	private static String token(MethodNode method, AbstractInsnNode insn, Function<Handle, String> lambda) {
-		int opcode = insn.getOpcode();
-		if (insn instanceof VarInsnNode var) return opcode + variable(method, insn, var.var);
-		if (insn instanceof IincInsnNode iinc) return opcode + " " + iinc.incr + variable(method, insn, iinc.var);
-		return operands(insn, lambda);
+	/** @param variable what tells the local variable of an instruction, by its place in the code, from others */
+	private static String[] tokens(MethodNode method, Function<Handle, String> lambda, IntFunction<String> variable) {
+		List<AbstractInsnNode> code = Recipe.code(method);
+		String[] tokens = new String[code.size()];
+		for (int i = 0; i < tokens.length; i++) {
+			AbstractInsnNode insn = code.get(i);
+			boolean local = insn instanceof VarInsnNode || insn instanceof IincInsnNode;
+			tokens[i] = local ? operands(insn, lambda) + variable.apply(i) : operands(insn, lambda);
+		}
+		return tokens;
 	}
 
 	/** An instruction with what it works on, except for local variables and where a jump leads. */
@@ -106,7 +123,9 @@ final class Alignment {
 		return String.valueOf(opcode);
 	}
 
-	private static String variable(MethodNode method, AbstractInsnNode insn, int slot) {
+	/** The name of an instruction's local variable, if its method's table has one. */
+	private static String variable(MethodNode method, AbstractInsnNode insn) {
+		int slot = insn instanceof VarInsnNode var ? var.var : ((IincInsnNode) insn).var;
 		if (method.localVariables == null) return "";
 		int at = method.instructions.indexOf(insn);
 		for (LocalVariableNode variable : method.localVariables) {

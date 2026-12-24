@@ -1,7 +1,9 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,11 +25,19 @@ final class PatchText {
 	/** The blocks of added lines, without comments and the insides of literals. */
 	private final List<String> blocks;
 
-	private PatchText(List<String> blocks) {
+	private final SourceNames names;
+
+	private PatchText(List<String> blocks, SourceNames names) {
 		this.blocks = blocks;
+		this.names = names;
 	}
 
 	static PatchText parse(String diff) {
+		return parse(diff, SourceNames.SAME);
+	}
+
+	/** @param names what the patch calls what is asked about, which is always by the names the game runs with */
+	static PatchText parse(String diff, SourceNames names) {
 		List<String> blocks = new ArrayList<>();
 		List<String> lines = new ArrayList<>();
 		List<Boolean> added = new ArrayList<>();
@@ -42,7 +52,7 @@ final class PatchText {
 			}
 		}
 		hunk(lines, added, blocks);
-		return new PatchText(blocks);
+		return new PatchText(blocks, names);
 	}
 
 	/** Reads one hunk's lines as they are after the patch, and clears them. */
@@ -109,16 +119,18 @@ final class PatchText {
 
 	/** Whether the patch writes this method, its declaration and all its body. */
 	boolean writesMethod(String name, String desc) {
-		return written(name, Type.getArgumentTypes(desc), PatchText::methodHeader) != null;
+		Type[] parameters = Type.getArgumentTypes(desc);
+		return names.method(name).stream().anyMatch(source -> written(source, parameters, PatchText::methodHeader) != null);
 	}
 
 	/**
 	 * The source of the constructor as the patch writes it, declaration and all its body; null when it doesn't.
 	 *
+	 * @param type       the class, by internal or simple name
 	 * @param parameters the parameters the source declares, without those the compiler adds
 	 */
-	String constructor(String simpleName, Type[] parameters) {
-		return written(simpleName, parameters, header -> CONSTRUCTOR_HEADER.matcher(header).matches());
+	String constructor(String type, Type[] parameters) {
+		return written(Constructors.simpleName(names.type(type)), parameters, header -> CONSTRUCTOR_HEADER.matcher(header).matches());
 	}
 
 	private String written(String name, Type[] parameters, Predicate<String> declaring) {
@@ -128,7 +140,7 @@ final class PatchText {
 			while (matcher.find()) {
 				if (!declaring.test(header(block, matcher.start()))) continue;
 				int close = matching(block, matcher.end() - 1, '(', ')');
-				if (close < 0 || !same(block.substring(matcher.end(), close), parameters)) continue;
+				if (close < 0 || !same(block.substring(matcher.end(), close), sources(parameters))) continue;
 				int next = close + 1;
 				while (next < block.length() && block.charAt(next) != '{' && block.charAt(next) != ';' && block.charAt(next) != '}') next++;
 				if (next >= block.length() || block.charAt(next) == '}') continue;
@@ -137,6 +149,10 @@ final class PatchText {
 			}
 		}
 		return null;
+	}
+
+	private Type[] sources(Type[] parameters) {
+		return Arrays.stream(parameters).map(names::source).toArray(Type[]::new);
 	}
 
 	/** Whether the patch writes this field's declaration. */
@@ -150,6 +166,10 @@ final class PatchText {
 	}
 
 	private boolean declares(String name, String followedBy) {
+		return names.field(name).stream().anyMatch(source -> declaresAs(source, followedBy));
+	}
+
+	private boolean declaresAs(String name, String followedBy) {
 		Pattern pattern = Pattern.compile("(?<![\\w.$])" + Pattern.quote(name) + "(?![\\w$])\\s*(?:\\[\\s*]\\s*)?([" + followedBy + "])");
 		for (String block : blocks) {
 			Matcher matcher = pattern.matcher(block);
@@ -175,8 +195,15 @@ final class PatchText {
 
 	/** Whether an added line gives this name a value. */
 	boolean assigns(String name) {
-		Pattern pattern = Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "\\s*=(?!=)");
-		return blocks.stream().anyMatch(block -> pattern.matcher(block).find());
+		return names.field(name).stream().anyMatch(source -> {
+			Pattern pattern = Pattern.compile("(?<![\\w$])" + Pattern.quote(source) + "\\s*=(?!=)");
+			return blocks.stream().anyMatch(block -> pattern.matcher(block).find());
+		});
+	}
+
+	/** What the patch may call a field. */
+	Set<String> fieldNames(String name) {
+		return names.field(name);
 	}
 
 	/** What stands before a name, back to the last statement or brace, without annotations. */

@@ -18,11 +18,13 @@ import io.github.cmdralph.fabricatedfml.tools.seams.SeamsCommand;
 public final class Main {
 	private static final String USAGE = """
 			coverage --vanilla <jar,...> --patched <jar> --out <json> [--markdown <md>] [--patches <dir>]
-			tweaks   --vanilla <jar,...> --neoforge <universal jar> --out <class tweaker> [--notes <txt>]
-			members  --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
+			tweaks   --vanilla <jar,...> <platform> --out <class tweaker> [--notes <txt>]
+			members  --vanilla <jar,...> --server <server classes jar> <platform> \
 			--patches <dir> --minecraft <version> [--rules <file>] --out <dir> [--by-hand <txt>]
-			hooks    --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
+			hooks    --vanilla <jar,...> --server <server classes jar> <platform> \
 			--patches <dir> --members <members.json> --minecraft <version> [--rules <file>] --out <dir>
+			  where <platform> is --patched <jar> --neoforge <universal jar> (tweaks needs no --patched), or for Forge
+			  --patched <jar> --forge <jar,...> --names <table> --lambdas <lambdas.json>
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
 			[--config <platform.json>] --out <hooks.json> [--needs <needs.json>] [--mods <jar,...> --report <txt>]
 			ownseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> --hooks <hooks.json> \
@@ -39,11 +41,11 @@ public final class Main {
 		List<String> rest = Arrays.asList(args).subList(1, args.length);
 		switch (args[0]) {
 			case "coverage" -> Coverage.run(Options.parse(rest, Set.of("vanilla", "patched", "out", "markdown", "patches")));
-			case "tweaks" -> PlatformTweaks.run(Options.parse(rest, Set.of("vanilla", "neoforge", "out", "notes")));
+			case "tweaks" -> PlatformTweaks.run(Options.parse(rest, Set.of("vanilla", "patched", "neoforge", "forge", "names", "lambdas", "out", "notes")));
 			case "members" -> Members.run(Options.parse(rest,
-					Set.of("vanilla", "server", "patched", "neoforge", "patches", "minecraft", "rules", "out", "by-hand")));
+					Set.of("vanilla", "server", "patched", "neoforge", "forge", "names", "lambdas", "patches", "minecraft", "rules", "out", "by-hand")));
 			case "hooks" -> Hooks.run(Options.parse(rest,
-					Set.of("vanilla", "server", "patched", "neoforge", "patches", "members", "minecraft", "rules", "out")));
+					Set.of("vanilla", "server", "patched", "neoforge", "forge", "names", "lambdas", "patches", "members", "minecraft", "rules", "out")));
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "needs", "mods", "report")));
 			case "ownseams" -> OwnSeamsCommand.run(Options.parse(rest,

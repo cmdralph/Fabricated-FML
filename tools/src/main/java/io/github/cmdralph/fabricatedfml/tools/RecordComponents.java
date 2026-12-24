@@ -147,7 +147,7 @@ final class RecordComponents {
 			passed = true;
 			onlyDefaults &= isDefault;
 			if (method.desc.equals(vanillas)
-					&& members.patch.constructor(Constructors.simpleName(patched.name), Constructors.declared(patched, method.desc)) != null) {
+					&& members.patch.constructor(patched.name, Constructors.declared(patched, method.desc)) != null) {
 				if (value == null) return First.unknown("it depends on the constructor's parameters or a lambda");
 				if (isDefault) return First.of(List.of());
 				return verifies(field, value);

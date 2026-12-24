@@ -39,7 +39,6 @@ import io.github.cmdralph.fabricatedfml.tools.Verification;
  * Dropping an added method can take away what another needs, so it repeats until nothing changes.
  */
 final class Validation {
-	private static final String PLATFORM = "net/neoforged/";
 	private static final Pattern NOT_ASSIGNABLE = Pattern.compile("\\(([\\w/$]+) is not assignable from ([\\w/$]+)\\)");
 
 	private final Games games;
@@ -359,7 +358,7 @@ final class Validation {
 	 */
 	private Behind behind(MethodNode code) {
 		for (References.Reference reference : References.of(code)) {
-			if (reference.name() == null || !reference.desc().startsWith("(") || !reference.owner().startsWith(PLATFORM)) continue;
+			if (reference.name() == null || !reference.desc().startsWith("(") || !reference.owner().startsWith(games.platform().kind.code())) continue;
 			Behind found = run(reference.owner(), reference.name() + reference.desc());
 			if (found != null) return found;
 		}

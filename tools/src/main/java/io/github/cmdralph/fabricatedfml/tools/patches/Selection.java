@@ -162,7 +162,7 @@ final class Selection {
 	private boolean lacks(References.Reference reference) {
 		String owner = reference.owner();
 		if (owner.startsWith("[")) return false;
-		if (owner.startsWith("net/neoforged/")) return true;
+		if (owner.startsWith(games.platform().kind.code())) return true;
 		if (!PlatformTweaks.TWEAKABLE.test(owner)) return false;
 		ClassIndex.ClassInfo info = games.vanilla().get(owner);
 		if (info == null) return true;

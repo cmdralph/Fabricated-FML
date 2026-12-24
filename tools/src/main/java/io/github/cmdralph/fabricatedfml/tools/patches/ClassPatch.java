@@ -23,6 +23,7 @@ import org.objectweb.asm.tree.analysis.AnalyzerException;
 import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
 import io.github.cmdralph.fabricatedfml.tools.CanonicalCode;
 import io.github.cmdralph.fabricatedfml.tools.CopiedCode;
+import io.github.cmdralph.fabricatedfml.tools.PlatformKind;
 import io.github.cmdralph.fabricatedfml.tools.References;
 
 /** The recipes that make one of the game's classes the platform's. */
@@ -40,6 +41,9 @@ final class ClassPatch {
 	private final ClassNode platform;
 	private final CopiedCode copied;
 	private final HookRules rules;
+	private final PlatformKind kind;
+	/** The platform's methods, by name and descriptor. */
+	private final Set<String> platforms = new HashSet<>();
 	/** The recipes by the name and descriptor their method has in the game's class. */
 	private final Map<String, Draft> drafts = new LinkedHashMap<>();
 	private final Map<String, LeftOut> failures = new LinkedHashMap<>();
@@ -52,13 +56,15 @@ final class ClassPatch {
 	private final Set<String> taken = new HashSet<>();
 	private final Deque<Runnable> waiting = new ArrayDeque<>();
 
-	ClassPatch(ClassNode game, ClassNode platform, CopiedCode copied, HookRules rules) {
+	ClassPatch(ClassNode game, ClassNode platform, CopiedCode copied, HookRules rules, PlatformKind kind) {
+		this.kind = kind;
 		this.game = game;
 		this.platform = platform;
 		this.copied = copied;
 		this.rules = rules;
 		game.methods.forEach(method -> originals.put(method.name + method.desc, method));
 		game.methods.forEach(method -> taken.add(method.name));
+		platform.methods.forEach(method -> platforms.add(method.name + method.desc));
 	}
 
 	Map<String, Draft> drafts() {
@@ -92,7 +98,7 @@ final class ClassPatch {
 	}
 
 	private Alignment align(MethodNode original, MethodNode method) {
-		return Alignment.of(original, handle -> read(handle, game), method, handle -> read(handle, platform));
+		return Alignment.of(original, handle -> read(handle, game), method, handle -> read(handle, platform), kind.namedVariables());
 	}
 
 	/** The game's method most of a method it lacks is from, or null. */
@@ -183,11 +189,13 @@ final class ClassPatch {
 	/**
 	 * Names the lambdas a method makes. In a method the game has, each stands for one of the game's lambdas there, an equal
 	 * one first, so that what others inject into those still runs. Elsewhere only an equal one that doesn't change is used.
+	 * Where the inputs have paired the lambdas, one with the name of one of the game's is that one wherever it is made.
 	 */
 	private void pair(MethodNode method, MethodNode original, Alignment alignment, boolean itself) {
 		List<AbstractInsnNode> now = Recipe.code(method);
 		List<AbstractInsnNode> then = original == null ? List.of() : Recipe.code(original);
-		List<MethodNode> theirs = original == null ? List.of() : References.withLambdas(game, original).stream().skip(1).toList();
+		List<MethodNode> theirs = original == null ? List.of() : References.withLambdas(game, original).stream().skip(1)
+				.filter(other -> !kind.pairedLambdas() || !platforms.contains(other.name + other.desc)).toList();
 		for (int i = 0; i < now.size(); i++) {
 			if (!(now.get(i) instanceof InvokeDynamicInsnNode dynamic)) continue;
 			for (int a = 0; a < dynamic.bsmArgs.length; a++) {
@@ -196,7 +204,8 @@ final class ClassPatch {
 				if (body == null || names.containsKey(body.name + body.desc)) continue;
 				MethodNode aligned = alignment == null || alignment.original[i] < 0 ? null
 						: lambda((InvokeDynamicInsnNode) then.get(alignment.original[i]), a);
-				MethodNode counterpart = itself ? own(body, aligned, theirs) : reused(body, aligned);
+				MethodNode named = kind.pairedLambdas() ? namesake(body) : null;
+				MethodNode counterpart = named != null ? named : itself ? own(body, aligned, theirs) : reused(body, aligned);
 				if (counterpart != null) {
 					claimed.add(counterpart.name + counterpart.desc);
 					names.put(body.name + body.desc, counterpart.name);
@@ -214,6 +223,12 @@ final class ClassPatch {
 
 	private MethodNode lambda(InvokeDynamicInsnNode insn, int argument) {
 		return argument < insn.bsmArgs.length && insn.bsmArgs[argument] instanceof Handle handle ? CanonicalCode.lambda(game, handle) : null;
+	}
+
+	/** The game's lambda that the inputs say a platform's one is, by its name, or null. */
+	private MethodNode namesake(MethodNode body) {
+		MethodNode named = originals.get(body.name + body.desc);
+		return named != null && (named.access & Opcodes.ACC_SYNTHETIC) != 0 && fits(named, body) ? named : null;
 	}
 
 	/** The lambda of the same method of the game's that a platform's one takes the place of, or null. */

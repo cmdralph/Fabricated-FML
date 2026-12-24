@@ -54,15 +54,18 @@ final class Placement {
 
 	private final ClassNode game;
 	private final ClassNode patched;
+	private final boolean named;
 	private final Map<MethodNode, int[]> alignments = new IdentityHashMap<>();
 
 	/**
 	 * @param game    the game's class, with its code
 	 * @param patched the platform's
+	 * @param named   whether both call their local variables the same
 	 */
-	Placement(ClassNode game, ClassNode patched) {
+	Placement(ClassNode game, ClassNode patched, boolean named) {
 		this.game = game;
 		this.patched = patched;
+		this.named = named;
 	}
 
 	/**
@@ -87,7 +90,7 @@ final class Placement {
 	private Place aligned(MethodNode target, List<AbstractInsnNode> code, int first, FieldValues.Use use) {
 		MethodNode source = use.source();
 		List<AbstractInsnNode> theirs = Recipe.code(source);
-		int[] match = alignments.computeIfAbsent(source, method -> runs(MethodRecipes.align(game, target, patched, method)));
+		int[] match = alignments.computeIfAbsent(source, method -> runs(MethodRecipes.align(game, target, patched, method, named)));
 		int put = theirs.indexOf(use.put());
 		int start = theirs.indexOf(use.value().get(0)) - (use.put().getOpcode() == Opcodes.PUTFIELD ? 1 : 0);
 		BitSet added = addedStatements(source, theirs);
