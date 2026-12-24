@@ -16,8 +16,13 @@ import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.SimpleRemapper;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.forge.ForgePasses;
+import io.github.cmdralph.fabricatedfml.core.forge.RefusedClassException;
+import io.github.cmdralph.fabricatedfml.core.forge.Side;
+import io.github.cmdralph.fabricatedfml.core.forge.WrongSideException;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.names.Names;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
 import io.github.cmdralph.fabricatedfml.tools.SrgNames;
 
@@ -25,7 +30,8 @@ import io.github.cmdralph.fabricatedfml.tools.SrgNames;
  * What is left of making Forge's renamed game the one that the generators read. The table of names has no row for the
  * anonymous classes that patches nest in the game's, so those keep Mojang's name although the class around them has
  * another: they get its name, as a nest is one package. Forge compiled its classes again, which names the lambdas anew, so
- * each gets the name of the game's lambda that the pairs say it is.
+ * each gets the name of the game's lambda that the pairs say it is. And the enums that Forge makes extensible get the
+ * {@code create} methods that Forge writes while it loads them.
  */
 public final class PreparedGame {
 	/** Behind the name of an added class that another has, as {@link NestedClasses#align} puts it. */
@@ -70,6 +76,27 @@ public final class PreparedGame {
 			prepared.put(renames.getOrDefault(name, name) + ".class", writer.toByteArray());
 		});
 		return prepared;
+	}
+
+	/**
+	 * Writes the {@code create} methods of the game's extensible enums, as Forge does when it loads them, so that the
+	 * recipes made of the patched game carry them: nothing changes the game's classes later.
+	 *
+	 * @param game       the game's classes by entry, which are changed
+	 * @param supertypes knows the classes of the game and of Forge
+	 */
+	static void writeFactories(Map<String, byte[]> game, Names.Supertypes supertypes) throws GameException {
+		// Of what Forge does to classes, only this is done to a class of the game on a client.
+		ForgePasses passes = new ForgePasses(Side.CLIENT, supertypes);
+		for (Map.Entry<String, byte[]> file : game.entrySet()) {
+			if (!file.getKey().startsWith("net/minecraft/") || !file.getKey().endsWith(".class")) continue;
+			if ((new ClassReader(file.getValue()).getAccess() & Opcodes.ACC_ENUM) == 0) continue;
+			try {
+				file.setValue(passes.apply(file.getValue()));
+			} catch (RefusedClassException | WrongSideException e) {
+				throw new GameException("An enum of the patched game can't be extended: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	/** Adds the new names of lambdas to the renames, keyed as {@link SimpleRemapper} takes a method's. */

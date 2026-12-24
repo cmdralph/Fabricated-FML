@@ -1,9 +1,12 @@
 package io.github.cmdralph.fabricatedfml.tools.games;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,7 +18,9 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
@@ -29,6 +34,8 @@ class PreparedGameTest {
 			m m_1_ method_10
 			x net/minecraft/class_1
 			""");
+	private static final String KIND = "net/minecraft/class_3";
+	private static final String VALUES = "[Lnet/minecraft/class_3;";
 
 	@Test
 	void addedClassesAreNamedAfterTheClassAroundThem() throws Exception {
@@ -71,6 +78,50 @@ class PreparedGameTest {
 				"{\"net/minecraft/class_1\": {\"paired\": {\"lambda$a$0()V\": \"method_7()V\"}, \"patchedOnly\": []}}")) {
 			assertThrows(IOException.class, () -> PreparedGame.prepare(vanilla, patched, NAMES, pairs), pairs);
 		}
+	}
+
+	@Test
+	void theExtensibleEnumsOfTheGameGetTheirCreateMethods() throws Exception {
+		ClassNode plain = extensible("net/minecraft/class_4", "(Ljava/lang/String;)Lnet/minecraft/class_4;");
+		plain.interfaces.clear();
+		Map<String, byte[]> game = classes(extensible(KIND, "(Ljava/lang/String;)Lnet/minecraft/class_3;"), plain,
+				node("net/minecraft/class_1"));
+		Map<String, byte[]> before = new TreeMap<>(game);
+
+		PreparedGame.writeFactories(game, name -> List.of());
+
+		ClassNode kind = NestedClasses.node(game.get(KIND + ".class"), 0);
+		MethodNode create = kind.methods.stream().filter(method -> method.name.equals("create")).findFirst().orElseThrow();
+		// What adds the constant to the values, which the field may be given again for that.
+		assertTrue(Arrays.stream(create.instructions.toArray()).anyMatch(insn -> insn instanceof MethodInsnNode call && call.name.equals("add")));
+		assertEquals(0, kind.fields.get(0).access & Opcodes.ACC_FINAL);
+		assertArrayEquals(before.get("net/minecraft/class_4.class"), game.get("net/minecraft/class_4.class"));
+		assertArrayEquals(before.get("net/minecraft/class_1.class"), game.get("net/minecraft/class_1.class"));
+	}
+
+	@Test
+	void anEnumThatCantBeExtendedStopsTheBuild() {
+		Map<String, byte[]> game = classes(extensible(KIND, "(I)Lnet/minecraft/class_3;"));
+
+		GameException failure = assertThrows(GameException.class, () -> PreparedGame.writeFactories(game, name -> List.of()));
+
+		assertTrue(failure.getMessage().contains("net.minecraft.class_3"), failure.getMessage());
+	}
+
+	/** An enum as a patch leaves it: the interface, its values, its constructor and a {@code create} that only throws. */
+	private static ClassNode extensible(String name, String create) {
+		MethodNode constructor = new MethodNode(Opcodes.ACC_PRIVATE, "<init>", "(Ljava/lang/String;I)V", null, null);
+		constructor.visitInsn(Opcodes.RETURN);
+		MethodNode factory = new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "create", create, null, null);
+		factory.visitInsn(Opcodes.ACONST_NULL);
+		factory.visitInsn(Opcodes.ATHROW);
+		ClassNode type = node(name, constructor, factory);
+		type.access |= Opcodes.ACC_ENUM;
+		type.superName = "java/lang/Enum";
+		type.interfaces.add("net/minecraftforge/common/IExtensibleEnum");
+		type.fields.add(new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, "field_1",
+				VALUES.replace("class_3", name.substring(name.lastIndexOf('/') + 1)), null, null));
+		return type;
 	}
 
 	private static MethodNode lambda(String name) {

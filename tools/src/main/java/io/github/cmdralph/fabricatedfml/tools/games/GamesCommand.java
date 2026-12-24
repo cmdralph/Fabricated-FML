@@ -87,6 +87,7 @@ public final class GamesCommand {
 		Map<String, Object> lambdas = lambdas(client, patched, differences.changed());
 		write(out.resolve("lambdas.json"), lambdas);
 		patched = PreparedGame.prepare(client, patched, SrgNames.parse(table), Json.write(lambdas, false));
+		PreparedGame.writeFactories(patched, new Hierarchy().add(patched).add(classes(jars)));
 		DeterministicJarWriter.write(out.resolve("patched.jar"), patched);
 		Map<Side, Map<String, byte[]>> platform = ForgeJars.write(jars, names, new Hierarchy().add(game).add(classes(jars)), patched,
 				out.resolve("forge"));
