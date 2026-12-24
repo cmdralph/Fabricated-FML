@@ -1,0 +1,131 @@
+package io.github.cmdralph.fabricatedfml.core.names;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * What the classes and members that a Forge jar names are called in the game that Fabric Loader runs. Classes are given by
+ * Mojang's names, as internal names, and members by SRG names.
+ *
+ * <p>Most members have one name wherever they are declared. Where that isn't so, the table says it by owner too: {@code by owner}
+ * below. Such a member's owner is looked for among the supertypes, and one that has a descriptor of its own in a mod, which only
+ * the game's generic declaration leads to, is called as that declaration is.
+ *
+ * <p>The text has a line for each: {@code c class name}, {@code m member name}, {@code o owner member name} for a field and
+ * {@code o owner member descriptor name} for a method.
+ */
+public final class Names {
+	/** The names that this table is for. */
+	private static final String VERSION = "names 1";
+
+	/** What is known of the classes that a jar's code names, by the names that it uses. */
+	@FunctionalInterface
+	public interface Supertypes {
+		/** The superclass and then the interfaces of {@code type}; nothing if it isn't known. */
+		List<String> of(String type);
+	}
+
+	private final Map<String, String> classes = new HashMap<>();
+	private final Map<String, String> members = new HashMap<>();
+	private final Map<String, Map<String, String>> byOwner = new HashMap<>();
+
+	private Names() {
+	}
+
+	/** @throws IllegalArgumentException if this isn't such a table */
+	public static Names parse(String text) {
+		if (!text.startsWith(VERSION + "\n")) throw new IllegalArgumentException("a table of names of another kind");
+		Names names = new Names();
+		for (String line : text.substring(VERSION.length() + 1).split("\n")) {
+			String[] words = line.split(" ");
+			boolean isNew = switch (words[0] + words.length) {
+				case "c3" -> names.classes.put(words[1], words[2]) == null;
+				case "m3" -> names.members.put(words[1], words[2]) == null;
+				case "o4" -> names.byOwner.computeIfAbsent(words[2], member -> new HashMap<>()).put(words[1], words[3]) == null;
+				case "o5" -> names.byOwner.computeIfAbsent(words[2] + words[3], member -> new HashMap<>()).put(words[1], words[4]) == null;
+				default -> throw new IllegalArgumentException("no line of a table of names: " + line);
+			};
+			if (!isNew) throw new IllegalArgumentException("named twice: " + line);
+		}
+		return names;
+	}
+
+	/** @param name an internal name; arrays aren't */
+	public String type(String name) {
+		return classes.getOrDefault(name, name);
+	}
+
+	/** Whether the game has a class of this name. */
+	public boolean isGame(String type) {
+		return classes.containsKey(type);
+	}
+
+	public String descriptor(String descriptor) {
+		StringBuilder mapped = new StringBuilder(descriptor.length());
+		for (int at = 0; at < descriptor.length(); at++) {
+			char letter = descriptor.charAt(at);
+			mapped.append(letter);
+			if (letter != 'L') continue;
+			int end = descriptor.indexOf(';', at);
+			if (end < 0) throw new IllegalArgumentException("no descriptor: " + descriptor);
+			mapped.append(type(descriptor.substring(at + 1, end))).append(';');
+			at = end;
+		}
+		return mapped.toString();
+	}
+
+	public String method(String owner, String name, String descriptor, Supertypes supertypes) {
+		return member(owner, name, name + descriptor, supertypes);
+	}
+
+	public String field(String owner, String name, Supertypes supertypes) {
+		return member(owner, name, name, supertypes);
+	}
+
+	/** Whether this is the SRG name of a member. */
+	public boolean isMember(String name) {
+		return members.containsKey(name);
+	}
+
+	/** What a member is called whose owner nobody knows, as when a mod asks for it by reflection. */
+	public String member(String name) {
+		return members.getOrDefault(name, name);
+	}
+
+	/**
+	 * What a member may be called by those who don't say whose it is.
+	 *
+	 * @param descriptor a method's, or null for a field
+	 */
+	public Set<String> candidates(String name, String descriptor) {
+		Map<String, String> owners = byOwner.get(descriptor == null ? name : name + descriptor);
+		return owners == null ? Set.of(member(name)) : new TreeSet<>(owners.values());
+	}
+
+	private String member(String owner, String name, String key, Supertypes supertypes) {
+		Map<String, String> owners = byOwner.get(key);
+		String found = owners == null ? null : find(owner, owners, supertypes);
+		return found != null ? found : member(name);
+	}
+
+	/** Where the JVM would find the member: in the class, its superclasses, and only then in interfaces. */
+	private static String find(String owner, Map<String, String> owners, Supertypes supertypes) {
+		Set<String> seen = new HashSet<>();
+		Deque<String> left = new ArrayDeque<>(List.of(owner));
+		while (!left.isEmpty()) {
+			String type = left.pop();
+			if (!seen.add(type)) continue;
+			String found = owners.get(type);
+			if (found != null) return found;
+			List<String> above = supertypes.of(type);
+			for (int i = above.size() - 1; i >= 0; i--) left.push(above.get(i));
+		}
+		return null;
+	}
+}
