@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 /** Flags of mods. The game's limit of 64 flags stays, and the mod that goes over it gets the game's error. */
-@Mixin(FeatureFlagRegistry.Builder.class)
+@Mixin(value = FeatureFlagRegistry.Builder.class, priority = 500)
 public abstract class FeatureFlagRegistryBuilderMixin {
 	@Shadow
 	public abstract FeatureFlag create(Identifier name);

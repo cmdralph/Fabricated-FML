@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Saved data that is made and read with the level it belongs to. */
-@Mixin(SavedDataType.class)
+@Mixin(value = SavedDataType.class, priority = 500)
 abstract class SavedDataTypeMixin<T extends SavedData> {
 	public SavedDataType.Factory<T> factory;
 	public SavedDataType.Factory<Codec<T>> codecFactory;

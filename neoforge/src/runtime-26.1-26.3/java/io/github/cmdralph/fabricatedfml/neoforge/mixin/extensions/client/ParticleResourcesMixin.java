@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * NeoForge has its table of particle providers in the place of the game's, under the same names. Fabric's mods need the
  * game's, so both are there, told apart by their types, and the game's shows NeoForge's.
  */
-@Mixin(ParticleResources.class)
+@Mixin(value = ParticleResources.class, priority = 500)
 abstract class ParticleResourcesMixin {
 	private static final int BEFORE_MODS = 900;
 	private static final int AFTER_MODS = 1100;

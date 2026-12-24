@@ -12,19 +12,16 @@ net/minecraft/world/item/CreativeModeTab#tabsBefore:Ljava/util/List;
 net/minecraft/world/item/CreativeModeTab#tabsAfter:Ljava/util/List;
 net/minecraft/world/item/CreativeModeTab#<init>(Lnet/minecraft/world/item/CreativeModeTab$Row;ILnet/minecraft/world/item/CreativeModeTab$Type;Lnet/minecraft/network/chat/Component;Ljava/util/function/Supplier;Lnet/minecraft/world/item/CreativeModeTab$DisplayItemsGenerator;Lnet/minecraft/resources/Identifier;ZIILjava/util/List;Ljava/util/List;)V
 net/minecraft/world/item/CreativeModeTab#<init>(Lnet/minecraft/world/item/CreativeModeTab$Row;ILnet/minecraft/world/item/CreativeModeTab$Type;Lnet/minecraft/network/chat/Component;Ljava/util/function/Supplier;Lnet/minecraft/world/item/CreativeModeTab$DisplayItemsGenerator;Lnet/minecraft/resources/Identifier;ZILnet/minecraft/resources/Identifier;ILjava/util/List;Ljava/util/List;)V
-net/minecraft/world/level/levelgen/DebugLevelSource#initValidStates()V
 net/minecraft/world/level/saveddata/SavedDataType#factory:Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory:Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#factory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
-net/minecraft/resources/RegistryOps#retrieveRegistryLookup(Lnet/minecraft/resources/ResourceKey;)Lcom/mojang/serialization/MapCodec;
 net/minecraft/util/random/WeightedList$Builder#add(Lnet/minecraft/util/random/Weighted;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#addAll(Ljava/util/Collection;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#remove(Lnet/minecraft/util/random/Weighted;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#remove(Ljava/lang/Object;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#removeIf(Ljava/util/function/Predicate;)Lnet/minecraft/util/random/WeightedList$Builder;
 net/minecraft/util/random/WeightedList$Builder#getList()Ljava/util/List;
-net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener#scanDirectory(Lnet/minecraft/server/packs/resources/ResourceManager;Lnet/minecraft/resources/FileToIdConverter;Lcom/mojang/serialization/DynamicOps;Lcom/mojang/serialization/Codec;Ljava/util/Map;)Ljava/util/Map;
 net/minecraft/world/flag/FeatureFlag#modded:Z
 net/minecraft/world/flag/FeatureFlag#isModded()Z
 net/minecraft/world/flag/FeatureFlagRegistry$Builder#create(Lnet/minecraft/resources/Identifier;Z)Lnet/minecraft/world/flag/FeatureFlag;
@@ -40,6 +37,5 @@ net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#combine(Lnet/
 net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#hasAttribute(Lnet/minecraft/core/Holder;)Z
 net/minecraft/client/particle/ParticleResources#providers:Ljava/util/Map;
 net/minecraft/client/particle/ParticleResources#getProviders()Ljava/util/Map;
-net/minecraft/client/particle/ParticleResources#instantiateSpriteParticleRegistration(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/client/particle/ParticleResources$SpriteParticleRegistration;)Lnet/minecraft/client/particle/ParticleProvider;
 net/minecraft/client/gui/components/Button#<init>(Lnet/minecraft/client/gui/components/Button$Builder;)V
 net/minecraft/client/gui/render/GuiRenderer#pictureInPictureRendererPools:Ljava/util/Map;

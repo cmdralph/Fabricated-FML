@@ -46,7 +46,7 @@ Added only when a NeoForge mod is there. It holds NeoForge's published classes, 
 - **hooks**: the game's methods that NeoForge changes, each only when a loaded mod needs it;
 - **shapes**: superclasses, opened sealed classes and nest members (`ClassShapes`);
 - **by hand**: what [`neoforge/by-hand.txt`](../neoforge/by-hand.txt) lists, in our mixins. The build fails when a listed member is
-  missing;
+  missing, or when its mixin has a priority that keeps mods' mixins from changing it;
 - **mixins of ours**, for what the generated code can't do beside Fabric API.
 
 Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. It orders the packs of mods by their ids,

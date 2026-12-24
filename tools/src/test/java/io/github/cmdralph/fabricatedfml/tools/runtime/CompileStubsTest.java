@@ -18,6 +18,11 @@ import org.objectweb.asm.tree.ClassNode;
 class CompileStubsTest {
 	/** @param target what the class is a mixin of, or null */
 	static byte[] type(String name, String target, List<String> fields, Map<String, Integer> methods) {
+		return type(name, target, null, fields, methods);
+	}
+
+	/** A class, or a mixin when it has a target, with the priority it names. */
+	static byte[] type(String name, String target, Integer priority, List<String> fields, Map<String, Integer> methods) {
 		ClassWriter writer = new ClassWriter(0);
 		writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, "java/lang/Object", null);
 		if (target != null) {
@@ -25,6 +30,7 @@ class CompileStubsTest {
 			var list = annotation.visitArray("value");
 			list.visit(null, Type.getObjectType(target));
 			list.visitEnd();
+			if (priority != null) annotation.visit("priority", priority);
 			annotation.visitEnd();
 		}
 		for (String field : fields) writer.visitField(Opcodes.ACC_PUBLIC, field, "I", null, null).visitEnd();

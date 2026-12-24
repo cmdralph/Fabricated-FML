@@ -34,6 +34,9 @@ public final class Builders {
 			() -> BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS));
 	private static final DeferredHolder<EntityType<?>, EntityType<Marker>> SPOT = ENTITIES.register("spot", id -> spot().build(ResourceKey.create(Registries.ENTITY_TYPE, id)));
 
+	/** The attributes that were last combined with others, which a mixin of ours tells. */
+	public static AttributeSupplier.@Nullable Builder combined;
+
 	private Builders() {
 	}
 
@@ -134,7 +137,11 @@ public final class Builders {
 		if (!builder.hasAttribute(Attributes.MAX_HEALTH) || builder.hasAttribute(Attributes.FLYING_SPEED)) {
 			return "a copy of a mob's attributes has others than the mob";
 		}
-		builder.combine(AttributeSupplier.builder().add(Attributes.FLYING_SPEED, 0.5));
+		AttributeSupplier.Builder other = AttributeSupplier.builder().add(Attributes.FLYING_SPEED, 0.5);
+		builder.combine(other);
+		if (combined != other) {
+			return "the injection into the combining of attributes did not run";
+		}
 		AttributeSupplier built = builder.build();
 		return built.hasAttribute(Attributes.MAX_HEALTH) && built.getValue(Attributes.FLYING_SPEED) == 0.5 ? null
 				: "attributes that were combined are not all there";

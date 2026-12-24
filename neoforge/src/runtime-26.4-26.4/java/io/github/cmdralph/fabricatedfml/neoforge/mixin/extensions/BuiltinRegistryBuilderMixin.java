@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * The game stops when a registry lacks its default, and logs an error when one is empty. On NeoForge it looks before the
  * mods add theirs, on Fabric after.
  */
-@Mixin(BuiltinRegistryBuilder.class)
+@Mixin(value = BuiltinRegistryBuilder.class, priority = 500)
 abstract class BuiltinRegistryBuilderMixin {
 	private final List<Identifier> registryOrder = new ArrayList<>();
 

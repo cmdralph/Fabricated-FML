@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** The part of {@link WeightedListBuilderMixin} for the method that adds another list. */
-@Mixin(WeightedList.Builder.class)
+@Mixin(value = WeightedList.Builder.class, priority = 500)
 abstract class WeightedListBuilderAddAllMixin<E> {
 	@Shadow
 	public abstract WeightedList.Builder<E> add(E value, int weight);

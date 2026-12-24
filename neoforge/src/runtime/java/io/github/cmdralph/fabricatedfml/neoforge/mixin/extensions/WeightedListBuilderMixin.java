@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** Vanilla's list can only grow; biome modifiers also take entries out. */
-@Mixin(WeightedList.Builder.class)
+@Mixin(value = WeightedList.Builder.class, priority = 500)
 abstract class WeightedListBuilderMixin<E> {
 	private final List<Weighted<E>> ffml$entries = new ArrayList<>();
 

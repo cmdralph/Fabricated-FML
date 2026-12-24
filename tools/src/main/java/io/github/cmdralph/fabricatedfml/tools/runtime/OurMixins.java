@@ -8,15 +8,19 @@ import java.util.Map;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.json.Json;
+import io.github.cmdralph.fabricatedfml.core.mixin.Additions;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 
 /** Finishes the mixins we write ourselves, where Java or the choice by Minecraft version leaves something open. */
 final class OurMixins {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
+	/** What a mixin has that names no priority. */
+	private static final int MODS_PRIORITY = 1000;
 	private static final List<String> MIXINS = List.of("Lcom/llamalad7/mixinextras/", "Lorg/spongepowered/asm/mixin/");
 
 	private OurMixins() {
@@ -56,6 +60,32 @@ final class OurMixins {
 			node.accept(writer);
 			file.setValue(writer.toByteArray());
 		}
+	}
+
+	/**
+	 * Mixin lets a mod's mixin change a method that another mixin added only when that one's priority is lower. On the
+	 * platform the method is the class's own, so any mixin may.
+	 */
+	static void requireChangeable(Map<String, List<String>> byHand, Map<String, byte[]> ours) {
+		List<String> closed = new ArrayList<>();
+		ours.forEach((path, data) -> {
+			if (!path.endsWith(".class")) return;
+			ClassNode mixin = read(data, ClassReader.SKIP_CODE);
+			if (!isMixin(mixin) || priority(mixin) < MODS_PRIORITY) return;
+			Additions.of(mixin.name, data).forEach((target, members) -> members.stream()
+					.filter(member -> member.contains("(") && byHand.getOrDefault(target, List.of()).contains(member))
+					.forEach(member -> closed.add(mixin.name + " adds " + target + "#" + member)));
+		});
+		if (!closed.isEmpty()) throw new IllegalStateException("No mixin of a mod could change these, for the priority isn't under " + MODS_PRIORITY + ": " + closed);
+	}
+
+	private static int priority(ClassNode mixin) {
+		for (AnnotationNode annotation : mixin.invisibleAnnotations) {
+			if (!annotation.desc.equals(MIXIN)) continue;
+			int at = annotation.values.indexOf("priority");
+			if (at >= 0) return (Integer) annotation.values.get(at + 1);
+		}
+		return MODS_PRIORITY;
 	}
 
 	/** Whether Mixin does something else with the method. */

@@ -56,6 +56,7 @@ public final class RuntimeJar {
 		List<Map<String, Object>> listings = new ArrayList<>();
 		for (String listing : args[2].split(",")) listings.add(Json.parseObject(Files.readString(Path.of(listing)), Integer.MAX_VALUE));
 		requireListed(listings.get(0), additions, ours);
+		OurMixins.requireChangeable(ByHand.of(listings.get(0)), ours);
 		open(listings, ours);
 		List<Path> game = Stream.of(args[4].split(",")).map(Path::of).filter(Files::isRegularFile).toList();
 		open(List.of(Map.of("tweaks", OurAccess.lines(listings.get(0), ours, Jars.read(game)))), ours);

@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import io.github.cmdralph.fabricatedfml.neoforge.AttributeCopier;
 
 /** Attributes can be combined with those of another builder. The map stays the game's, which Fabric mods add to. */
-@Mixin(AttributeSupplier.Builder.class)
+@Mixin(value = AttributeSupplier.Builder.class, priority = 500)
 abstract class AttributeSupplierBuilderMixin implements AttributeCopier {
 	@Shadow
 	@Final

@@ -2,6 +2,8 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -30,6 +32,20 @@ class OurMixinsTest {
 		OurMixins.list(ours, "c.json");
 		assertEquals(Map.of("package", "p.mixin", "required", true, "mixins", List.of("A", "B"), "client", List.of("client.S")),
 				Json.parseObject(new String(ours.get("c.json"), StandardCharsets.UTF_8)));
+	}
+
+	@Test
+	void modsMixinsMayChangeWhatOursAddForThePlatform() {
+		Map<String, List<String>> byHand = Map.of("g/A", List.of("added()V", "kept:I"));
+		for (Integer priority : new Integer[] {null, 1000, 1500}) {
+			Map<String, byte[]> ours = Map.of("p/A.class", CompileStubsTest.type("p/A", "g/A", priority, List.of("kept"), Map.of("added()V", 0)));
+			String message = assertThrows(IllegalStateException.class, () -> OurMixins.requireChangeable(byHand, ours)).getMessage();
+			assertTrue(message.contains("[p/A adds g/A#added()V]"), message);
+		}
+		OurMixins.requireChangeable(byHand, Map.of("p/A.class", CompileStubsTest.type("p/A", "g/A", 999, List.of("kept"), Map.of("added()V", 0)),
+				"p/Own.class", CompileStubsTest.type("p/Own", "g/A", List.of("kept"), Map.of("mine()V", 0)),
+				"p/Other.class", CompileStubsTest.type("p/Other", "g/B", List.of(), Map.of("added()V", 0)),
+				"p/Plain.class", CompileStubsTest.type("p/Plain", null, List.of(), Map.of("added()V", 0)), "a.txt", new byte[1]));
 	}
 
 	@Test

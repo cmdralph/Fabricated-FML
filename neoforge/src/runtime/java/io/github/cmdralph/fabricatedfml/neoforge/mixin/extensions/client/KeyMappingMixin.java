@@ -28,7 +28,7 @@ import io.github.cmdralph.fabricatedfml.neoforge.KeyMappings;
  * modifier is held and whose context is active. That holds with any NeoForge mod, since the controls screen then lets the
  * player give every mapping a modifier.
  */
-@Mixin(KeyMapping.class)
+@Mixin(value = KeyMapping.class, priority = 500)
 abstract class KeyMappingMixin {
 	@Shadow
 	@Final
