@@ -36,6 +36,7 @@ public final class OnFabric {
 
 	public OnFabric(IEventBus modBus) {
 		ITEMS.register(modBus);
+		SuppliedCheck.register(modBus);
 		report("dependency", ModList.get().isLoaded("fabric_api") ? null : "fabric_api isn't in the mod list");
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, event -> tick(event.getServer().overworld()));
 	}
@@ -63,7 +64,7 @@ public final class OnFabric {
 		LOGGER.info("[{}] DONE", ID);
 	}
 
-	private static void report(String check, String problem) {
+	static void report(String check, String problem) {
 		if (problem == null) LOGGER.info("[{}] PASS {}", ID, check);
 		else LOGGER.error("[{}] FAIL {}: {}", ID, check, problem);
 	}

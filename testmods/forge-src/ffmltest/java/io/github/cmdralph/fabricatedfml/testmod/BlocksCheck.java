@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.testmod;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.PackType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -19,6 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.AddPackFindersEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -47,7 +49,8 @@ final class BlocksCheck {
 	private static volatile boolean refuseUse;
 	private static volatile @Nullable Player actor;
 	private static int used;
-	/** Whether the state of the mod's liquid knew its fluid when all was registered. */
+	/** Whether the state of the mod's liquid knew its fluid during setup, and when the packs for a world are looked up. */
+	private static volatile boolean early;
 	private static volatile boolean flowed;
 
 	private BlocksCheck() {
@@ -56,7 +59,12 @@ final class BlocksCheck {
 	static void register(IEventBus modBus) {
 		BLOCKS.register(modBus);
 		modBus.addListener(EventPriority.NORMAL, false, FMLCommonSetupEvent.class,
-				event -> flowed = !Oil.BLOCK.get().defaultBlockState().getFluidState().isEmpty());
+				event -> early = !Oil.BLOCK.get().defaultBlockState().getFluidState().isEmpty());
+		modBus.addListener(EventPriority.NORMAL, false, AddPackFindersEvent.class, event -> {
+			if (event.getPackType() == PackType.SERVER_DATA) {
+				flowed = !Oil.BLOCK.get().defaultBlockState().getFluidState().isEmpty();
+			}
+		});
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, BlockEvent.BreakEvent.class, event -> {
 			if (event.getPlayer() == actor && event.getPos().equals(kept)) event.setCanceled(true);
 		});
@@ -95,7 +103,8 @@ final class BlocksCheck {
 	}
 
 	private static @Nullable String states() {
-		if (!flowed) return "during setup the state of the mod's liquid had no fluid";
+		if (early) return "the state of the mod's liquid had its fluid before the mods were set up";
+		if (!flowed) return "the state of the mod's liquid had no fluid once the mods were loaded";
 		for (Block block : ForgeRegistries.BLOCKS) {
 			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
 				if (Block.stateById(Block.getId(state)) != state) return state + " has the number " + Block.getId(state);

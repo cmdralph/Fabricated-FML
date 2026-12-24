@@ -62,6 +62,9 @@ public final class Registration {
 			states = List.copyOf(WAITING);
 			WAITING.clear();
 		}
+		for (BlockState state : states) {
+			if (state.getBlock() instanceof SuppliedContent supplied) supplied.ffml$fill();
+		}
 		states.forEach(BlockState::initCache);
 	}
 }

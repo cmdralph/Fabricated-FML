@@ -31,3 +31,4 @@ redirect net/minecraftforge/common/ForgeHooks.getModPacks()Ljava/util/List; io/g
 # loading registers through our method, which also covers a mod that fails while doing so.
 redirect net/minecraft/class_2370.method_40276()Lnet/minecraft/class_2378; io/github/cmdralph/fabricatedfml/forge/Registration.keepOpen
 redirect net/minecraftforge/registries/GameData.postRegisterEvents()V io/github/cmdralph/fabricatedfml/forge/Registration.register
+redirect net/minecraftforge/registries/GameData.freezeData()V io/github/cmdralph/fabricatedfml/forge/Registration.finish

@@ -52,7 +52,7 @@ ffml-fishing-server	* !1.20.1	*	testmod testmod-client every-hook every-hook-cli
 ffml-picking-server	* !1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS picking SERVER\b	a mod's block says what a player picks from it (server)
 ffml-worldgen-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS worldgen SERVER\b	data files of the mod change a biome and a structure, with the platform's modifiers and sets and with its own (server)
 ffml-push-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS push SERVER\b	flowing water pushes an entity only if the entity says that it does (server)
-ffml-states-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS states SERVER\b	every block state has a number of its own, and knows its fluid once all is registered (server)
+ffml-states-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS states SERVER\b	every block state has a number of its own, and knows its fluid once the mods are loaded (server)
 ffml-rails-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS rails SERVER\b	the powered rail is no activator rail to a mod that asks (server)
 ffml-underfoot-server	* !1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS underfoot SERVER\b	NeoForge asks the block for its own effects when an entity sprints or lands on it
 ffml-lifecycle-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS lifecycle SERVER\b	a mod's construction, registering, setup, inter-mod messages and load end come in order (server)
@@ -177,6 +177,7 @@ on-fabric-fluid-paths	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS flui
 on-fabric-fluid-sound	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-sound	a fluid with only a sound of its own keeps it
 on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS shared-answer	a fluid's answer from an interface of its mod's goes before ours
 on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
+on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier have their content in the game's own fields, where Fabric mods look
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API

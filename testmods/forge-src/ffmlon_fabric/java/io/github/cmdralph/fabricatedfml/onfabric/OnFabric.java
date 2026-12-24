@@ -45,6 +45,7 @@ public final class OnFabric {
 		ITEMS.register(modBus);
 		FuelCheck.register(modBus);
 		FluidCheck.register(modBus);
+		SuppliedCheck.register(modBus);
 		report("dependency", ModList.get().isLoaded("fabric_api") ? null : "fabric_api isn't in the mod list");
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, TickEvent.ServerTickEvent.class, this::tick);
 	}

@@ -6,6 +6,7 @@
   "mixins": [
     "BlockStateBaseMixin",
     "BlocksMixin",
+    "FlowerPotBlockMixin",
     "LanguageHookMixin",
     "LanguageMixin",
     "PoweredRailBlockAccess"
