@@ -46,6 +46,13 @@ public final class GamePatches {
 	 */
 	public static final String NEEDS = "fabricated-fml/needs.json";
 
+	/**
+	 * The game's methods that no code calls any more once the hooks are in, though the game's own does, and that nothing could
+	 * reach but by their names: under {@code client} and {@code server}, by the method, as {@code class#name(args)ret}, the
+	 * hooks in the same form that took its calls. An injector of a mixin into one would never run.
+	 */
+	public static final String UNCALLED = "fabricated-fml/uncalled.json";
+
 	/** What Loader opens in the game for the platform, and the interfaces it gives the game's classes. */
 	public static final String TWEAKS = "fabricated-fml/runtime.classtweaker";
 
@@ -53,6 +60,7 @@ public final class GamePatches {
 	private final Files files;
 	private final boolean moves;
 	private final boolean needs;
+	private final boolean uncalls;
 	private final ClassShapes shapes;
 	private final Set<String> hooked = new TreeSet<>();
 	private final Set<String> membered = new TreeSet<>();
@@ -73,6 +81,7 @@ public final class GamePatches {
 		this.hidden = hidden;
 		moves = names.contains(MOVED);
 		needs = names.contains(NEEDS);
+		uncalls = names.contains(UNCALLED);
 		for (String name : names) {
 			if (!name.endsWith(ClassRecipes.SUFFIX)) continue;
 			String path = name.substring(0, name.length() - ClassRecipes.SUFFIX.length());
@@ -155,6 +164,20 @@ public final class GamePatches {
 			throw new IOException("Can't read " + MOVED, e);
 		}
 		return moved;
+	}
+
+	/** What {@link #UNCALLED} says for one side. */
+	Map<String, List<String>> uncalled(boolean client) throws IOException {
+		Map<String, List<String>> uncalled = new TreeMap<>();
+		if (!uncalls) return uncalled;
+		try {
+			Object side = Json.parseObject(new String(files.read(UNCALLED), StandardCharsets.UTF_8)).get(client ? "client" : "server");
+			if (!(side instanceof Map<?, ?> methods)) throw new IOException("Can't read " + UNCALLED + ": it says nothing of a side");
+			methods.forEach((method, hooks) -> uncalled.put(String.valueOf(method), ((List<?>) hooks).stream().map(String::valueOf).toList()));
+		} catch (JsonException e) {
+			throw new IOException("Can't read " + UNCALLED, e);
+		}
+		return uncalled;
 	}
 
 	/** The file that {@link #NEEDS} names, or null where there is none. */

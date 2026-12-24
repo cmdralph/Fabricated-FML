@@ -45,6 +45,24 @@ final class AccessorCheck {
 		}
 	}
 
+	/**
+	 * The method an {@code @Invoker} of a mixin's stands for in a target, as {@code name(args)ret}, or null where it names none:
+	 * a constructor where it makes an object.
+	 */
+	static String invoked(MixinClass mixin, MethodNode method, String target, Budget budget) {
+		AnnotationNode invoker = Annotations.mixin(method, "gen/Invoker");
+		if (invoker == null) return null;
+		String name = isFactory(invoker, method) ? "<init>" : named(mixin, invoker, method, METHOD_PREFIXES, budget);
+		if (name == null) return null;
+		String desc = mixin.retypeMethod(method.desc, target, budget);
+		return name.equals("<init>") ? name + Type.getMethodDescriptor(Type.VOID_TYPE, Type.getArgumentTypes(desc)) : name + desc;
+	}
+
+	private static boolean isFactory(AnnotationNode invoker, MethodNode method) {
+		return Annotations.string(invoker, "value", "").isEmpty() && (method.name.startsWith("new") || method.name.startsWith("create"))
+				&& NAME.matcher(clipped(method.name)).matches();
+	}
+
 	private void field(AnnotationNode accessor, boolean isStatic) {
 		Type[] arguments = Type.getArgumentTypes(method.desc);
 		Type returned = Type.getReturnType(method.desc);
@@ -66,10 +84,7 @@ final class AccessorCheck {
 	}
 
 	private void invoker(AnnotationNode invoker, boolean isStatic) {
-		boolean named = !Annotations.string(invoker, "value", "").isEmpty();
-		boolean factory = !named && (method.name.startsWith("new") || method.name.startsWith("create"))
-				&& NAME.matcher(clipped(method.name)).matches();
-		String name = factory ? "<init>" : targetName(invoker, METHOD_PREFIXES);
+		String name = isFactory(invoker, method) ? "<init>" : targetName(invoker, METHOD_PREFIXES);
 		if (name == null) return;
 		String desc = mixin.retypeMethod(method.desc, target.name(), context.budget());
 		if (name.equals("<init>")) {
@@ -91,28 +106,32 @@ final class AccessorCheck {
 		return target.isAddition(entry) ? "a mixin adds that member" : null;
 	}
 
-	/** The member's name as the annotation gives it, or as the method's own does; {@code null} where neither can be used. */
+	/** As {@link #named}, saying why where there is no name to be had. */
 	private String targetName(AnnotationNode annotation, Set<String> prefixes) {
+		String name = named(mixin, annotation, method, prefixes, context.budget());
+		if (name == null && Annotations.string(annotation, "value", "").isEmpty()) report("names no member, and its name doesn't say one", null);
+		return name;
+	}
+
+	/** The member's name as the annotation gives it, or as the method's own does; {@code null} where neither can be used. */
+	private static String named(MixinClass mixin, AnnotationNode annotation, MethodNode method, Set<String> prefixes, Budget budget) {
 		String value = Annotations.string(annotation, "value", "");
 		if (!value.isEmpty()) {
-			Selector selector = Selector.parse(mixin.resolve(value), false, context.budget());
+			Selector selector = Selector.parse(mixin.resolve(value), false, budget);
 			return selector == null ? null : selector.name();
 		}
 		Matcher matcher = NAME.matcher(clipped(method.name));
-		if (!matcher.matches()) {
-			report("names no member, and its name doesn't say one", null);
-			return null;
-		}
+		if (!matcher.matches()) return null;
 		// Mixin only warns about a prefix of the other kind, and takes the whole name.
-		if (!prefixes.contains(matcher.group(1))) return resolved(method.name);
+		if (!prefixes.contains(matcher.group(1))) return resolved(mixin, method.name, budget);
 		String rest = matcher.group(2);
-		if (rest.equals(rest.toUpperCase(Locale.ROOT))) return resolved(rest);
-		return resolved(rest.substring(0, 1).toLowerCase(Locale.ROOT) + rest.substring(1));
+		if (rest.equals(rest.toUpperCase(Locale.ROOT))) return resolved(mixin, rest, budget);
+		return resolved(mixin, rest.substring(0, 1).toLowerCase(Locale.ROOT) + rest.substring(1), budget);
 	}
 
 	/** Mixin looks a name up in the refmap that it made of the method's own, as it does one that the annotation gives. */
-	private String resolved(String name) {
-		Selector selector = Selector.parse(mixin.resolve(name), false, context.budget());
+	private static String resolved(MixinClass mixin, String name, Budget budget) {
+		Selector selector = Selector.parse(mixin.resolve(name), false, budget);
 		return selector == null ? name : selector.name();
 	}
 

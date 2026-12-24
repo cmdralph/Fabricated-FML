@@ -181,6 +181,18 @@ public final class MixinProbe {
 		return keeps;
 	}
 
+	/**
+	 * The methods of a class that the mod's mixins call or hand on themselves, or open with an {@code @Invoker}, as
+	 * {@code name(args)ret}: those run whether or not the game calls them.
+	 */
+	public Set<String> calls(String target) {
+		Set<String> calls = new TreeSet<>();
+		for (Config config : configs) {
+			for (MixinClass mixin : config.loaded().mixins()) MixinCalls.add(mixin, target, work, calls);
+		}
+		return calls;
+	}
+
 	/** @param world the game, with the class in the form to look at */
 	public Look look(String target, ClassIndex world) {
 		Set<MixinProblem> problems = new LinkedHashSet<>();

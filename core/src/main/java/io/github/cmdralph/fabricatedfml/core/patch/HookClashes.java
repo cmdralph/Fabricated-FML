@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
@@ -38,8 +39,9 @@ import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 
 /**
  * Says which of the game's methods have to stay the game's for the mixins of Fabric mods: those whose hook would make a
- * mixin fail that fits the game's method, or do something else there. Only classes that have hooks and that such a mixin
- * goes into are looked at, first with all hooks and, where that differs, hook by hook.
+ * mixin fail that fits the game's method, or do something else there, or would take the last call of a method that such a
+ * mixin changes. Only classes that such a mixin goes into are looked at, and of those the ones with hooks first with all
+ * hooks and, where that differs, hook by hook.
  */
 public final class HookClashes {
 	/**
@@ -111,7 +113,7 @@ public final class HookClashes {
 			List<Clash> clashes = mods.parallelStream().filter(mod -> !mod.mixinConfigs().isEmpty()).flatMap(mod -> {
 				try {
 					MixinProbe probe = new MixinProbe(all, mod.mixinConfigs(), mod.onClassPath(), client, work, mod.oldMixin());
-					return of(mod, others, patches, probe, classes).stream();
+					return of(mod, others, patches, probe, classes, client).stream();
 				} catch (IOException e) {
 					throw new UncheckedIOException(e);
 				}
@@ -145,20 +147,23 @@ public final class HookClashes {
 		return brought;
 	}
 
-	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes)
-			throws IOException {
+	private static List<Clash> of(Installed mod, ClassBytesSource others, GamePatches patches, MixinProbe probe, ClassBytesSource classes,
+			boolean client) throws IOException {
 		List<Clash> clashes = new ArrayList<>(skippable(mod.name(), patches, probe));
 		Map<String, List<String>> moved = patches.moved();
+		Map<String, List<String>> uncalled = patches.uncalled(client);
 		Set<String> targets = probe.targets();
 		if (probe.isPartial()) {
 			targets = new TreeSet<>(targets);
 			targets.addAll(patches.hooked());
 			for (String method : moved.keySet()) targets.add(method.substring(0, method.indexOf('#')));
+			for (String method : uncalled.keySet()) targets.add(method.substring(0, method.indexOf('#')));
 		}
 		for (String type : targets) {
 			boolean isHooked = patches.hooked().contains(type);
 			boolean isLeft = moved.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
-			byte[] data = isHooked || isLeft ? classes.read(type) : null;
+			boolean isDropped = uncalled.keySet().stream().anyMatch(method -> method.startsWith(type + "#"));
+			byte[] data = isHooked || isLeft || isDropped ? classes.read(type) : null;
 			if (data == null) continue;
 			HookClashes one = new HookClashes(patches, others, probe, type, data);
 			if (isHooked) {
@@ -166,6 +171,7 @@ public final class HookClashes {
 						clashes.add(new Clash(type, method, mod.name(), difference.mixin(), difference.reason())));
 			}
 			if (isLeft) clashes.addAll(one.passedOver(mod.name(), moved));
+			if (isDropped) clashes.addAll(one.dropped(mod.name(), uncalled));
 		}
 		return clashes.stream().filter(distinctMethod()).toList();
 	}
@@ -192,18 +198,33 @@ public final class HookClashes {
 
 	/** The hooks that no longer call a method a mixin changes, but another of its name that only the platform has. */
 	private List<Clash> passedOver(String mod, Map<String, List<String>> moved) throws IOException {
+		return without(mod, moved, Set.of(), method -> "it would no longer call " + method + ", which the mixin changes");
+	}
+
+	/** The hooks that took the last calls of a method a mixin changes, unless the mod calls it itself. */
+	private List<Clash> dropped(String mod, Map<String, List<String>> uncalled) throws IOException {
+		return without(mod, uncalled, probe.calls(type), method -> "nothing would call " + method + " any more, which the mixin changes");
+	}
+
+	/**
+	 * @param methods by a method, as {@code class#name(args)ret}, the hooks that leave it behind
+	 * @param mine    the methods of the class that run whatever the hooks call
+	 * @param reason  what to say of a method, by its readable name
+	 */
+	private List<Clash> without(String mod, Map<String, List<String>> methods, Set<String> mine, UnaryOperator<String> reason) throws IOException {
 		Map<String, String> mixins = new TreeMap<>();
 		MixinProbe.Look look = side(Set.of()).look();
 		look.points().keySet().forEach(key -> mixins.putIfAbsent(key.method(), key.mixin()));
 		List<Clash> clashes = new ArrayList<>();
-		moved.forEach((method, hooks) -> {
+		methods.forEach((method, hooks) -> {
 			if (!method.startsWith(type + "#")) return;
-			String mixin = mixins.getOrDefault(method.substring(type.length() + 1), mixins.get(""));
-			if (mixin == null && look.complete()) return;
+			String own = method.substring(type.length() + 1);
+			String mixin = mixins.getOrDefault(own, mixins.get(""));
+			if (mixin == null && look.complete() || mine.contains(own)) return;
 			for (String hook : hooks) {
 				int split = hook.indexOf('#');
 				clashes.add(new Clash(hook.substring(0, split), hook.substring(split + 1), mod, mixin == null ? "" : mixin,
-						"it would no longer call " + method.replace('/', '.').replaceFirst("\\(.*", "") + ", which the mixin changes"));
+						reason.apply(method.replace('/', '.').replaceFirst("\\(.*", ""))));
 			}
 		});
 		return clashes;

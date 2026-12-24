@@ -46,3 +46,27 @@ game net/minecraft/class_775#method_3347(Lnet/minecraft/class_1920;Lnet/minecraf
 game net/minecraft/class_761#method_22710(Lnet/minecraft/class_4587;FJZLnet/minecraft/class_4184;Lnet/minecraft/class_757;Lnet/minecraft/class_765;Lorg/joml/Matrix4f;)V
 game net/minecraft/class_757#method_3192(FJZ)V
 game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
+
+# Where Forge's version of a method calls a private, static or final one of the game's no more, a mixin of Fabric API's in
+# that one never runs. Each rule below keeps such a caller the game's, or says why the method may go without its call.
+
+# registry.sync's BootstrapMixin registers Fabric API's trackers where the standard streams are wrapped. Forge's version
+# calls GameData.vanillaSnapshot and NetworkHooks.init instead, which our own start has to call.
+game net/minecraft/class_2966#method_12851()V
+
+# The transfer API's HopperBlockEntityMixin hands items to Fabric storages in ejectItems, which Forge's hopper replaces.
+# Item handlers that are no container get nothing from hoppers then.
+game net/minecraft/class_2614#method_11243(Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Lnet/minecraft/class_2614;Ljava/util/function/BooleanSupplier;)Z
+
+# LootManagerMixin applies Fabric API's resource conditions in the loop over the loot tables, which Forge moved into a
+# method of its own. Forge's own conditions are not applied to them then.
+game net/minecraft/class_60#method_51194(Lnet/minecraft/class_8490;Lnet/minecraft/class_3300;Ljava/util/concurrent/Executor;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
+
+# content-registries answers isFuel with Fabric API's fuels; these two ask the stack instead. The fuel time is the game's
+# already (method_11200 above), so Forge's answer would only let in what does not burn.
+game net/minecraft/class_1720#method_16945(Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_2609#method_5437(ILnet/minecraft/class_1799;)Z
+
+# rendering's ArmorFeatureRendererMixin reads armor textures with a namespace in the material's name. Forge's
+# getArmorResource does that itself.
+uncalled net/minecraft/class_970#method_4174(Lnet/minecraft/class_1738;ZLjava/lang/String;)Lnet/minecraft/class_2960;

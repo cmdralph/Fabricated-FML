@@ -23,6 +23,8 @@ import io.github.cmdralph.fabricatedfml.tools.VersionRange;
  *                                                                  the call the platform's method makes in the place of the game's,
  *                                                                  which has fewer arguments, is made after it, and a static method
  *                                                                  makes one result of the two
+ * uncalled [&lt;first&gt;-&lt;last&gt;] &lt;class&gt;#&lt;name(args)ret&gt;       the hooks may take the method's last call: what a mixin
+ *                                                                  does there is done elsewhere, or can be done without
  * </pre>
  *
  * A range in square brackets compares the first two numbers of the version. A rule that applies to the version and finds
@@ -36,6 +38,7 @@ public final class HookRules {
 	/** The variables by method. */
 	private final Map<String, String> variables = new LinkedHashMap<>();
 	private final Map<String, Both> both = new LinkedHashMap<>();
+	private final Set<String> uncalled = new TreeSet<>();
 	private final Set<String> used = ConcurrentHashMap.newKeySet();
 
 	/**
@@ -55,6 +58,8 @@ public final class HookRules {
 			boolean isMethod = words.size() > 1 && words.get(1).indexOf('#') > 0 && words.get(1).indexOf('(') > 0;
 			if (words.get(0).equals("game") && words.size() == 2 && isMethod) {
 				rules.game.put(words.get(1), rule);
+			} else if (words.get(0).equals("uncalled") && words.size() == 2 && isMethod) {
+				rules.uncalled.add(words.get(1));
 			} else if (words.get(0).equals("always") && words.size() == 2 && isMethod) {
 				rules.always.add(words.get(1));
 			} else if (words.get(0).equals("variable") && words.size() == 3 && isMethod) {
@@ -77,6 +82,11 @@ public final class HookRules {
 		if (!game.containsKey(key)) return false;
 		used.add(key);
 		return true;
+	}
+
+	/** The methods that may lose their last caller, as {@code class#name(args)ret}; the list of the uncalled ones checks them. */
+	public Set<String> uncalled() {
+		return uncalled;
 	}
 
 	/** The methods whose hooks are always there, as {@code class#name(args)ret}; the build fails without one. */

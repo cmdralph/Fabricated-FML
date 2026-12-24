@@ -63,6 +63,7 @@ forge_generate() {
 	java $main hookseams --kind forge --names "$out/names.txt" --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json" --needs "$out/resources/fabricated-fml/needs.json"
 	java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$universal" "$out/members/classes,$out/hooks/classes" "$client" "$server"
 	java io.github.cmdralph.fabricatedfml.tools.runtime.MovedCalls "$out/resources/fabricated-fml/moved.json" "$out/members/recipes" "$out/hooks/recipes" "$universal" "$client" "$server"
+	java io.github.cmdralph.fabricatedfml.tools.runtime.UncalledMethods "$out/resources/fabricated-fml/uncalled.json" "$root/forge/hooks.rules" "$version" "$out/members/recipes" "$out/hooks/recipes" "$platform,$out/members/classes,$out/hooks/classes" "$patched" "$client" "$server"
 	printf '%s\n' "$stamp" > "$out/.stamp"
 }
 
@@ -95,6 +96,7 @@ for version in "${versions[@]}"; do
 		java $main hookseams --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json" --needs "$out/resources/fabricated-fml/needs.json"
 		java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$neoforge" "$out/members/classes,$out/hooks/classes" "$client" "$server"
 		java io.github.cmdralph.fabricatedfml.tools.runtime.MovedCalls "$out/resources/fabricated-fml/moved.json" "$out/members/recipes" "$out/hooks/recipes" "$neoforge" "$client" "$server"
+		java io.github.cmdralph.fabricatedfml.tools.runtime.UncalledMethods "$out/resources/fabricated-fml/uncalled.json" "$root/neoforge/hooks.rules" "$version" "$out/members/recipes" "$out/hooks/recipes" "$platform,$out/members/classes,$out/hooks/classes" "$patched" "$client" "$server"
 		printf '%s\n' "$stamp" > "$out/.stamp"
 	fi
 	tasks+=(":neoforge:$version:build")
