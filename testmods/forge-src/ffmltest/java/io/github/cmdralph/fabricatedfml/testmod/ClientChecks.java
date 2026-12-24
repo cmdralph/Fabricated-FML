@@ -59,6 +59,7 @@ public final class ClientChecks {
 		CommandCheck.register();
 		TagUpdateCheck.register();
 		TransitionCheck.register();
+		NumbersCheck.register();
 		ClientTicksCheck.register();
 		HudCheck.register(modBus);
 		SearchCheck.register();
