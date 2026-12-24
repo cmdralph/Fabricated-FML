@@ -1,0 +1,99 @@
+AI-Improvements-1.20-0.5.2.jar	aiimprovements:0.5.2
+AgeingSpawners-1.20.1-2.0.0.jar	ageingspawners:2.0.0
+BetterModsButton-v8.0.2-1.20.1-Forge.jar	bettermodsbutton:8.0.2
+BiomesOPlenty-1.20.1-18.0.0.592.jar	biomesoplenty:18.0.0.592 >terrablender
+DynamicTrees-1.20.1-1.4.12.jar	dynamictrees:1.20.1-1.4.12
+DynamicTreesPlus-1.20.1-1.2.2.jar	dynamictreesplus:1.20.1-1.2.2 >dynamictrees
+DynamicTreesQuark-1.20.1-2.5.3.jar	dtquark:1.20.1-2.5.3 >dynamictrees >dynamictreesplus >quark >dtecologics
+FarmersDelight-1.20.1-1.3.4.jar	farmersdelight:1.20.1-1.3.4
+-FarmersDelight-1.20.1-1.3.4.jar > mixinextras-forge-0.3.6.jar	mixinextras:0.3.6	last	io.github.llamalad7:mixinextras-forge	0.3.6	[0.3.6,)
+FarmersDelight-1.20.1-1.3.4.jar > mixinextras-forge-0.3.6.jar > MixinExtras-0.3.6.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.3.6	[0.3.6,)	META-INF/jars/MixinExtras-0.3.6.jar
+Krypton Reno-forge-1.20.1-26.1.1-1.20.1.jar	kreno:26.1.1-1.20.1
+Krypton Reno-forge-1.20.1-26.1.1-1.20.1.jar > mixinextras-forge-0.5.2.jar	module mixinextras	last	io.github.llamalad7:mixinextras-forge	0.5.2	[0.5.2,)
+Krypton Reno-forge-1.20.1-26.1.1-1.20.1.jar > mixinextras-forge-0.5.2.jar > MixinExtras-0.5.2.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.5.2	[0.5.2,)	META-INF/jars/MixinExtras-0.5.2.jar
+Krypton Reno-forge-1.20.1-26.1.1-1.20.1.jar > snakeyaml-2.5.jar	module org.yaml.snakeyaml	last	org.yaml:snakeyaml	2.5	[2.5,)
+Krypton Reno-forge-1.20.1-26.1.1-1.20.1.jar > sewlia-config-1.1.1-SNAPSHOT.jar	module sewlia.config.SNAPSHOT	last	one.pkg:sewlia-config	1.1.1-SNAPSHOT	[1.1.1-SNAPSHOT,)
+Krypton Reno-forge-1.20.1-26.1.1-1.20.1.jar > velocity-native-3.4.0-SNAPSHOT.jar	module velocity._native.SNAPSHOT	last	one.pkg.velocity_rc:velocity-native	3.4.0-SNAPSHOT	[3.4.0-SNAPSHOT,)
+L_Enders_Cataclysm-3.31.jar	cataclysm:3.31 >lionfishapi
+L_Enders_Cataclysm-3.31.jar > mixinextras-forge-0.5.3.jar	module mixinextras	last	io.github.llamalad7:mixinextras-forge	0.5.3	[0.5.3,)
+L_Enders_Cataclysm-3.31.jar > mixinextras-forge-0.5.3.jar > MixinExtras-0.5.3.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.5.3	[0.5.3,)	META-INF/jars/MixinExtras-0.5.3.jar
+Patchouli-1.20.1-85-FORGE.jar	patchouli:1.20.1-85-FORGE
+Quark-4.0-462.jar	quark:4.0-462 >forge >zeta >curios >lootr
+SpartanShields-1.20.1-forge-3.1.1.jar	spartanshields:3.1.1
+SpartanWeaponry-1.20.1-forge-3.2.1-all.jar	spartanweaponry:3.2.1
+-SpartanWeaponry-1.20.1-forge-3.2.1-all.jar > mixinextras-forge-0.3.5.jar	mixinextras:0.3.5	last	io.github.llamalad7:mixinextras-forge	0.3.5	[0.3.5,)
+SpartanWeaponry-1.20.1-forge-3.2.1-all.jar > mixinextras-forge-0.3.5.jar > MixinExtras-0.3.5.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.3.5	[0.3.5,)	META-INF/jars/MixinExtras-0.3.5.jar
+TerraBlender-forge-1.20.1-3.0.1.11.jar	terrablender:3.0.1.11
+Zeta-1.0-31.jar	zeta:1.0-31 >forge
+-Zeta-1.0-31.jar > mixinextras-forge-0.3.2.jar	mixinextras:0.3.2	last	io.github.llamalad7:mixinextras-forge	0.3.2	[0.3.2,)
+Zeta-1.0-31.jar > mixinextras-forge-0.3.2.jar > MixinExtras-0.3.2.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.3.2	[0.3.2,)	META-INF/jars/MixinExtras-0.3.2.jar
+alexscaves-2.0.2.jar	alexscaves:2.0.2 >citadel
+alexsmobs-1.22.9.jar	alexsmobs:1.22.9 >citadel
+blueprint-1.20.1-7.1.5.jar	blueprint:7.1.5
+bulktrade-1.0.0.jar	bulktrade:1.0.0
+caelus-forge-3.2.0+1.20.1.jar	caelus:3.2.0+1.20.1
+citadel-2.6.3-1.20.1.jar	citadel:2.6.3
+create-1.20.1-6.0.8.jar	create:6.0.8 >flywheel >ponder
+create-1.20.1-6.0.8.jar > Registrate-MC1.20-1.3.3.jar	module Registrate.MC1._20	last	com.tterrag.registrate:Registrate	MC1.20-1.3.3	[MC1.20-1.3.3,)
+create-1.20.1-6.0.8.jar > flywheel-forge-1.20.1-1.0.5.jar	flywheel:1.0.5	dev.engine-room.flywheel:flywheel-forge-1.20.1	1.0.5	[1.0,2.0)
+-create-1.20.1-6.0.8.jar > mixinextras-forge-0.4.1.jar	mixinextras:0.4.1	last	io.github.llamalad7:mixinextras-forge	0.4.1	[0.4.1,)
+create-1.20.1-6.0.8.jar > mixinextras-forge-0.4.1.jar > MixinExtras-0.4.1.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.4.1	[0.4.1,)	META-INF/jars/MixinExtras-0.4.1.jar
+create-1.20.1-6.0.8.jar > Ponder-Forge-1.20.1-1.0.91.jar	ponder:1.0.91 >flywheel	net.createmod.ponder:Ponder-Forge-1.20.1	1.0.91	[1.0.91,)
+create_connected-1.2.4-mc1.20.1-all.jar	create_connected:1.2.4-mc1.20.1
+-create_connected-1.2.4-mc1.20.1-all.jar > mixinextras-forge-0.4.1.jar	mixinextras:0.4.1	last	io.github.llamalad7:mixinextras-forge	0.4.1	[0.4.1,)
+create_connected-1.2.4-mc1.20.1-all.jar > mixinextras-forge-0.4.1.jar > MixinExtras-0.4.1.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.4.1	[0.4.1,)	META-INF/jars/MixinExtras-0.4.1.jar
+createdieselgenerators-1.20.1-1.3.12.jar	createdieselgenerators:1.20.1-1.3.12
+curios-forge-5.14.1+1.20.1.jar	curios:5.14.1+1.20.1
+embeddium-0.3.31+mc1.20.1.jar	embeddium:0.3.31+mc1.20.1 <oculus <textrues_embeddium_options, rubidium:0.7.1
+-embeddium-0.3.31+mc1.20.1.jar > mixinextras-forge-0.3.5.jar	mixinextras:0.3.5	last	io.github.llamalad7:mixinextras-forge	0.3.5	[0.3.5,)
+embeddium-0.3.31+mc1.20.1.jar > mixinextras-forge-0.3.5.jar > MixinExtras-0.3.5.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.3.5	[0.3.5,)	META-INF/jars/MixinExtras-0.3.5.jar
+enchanted_arsenal-1.0.1-forge-1.20.1.jar	enchanted_arsenal:1.0.1
+geckolib-forge-1.20.1-4.8.6.jar	geckolib:4.8.6
+geckolib-forge-1.20.1-4.8.6.jar > mclib-20.jar	module mclib	last	com.eliotlash.mclib:mclib	20	[20,)
+global-server-config-forge-1.18.2+-1.0.jar	global_server_config
+gnetum-2.5.2+1.20.1-forge.jar	gnetum:2.5.2+1.20.1-forge
+gnetum-2.5.2+1.20.1-forge.jar > mixinextras-forge-0.5.4.jar	module mixinextras	last	io.github.llamalad7:mixinextras-forge	0.5.4	[0.5.4,)	META-INF/jars/mixinextras-forge-0.5.4.jar
+gnetum-2.5.2+1.20.1-forge.jar > mixinextras-forge-0.5.4.jar > MixinExtras-0.5.4.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.5.4	[0.5.4,)	META-INF/jars/MixinExtras-0.5.4.jar
+goety-2.5.61.1.jar	goety:2.5.61.1
+gravestone-forge-1.20.1-1.0.35.jar	gravestone:1.20.1-1.0.35
+guardvillagers-1.20.1-1.6.21.jar	guardvillagers:1.20.1-1.6.21
+iceandfire-2.1.13-1.20.1-beta-5.jar	iceandfire:2.1.13-1.20.1 >citadel
+ironfurnaces-1.20.1-4.1.6.jar	ironfurnaces:4.1.6
+irons_lib-1.20.1-2.5.0.jar	irons_lib:1.20.1-2.5.0
+irons_lib-1.20.1-2.5.0.jar > mixinextras-forge-0.5.5.jar	module mixinextras	last	io.github.llamalad7:mixinextras-forge	0.5.5	[0.5.5,)
+irons_lib-1.20.1-2.5.0.jar > mixinextras-forge-0.5.5.jar > MixinExtras-0.5.5.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.5.5	[0.5.5,)	META-INF/jars/MixinExtras-0.5.5.jar
+irons_spellbooks-1.20.1-3.16.5.jar	irons_spellbooks:1.20.1-3.16.5 >playeranimator
+legendarymonsters-2.2.4 MC 1.20.1.jar	legendary_monsters:1.20.1
+lionfishapi-3.0.jar	lionfishapi:3.0
+lostcities-1.20-7.5.13.jar	lostcities:1.20-7.5.13
+mowziesmobs-1.8.2.jar	mowziesmobs:1.8.2 <geckolib
+oculus-mc1.20.1-1.8.0.jar	oculus:1.8.0
+oculus-mc1.20.1-1.8.0.jar > jcpp-1.4.14.jar	module jcpp	last	org.anarres:jcpp	1.4.14	[1.4.14,)	META-INF/jars/jcpp-1.4.14.jar
+player-animation-lib-forge-1.0.2-rc1+1.20.jar	playeranimator:1.0.2-rc1+1.20
+radium-mc1.20.1-0.12.4+git.26c9d8e.jar	radium:0.12.4+git.26c9d8e
+radium-mc1.20.1-0.12.4+git.26c9d8e.jar > NanoLiveConfig-1.2.1.jar	module NanoLiveConfig	last	com.github.dima_dencep.mods:NanoLiveConfig	1.2.1	[1.2.1,)	META-INF/jars/NanoLiveConfig-1.2.1.jar
+rubidium-extra-0.5.4.4+mc1.20.1-build.131.jar	embeddium_extra:0.5.4.4+mc1.20.1-build.131
+-rubidium-extra-0.5.4.4+mc1.20.1-build.131.jar > mixinextras-forge-0.4.1.jar	mixinextras:0.4.1	last	io.github.llamalad7:mixinextras-forge	0.4.1	[0.4.1,)	META-INF/jars/mixinextras-forge-0.4.1.jar
+rubidium-extra-0.5.4.4+mc1.20.1-build.131.jar > mixinextras-forge-0.4.1.jar > MixinExtras-0.4.1.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.4.1	[0.4.1,)	META-INF/jars/MixinExtras-0.4.1.jar
+rubidium-extra-0.5.4.4+mc1.20.1-build.131.jar > NanoLiveConfig-1.2.1.jar	module NanoLiveConfig	last	com.github.dima_dencep.mods:NanoLiveConfig	1.2.1	[1.2.1,)	META-INF/jars/NanoLiveConfig-1.2.1.jar
+sophisticatedbackpacks-1.20.1-3.26.27.2293.jar	sophisticatedbackpacks:3.26.27.2293
+sophisticatedcore-1.20.1-1.5.50.2543.jar	sophisticatedcore:1.5.50.2543
+tacz-forge-1.20.1-1.2.0-hotfix2.jar	tacz:1.2.0-hotfix2
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > simplebedrockmodel-2.6.3-forge-mc1.20.1.jar	simplebedrockmodel:2.6.3-forge-mc1.20.1 >acceleratedrendering	com.github.mcmodderanchor:simplebedrockmodel	2.6.3-forge-mc1.20.1	[2.6.3,)	META-INF/jarjar/simplebedrockmodel-2.6.3-forge-mc1.20.1.jar	obfuscated
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > simplebedrockmodel-2.6.3-forge-mc1.20.1.jar > mae-1.1.4.jar	module mae	last	com.maydaymemory:mae	1.1.4	[1.1.4,)
+-tacz-forge-1.20.1-1.2.0-hotfix2.jar > simplebedrockmodel-2.6.3-forge-mc1.20.1.jar > mixinextras-forge-0.3.6.jar	mixinextras:0.3.6	last	io.github.llamalad7:mixinextras-forge	0.3.6	[0.3.6,)
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > simplebedrockmodel-2.6.3-forge-mc1.20.1.jar > mixinextras-forge-0.3.6.jar > MixinExtras-0.3.6.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.3.6	[0.3.6,)	META-INF/jars/MixinExtras-0.3.6.jar
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > commons-math3-3.6.1.jar	module commons.math3	last	org.apache.commons:commons-math3	3.6.1	[3.6.1,)
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > luaj-core-3.0.8-figura.jar	module luaj.core.figura	last	com.github.FiguraMC.luaj:luaj-core	3.0.8-figura	[3.0.8,)
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > luaj-jse-3.0.8-figura.jar	module luaj.jse.figura	last	com.github.FiguraMC.luaj:luaj-jse	3.0.8-figura	[3.0.8,)
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > bcel-6.6.1.jar	module org.apache.bcel	last	org.apache.bcel:bcel	6.6.1	[6.6.1,)
+-tacz-forge-1.20.1-1.2.0-hotfix2.jar > mixinextras-forge-0.3.6.jar	mixinextras:0.3.6	last	io.github.llamalad7:mixinextras-forge	0.3.6	[0.3.6,)
+tacz-forge-1.20.1-1.2.0-hotfix2.jar > mixinextras-forge-0.3.6.jar > MixinExtras-0.3.6.jar	module MixinExtras	last	com.github.LlamaLad7:MixinExtras	0.3.6	[0.3.6,)	META-INF/jars/MixinExtras-0.3.6.jar
+taczaddon-1.2.0-hotfix2-forge-1.20.1.jar	taczaddon:1.2.0 >tacz >fxntstorage >sophisticatedcore >sophisticatedbackpacks >sophisticatedstorage >shouldersurfing >jei >leawind_third_person >curios
+touhoulittlemaid-1.5.3-forge+mc1.20.1.jar	touhou_little_maid:1.5.3-forge+mc1.20.1
+~kotlinforforge-4.13.0-all.jar	module thedarkcolour.kotlinforforge
+~kotlinforforge-4.13.0-all.jar > kfflang-4.13.0.jar	module thedarkcolour.kotlinforforge.kfflang	thedarkcolour:kfflang	4.13.0	[4.13.0,)
+~kotlinforforge-4.13.0-all.jar > kfflib-4.13.0.jar	module thedarkcolour.kotlinforforge.kfflib	last	thedarkcolour:kfflib	4.13.0	[4.13.0,)
+~kotlinforforge-4.13.0-all.jar > kffmod-4.13.0.jar	kotlinforforge:4.13.0	thedarkcolour:kffmod	4.13.0	[4.13.0,)
+~forge	forge
+order: radium mowziesmobs kreno geckolib playeranimator irons_lib tacz caelus sophisticatedcore goety citadel alexsmobs enchanted_arsenal global_server_config sophisticatedbackpacks guardvillagers createdieselgenerators iceandfire blueprint forge embeddium rubidium create_connected minecraft farmersdelight alexscaves terrablender biomesoplenty ironfurnaces lionfishapi kotlinforforge touhou_little_maid cataclysm curios taczaddon flywheel ponder create spartanshields patchouli simplebedrockmodel oculus gravestone legendary_monsters zeta quark irons_spellbooks lostcities spartanweaponry aiimprovements embeddium_extra ageingspawners gnetum dynamictrees dynamictreesplus dtquark bulktrade bettermodsbutton

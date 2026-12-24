@@ -1,0 +1,70 @@
+DEEP_UI-1.0.jar	deep_ui <iron_lib <megaores
+FARMAPI-1.0.jar	farmapi <sodium_plus_plus <mega_mobs
+JADE_BEES-1.0.jar	jade_bees, mega_mobs
+JADE_BEES-1.0.jar > art81162-2.0.jar	module org.shared.m95527	g:art81162	2.0	[0,)
+JADE_BEES-1.0.jar > techlib-1.0.jar	techlib <jade_world <mega_mobs <tech_ui	g:techlib	1.0	[1.0,)
+JADE_BEES-1.0.jar > techlib-1.0.jar > lib222136-1.0.jar	module org.lib222136	last	g:lib222136	1.0	[1.0,)
+JADE_BEES-1.0.jar > techlib-1.0.jar > lib123723-1.0.jar	module org.lib123723	last	g:lib123723	1.0	[1.0,)
+JADE_BEES-1.0.jar > art35951-2.5.jar	module org.shared.m7264	last	g:art35951	2.5	[0,)
+JADE_TREES-1.0.jar	jade_trees
+JADE_WORLD-1.0.jar	jade_world
+JUST_BEES_CORE-1.0.jar	just_bees_core <mega_core
+MAGIC_TWEAKS-1.0.jar	magic_tweaks, farm_trees >tech_ui
+TECHCHEST-1.0.jar	techchest
+createtweaks-1.0.jar	createtweaks
+createtweaks-1.0.jar > lib285318-1.0.jar	module lib285318	last	g:lib285318	1.0	[1.0,)
+curio_craft-1.0.jar	curio_craft >jade_trees, epicfx
+curio_plus_fx-1.0.jar	curio_plus_fx	last
+curio_plus_fx-1.0.jar > lib143875-1.0.jar	module magic_mobs	last	g:lib143875	1.0	[1.0,)
+curio_plus_fx-1.0.jar > lib143875-1.0.jar > lib698192-1.0.jar	module farm_fx	last	g:lib698192	1.0	[1.0,)
+curio_plus_fx-1.0.jar > lib143875-1.0.jar > lib389895-1.0.jar	module lib389895	last	g:lib389895	1.0	[1.0,)
+curio_plus_fx-1.0.jar > art90711-1.5.jar	module org.shared.m90627	last	g:art90711	1.5	[0,)
+curio_plus_fx-1.0.jar > art81162-3.0.jar	module org.shared.m95527	g:art81162	3.0	[0,)
+curio_plus_fx-1.0.jar > farmtrees-1.0.jar	farmtrees	g:farmtrees	1.0	[1.0,)
+deeptweaks-1.0.jar	deeptweaks
+epic_world-1.0.jar	epic_world <magic_mobs	last
+epic_world-1.0.jar > art6398-forge-2.5.jar	justcore:2.5	g:art6398-forge	2.5	[0,)
+epic_world-1.0.jar > art35951-2.5.jar	module org.shared.m7264	last	g:art35951	2.5	(,99)
+epic_world-1.0.jar > art6398-3.0.jar	justcore:3.0	g:art6398	3.0	[3.0,)
+epic_world-1.0.jar > art90711-1.0.jar	module org.shared.m90627	last	g:art90711	1.0	[0,)
+epicutils-1.0.jar	epicutils
+epicutils-1.0.jar > art62105-1.5.jar	wood_lib:1.5 >magic_mobs	g:art62105	1.5	[0,)
+farm_fx-1.0.jar	farm_fx
+iron_plus-1.0.jar	iron_plus <tinyutils	last
+iron_plus-1.0.jar > lib379036-1.0.jar	module lib379036	g:lib379036	1.0	[1.0,)
+iron_plus-1.0.jar > lib379036-1.0.jar > art5858-2.5.jar	simple_chest:2.5, curioores_plus:2.5	g:art5858	2.5	[2.5,)
+iron_plus-1.0.jar > lib379036-1.0.jar > art62105-1.5.jar	wood_lib:1.5 >magic_mobs	g:art62105	1.5	[1.5,)
+iron_plus-1.0.jar > art81162-1.0.jar	module org.shared.m95527	g:art81162	1.0	[0,)
+iron_plus-1.0.jar > art90711-2.0.jar	module org.shared.m90627	last	g:art90711	2.0	[0,)
+iron_plus-1.0.jar > better_lib-1.0.jar	better_lib >magic_lib_fx	g:better_lib	1.0	[1.0,)
+justcore-folder-1.0-beta.2.jar	justcore:1.0-beta.2
+justcraft_craft-1.0.jar	justcraft_craft, blue_tools_craft, curio_fx_tweaks
+magic_mobs-1.0.jar	magic_mobs
+mega_core-1.0.jar	mega_core
+mega_core-1.0.jar > iron_lib-1.0.jar	iron_lib	g:iron_lib	1.0	[1.0,)
+megaores-1.0.jar	megaores <farm_fx
+megaores-1.0.jar > art62105-1.0.jar	wood_lib >magic_mobs	g:art62105	1.0	[0,)
+megaores-1.0.jar > art90711-2.0.jar	module org.shared.m90627	last	g:art90711	2.0	[2.0,)
+megaores-1.0.jar > art81162-1.5.jar	module org.shared.m95527	g:art81162	1.5	(,99)
+simple_api_trees-1.0.jar	simple_api_trees
+simple_chest-folder-10.20.30.jar	simple_chest:10.20.30, curioores_plus:10.20.30
+simplecore-1.0.jar	simplecore, tinybees >curioores_plus
+simplecore-1.0.jar > art81162-1.0-final.jar	module org.shared.m95527	g:art81162	1.0-final	[1.0-final,)
+sky_utils-1.0.jar	sky_utils <minecraft <tinyutils, magic_lib_fx >magic_mobs
+sodium_utils-1.0.jar	sodium_utils
+stonetrees-1.0.jar	stonetrees >curioores_plus
+tech_gear_ui-1.0.jar	tech_gear_ui
+tech_mobs-1.0.jar	tech_mobs, create_tools
+tech_ui-1.0.jar	tech_ui
+tech_ui-1.0.jar > sodium_plus_plus-1.0.jar	sodium_plus_plus <tinyutils >curioores_plus >minecraft	g:sodium_plus_plus	1.0	[1.0,)
+tech_utils-1.0.jar	tech_utils
+tech_utils-1.0.jar > art62105-3.0.jar	wood_lib:3.0 >magic_mobs	g:art62105	3.0	[0,)
+tinyutils-1.0.jar	tinyutils >minecraft
+wood_api-1.0.jar	wood_api
+wood_plus-1.0.jar	wood_plus
+wood_plus-1.0.jar > art5858-3.0.jar	simple_chest:3.0, curioores_plus:3.0	g:art5858	3.0	[0,)
+wood_plus-1.0.jar > lib19202-1.0.jar	module lib19202	last	g:lib19202	1.0	[1.0,)
+wood_plus-1.0.jar > art62105-2.0+mc1.20.jar	wood_lib:2.0+mc1.20 >magic_mobs	g:art62105	2.0+mc1.20	[0,)
+~aaalib1.jar	module fl.m1
+~forge	forge
+order: curio_plus_fx deeptweaks wood_api tech_gear_ui farmapi justcraft_craft blue_tools_craft curio_fx_tweaks simple_api_trees farmtrees wood_plus forge just_bees_core tech_mobs create_tools jade_bees mega_mobs epicutils sodium_utils mega_core deep_ui iron_lib megaores farm_fx justcore simple_chest curioores_plus stonetrees techchest jade_trees simplecore tinybees curio_craft epicfx tech_utils better_lib epic_world magic_mobs sky_utils magic_lib_fx minecraft sodium_plus_plus wood_lib createtweaks iron_plus tinyutils techlib tech_ui magic_tweaks farm_trees jade_world
