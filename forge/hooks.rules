@@ -185,6 +185,7 @@ game net/minecraft/class_442#method_25394(Lnet/minecraft/class_332;IIF)V
 # Client, shaders: Fabric API gives shaders and their imports namespaces in the game's methods, which does for the names
 # mods give them what Forge's versions do.
 game net/minecraft/class_5944#<init>(Lnet/minecraft/class_5912;Ljava/lang/String;Lnet/minecraft/class_293;)V
+game net/minecraft/class_5944#method_34579(Lnet/minecraft/class_5912;Lnet/minecraft/class_281$class_282;Ljava/lang/String;)Lnet/minecraft/class_281;
 game net/minecraft/class_5944$1#method_34233(ZLjava/lang/String;)Ljava/lang/String;
 
 # Fabric API already offers every mod's files as packs, so there are none of Forge's to enable.
