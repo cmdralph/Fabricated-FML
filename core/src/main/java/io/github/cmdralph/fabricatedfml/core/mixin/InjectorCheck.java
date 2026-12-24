@@ -166,7 +166,7 @@ final class InjectorCheck {
 			count.unknown = true;
 			return;
 		}
-		InjectionPoints points = new InjectionPoints(method, mixin::resolve, context.budget());
+		InjectionPoints points = new InjectionPoints(method, mixin::resolve, context.budget(), context.level());
 		PointNotes notes = context.notes();
 		if (notes != null) notes.injector(mixin.name(), handler, method);
 		// Mixin injects once at an instruction, however many points pick it.
@@ -190,6 +190,7 @@ final class InjectorCheck {
 				add(found, picked, count);
 			}
 		}
+		if (points.refusal() != null) report(Failure.APPLYING, name() + " can't go into " + method.name + method.desc + ": " + points.refusal(), null);
 		if (found.isEmpty()) return;
 		if (type == InjectorType.INJECT && Annotations.flag(injector, "cancellable") && method.name.equals("<init>")) {
 			report(Failure.APPLYING, name() + " is cancellable, which Mixin refuses in a constructor", null);

@@ -237,6 +237,31 @@ class InjectorCheckTest {
 	}
 
 	@Test
+	void anInjectorFindsNothingWhereItsSliceHasLostItsEnd() {
+		String change = "@ModifyVariable(method = \"take\", require = 1, slice = @Slice(from = @At(value = \"FIELD\", target = \"seen\"), "
+				+ "to = @At(value = \"INVOKE\", target = \"%s\")), at = @At(\"LOAD\"), argsOnly = true) "
+				+ "private int on(int number) { return number; }";
+		String marked = """
+				package game;
+				public class Marked {
+					int seen;
+					void mark() { }
+					void take(int number) { seen = 1; if (number > 1) mark(); }
+				}
+				""";
+		assertClean(MixinFixture.of(marked, source("@Mixin(Marked.class)\nabstract class M {\n" + change.formatted("mark") + "\n}\n"))
+				.check(config("M")));
+		assertBroken(MixinFixture.of(marked, source("@Mixin(Marked.class)\nabstract class M {\n" + change.formatted("gone") + "\n}\n"))
+				.check(config("M")), "needs 1 injections (require) but finds 0");
+	}
+
+	@Test
+	void anInjectorWhoseSliceMixinRefusesIsBroken() {
+		assertBroken(sliced("@Inject(method = \"written\", at = @At(\"RETURN\"), slice = @Slice(from = @At(\"TAIL\"), "
+				+ "to = @At(value = \"INVOKE\", target = \"mark\"))) private void on(CallbackInfo info) {}"), "a slice ends before it starts");
+	}
+
+	@Test
 	void anInjectorWithSliceIdsIsBoundedOnlyByTheSliceItsPointNames() {
 		String point = "at = @At(value = \"FIELD\", target = \"value\"%s)) ";
 		for (String injector : new String[] {

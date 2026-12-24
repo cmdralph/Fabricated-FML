@@ -10,6 +10,7 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -19,21 +20,35 @@ import org.objectweb.asm.tree.TypeInsnNode;
 /**
  * The instructions of one method that an {@code @At} or a {@code @Constant} picks. A result of {@code null} means that
  * can't be told from here: a point of another kind (an {@code @Expression}, a custom one), a local variable picked by a
- * discriminator, or a slice whose ends aren't found.
+ * discriminator, or a slice that ends at one of those. Or Mixin stops over it, which {@link #refusal} says.
  */
 final class InjectionPoints {
+	private final InsnList all;
 	private final List<AbstractInsnNode> code = new ArrayList<>();
 	private final UnaryOperator<String> resolve;
 	private final Budget budget;
+	private final int level;
+	private String refusal;
 
-	/** @param resolve the mixin's refmap */
-	InjectionPoints(MethodNode method, UnaryOperator<String> resolve, Budget budget) {
+	/**
+	 * @param method  with its labels, which count where a point is shifted
+	 * @param resolve the mixin's refmap
+	 * @param level   the {@link MixinLevel} by whose rules Mixin runs the mixin
+	 */
+	InjectionPoints(MethodNode method, UnaryOperator<String> resolve, Budget budget, int level) {
+		all = method.instructions;
+		this.level = level;
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn.getOpcode() >= 0) code.add(insn);
 		}
 		this.resolve = resolve;
 		this.budget = budget;
 		budget.spend(method.instructions.size());
+	}
+
+	/** Why Mixin stops over a point or a slice that was asked for, or {@code null}. */
+	String refusal() {
+		return refusal;
 	}
 
 	/** The instructions an {@code @At} picks in the slice it names. */
@@ -47,7 +62,20 @@ final class InjectionPoints {
 	}
 
 	private List<AbstractInsnNode> within(AnnotationNode at, int[] range) {
-		return range == null ? null : match(at, range[0], range[1], "ALL");
+		if (range == null) return null;
+		List<AbstractInsnNode> found = match(at, range[0], range[1]);
+		if (found == null || found.size() < 2) return found;
+		return switch (specifier(at, "ALL")) {
+			case "FIRST" -> found.subList(0, 1);
+			case "LAST" -> last(found);
+			case "ONE" -> refuse("an injection point has to match one instruction but matches " + found.size());
+			default -> found;
+		};
+	}
+
+	private List<AbstractInsnNode> refuse(String why) {
+		refusal = why;
+		return null;
 	}
 
 	/** The instructions a {@code @Constant} picks. */
@@ -91,7 +119,7 @@ final class InjectionPoints {
 		return insn.getOpcode() == Opcodes.INVOKESPECIAL && insn instanceof MethodInsnNode call && call.name.equals("<init>");
 	}
 
-	/** First and last instruction of the slice of that id, or of the method; {@code null} where unknown. */
+	/** First and last instruction of the slice of that id, or of the method, the last before the first where it has none; {@code null} where unknown. */
 	private int[] range(String id, List<AnnotationNode> slices) {
 		for (AnnotationNode slice : slices) {
 			if (Annotations.string(slice, "id", "").equals(id)) return bounds(slice);
@@ -100,33 +128,80 @@ final class InjectionPoints {
 	}
 
 	private int[] bounds(AnnotationNode slice) {
-		int from = end(Annotations.value(slice, "from"), 0);
-		int to = end(Annotations.value(slice, "to"), code.size() - 1);
-		return from < 0 || to < 0 || from > to ? null : new int[] {from, to};
+		// Where Mixin doesn't find an end, the slice starts with the method, or ends right where it starts.
+		Integer from = end(Annotations.value(slice, "from"), 0, 0);
+		Integer to = from == null ? null : end(Annotations.value(slice, "to"), all.size() - 1, from);
+		if (to == null) return null;
+		if (from > to) {
+			refuse("a slice ends before it starts");
+			return null;
+		}
+		int first = 0;
+		while (first < code.size() && all.indexOf(code.get(first)) < from) first++;
+		int last = code.size() - 1;
+		while (last >= first && all.indexOf(code.get(last)) > to) last--;
+		return new int[] {first, last};
 	}
 
 	private int[] whole() {
 		return new int[] {0, code.size() - 1};
 	}
 
-	private int end(Object point, int fallback) {
-		if (!(point instanceof AnnotationNode at)) return fallback;
-		List<AbstractInsnNode> found = match(at, 0, code.size() - 1, "FIRST");
-		return found == null || found.isEmpty() ? -1 : code.indexOf(found.get(0));
-	}
-
-	private List<AbstractInsnNode> match(AnnotationNode at, int from, int to, String specifier) {
-		if (code.isEmpty()) return null;
-		String value = Annotations.string(at, "value", "");
-		for (String suffix : new String[] {"FIRST", "LAST", "ONE", "ALL"}) {
-			if (value.endsWith(":" + suffix)) {
-				specifier = suffix;
-				value = value.substring(0, value.length() - suffix.length() - 1);
-				break;
+	/**
+	 * The place among all the method's nodes of a slice's end; {@code null} where unknown.
+	 *
+	 * @param absent  where it is if the slice names none
+	 * @param missing and if there is no such instruction
+	 */
+	private Integer end(Object point, int absent, int missing) {
+		if (!(point instanceof AnnotationNode at)) return absent;
+		List<AbstractInsnNode> found = match(at, 0, code.size() - 1);
+		if (found == null) return null;
+		String specifier = specifier(at, "FIRST");
+		if (specifier.equals("ALL") || specifier.equals("ONE") && found.size() != 1) {
+			refuse(specifier.equals("ALL") ? "a slice can't end at all of several instructions"
+					: "the end of a slice has to match one instruction but matches " + found.size());
+			return null;
+		}
+		if (found.isEmpty()) return missing;
+		int place = all.indexOf(found.get(specifier.equals("LAST") ? found.size() - 1 : 0));
+		switch (Annotations.constant(at, "shift", "NONE")) {
+			case "NONE" -> {
+				// It lies behind the call and what stores its result.
+				if (kind(at).equals("INVOKE_ASSIGN")) return null;
+			}
+			case "BEFORE" -> place--;
+			case "AFTER" -> place++;
+			// Mixin counts nodes that aren't kept here.
+			default -> {
+				return null;
 			}
 		}
+		return place < 0 || place >= all.size() ? missing : place;
+	}
+
+	/** Which of several an {@code @At} takes, as it is written behind its kind. */
+	private String specifier(AnnotationNode at, String fallback) {
+		String value = Annotations.string(at, "value", "");
+		String written = value.substring(kind(at).length());
+		if (written.isEmpty() || level < MixinLevel.V0_16_5 && !Annotations.constant(at, "shift", "NONE").equals("NONE")) return fallback;
+		return written.substring(1);
+	}
+
+	private static String kind(AnnotationNode at) {
+		String value = Annotations.string(at, "value", "");
+		for (String suffix : new String[] {":FIRST", ":LAST", ":ONE", ":ALL"}) {
+			if (value.endsWith(suffix)) return value.substring(0, value.length() - suffix.length());
+		}
+		return value;
+	}
+
+	private List<AbstractInsnNode> match(AnnotationNode at, int from, int to) {
+		if (code.isEmpty()) return null;
+		String value = kind(at);
 		List<AbstractInsnNode> found = switch (value) {
-			case "HEAD" -> List.of(code.get(from));
+			// A slice may have no instruction, only a label.
+			case "HEAD" -> from > to ? null : List.of(code.get(from));
 			case "RETURN" -> select(from, to, InjectionPoints::isReturn);
 			case "TAIL" -> last(select(from, to, InjectionPoints::isReturn));
 			case "INVOKE", "INVOKE_ASSIGN" -> invokes(at, from, to);
@@ -142,15 +217,18 @@ final class InjectionPoints {
 				yield select(from, to, insn -> insn instanceof JumpInsnNode && (opcode < 0 || insn.getOpcode() == opcode));
 			}
 			// Which variable is meant is decided by the frames at run time; only a method without any is certain.
-			case "LOAD" -> select(from, to, insn -> isOpcodeIn(insn, Opcodes.ILOAD, Opcodes.ALOAD)).isEmpty() ? List.of() : null;
-			case "STORE" -> select(from, to, insn -> isOpcodeIn(insn, Opcodes.ISTORE, Opcodes.ASTORE)).isEmpty() ? List.of() : null;
+			case "LOAD" -> variables(from, to, Opcodes.ILOAD, Opcodes.ALOAD);
+			case "STORE" -> variables(from, to, Opcodes.ISTORE, Opcodes.ASTORE);
 			default -> null;
 		};
 		if (found == null) return null;
-		if (specifier.equals("FIRST") && found.size() > 1) found = found.subList(0, 1);
-		if (specifier.equals("LAST")) found = last(found);
-		if (specifier.equals("ONE") && found.size() > 1) return null;
 		return value.equals("HEAD") || value.equals("TAIL") ? found : ordinal(found, at);
+	}
+
+	private List<AbstractInsnNode> variables(int from, int to, int first, int last) {
+		// The old rules look through the whole method.
+		boolean isBounded = level >= MixinLevel.V0_10_0;
+		return select(isBounded ? from : 0, isBounded ? to : code.size() - 1, insn -> isOpcodeIn(insn, first, last)).isEmpty() ? List.of() : null;
 	}
 
 	private static List<AbstractInsnNode> ordinal(List<AbstractInsnNode> found, AnnotationNode at) {

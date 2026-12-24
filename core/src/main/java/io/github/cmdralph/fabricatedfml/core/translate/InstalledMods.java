@@ -50,7 +50,8 @@ public final class InstalledMods {
 	public static Map<String, List<String>> additions(List<Installed> mods, ClassIndex world, boolean client) {
 		Map<String, List<String>> additions = new HashMap<>();
 		for (Installed mod : mods) {
-			MixinChecker mixins = new MixinChecker(world, name -> mod.onClassPath().apply(name + ".class"), name -> false, client);
+			MixinChecker mixins = new MixinChecker(world, name -> mod.onClassPath().apply(name + ".class"), name -> false, client,
+					mod.mixinLevel());
 			for (String config : mod.mixinConfigs()) {
 				mixins.additions(config, mod.onClassPath().apply(config), mod.onClassPath())
 						.forEach((target, added) -> additions.computeIfAbsent(target, key -> new ArrayList<>()).addAll(added));

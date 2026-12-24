@@ -35,7 +35,11 @@ class InjectionPointsTest {
 	}
 
 	private static InjectionPoints points(String method) {
-		return new InjectionPoints(method(method), UnaryOperator.identity(), new Budget());
+		return points(method, MixinLevel.LATEST);
+	}
+
+	private static InjectionPoints points(String method, int level) {
+		return new InjectionPoints(method(method), UnaryOperator.identity(), new Budget(), level);
 	}
 
 	private static AnnotationNode annotation(Object... values) {
@@ -151,9 +155,84 @@ class InjectionPointsTest {
 		assertEquals(2, points("tick()V").at(at, List.of(annotation("id", "other", "from", tock))).size());
 		assertEquals(1, points("tick()V")
 				.at(annotation("value", "INVOKE", "target", "log", "slice", "s"), List.of(annotation("id", "s", "from", tock))).size());
-		// A slice whose end isn't found, or that runs backwards, leaves it open.
-		assertNull(points("tick()V").at(at, List.of(annotation("from", annotation("value", "INVOKE", "target", "gone")))));
-		assertNull(points("tick()V").at(at, List.of(annotation("from", tock, "to", helper))));
+	}
+
+	private static List<AbstractInsnNode> sliced(int level, AnnotationNode at, Object... slice) {
+		InjectionPoints points = points("tick()V", level);
+		List<AbstractInsnNode> found = points.at(at, List.of(annotation(slice)));
+		assertNull(points.refusal());
+		return found;
+	}
+
+	@Test
+	void aSliceWithoutTheStartItNamesStartsWithTheMethodAndOneWithoutItsEndStaysWhereItStarts() {
+		AnnotationNode log = annotation("value", "INVOKE", "target", "log");
+		AnnotationNode helper = annotation("value", "INVOKE", "target", "helper");
+		AnnotationNode gone = annotation("value", "INVOKE", "target", "gone");
+		assertEquals(2, sliced(MixinLevel.LATEST, log, "from", gone).size());
+		assertEquals(0, sliced(MixinLevel.LATEST, log, "from", helper, "to", gone).size());
+		assertEquals(1, sliced(MixinLevel.LATEST, helper, "from", helper, "to", gone).size());
+		assertEquals(0, sliced(MixinLevel.LATEST, helper, "to", gone).size());
+		assertNull(sliced(MixinLevel.LATEST, log, "to", annotation("value", "MIXINEXTRAS:EXPRESSION")));
+	}
+
+	@Test
+	void aSliceCanEndRightBesideAnInstruction() {
+		AnnotationNode log = annotation("value", "INVOKE", "target", "log");
+		AnnotationNode tick = annotation("value", "CONSTANT", "args", List.of("stringValue=tick"));
+		String[] after = {"Lshift;", "AFTER"};
+		String[] before = {"Lshift;", "BEFORE"};
+		assertEquals(0, sliced(MixinLevel.LATEST, log, "to", tick).size());
+		assertEquals(1, sliced(MixinLevel.LATEST, log, "to",
+				annotation("value", "CONSTANT", "args", List.of("stringValue=tick"), "shift", after)).size());
+		assertEquals(1, sliced(MixinLevel.LATEST, log, "from", annotation("value", "INVOKE", "target", "log", "shift", after)).size());
+		assertEquals(1, sliced(MixinLevel.LATEST, log, "to", annotation("value", "INVOKE:LAST", "target", "log", "shift", before)).size());
+		assertEquals(1, sliced(MixinLevel.LATEST, tick, "from",
+				annotation("value", "INVOKE", "target", "log", "ordinal", 0, "shift", before)).size());
+		assertNull(sliced(MixinLevel.LATEST, log, "from", annotation("value", "HEAD", "shift", new String[] {"Lshift;", "BY"}, "by", 2)));
+	}
+
+	@Test
+	void aShiftedPointForgetsWhichOneItTakesInOlderMixin() {
+		AnnotationNode log = annotation("value", "INVOKE", "target", "log");
+		AnnotationNode last = annotation("value", "INVOKE:LAST", "target", "log", "shift", new String[] {"Lshift;", "BEFORE"});
+		assertEquals(1, sliced(MixinLevel.V0_16_5, log, "from", last).size());
+		assertEquals(2, sliced(MixinLevel.V0_10_0, log, "from", last).size());
+	}
+
+	@Test
+	void anOldMixinLooksForVariablesOutsideTheSlice() {
+		AnnotationNode load = annotation("value", "LOAD");
+		AnnotationNode call = annotation("value", "INVOKE", "target", "log");
+		AnnotationNode gone = annotation("value", "INVOKE", "target", "gone");
+		assertEquals(List.of(), sliced(MixinLevel.V0_10_0, load, "from", call, "to", gone));
+		assertNull(sliced(MixinLevel.OLDEST, load, "from", call, "to", gone));
+	}
+
+	private static String refused(AnnotationNode at, Object... slice) {
+		InjectionPoints points = points("tick()V");
+		assertNull(points.at(at, List.of(annotation(slice))));
+		return points.refusal();
+	}
+
+	@Test
+	void tellsWhereMixinStopsOverAPoint() {
+		AnnotationNode log = annotation("value", "INVOKE", "target", "log");
+		assertEquals("a slice ends before it starts", refused(log, "from", log, "to", annotation("value", "INVOKE", "target", "helper")));
+		assertEquals("a slice can't end at all of several instructions", refused(log, "from", annotation("value", "INVOKE:ALL", "target", "log")));
+		assertEquals("the end of a slice has to match one instruction but matches 2",
+				refused(log, "to", annotation("value", "INVOKE:ONE", "target", "log")));
+		assertEquals("the end of a slice has to match one instruction but matches 0",
+				refused(log, "to", annotation("value", "INVOKE:ONE", "target", "gone")));
+		assertEquals("an injection point has to match one instruction but matches 2",
+				refused(annotation("value", "INVOKE:ONE", "target", "log")));
+	}
+
+	@Test
+	void countsBeforeItTakesTheFirstOrTheLast() {
+		List<AbstractInsnNode> both = found("tick()V", "value", "INVOKE", "target", "log");
+		assertEquals(both.subList(0, 1), found("tick()V", "value", "INVOKE:LAST", "target", "log", "ordinal", 0));
+		assertEquals(both.subList(1, 2), found("tick()V", "value", "INVOKE:FIRST", "target", "log", "ordinal", 1));
 	}
 
 	@Test

@@ -54,6 +54,7 @@ public final class MixinChecker {
 	private final ClassBytesSource mod;
 	private final Predicate<String> packages;
 	private final boolean client;
+	private final int level;
 
 	/**
 	 * @param world  the game as it will be: class tweaks applied, other mods' classes too
@@ -62,10 +63,16 @@ public final class MixinChecker {
 	 * @param client which side's mixins count
 	 */
 	public MixinChecker(ClassIndex world, ClassBytesSource mod, Predicate<String> packages, boolean client) {
+		this(world, mod, packages, client, MixinLevel.LATEST);
+	}
+
+	/** @param level the {@link MixinLevel} by whose rules Mixin runs the mod's mixins, where they aren't the latest */
+	public MixinChecker(ClassIndex world, ClassBytesSource mod, Predicate<String> packages, boolean client, int level) {
 		this.world = world;
 		this.mod = mod;
 		this.packages = packages;
 		this.client = client;
+		this.level = level;
 	}
 
 	/**
@@ -129,9 +136,9 @@ public final class MixinChecker {
 		for (String problem : parentProblems) findings.add(Failure.WARNING, "", "", problem);
 		if (isItsOwnParent(configName, config)) {
 			findings.add(Failure.INJECTION, "", "", "the config names itself as its parent");
-			return result(findings, new CheckContext(world, findings, checking, this::mixin, listed), Set.of());
+			return result(findings, new CheckContext(world, findings, checking, this::mixin, listed, level), Set.of());
 		}
-		CheckContext context = new CheckContext(world, findings, checking, this::mixin, listed);
+		CheckContext context = new CheckContext(world, findings, checking, this::mixin, listed, level);
 		if (config.needsNewerMixin()) {
 			findings.add(Failure.MIXIN, "", "", "the config needs Mixin " + config.minVersion() + ", newer than " + MixinConfig.MIXIN_VERSION);
 			return result(findings, context, Set.of());
@@ -210,7 +217,7 @@ public final class MixinChecker {
 	}
 
 	CheckContext context(ClassIndex game, Findings findings, Budget budget) {
-		return new CheckContext(game, findings, budget, this::mixin, listed);
+		return new CheckContext(game, findings, budget, this::mixin, listed, level);
 	}
 
 	/** Mixin lets nobody load a class whose name starts with the package of a config. */

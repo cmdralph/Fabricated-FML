@@ -20,17 +20,19 @@ final class CheckContext {
 	private final Map<String, Map<String, Set<String>>> added = new LinkedHashMap<>();
 	private final Function<String, MixinClass> mixins;
 	private final Listed listed;
+	private final int level;
 
 	/** What the injectors pick, where someone asks; null otherwise. */
 	private PointNotes notes;
 
 	/** @param listed what all the mod's configs say */
-	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, MixinClass> mixins, Listed listed) {
+	CheckContext(ClassIndex world, Findings findings, Budget budget, Function<String, MixinClass> mixins, Listed listed, int level) {
 		this.world = world;
 		this.findings = findings;
 		this.budget = budget;
 		this.mixins = mixins;
 		this.listed = listed;
+		this.level = level;
 	}
 
 	/**
@@ -85,6 +87,11 @@ final class CheckContext {
 
 	Budget budget() {
 		return budget;
+	}
+
+	/** The {@link MixinLevel} by whose rules Mixin runs the mixins. */
+	int level() {
+		return level;
 	}
 
 	/** The target class, or {@code null} where the game doesn't have it. */

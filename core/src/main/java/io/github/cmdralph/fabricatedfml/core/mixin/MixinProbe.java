@@ -98,7 +98,7 @@ public final class MixinProbe {
 	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit, int level) {
 		this.level = level;
 		work = new Budget(limit);
-		checker = new MixinChecker(new ClassIndex(game), name -> files.apply(name + ".class"), name -> false, client);
+		checker = new MixinChecker(new ClassIndex(game), name -> files.apply(name + ".class"), name -> false, client, level);
 		for (String name : names) checker.expect(files.apply(name));
 		for (String name : names) {
 			MixinChecker.Loaded loaded = checker.load(name, files.apply(name), files);
