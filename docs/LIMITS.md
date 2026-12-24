@@ -118,6 +118,7 @@ Starting and mods:
   copy of a jar and not the file in the mods folder.
 - Forge's early loading window is left out, as is what the title screen says of Forge, its mods and updates. The game's brand
   doesn't name Forge.
+- A mod that asks its own package for its version (`Package.getImplementationVersion`) gets none.
 - Fabric API decides how the resources of mods are listed. Forge's `showAsResourcePack` has no effect.
 
 Registries and data:
