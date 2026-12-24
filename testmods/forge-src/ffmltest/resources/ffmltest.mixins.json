@@ -5,7 +5,7 @@
 	"plugin": "io.github.cmdralph.fabricatedfml.testmod.EarlyPlugin",
 	"compatibilityLevel": "JAVA_17",
 	"refmap": "ffmltest.refmap.json",
-	"mixins": ["MinecraftServerMixin"],
+	"mixins": ["EntityMixin", "MinecraftServerMixin", "RaidAccess"],
 	"client": ["ClientLevelMixin"],
 	"injectors": {"defaultRequire": 1}
 }

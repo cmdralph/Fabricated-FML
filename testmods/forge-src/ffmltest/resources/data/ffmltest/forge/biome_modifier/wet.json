@@ -1,0 +1,2 @@
+{"type": "ffmltest:wet",
+	"biomes": {"type": "forge:and", "values": [{"type": "forge:any"}, "minecraft:the_void"]}}

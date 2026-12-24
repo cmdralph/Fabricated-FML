@@ -1,0 +1,4 @@
+{"advancements": [
+	{"conditions": [{"type": "forge:false"}], "advancement": {"criteria": {}}},
+	{"conditions": [{"type": "forge:true"}], "advancement": {"criteria": {"never": {"trigger": "minecraft:impossible"}}}}
+]}

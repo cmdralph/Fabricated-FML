@@ -44,6 +44,25 @@ public final class FfmlTest {
 		modBus.addListener(EventPriority.NORMAL, false, RegisterEvent.class, event -> FILLED.add(event.getRegistryKey().location()));
 		modBus.addListener(EventPriority.NORMAL, false, BuildCreativeModeTabContentsEvent.class, FfmlTest::fillTab);
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, EntityJoinLevelEvent.class, JoinCheck::joined);
+		LoadingCheck.register(modBus);
+		EnumsCheck.register(modBus);
+		ConfigCheck.register(context);
+		NewRegistryCheck.register(modBus);
+		CapabilityCheck.register(modBus);
+		HandlerCheck.register(modBus);
+		DataCheck.register(modBus);
+		LootCheck.register(modBus);
+		WorldGenCheck.register(modBus);
+		Walker.register(modBus);
+		SpawnCheck.register(modBus);
+		TickCheck.register();
+		BlocksCheck.register(modBus);
+		WorkCheck.register(modBus);
+		BrewCheck.register(modBus);
+		SleepCheck.register(modBus);
+		LivingCheck.register();
+		Oil.register(modBus);
+		EventsCheck.register();
 	}
 
 	private static void fillTab(BuildCreativeModeTabContentsEvent event) {
