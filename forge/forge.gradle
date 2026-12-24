@@ -225,6 +225,35 @@ def lostCalls = tasks.register('lostCalls', JavaExec) {
     } as CommandLineArgumentProvider)
 }
 
+// The game has the names of Intermediary: for ownMixins the mod's own classes get them as remapJar gives them, ahead of the jar.
+def mainNamed = tasks.register('mainNamedJar', Jar) {
+    from(sourceSets.main.output)
+    archiveBaseName = 'main'
+    destinationDirectory = layout.buildDirectory.dir('named')
+}
+def mainRemapped = tasks.register('remapMain', remapTask) {
+    inputFile = mainNamed.flatMap { it.archiveFile }
+    classpath.setFrom(sourceSets.main.compileClasspath)
+    addNestedDependencies = false
+    archiveBaseName = 'main'
+    destinationDirectory = layout.buildDirectory.dir('intermediary')
+}
+
+// A mixin of ours that doesn't apply shows in the game only when its target class is loaded: each is looked at here.
+def ownMixins = tasks.register('ownMixins', JavaExec) {
+    def out = layout.buildDirectory.file('own-mixins')
+    def client = "${generated}/games/client.jar".toString()
+    def server = "${generated}/games/server.jar".toString()
+    def others = configurations.apiAsPublished + sourceSets.main.compileClasspath
+    inputs.files(mainRemapped, ownSeams, runtimeJar, client, server, others)
+    outputs.file(out)
+    program(it, 'runtime.OwnMixinCheck')
+    argumentProviders.add({
+        ['--mod', files(mainRemapped).files*.path.join(','), '--seams', files(ownSeams).singleFile.path, '--client', client, '--server', server,
+         out.get().asFile.path] + files(runtimeJar).files*.path + others.files*.path
+    } as CommandLineArgumentProvider)
+}
+
 def guardedClasses = tasks.register('guardedClasses') {
     def classes = files(sourceSets.main.java.classesDirectory)
     inputs.files(classes)
@@ -236,7 +265,7 @@ def guardedClasses = tasks.register('guardedClasses') {
 }
 
 jar {
-    dependsOn defaultClashes, hookCheck, lostCalls, guardedClasses
+    dependsOn defaultClashes, hookCheck, lostCalls, ownMixins, guardedClasses
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }
     from(ownSeams) { into 'fabricated-fml' }
