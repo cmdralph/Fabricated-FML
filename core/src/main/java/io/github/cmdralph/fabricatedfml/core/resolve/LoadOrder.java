@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -61,13 +62,15 @@ final class LoadOrder {
 	/**
 	 * The jars with mods that ask to load before one another in a circle, which FML refuses.
 	 *
-	 * @param others the ids of what else is in FML's list, which a circle can go through
+	 * @param environment what else is in FML's list, which a circle can go through
 	 */
-	static Map<Candidate, String> cycles(Collection<Candidate> jars, Set<String> others, Names names) {
+	static Map<Candidate, String> cycles(Collection<Candidate> jars, Environment environment, Names names) {
 		Map<Candidate, String> caught = new LinkedHashMap<>();
 		List<Candidate> left = new ArrayList<>(jars);
+		boolean byJar = environment.rules().dialect().sortsJars();
+		Set<String> others = environment.listed();
 		for (int step = 0; ; step++) {
-			List<Circle> circles = circles(left, others);
+			List<Circle> circles = circles(left, others, byJar);
 			if (circles.isEmpty()) return caught;
 			for (Circle circle : circles) {
 				String reason = reason(circle.ids(), names);
@@ -134,10 +137,18 @@ final class LoadOrder {
 				.collect(Collectors.toCollection(LinkedHashSet::new));
 	}
 
-	private static List<Circle> circles(Collection<Candidate> jars, Set<String> others) {
+	/**
+	 * What the sorter's graph knows a mod by: its own id, or where it sorts jars, that of its jar's first mod, which alone
+	 * stands for the jar in a dependency too.
+	 */
+	private static String node(Candidate jar, Mod mod, boolean byJar) {
+		return byJar ? jar.file().first().id() : mod.id();
+	}
+
+	private static List<Circle> circles(Collection<Candidate> jars, Set<String> others, boolean byJar) {
 		Map<String, Candidate> owners = new TreeMap<>();
 		for (Candidate jar : jars) {
-			for (Mod mod : jar.file().mods()) owners.put(mod.id(), jar);
+			for (Mod mod : jar.file().mods()) owners.put(node(jar, mod, byJar), jar);
 		}
 		Set<String> nodes = new TreeSet<>(others);
 		nodes.addAll(owners.keySet());
@@ -148,7 +159,7 @@ final class LoadOrder {
 		Set<Request> requests = new LinkedHashSet<>();
 		for (Candidate jar : jars) {
 			for (Mod mod : jar.file().mods()) {
-				int self = index.get(mod.id());
+				int self = index.get(node(jar, mod, byJar));
 				for (Dependency dependency : mod.dependencies()) {
 					Integer target = index.get(dependency.id());
 					if (target == null || target == self || dependency.ordering() == Ordering.NONE) continue;
@@ -188,8 +199,8 @@ final class LoadOrder {
 	}
 
 	/**
-	 * The jars as FML's sorter has them, which is the order their mixins are applied in: each mod after those its
-	 * {@code ordering} asks for, and otherwise by where a hash map of all jars has theirs.
+	 * The jars as FML's sorter has them, which is the order their mixins are applied in: each mod, or with Forge each jar,
+	 * after those its {@code ordering} asks for, and otherwise by where a hash map of all jars has theirs.
 	 *
 	 * @param jars     without {@link #cycles circles}
 	 * @param replaced as {@link #found} takes them
@@ -207,10 +218,11 @@ final class LoadOrder {
 	}
 
 	private static Sorting sorting(Collection<Candidate> jars, Environment environment, Collection<Candidate> replaced) {
+		boolean byJar = environment.rules().dialect().sortsJars();
 		List<Candidate> owners = new ArrayList<>();
 		Map<String, Integer> index = new HashMap<>();
 		for (Resolver.Place place : found(jars, environment, replaced)) {
-			for (String id : place.ids()) {
+			for (String id : byJar ? List.of(place.id()) : place.ids()) {
 				index.put(id, owners.size());
 				owners.add(place.jar());
 			}
@@ -222,7 +234,7 @@ final class LoadOrder {
 		Graph graph = new Graph(owners.size());
 		for (Candidate jar : jars) {
 			for (Mod mod : jar.file().mods()) {
-				int self = index.get(mod.id());
+				int self = index.get(node(jar, mod, byJar));
 				for (Dependency dependency : mod.dependencies()) {
 					Integer target = index.get(dependency.id());
 					if (target == null || target == self) continue;
@@ -237,7 +249,8 @@ final class LoadOrder {
 	/**
 	 * What FML's sorter starts from: see {@link Resolver#found}. FML puts its files into a hash map by their ids three
 	 * times, keeps the newest of each id, and takes each time the order the map gives. First those of the game, the platform
-	 * and the mods folder; then these and what its locator takes of the bundled jars; then those of them whose mods it lists.
+	 * and the mods folder, which Forge's locators find last; then these and what its locator takes of the bundled jars; then
+	 * those of them whose mods it lists, where Forge has the game's libraries last.
 	 *
 	 * @param replaced the jars that another with the same mod takes the place of
 	 * @return with the jars last that FML's lists don't hold
@@ -259,11 +272,16 @@ final class LoadOrder {
 			if (!jar.nested()) folder.add(tree(jar));
 		}
 		folder.sort(byName);
-		List<JarTree> platform = new TreeSet<>(environment.provided().keySet()).stream()
-				.map(id -> environment.platform() != null && environment.platform().id().equals(id) ? environment.platform() : JarTree.library(id, id, null, true)).toList();
+		JarTree own = environment.platform();
+		// The game before the platform's own jar.
+		List<JarTree> platform = environment.provided().keySet().stream()
+				.sorted(Comparator.<String, Boolean>comparing(id -> own != null && own.id().equals(id)).thenComparing(Function.identity()))
+				.map(id -> own != null && own.id().equals(id) ? own : JarTree.library(id, id, null, true)).toList();
 		staying.addAll(platform);
 
-		List<JarTree> listed = Stream.concat(platform.stream(), folder.stream()).toList();
+		List<JarTree> listed = environment.rules().dialect().listsItselfLast()
+				? Stream.concat(folder.stream(), platform.stream()).toList()
+				: Stream.concat(platform.stream(), folder.stream()).toList();
 		List<JarTree> first = hashed(listed, staying);
 		// FML looks only at what the files bundle that it keeps.
 		List<JarTree> bundled = JarSelection.select(listed.stream().filter(new HashSet<>(first)::contains).toList());
@@ -271,7 +289,10 @@ final class LoadOrder {
 
 		List<Resolver.Place> places = new ArrayList<>();
 		Set<String> placed = new HashSet<>();
-		for (JarTree file : hashed(second.stream().filter(file -> file.game() || byFirst.containsKey(file.id())).toList(), staying)) {
+		// Stable, so each half keeps the order the map gave.
+		List<JarTree> third = second.stream().filter(file -> file.game() || byFirst.containsKey(file.id()))
+				.sorted(Comparator.comparing(JarTree::isListedLast)).toList();
+		for (JarTree file : hashed(third, staying)) {
 			Candidate jar = byFirst.get(file.id());
 			// Of the others only Fabric mods are there.
 			if (jar == null && !platform.contains(file) && (file.mods().isEmpty() || !environment.files().contains(file))) continue;

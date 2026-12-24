@@ -74,7 +74,7 @@ public final class Resolver {
 		survivors.remove(Rules.broken(survivors, Type.REQUIRED));
 		survivors.remove(Rules.broken(survivors, Type.OPTIONAL));
 		survivors.remove(Rules.broken(survivors, Type.INCOMPATIBLE));
-		survivors.remove(LoadOrder.cycles(survivors.alive(), environment.listed(), names));
+		survivors.remove(LoadOrder.cycles(survivors.alive(), environment, names));
 		Set<String> warnings = new TreeSet<>(Rules.discouraged(survivors));
 		warnings.addAll(twice(replaced, names, releases));
 		List<Candidate> loaded = LoadOrder.sort(survivors.alive(), environment, replaced.keySet());
@@ -275,7 +275,7 @@ public final class Resolver {
 		}
 		if (file.loaderVersion() == null) return null;
 		try {
-			if (Versions.matches(file.loaderVersion(), version)) return null;
+			if (environment.rules().inRange("languageloader", file.loader(), file.loaderVersion(), version)) return null;
 		} catch (MetadataException e) {
 			return mod + " has a broken version range for its language loader " + loader;
 		}

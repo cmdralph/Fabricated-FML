@@ -45,15 +45,23 @@ public final class JarTree {
 	private final String identification;
 	private final String version;
 	private final boolean game;
-	private final List<Bundled> bundled = new ArrayList<>();
+	private final boolean last;
+	private final List<Bundled> bundled;
 
 	private JarTree(String name, List<Mod> mods, String id, String identification, String version, boolean game) {
+		this(name, mods, id, identification, version, game, false, new ArrayList<>());
+	}
+
+	private JarTree(String name, List<Mod> mods, String id, String identification, String version, boolean game, boolean last,
+			List<Bundled> bundled) {
 		this.name = name;
 		this.mods = mods;
 		this.id = id;
 		this.identification = identification;
 		this.version = version;
 		this.game = game;
+		this.last = last;
+		this.bundled = bundled;
 	}
 
 	/**
@@ -75,6 +83,16 @@ public final class JarTree {
 	 */
 	public static JarTree library(String name, String module, String version, boolean game) {
 		return new JarTree(name, List.of(), module, "library:" + module, version == null ? Environment.NO_VERSION : version, game);
+	}
+
+	/** This library, which the platform's locator tells apart from others by its file's name, as Forge's does. */
+	public JarTree toldApartByFileName() {
+		return new JarTree(name, mods, id, name, version, game, last, bundled);
+	}
+
+	/** This jar, which the platform's list has after all the mods, as Forge's has the libraries of the game. */
+	public JarTree listedLast() {
+		return new JarTree(name, mods, id, identification, version, game, true, bundled);
 	}
 
 	/** Adds a jar that this one bundles, while it is being read. */
@@ -109,6 +127,11 @@ public final class JarTree {
 
 	public boolean game() {
 		return game;
+	}
+
+	/** Whether the platform's list has it after all the mods. */
+	boolean isListedLast() {
+		return last;
 	}
 
 	/** In the order its list names them. */

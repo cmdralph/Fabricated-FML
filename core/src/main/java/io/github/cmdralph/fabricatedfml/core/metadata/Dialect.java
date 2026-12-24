@@ -45,6 +45,74 @@ public enum Dialect {
 	}
 
 	/**
+	 * The type the platform gives a jar: what its manifest says, or what the platform takes it for. Null for a jar in the
+	 * mods folder that says nothing and describes no mods, which the platform passes over.
+	 *
+	 * @param named     the manifest's {@code FMLModType}, or null
+	 * @param described whether the jar has the file that describes mods
+	 * @param bundled   whether another jar bundles it
+	 * @param around    the type of that jar, or null where it has none
+	 */
+	public String type(String named, boolean described, boolean bundled, String around) {
+		if (named != null) return named;
+		if (described) return "MOD";
+		if (!bundled) return null;
+		// Forge's locator for bundled jars passes a plugin's type on, and takes all others for libraries of the game.
+		return this == NEOFORGE || around != null && isPluginType(around) ? "LIBRARY" : "GAMELIBRARY";
+	}
+
+	/**
+	 * Whether the mods that a jar of this type describes are loaded. NeoForge takes a library that describes mods for one
+	 * unless it is a mod language.
+	 *
+	 * @param brings whether it is a plugin that lists a mod language
+	 */
+	public boolean isMod(String type, boolean brings) {
+		return type == null || !isPluginType(type) || this == NEOFORGE && !brings;
+	}
+
+	/** Whether the platform's list of mod files, which decides the load order, holds a jar of this type. */
+	public boolean isListed(String type) {
+		return "MOD".equals(type) || isListedLast(type);
+	}
+
+	/**
+	 * Whether that list has a jar of this type after all the mods: Forge's {@code ModValidator} adds the libraries of the
+	 * game after them.
+	 */
+	public boolean isListedLast(String type) {
+		return this == FORGE && "GAMELIBRARY".equals(type);
+	}
+
+	/** Whether the platform's lists have the game and the platform after the mods folder, as Forge's locators do. */
+	public boolean listsItselfLast() {
+		return this == FORGE;
+	}
+
+	/**
+	 * Whether the load order is one of jars, as Forge's {@code ModSorter} has it: a jar's mods stay together, and only the
+	 * name of its first stands for it in another mod's dependency. NeoForge orders each mod by itself.
+	 */
+	public boolean sortsJars() {
+		return this == FORGE;
+	}
+
+	/** Whether a dedicated server does without the jars in the mods folder that say they are for the client only. */
+	public boolean leavesOutClientOnly() {
+		return this == FORGE;
+	}
+
+	/** Whether the platform's locator for bundled jars tells two that describe no mods apart by their files' names. */
+	public boolean tellsLibrariesByFileName() {
+		return this == FORGE;
+	}
+
+	/** Whether a mod language has a method for its version. Forge's has none; its jar's manifest gives it. */
+	public boolean languagesSayTheirVersion() {
+		return this == NEOFORGE;
+	}
+
+	/**
 	 * What a jar's metadata and manifest say about it.
 	 *
 	 * @param manifest the main section of the jar's manifest, or null
@@ -60,12 +128,17 @@ public enum Dialect {
 
 	/**
 	 * Why the platform's mods in a jar can't be used for what its manifest asks, whether or not the jar describes mods; null
-	 * where it asks nothing of the kind.
+	 * where it asks nothing of the kind. Forge stops at a type it doesn't know.
 	 *
 	 * @param manifest the main section of the jar's manifest, or null
 	 */
 	public String manifestProblem(Attributes manifest) {
-		return this == FORGE && manifest != null ? ForgeManifest.problem(manifest) : null;
+		if (this != FORGE || manifest == null) return null;
+		String type = manifest.getValue("FMLModType");
+		if (type != null && !jarTypes.contains(type)) {
+			return "its manifest gives it the FMLModType " + ForgeModsTomlParser.shorten(type) + ", which Forge doesn't know";
+		}
+		return ForgeManifest.problem(manifest);
 	}
 
 	/**

@@ -167,7 +167,7 @@ final class Explanation {
 					if (isTooMuch()) return;
 					if (reasons.containsKey(need.candidate()) || replaced.containsKey(need.candidate())) continue;
 					// An older copy is often left there as well, but isn't the one that is missed.
-					if (!Rules.isIn(need.dependency(), mod.version())) continue;
+					if (!Rules.isIn(environment.rules(), need.dependency(), mod.version())) continue;
 					reasons.put(need.candidate(), Rules.disabled(names, need.mod(), mod.id(), cause));
 					gone(need.candidate(), cause);
 				}
@@ -205,7 +205,7 @@ final class Explanation {
 							continue;
 						}
 					}
-					String problem = Rules.problem(mods, names, mod, dependency);
+					String problem = Rules.problem(environment.rules(), mods, names, mod, dependency);
 					if (problem != null) return problem;
 				}
 			}
@@ -213,7 +213,7 @@ final class Explanation {
 				for (Need need : asked.getOrDefault(mod.id(), List.of())) {
 					if (isTooMuch()) return null;
 					if (need.dependency().type() != type || need.candidate() == copy) continue;
-					String problem = Rules.problem(mods, names, need.mod(), need.dependency());
+					String problem = Rules.problem(environment.rules(), mods, names, need.mod(), need.dependency());
 					if (problem != null) return problem;
 				}
 			}
@@ -239,7 +239,7 @@ final class Explanation {
 		for (Candidate candidate : providers.getOrDefault(dependency.id(), List.of())) {
 			for (Mod mod : candidate.file().mods()) {
 				if (isTooMuch()) return true;
-				if (mod.id().equals(dependency.id()) && Rules.isIn(dependency, mod.version())) return true;
+				if (mod.id().equals(dependency.id()) && Rules.isIn(environment.rules(), dependency, mod.version())) return true;
 			}
 		}
 		return false;
@@ -249,7 +249,7 @@ final class Explanation {
 		List<Candidate> with = new ArrayList<>(loaded);
 		with.remove(copy(candidate));
 		with.add(candidate);
-		return LoadOrder.cycles(with, environment.listed(), names).values().stream().findFirst().orElse(null);
+		return LoadOrder.cycles(with, environment, names).values().stream().findFirst().orElse(null);
 	}
 
 	/** For those that only lack one another, or what one that is there says about that. */

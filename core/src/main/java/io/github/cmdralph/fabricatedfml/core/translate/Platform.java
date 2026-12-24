@@ -20,6 +20,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
+import io.github.cmdralph.fabricatedfml.core.resolve.PlatformRules;
 
 /**
  * The platform whose mods this build runs, read from the file the build writes, so shared code names none.
@@ -38,7 +39,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
  * @param unsupported       files whose presence in a jar means that it can't work, and why
  * @param languageService   the interface whose implementations, listed by a library, are mod languages
  * @param languageBase      the internal name of the platform's class for a language, whose {@code version()} is its
- *                          manifest's
+ *                          manifest's; empty where the platform has none
  * @param versionLookup     the {@code owner.name(desc)} of the static method with which it looks that version up
  * @param redirects         calls of its module layers that a mod language makes, {@code owner.name(desc)} to the
  *                          {@code owner.name} of the static method that answers them on Fabric
@@ -117,18 +118,14 @@ public record Platform(String id, String name, String version, String minecraft,
 		return dialect.languageVersion(manifest, provider, version);
 	}
 
-	/**
-	 * Whether a range takes what is there: the version itself, or one that the platform counts it as, as Forge's
-	 * {@code VersionSupportMatrix} does.
-	 *
-	 * @param kind {@code mod} or {@code languageloader}
-	 */
+	/** How the platform's loader checks and orders mods, for the resolver. */
+	public PlatformRules rules() {
+		return new PlatformRules(dialect, versionOverrides);
+	}
+
+	/** As {@link PlatformRules#inRange} with this platform's {@link #versionOverrides}. */
 	public boolean inRange(String kind, String id, String range, String present) throws MetadataException {
-		if (Versions.matches(range, present)) return true;
-		for (String other : versionOverrides.getOrDefault(kind + "." + id, List.of())) {
-			if (Versions.matches(range, other)) return true;
-		}
-		return false;
+		return rules().inRange(kind, id, range, present);
 	}
 
 	public boolean isTweakable(String internalName) {

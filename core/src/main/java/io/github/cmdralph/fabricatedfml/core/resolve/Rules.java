@@ -54,7 +54,8 @@ final class Rules {
 					if (dependency.type() != type || !dependency.side().includes(survivors.environment.client())) continue;
 					String cause = survivors.cause(dependency.id());
 					boolean isDisabled = type == Type.REQUIRED && cause != null && survivors.find(dependency.id(), "") == null;
-					String problem = isDisabled ? disabled(survivors.names, mod, dependency.id(), cause) : problem(survivors, survivors.names, mod, dependency);
+					String problem = isDisabled ? disabled(survivors.names, mod, dependency.id(), cause)
+							: problem(survivors.environment.rules(), survivors, survivors.names, mod, dependency);
 					if (problem != null) found.accept(candidate, problem);
 				}
 			}
@@ -66,7 +67,7 @@ final class Rules {
 	}
 
 	/** What is wrong with a mod's dependency among these, or null. */
-	static String problem(Mods mods, Names names, Mod mod, Dependency dependency) {
+	static String problem(PlatformRules rules, Mods mods, Names names, Mod mod, Dependency dependency) {
 		String owner = names.label(mod.id());
 		String target = names.label(dependency.id());
 		Present present = mods.find(dependency.id(), dependency.range());
@@ -76,7 +77,7 @@ final class Rules {
 		}
 		boolean inRange;
 		try {
-			inRange = present.version().equals(Environment.NO_VERSION) || Versions.matches(dependency.range(), present.version());
+			inRange = takes(rules, dependency, present.version());
 		} catch (MetadataException e) {
 			return owner + " has a broken version range for " + target;
 		}
@@ -92,12 +93,16 @@ final class Rules {
 	}
 
 	/** Whether that version is as asked for, or it can't be told what is. */
-	static boolean isIn(Dependency dependency, String version) {
+	static boolean isIn(PlatformRules rules, Dependency dependency, String version) {
 		try {
-			return version.equals(Environment.NO_VERSION) || Versions.matches(dependency.range(), version);
+			return takes(rules, dependency, version);
 		} catch (MetadataException e) {
 			return true;
 		}
+	}
+
+	private static boolean takes(PlatformRules rules, Dependency dependency, String version) throws MetadataException {
+		return version.equals(Environment.NO_VERSION) || rules.inRange("mod", dependency.id(), dependency.range(), version);
 	}
 
 	private static String wanted(String range) {

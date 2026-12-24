@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.core.metadata;
 
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,6 +32,19 @@ public final class Versions {
 		} catch (InvalidVersionSpecificationException e) {
 			throw new MetadataException("'" + range + "' is no version range", e);
 		}
+	}
+
+	/**
+	 * Whether a range takes a version, or one that the platform counts it as, as Forge's {@code VersionSupportMatrix} does.
+	 *
+	 * @param countedAs the other versions it also counts as
+	 */
+	public static boolean matches(String range, String version, List<String> countedAs) throws MetadataException {
+		if (matches(range, version)) return true;
+		for (String other : countedAs) {
+			if (matches(range, other)) return true;
+		}
+		return false;
 	}
 
 	public static int compare(String a, String b) {
