@@ -179,7 +179,7 @@ broken-dep	*	server	broken	report	\[DISABLED\] ffmlbroken_dep\b.*\bnotinstalled\
 broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no disabled mod ran
 on-fabric-dependency	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dependency	a mod that requires Fabric API loads and finds it in NeoForge's mod list
 on-fabric-entity	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS entity	an item dropped into the world became the entity its class makes
-on-fabric-fluid	26.1.2,26.2,26.3,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid	a fluid that says no type, as a Fabric mod's, has that of water by the game's tag, or none
+on-fabric-fluid	26.1.2,26.2,26.3,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid$	a fluid that says no type, as a Fabric mod's, has that of water by the game's tag, or none
 on-fabric-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS boat	a boat floats in a Fabric mod's fluid that the game's tag makes water, and in one that Fabric API is told carries boats
 on-fabric-falling-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS falling-boat	a boat that falls into a Fabric mod's water comes up again as in the game's
 on-fabric-dispensed-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dispensed-boat	a dispenser puts a boat on a Fabric mod's water
@@ -203,6 +203,8 @@ on-fabric-early-tagfolder	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS 
 on-fabric-drops	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS drops	a copy of a block's settings keeps what dropsLike named, and dropsLike replaces an earlier lack of a table
 on-fabric-food	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS food	a food's list of effects takes what a Fabric mod adds, and its field holds effects
 on-fabric-furnace	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS furnace	a furnace isn't held after its tick, and the game's test of a recipe can be asked outside one
+on-fabric-fluid-tag	26.1.2,26.2,26.3,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-tag\b	a Fabric mod's fluid in a tag of its own is known around eyes and body, and pushes with the game's strength
+on-fabric-fluid-travel	26.1.2,26.2,26.3,26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-travel	a Fabric mod's fluid moves who is in it as Fabric API is told
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 on-fabric-unallocated-client	1.20.1	client	on-fabric-client	out	#1 \[ffmlon_fabric\] PASS unallocated\b	asking for a block's layers makes no object
 on-fabric-keys-client	*	client	on-fabric-client	out	#1 \[ffmlon_fabric\] PASS keys\b	with a screen open, the game's keys that are set down read as down, those for sneaking and sprinting too

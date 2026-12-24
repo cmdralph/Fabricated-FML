@@ -50,6 +50,8 @@ FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventcha
 # encoded answer to the server list, and on 1.20.1.
 ON_FABRIC_CHECKS = ("fake-player",)
 ON_FABRIC_STATUS_CHECKS = ("status-answer",)
+ON_FABRIC_FLUID_CHECKS = ("fluid", "fluid-tag")
+ON_FABRIC_TRAVEL_CHECKS = ("fluid-travel",)
 FORGE_ON_FABRIC_CHECKS = ("placed-player", "heard-channels", "host-name", "potion-numbers")
 # What a client shows once it has left the server it joined.
 LEFT_CHECKS = ("numbers", "particle-numbers")
@@ -424,8 +426,10 @@ class TestModChecksTest(unittest.TestCase):
         self.assertEqual(["plain-nothing-missed"], self.check("joined-plain", missed))
 
     def test_every_network_check_for_fabrics_mods_counts(self):
-        for minecraft, checks in (("1.20.1", ON_FABRIC_CHECKS + ON_FABRIC_STATUS_CHECKS + FORGE_ON_FABRIC_CHECKS),
-                                  ("26.2", ON_FABRIC_CHECKS + ON_FABRIC_STATUS_CHECKS), ("26.3", ON_FABRIC_CHECKS)):
+        for minecraft, checks in (("1.20.1", ON_FABRIC_CHECKS + ON_FABRIC_FLUID_CHECKS + ON_FABRIC_STATUS_CHECKS + FORGE_ON_FABRIC_CHECKS),
+                                  ("26.2", ON_FABRIC_CHECKS + ON_FABRIC_FLUID_CHECKS + ON_FABRIC_TRAVEL_CHECKS + ON_FABRIC_STATUS_CHECKS),
+                                  ("26.3", ON_FABRIC_CHECKS + ON_FABRIC_FLUID_CHECKS + ON_FABRIC_TRAVEL_CHECKS),
+                                  ("26.4.1", ON_FABRIC_CHECKS + ON_FABRIC_TRAVEL_CHECKS)):
             rows = ["on-fabric-%s" % check for check in checks]
 
             def failed(missing):

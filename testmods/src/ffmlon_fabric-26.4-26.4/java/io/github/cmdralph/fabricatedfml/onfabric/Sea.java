@@ -28,8 +28,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Fluids as a Fabric mod has them: of no NeoForge mod's name, and without a word to NeoForge. The game's tags make brine
- * water and tar lava, foam and syrup are neither, only Fabric API is told that foam carries boats, syrup has a current,
- * and brass has a sound, so that it isn't silent, and an answer from an interface.
+ * water and tar lava, foam and syrup are neither, only Fabric API is told that foam carries boats and how one moves in
+ * syrup, which has a current, and brass has a sound, so that it isn't silent, and an answer from an interface.
  * On NeoForge itself all of them would be what it takes a silent fluid for, so that nothing of this holds there. Mud is this mod's own.
  */
 @EventBusSubscriber(modid = OnFabric.ID)
@@ -93,6 +93,7 @@ public final class Sea {
 		report("dispensed-boat", BoatCheck::dispensed, level, pos);
 		report("silent-fluid", SilentFluidCheck::find, level, pos);
 		report("current", SilentFluidCheck::current, level, pos.south(16));
+		report("fluid-travel", SilentFluidCheck::travel, level, pos.south(16));
 		report("fluid-paths", SilentFluidCheck::paths, level, pos.north(16));
 		report("fluid-sound", SilentFluidCheck::sound, level, pos);
 		report("shared-answer", SilentFluidCheck::shared, level, pos);

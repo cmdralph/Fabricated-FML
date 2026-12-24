@@ -21,6 +21,8 @@ import org.jspecify.annotations.Nullable;
 public final class SilentFluid {
 	/** Every fluid. */
 	public interface Asked {
+		boolean ffml$isSilent();
+
 		/** Whether it is silent, and the game takes it for neither water nor lava and leaves what is in it to Fabric API. */
 		boolean ffml$isNeither();
 	}

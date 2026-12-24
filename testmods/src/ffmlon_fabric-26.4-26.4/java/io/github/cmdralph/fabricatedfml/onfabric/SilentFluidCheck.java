@@ -20,6 +20,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.SoundActions;
 import org.jspecify.annotations.Nullable;
 
@@ -62,6 +63,18 @@ final class SilentFluidCheck {
 		Sea.fill(level, pos, 1, 1, Blocks.AIR);
 		double moved = item.getDeltaMovement().x;
 		return moved > 0 ? null : "syrup that flows east moves an item by " + moved;
+	}
+
+	/** Fabric API asks a fluid how to move who is in it. */
+	static @Nullable String travel(ServerLevel level, BlockPos pos) {
+		Sea.fill(level, pos, 1, 1, Sea.block("syrup"));
+		Mob pig = (Mob) BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.withDefaultNamespace("pig")).create(level, EntitySpawnReason.COMMAND);
+		pig.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+		pig.baseTick();
+		pig.travel(Vec3.ZERO);
+		Sea.fill(level, pos, 1, 1, Blocks.AIR);
+		double moved = pig.getDeltaMovement().y;
+		return Math.abs(moved - Syrup.LIFT) < 1e-6 ? null : "syrup moves a pig by " + moved + " and not by " + Syrup.LIFT;
 	}
 
 	/** What a fluid says of paths has to reach the game's own search for one. */

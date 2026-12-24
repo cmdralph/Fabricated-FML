@@ -32,6 +32,11 @@ abstract class FluidMixin implements SilentFluid.Asked {
 	}
 
 	@Override
+	public boolean ffml$isSilent() {
+		return ffml$silent(((Fluid) (Object) this).getExtendedProperties()) != null;
+	}
+
+	@Override
 	public boolean ffml$isNeither() {
 		SilentFluid silent = ffml$silent(((Fluid) (Object) this).getExtendedProperties());
 		return silent != null && silent.isNeither();
