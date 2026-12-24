@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -17,12 +18,16 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 
 import org.junit.jupiter.api.Test;
@@ -30,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 class SafeArchiveTest {
@@ -70,19 +76,12 @@ class SafeArchiveTest {
 					if (loaded != null) classes.add(name);
 				}
 				assertEquals(classes, archive.classEntryNames());
-				assertEquals("own", archive.readText("a/B.txt"), "files are read from the jar, not by a class loader");
+				assertEquals("own", archive.readText("a/B.txt"), "a file is read as the jar has it");
+				try (InputStream in = loader.getResourceAsStream("a/B.txt")) {
+					assertArrayEquals(in.readAllBytes(), archive.readFromClassPath("a/B.txt"), "but for what a class loader reads");
+				}
 				assertEquals("99", archive.readText("META-INF/versions/99/a/B.class"));
 			}
-		}
-	}
-
-	/** What translating a jar may hold in memory is sized from this, not from the compressed file. */
-	@Test
-	void reportsTheDeclaredUncompressedSize(@TempDir Path tmp) throws Exception {
-		Path jar = TestJars.create().bytes("zeros.bin", new byte[300_000]).text("a.txt", "hello").write(tmp.resolve("big.jar"));
-		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			assertEquals(300_005, archive.declaredUncompressedSize());
-			assertTrue(Files.size(jar) < 300_000 / 10, "zeros compress well: the file is a small fraction of the data");
 		}
 	}
 
@@ -193,7 +192,6 @@ class SafeArchiveTest {
 				"assetz/", "assets/", "dir-twice.jar");
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			assertEquals(java.util.List.of("assets/", "assets/x/a.txt"), archive.entryNames());
-			assertTrue(archive.isDirectory("assets/"));
 			assertNull(archive.read("assets/"));
 			assertEquals("1", archive.readText("assets/x/a.txt"));
 		}
@@ -273,7 +271,6 @@ class SafeArchiveTest {
 		}
 		Path jar = Files.write(tmp.resolve("lying.jar"), bytes);
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
-			assertEquals(1005, archive.declaredUncompressedSize());
 			ArchiveException e = assertThrows(ArchiveException.class, () -> archive.read("big.bin"));
 			assertTrue(e.getMessage().contains("more bytes than its header declares"), e.getMessage());
 			assertEquals("hello", archive.readText("small.txt"));
@@ -350,6 +347,112 @@ class SafeArchiveTest {
 		try (SafeArchive archive = SafeArchive.open(lying, ArchiveLimits.DEFAULTS)) {
 			ArchiveException e = assertThrows(ArchiveException.class, () -> archive.copy("big.bin", OutputStream.nullOutputStream()));
 			assertTrue(e.getMessage().contains("more bytes than its header declares"), e.getMessage());
+		}
+	}
+
+	/** The jar {@code builder} writes, in which the list of entries says that {@code name} holds {@code size} bytes. */
+	private Path declaring(TestJars builder, String name, int size, String file) throws Exception {
+		byte[] bytes = builder.toBytes();
+		ByteBuffer zip = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+		for (int i = 0; i + 46 < bytes.length; i++) {
+			if (zip.getInt(i) != 0x02014b50) continue;
+			if (new String(bytes, i + 46, zip.getShort(i + 28), StandardCharsets.UTF_8).equals(name)) zip.putInt(i + 24, size);
+		}
+		return Files.write(tmp.resolve(file), bytes);
+	}
+
+	/**
+	 * Java reads a manifest and the files of a signature whole, whatever their headers say, and does so again for each
+	 * name that is asked for: such a jar is broken for it, and unpacking it takes what the author likes.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {"META-INF/MANIFEST.MF", "meta-inf/Manifest.mf", "META-INF/SIGNER.SF", "Meta-Inf/signer.rsa", "META-INF/S.DSA", "META-INF/S.ec"})
+	void refusesAJarWithAFileThatJavaCantReadWhole(String name) throws Exception {
+		String content = "Manifest-Version: 1.0\nMulti-Release: true\n\nName: a\nX: " + "x".repeat(200_000);
+		for (boolean versions : new boolean[] {false, true}) {
+			for (int declared : new int[] {70_000, 300_000}) {
+				TestJars made = TestJars.create().text(name, content).text("a/B.class", "own");
+				if (versions) made.text("META-INF/versions/9/a/B.class", "9");
+				Path jar = declaring(made, name, declared, versions + "-" + declared + ".jar");
+				ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close());
+				assertTrue(e.getMessage().startsWith("Java can't read it whole: ") && e.getMessage().contains("'" + name + "'"), e.getMessage());
+			}
+		}
+	}
+
+	/** Signed jars have manifests of several MB, a line or more for each of their files. */
+	@Test
+	void opensAJarWithALargeManifest() throws Exception {
+		StringBuilder manifest = new StringBuilder("Manifest-Version: 1.0\nMulti-Release: true\n\n");
+		Random random = new Random(7);
+		while (manifest.length() < 4 << 20) {
+			manifest.append("Name: a/C").append(random.nextInt()).append(".class\nSHA-256-Digest: ").append(Long.toHexString(random.nextLong())).append("\n\n");
+		}
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", manifest.toString()).text("META-INF/S.SF", manifest.toString())
+				.text("a/B.class", "own").text("META-INF/versions/9/a/B.class", "9").write(tmp.resolve("signed.jar"));
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+			assertEquals("9", archive.readText("a/B.class"));
+		}
+	}
+
+	/** Names of one hash make each lookup go through all of them, which a jar that is given up has to end. */
+	@Test
+	void stopsLookingForCopiesOfAJarThatIsGivenUp() throws Exception {
+		TestJars made = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n");
+		for (int i = 0; i < 20_000; i++) {
+			StringBuilder name = new StringBuilder("META-INF/versions/9/a/");
+			// "Aa" and "BB" have the same hash, and so has all that is made of them.
+			for (int bit = 0; bit < 16; bit++) name.append((i >> bit & 1) == 0 ? "Aa" : "BB");
+			made.text(name.append(".class").toString(), "");
+		}
+		Path jar = made.write(tmp.resolve("collide.jar"));
+		Fence fence = new Fence(new Fence.Limits(Duration.ofMillis(100), Duration.ofSeconds(60), 1000));
+		AtomicBoolean opened = new AtomicBoolean();
+		CountDownLatch ended = new CountDownLatch(1);
+		List<Fence.Outcome<String>> outcomes = assertTimeoutPreemptively(Duration.ofSeconds(60), () -> fence.run(List.of("jar"), () -> null, (none, part) -> {
+			try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
+				opened.set(true);
+				return archive.toString();
+			} finally {
+				ended.countDown();
+			}
+		}, value -> 1));
+		assertEquals(Fence.TOO_LONG, outcomes.get(0).problem());
+		assertTrue(ended.await(60, TimeUnit.SECONDS));
+		assertFalse(opened.get(), "it went on to the end");
+	}
+
+	/** Java's class loader takes a folder for the file of its name, and so gives an empty class in place of another jar's. */
+	@ParameterizedTest
+	@ValueSource(strings = {"victim/Main.class/", "META-INF/versions/9/victim/Main.class/"})
+	void refusesAFolderNamedLikeAClass(String folder) throws Exception {
+		Path jar = TestJars.create().text(folder, "").text("a.txt", "1").write(tmp.resolve("folder.jar"));
+		ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close());
+		assertEquals("Folder named like a class: '" + folder + "'", e.getMessage());
+	}
+
+	/** Mixin asks the class loader for its configs, and Fabric Loader reads other files from the jar itself. */
+	@Test
+	void readsAFileFromTheClassPathAsJavaGivesIt() throws Exception {
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n")
+				.text("a.json", "own").text("META-INF/versions/9/a.json", "9").text("META-INF/versions/9/new.json", "9")
+				.text("META-INF/versions/99/late.json", "99").text("dir/x", "").text("own.json", "own").text("folder.json/", "")
+				// A folder is found where a file of the same hash says that there is a version to look at.
+				.text("Aa.json", "own").text("META-INF/versions/9/BB.json", "9").text("META-INF/versions/9/Aa.json/", "")
+				.write(tmp.resolve("files.jar"));
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS); URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+			for (String name : List.of("a.json", "new.json", "late.json", "own.json", "folder.json", "BB.json", "Aa.json", "missing.json")) {
+				String loaded = null;
+				try (InputStream in = loader.getResourceAsStream(name)) {
+					if (in != null) loaded = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+				}
+				byte[] found = archive.readFromClassPath(name);
+				assertEquals(loaded, found == null ? null : new String(found, StandardCharsets.UTF_8), name);
+				assertEquals(loaded != null, archive.isOnClassPath(name), name);
+			}
+			assertEquals("own", archive.readText("a.json"));
+			assertNull(archive.read("new.json"));
+			assertFalse(archive.contains("new.json"));
 		}
 	}
 

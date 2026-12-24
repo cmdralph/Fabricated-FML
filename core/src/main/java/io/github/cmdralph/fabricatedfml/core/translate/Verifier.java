@@ -264,10 +264,13 @@ final class Verifier {
 		return jar.contains(name) ? jar.read(name) : null;
 	}
 
-	/** Null also for what can't be read: the checks report it as missing. */
+	/**
+	 * A mixin config or a refmap, as Mixin gets it from the class loader. Null also for what can't be read: the checks report
+	 * it as missing.
+	 */
 	private static byte[] readQuietly(SafeArchive jar, String name) {
 		try {
-			return read(jar, name);
+			return jar.readFromClassPath(name);
 		} catch (IOException e) {
 			return null;
 		}

@@ -160,6 +160,20 @@ class ExplanationTest {
 		assertEquals("it doesn't work together with those that are loaded", reason(explain(List.of(jar("there")), other), other));
 	}
 
+	/** A mod that is there does need it then, and has an older copy. */
+	@Test
+	void aNewerBundledCopyOfAModThatIsNeededIsNotCalledUnwanted() {
+		Candidate lib = jar("other.jar > lib.jar", true, mod("lib", "2.0"));
+		Candidate whole = jar("whole.jar", false, mod("whole", "1.0"));
+		Candidate newer = new Candidate(new ModFile("javafml", "[1,)", "MIT", List.of(mod("lib", "3.0")), List.of(), List.of()), "whole.jar > lib.jar", true,
+				"whole.jar", whole);
+		assertEquals("the mod of whole.jar, which brings it, isn't loaded, and other.jar > lib.jar is used instead",
+				reason(explain(List.of(jar("user", requires("lib")), lib), whole, newer), newer));
+		// One that only gets along with it doesn't need it.
+		assertEquals("the mod of whole.jar, which brings it, isn't loaded, and no mod that is loaded needs it",
+				reason(explain(List.of(jar("friend", optional("lib", "")), lib), whole, newer), newer));
+	}
+
 	/** One small jar can bring all of these, and comparing each wish with each copy would take minutes. */
 	@Test
 	void manyWishesForManyCopiesEndSoon() {

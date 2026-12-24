@@ -435,15 +435,15 @@ public final class LibraryCheck {
 	private static byte[] firstOf(List<Library> libraries, OpenJars jars, String name) {
 		for (Library library : libraries) {
 			SafeArchive jar = jars.get(library.path());
-			if (jar != null && jar.contains(name)) return read(jar, name);
+			if (jar != null && jar.isOnClassPath(name)) return read(jar, name);
 		}
 		return null;
 	}
 
-	/** Null for what can't be read. */
+	/** As the class loader gives it; null for what can't be read. */
 	private static byte[] read(SafeArchive jar, String name) {
 		try {
-			return jar.read(name);
+			return jar.readFromClassPath(name);
 		} catch (IOException e) {
 			return null;
 		}

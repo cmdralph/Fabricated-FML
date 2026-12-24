@@ -63,6 +63,64 @@ class SettlingFoldersTest extends SettlingFolders {
 		return isBroken ? broken(jar, id) : jar;
 	}
 
+	private static byte[] type(String name, String superName) {
+		return TranslationFixture.type(name, superName, "Lapi/Mod;", writer -> SettlingCase.constructor(writer, superName == null ? "java/lang/Object" : superName));
+	}
+
+	/** It uses a class of base without saying so, and was first looked at where base wasn't. */
+	@Test
+	void aModIsNotToldThatAClassIsMissingThatIsThere() throws Exception {
+		add("addon.jar", mod("addon", "1", "").bytes("addon/Main.class", type("addon/Main", "base/Api")));
+		add("base.jar", mod("base", "1", needs("base", "addon", "type = \"incompatible\"\nversionRange = \"(,2)\"")).bytes("base/Api.class", type("base/Api", null)));
+		assertEquals(List.of("base.jar"), settle());
+		assertEquals("base can't be used with addon 1", reason("addon.jar"));
+	}
+
+	/** Base was out at first, for a broken mod. */
+	@Test
+	void whoNeedsSuchAModIsNotToldItEither() throws Exception {
+		add("addon.jar", mod("addon", "1", "").bytes("addon/Main.class", type("addon/Main", "base/Api")));
+		add("base.jar", mod("base", "1", cantBeUsedWith("base", "map")).bytes("base/Api.class", type("base/Api", null)));
+		add("map.jar", broken(mod("map", "1", ""), "map"));
+		add("rival.jar", mod("rival", "1", cantBeUsedWith("rival", "addon") + cantBeUsedWith("rival", "map")));
+		add("user.jar", mod("user", "1", needs("user", "addon", "")));
+		assertEquals(List.of("base.jar", "rival.jar"), settle());
+		assertEquals("rival can't be used with addon 1", reason("addon.jar"));
+		assertEquals("user needs addon, which is disabled: rival can't be used with addon 1", reason("user.jar"));
+	}
+
+	/** What it brings was not there when it was looked at, as the two rule each other out. */
+	@Test
+	void aModIsNotToldThatAClassIsMissingThatItBrings() throws Exception {
+		add("addon.jar", holding(mod("addon", "1", "").bytes("addon/Main.class", type("addon/Main", "api/Api")),
+				mod("api", "1", cantBeUsedWith("api", "addon")).bytes("api/Api.class", type("api/Api", null))));
+		add("rival.jar", mod("rival", "1", cantBeUsedWith("rival", "api")));
+		assertEquals(List.of("rival.jar"), settle());
+		assertFalse(reason("addon.jar").contains("api/Api"), reason("addon.jar"));
+	}
+
+	/** Beside the copy that is used, this one's classes would not be the ones looked at. */
+	@Test
+	void whatIsWrongWithACopyIsSeenWithoutTheOneThatIsUsed() throws Exception {
+		add("lib-1.jar", mod("lib", "1", "").bytes("lib/Main.class", type("lib/Main", null)));
+		add("lib-2.jar", holding(broken(mod("lib", "2", ""), "lib"),
+				mod("part", "1", needs("part", "lib", "type = \"incompatible\"\nversionRange = \"[2,)\""))));
+		assertEquals(List.of("lib-1.jar", "lib-2.jar > mod0.jar"), settle());
+		assertTrue(reason("lib-2.jar").contains("gone/Type"), reason("lib-2.jar"));
+	}
+
+	/** The class is that of a mod that the part's parent needs, and that can't load. */
+	@Test
+	void norThatOfWhatItNeeds() throws Exception {
+		add("api.jar", holding(mod("app", "1", needs("app", "lib", "")),
+				mod("part", "1", needs("part", "app", "")).bytes("part/Main.class", type("part/Main", "lib/Api"))));
+		add("base.jar", holding(mod("base", "1", needs("base", "part", "type = \"incompatible\"")),
+				mod("lib", "1", needs("lib", "absent", "")).bytes("lib/Api.class", type("lib/Api", null))));
+		add("app.jar", mod("app", "1", "").bytes("app/Main.class", type("app/Main", "gone/Type")));
+		assertEquals(List.of("base.jar"), settle());
+		assertEquals("base can't be used with part 1", reason("api.jar > mod0.jar"));
+	}
+
 	@Test
 	void aBrokenModThatRulesOutAnotherIsNoReason() throws Exception {
 		add("addon.jar", mod("addon", "1", needs("addon", "base", "")));

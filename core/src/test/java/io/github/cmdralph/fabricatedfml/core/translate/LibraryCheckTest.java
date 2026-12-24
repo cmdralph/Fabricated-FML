@@ -491,6 +491,23 @@ class LibraryCheckTest {
 		assertEquals(1, looks.get());
 	}
 
+	/** Mixin gets a library's configs from the class loader, which takes the copy for a newer Java where there is one. */
+	@Test
+	void aLibrarysConfigsAreThoseThatJavaGives() throws IOException {
+		Library library = library(TestJars.create()
+				.text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nFMLModType: GAMELIBRARY\nMulti-Release: true\nMixinConfigs: changed.json,added.json,other.json\n\n")
+				.bytes("lib/good/Adds.class", mixinAdding("lib/good/Adds", "game/Level", "added"))
+				.text("changed.json", config("lib.good", "Adds")).text("META-INF/versions/9/changed.json", config("lib.good", "Gone"))
+				.text("META-INF/versions/9/added.json", config("lib.good", "Adds"))
+				.text("other.json", config("lib.good", "Adds")).text("META-INF/versions/9/other.json", config("lib.good", "Adds").replace("true", "false")));
+		List<Checked> checked = check(library);
+		assertEquals(Set.of("changed.json"), checked.get(0).leftOut().keySet());
+		assertEquals(List.of("added.json", "other.json"), registered(checked, Set.of(), library));
+		// A mod's file of the name is compared with the copy that Java would give of the library's.
+		modFiles.put("other.json", config("lib.good", "Adds"));
+		assertEquals(Map.of(library.path(), List.of("other.json")), registration(checked, Set.of(), library).shadowed());
+	}
+
 	@Test
 	void whatFollowsFromADiskThatFailedIsNotKept() throws IOException {
 		Library library = library(mixins());
