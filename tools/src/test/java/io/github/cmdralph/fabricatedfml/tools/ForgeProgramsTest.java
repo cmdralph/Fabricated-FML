@@ -55,6 +55,18 @@ class ForgeProgramsTest {
 				}
 			}
 			""";
+	/** The same, with an interface of Forge's on the class and a method of its own that asks the interface's. */
+	private static final String EXTENDED = SOURCE.replace("public class class_1 {\n", """
+			-public class class_1 {
+			+public class class_1 implements net.minecraftforge.Extension {
+			+	public int extra() { return net.minecraftforge.Extension.super.extra() + 1; }
+			""");
+	private static final String EXTENSION = """
+			package net.minecraftforge;
+			public interface Extension {
+				default int extra() { return 40; }
+			}
+			""";
 	private static final String HOOK = """
 			package net.minecraftforge;
 			public class Hook {
@@ -66,14 +78,15 @@ class ForgeProgramsTest {
 	Path folder;
 
 	/** Writes the inputs and runs members and hooks as the build does. */
-	private Path run(String patch) throws Exception {
-		Fixtures fixtures = new Fixtures().add(GAME, SOURCE);
+	private Path run(String source, String patch) throws Exception {
+		Fixtures fixtures = new Fixtures().add(GAME, source);
 		Map<String, byte[]> vanilla = renamed(fixtures.vanilla(), "lambda$method_10$0", "method_1");
-		Map<String, byte[]> patched = new Fixtures().add(GAME, SOURCE).add("net/minecraftforge/Hook", HOOK).patched();
+		Map<String, byte[]> patched = new Fixtures().add(GAME, source).add("net/minecraftforge/Hook", HOOK)
+				.add("net/minecraftforge/Extension", EXTENSION).patched();
 		Map<String, byte[]> forge = new TreeMap<>(patched);
 		forge.remove(GAME + ".class");
 		forge.put("META-INF/accesstransformer.cfg", new byte[0]);
-		patched.remove("net/minecraftforge/Hook.class");
+		patched.keySet().removeIf(name -> name.startsWith("net/minecraftforge/"));
 
 		Path game = jar("game.jar", vanilla);
 		Path patches = folder.resolve("patches");
@@ -101,7 +114,7 @@ class ForgeProgramsTest {
 
 	@Test
 	void theHooksCarryOnlyWhatForgeAddsAndRunAsForgesGame() throws Exception {
-		Path hooks = run(Fixtures.patch(SOURCE));
+		Path hooks = run(SOURCE, Fixtures.patch(SOURCE));
 
 		byte[] file = Files.readAllBytes(hooks.resolve("recipes/" + GAME + ".recipe"));
 		ClassNode recipes = NestedClasses.node(file, 0);
@@ -123,9 +136,17 @@ class ForgeProgramsTest {
 
 	@Test
 	void aPatchNamingWhatCantBeFoundStopsTheBuild() {
-		IOException failure = assertThrows(IOException.class, () -> run(Fixtures.patch(SOURCE) + "+		m_999_();\n"));
+		IOException failure = assertThrows(IOException.class, () -> run(SOURCE, Fixtures.patch(SOURCE) + "+		m_999_();\n"));
 
 		assertTrue(failure.getMessage().contains("m_999_"), failure.getMessage());
+	}
+
+	@Test
+	void anAddedMethodMayCallWhatAnInterfaceOfForgesBrings() throws Exception {
+		run(EXTENDED, Fixtures.patch(EXTENDED));
+
+		String members = Files.readString(folder.resolve("members/members.json"));
+		assertTrue(members.contains("extra()I"), members);
 	}
 
 	private static MethodNode method(ClassNode node, String name) {
