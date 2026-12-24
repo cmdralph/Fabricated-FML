@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -66,8 +67,8 @@ public final class Settling {
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
 	/** What was found wrong with the others, but for what the rules about their descriptions say. */
 	private final Map<Candidate, String> faults = new LinkedHashMap<>();
-	/** Of those, and of any other that was looked at, what is wrong with it whatever else is there. */
-	private final Map<Candidate, String> own = new HashMap<>();
+	/** Of those, and of any other that was looked at, what is wrong with it by itself. */
+	private final Map<Candidate, Own> own = new LinkedHashMap<>();
 	/** Those that ever took too much, which may have been due to others. */
 	private final Set<Candidate> exhausted = new HashSet<>();
 	/** Found at fault before all had to begin again: what is there without them is found first. */
@@ -84,6 +85,10 @@ public final class Settling {
 		}
 	};
 	private Translation translation;
+
+	/** @param beside the mods it was seen beside */
+	private record Own(Set<Candidate> beside, String reason) {
+	}
 
 	/** @param ids of all mods that will be there */
 	public record Outcome(Resolution resolution, List<Translated> mods, List<Library> libraries, Set<String> ids) {
@@ -180,6 +185,8 @@ public final class Settling {
 		if (!Set.copyOf(expected).equals(Set.copyOf(best.loaded())) && !releases.isBetter(best.loaded(), expected)) {
 			best = withOthers(attempt(null, innocent, true, faults).orElseThrow());
 		}
+		// Before the jars are compared with what was found: it may take another look.
+		Map<Candidate, String> told = ownReasons(best);
 		// The last look may have been at others.
 		List<Translated> replaced = best.loaded().stream().map(mods::get).filter(mod -> !discovery.isAsFound(mod)).map(Translated::replaced).toList();
 		if (!replaced.isEmpty()) throw new Changed(replaced);
@@ -187,9 +194,51 @@ public final class Settling {
 		out(best).forEach(others::addAll);
 		Map<Candidate, String> refused = new HashMap<>();
 		discovery.refused().forEach(jar -> jar.known().forEach(candidate -> refused.put(candidate, jar.reason())));
-		faults.putAll(own);
+		faults.putAll(told);
 		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, this::beside, releases), best.mods(), best.libraries(),
 				best.ids());
+	}
+
+	/**
+	 * What was found wrong with a mod by itself may be untrue beside a mod that wasn't there then, as where that one has the
+	 * class that was missing. Such a one is looked at again beside those that are, and told only what holds there.
+	 */
+	private Map<Candidate, String> ownReasons(Outcome best) throws IOException, JsonException, ReflectiveOperationException {
+		Map<Candidate, String> reasons = new HashMap<>();
+		for (Map.Entry<Candidate, Own> one : own.entrySet()) {
+			Candidate candidate = one.getKey();
+			if (!mods.containsKey(candidate) || best.loaded().contains(candidate)) continue;
+			String reason = one.getValue().beside().containsAll(best.loaded()) ? one.getValue().reason() : lookAgain(candidate, best);
+			if (reason != null) reasons.put(candidate, reason);
+		}
+		return reasons;
+	}
+
+	/**
+	 * What is wrong with a mod by itself where it would load: beside those that are there, but for a copy that it would take
+	 * the place of, with what it bundles and what it needs. Null when nothing is. Changes nothing about which mods load.
+	 */
+	private String lookAgain(Candidate candidate, Outcome best) throws IOException, JsonException, ReflectiveOperationException {
+		Set<String> taken = candidate.file().mods().stream().map(mod -> mod.id()).collect(Collectors.toSet());
+		// One with a mod that it hasn't stays: the class that is missing may be that one's.
+		Set<Candidate> some = best.loaded().stream().filter(there -> !there.file().mods().stream().allMatch(mod -> taken.contains(mod.id())))
+				.collect(Collectors.toCollection(LinkedHashSet::new));
+		some.addAll(withWhatTheyNeed(Set.of(candidate), best));
+		Set<String> ids = ids(best.resolution());
+		some.forEach(one -> one.file().mods().forEach(mod -> ids.add(mod.id())));
+		for (Candidate part : mods.keySet()) {
+			boolean isBundled = Stream.iterate(part.parent(), Objects::nonNull, Candidate::parent).anyMatch(candidate::equals);
+			if (isBundled && part.file().mods().stream().noneMatch(mod -> ids.contains(mod.id()))) some.add(part);
+		}
+		some.forEach(one -> one.file().mods().forEach(mod -> ids.add(mod.id())));
+		// Which of the libraries can't be there together is for the resolution to say.
+		List<Library> libraries = discovery.libraries(List.copyOf(some), new HashMap<>());
+		for (Translated one : translation.translate(some.stream().map(mods::get).toList(), List.of(mods.get(candidate)), libraries, ids)) {
+			if (one.mod().candidate().equals(candidate) && !one.lost() && !one.ranOut() && one.copied().isEmpty() && !one.verdict().broken().isEmpty()) {
+				return reason(one);
+			}
+		}
+		return null;
 	}
 
 	/** What is there besides these mods: with the mod languages that they bring, or that are there whatever loads. */
@@ -347,12 +396,13 @@ public final class Settling {
 			result = translation.translate(loading, checked, libraries, ids);
 			List<Translated> lost = result.stream().filter(Translated::lost).toList();
 			if (!lost.isEmpty()) throw new Changed(lost);
+			Set<Candidate> beside = Set.copyOf(resolution.loaded());
 			for (Translated one : result) {
 				if (one.ranOut()) exhausted.add(one.mod().candidate());
 				own.remove(one.mod().candidate());
 				if (one.verdict().broken().isEmpty()) continue;
 				broken.put(one.mod().candidate(), reason(one));
-				if (one.copied().isEmpty() && !one.ranOut()) own.put(one.mod().candidate(), reason(one));
+				if (one.copied().isEmpty() && !one.ranOut()) own.put(one.mod().candidate(), new Own(beside, reason(one)));
 			}
 		}
 		if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));

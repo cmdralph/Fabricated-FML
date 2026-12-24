@@ -220,6 +220,7 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
 - No mod stays out because of one that isn't there itself. `Settling` drops what can't work until the rest can. Then it tries each
   jar that is out beside those that are in, whatever the reason was, and keeps it where that works. Such a try checks only the new
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
+  What was found wrong with a mod by itself, where not all of that was there, is looked for again beside it before it is told.
 - A jar that runs out of time or memory gets a second try, as what was there beside it may have been the reason. When it runs out
   again it is out for the launch, and all begins anew without it and without those found broken so far, which are tried at the end.
   One that did well in between is looked at again beside each mod that is tried, but forgiven three times at most.
