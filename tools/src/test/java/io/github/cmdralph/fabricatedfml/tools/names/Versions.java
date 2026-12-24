@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,6 +75,8 @@ final class Versions {
 	final Map<String, Type> renamed = new LinkedHashMap<>();
 	/** The obfuscated classes that the server's jar lacks. */
 	final Set<String> clientOnly = new HashSet<>();
+	/** The classes that the platform's patched jar holds, by Mojang's names; without any, the program isn't given the jar. */
+	final Set<String> patched = new LinkedHashSet<>();
 	/** Obfuscated classes that only the server's jar has. */
 	final Map<String, Type> serverOnly = new LinkedHashMap<>();
 	final StringBuilder mojang = new StringBuilder("# a comment\n");
@@ -133,6 +136,12 @@ final class Versions {
 		Path server = jar(dir.resolve("server.jar"), classes(onServer));
 		List<String> arguments = new ArrayList<>(List.of("names", "--mojang", mojangFile.toString(), "--tsrg", tsrgFile.toString(),
 				"--intermediary", intermediary.toString(), "--obf", game.toString(), "--server", server.toString(), "--out", out().toString()));
+		if (!patched.isEmpty()) {
+			Map<String, Type> added = new LinkedHashMap<>();
+			patched.forEach(name -> added.put(name, type(name, "java/lang/Object")));
+			arguments.add("--patched");
+			arguments.add(jar(dir.resolve("patched.jar"), classes(added)).toString());
+		}
 		if (jars.length > 0) {
 			arguments.add("--renamed");
 			arguments.add(String.join(",", Arrays.stream(jars).map(Path::toString).toList()));

@@ -32,6 +32,7 @@ import org.objectweb.asm.tree.MethodNode;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassPatcher;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
+import io.github.cmdralph.fabricatedfml.tools.games.PreparedGame;
 
 /**
  * The build's programs on a small game of Forge's kind: patches in names the game doesn't run with, variables the two
@@ -93,11 +94,13 @@ class ForgeProgramsTest {
 		Files.createDirectories(patches.resolve("net/minecraft"));
 		Files.writeString(patches.resolve("net/minecraft/Thing.java.patch"), patch);
 		Path names = Files.writeString(folder.resolve("names.txt"), "names 1\nc net/minecraft/Thing " + GAME + "\n");
-		Path lambdas = Files.writeString(folder.resolve("lambdas.json"), "{\"" + GAME + "\": {\"paired\": "
-				+ "{\"lambda$method_10$0(I)I\": \"method_1(I)I\"}, \"plainOnly\": [], \"patchedOnly\": []}}");
+		String lambdas = "{\"" + GAME + "\": {\"paired\": {\"lambda$method_10$0(I)I\": \"method_1(I)I\"}, \"plainOnly\": [], "
+				+ "\"patchedOnly\": []}}";
+		// As games writes it.
+		patched = PreparedGame.prepare(vanilla, patched, SrgNames.parse(Files.readString(names)), lambdas);
 		List<String> common = new ArrayList<>(List.of("--vanilla", game.toString(), "--server", game.toString(), "--patched",
 				jar("patched.jar", patched).toString(), "--forge", jar("forge.jar", forge).toString(), "--names", names.toString(),
-				"--lambdas", lambdas.toString(), "--patches", patches.toString(), "--minecraft", "1.20.1"));
+				"--patches", patches.toString(), "--minecraft", "1.20.1"));
 		Path members = folder.resolve("members");
 		program("members", common, "--out", members.toString());
 		Path hooks = folder.resolve("hooks");

@@ -20,9 +20,16 @@ import java.util.stream.Stream;
  */
 record NameTable(String text, int classes, int members, int byOwner, int clientOnly, Set<String> severalNames) {
 	private static final Pattern SRG = Pattern.compile("[mf]_\\d+_");
+	/** What follows a class's name where all that is nested further has a name that code writes. */
+	private static final Pattern NAMED = Pattern.compile("(\\$[^$\\d][^$]*)+");
 
-	/** @param clientOnly the classes that only the client has, by their names in the game that runs */
-	static NameTable of(Game game, Set<String> clientOnly) throws TableException {
+	/**
+	 * @param clientOnly the classes that only the client has, by their names in the game that runs
+	 * @param patched    the classes that the platform's patched jar holds, by Mojang's names
+	 */
+	static NameTable of(Game game, Set<String> clientOnly, Set<String> patched) throws TableException {
+		Set<String> ofClient = new TreeSet<>(clientOnly);
+		Map<String, String> nested = nested(game, patched, ofClient);
 		StringBuilder text = new StringBuilder("names 1\n");
 		int classes = 0;
 		Map<String, Set<String>> named = new TreeMap<>();
@@ -37,6 +44,8 @@ record NameTable(String text, int classes, int members, int byOwner, int clientO
 				}
 			}
 		}
+		nested.forEach((name, runtime) -> text.append("c ").append(name).append(' ').append(runtime).append('\n'));
+		classes += nested.size();
 		Map<String, String> members = new TreeMap<>();
 		Set<String> severalNames = new TreeSet<>();
 		for (Map.Entry<String, Set<String>> each : named.entrySet()) {
@@ -62,8 +71,35 @@ record NameTable(String text, int classes, int members, int byOwner, int clientO
 			});
 		}
 		byOwner.forEach(line -> text.append(line).append('\n'));
-		new TreeSet<>(clientOnly).forEach(name -> text.append("x ").append(name).append('\n'));
-		return new NameTable(text.toString(), classes, members.size(), byOwner.size(), clientOnly.size(), Collections.unmodifiableSet(severalNames));
+		ofClient.forEach(name -> text.append("x ").append(name).append('\n'));
+		return new NameTable(text.toString(), classes, members.size(), byOwner.size(), ofClient.size(), Collections.unmodifiableSet(severalNames));
+	}
+
+	/**
+	 * The named classes that patches nest in the game's, which Intermediary has no name for: each is called after the class
+	 * around it, so that its package stays that class's. Anonymous and local classes get no row, as their numbers are those
+	 * of one compiler's run, and no code but their own names them.
+	 *
+	 * @param ofClient gets those that only the client has
+	 */
+	private static Map<String, String> nested(Game game, Set<String> patched, Set<String> ofClient) throws TableException {
+		Set<String> taken = game.types().values().stream().map(Game.Type::runtime).collect(Collectors.toSet());
+		Map<String, String> rows = new TreeMap<>();
+		for (String name : new TreeSet<>(patched)) {
+			if (game.types().containsKey(name)) continue;
+			int end = name.lastIndexOf('$');
+			while (end > 0 && !game.types().containsKey(name.substring(0, end))) end = name.lastIndexOf('$', end - 1);
+			if (end <= 0 || !NAMED.matcher(name.substring(end)).matches()) continue;
+			Game.Type around = game.types().get(name.substring(0, end));
+			if (around.name().equals(around.runtime())) continue;
+			String runtime = around.runtime() + name.substring(end);
+			if (taken.contains(runtime) || game.types().containsKey(runtime)) {
+				throw new TableException("The class " + name + " that a patch adds would be called " + runtime + ", as a class of the game is");
+			}
+			rows.put(name, runtime);
+			if (ofClient.contains(around.runtime())) ofClient.add(runtime);
+		}
+		return rows;
 	}
 
 	private static Stream<Game.Declaration> declarations(Game.Type type) {

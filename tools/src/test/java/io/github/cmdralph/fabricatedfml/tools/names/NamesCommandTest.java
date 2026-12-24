@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -169,6 +170,35 @@ class NamesCommandTest {
 		game.clientOnly.add("e");
 		game.clientOnly.add("d");
 		assertEquals(TABLE + "x game/class_4\nx game/class_5\n", game.make());
+	}
+
+	/** The row for a class that is not in the plain games stands behind those of the classes that are. */
+	@Test
+	void theNamedClassesThatPatchesNestInTheGamesAreCalledAfterThem() throws Exception {
+		game.clientOnly.add("e");
+		game.patched.addAll(List.of("game/Special", "game/Special$1", "game/Special$Added$Deeper", "game/Special$Added",
+				"game/Special$2$Inner", "game/Special$Added$1", "game/Special$1Local", "game/RightOne$Own", "game/Unrelated$Added",
+				"game/Added"));
+		String names = game.make(game.renamedJar("renamed.jar", game.renamed));
+
+		List<String> rows = names.lines().filter(line -> line.startsWith("c ") && line.contains("$")).toList();
+		assertEquals(List.of("c game/RightOne$Own game/class_5$Own", "c game/Special$Added game/class_2$Added",
+				"c game/Special$Added$Deeper game/class_2$Added$Deeper"), rows);
+		assertEquals(List.of("x game/class_5", "x game/class_5$Own"), names.lines().filter(line -> line.startsWith("x ")).toList());
+		assertEquals(TABLE.lines().filter(line -> !line.startsWith("c ")).toList(),
+				names.lines().filter(line -> !line.startsWith("c ") && !line.startsWith("x ")).toList());
+	}
+
+	@Test
+	void anAddedClassThatWouldBeCalledAsOneOfTheGamesIsFails() {
+		// A class that the game has under the name that the added one would get.
+		game.obfuscated(type("f", OBJECT));
+		game.mojang.append("game.Taken -> f:\n");
+		game.tsrg.append("f net/minecraft/src/C_6_ 6\n");
+		game.tiny.append("CLASS\tf\tgame/class_1$Added\n");
+		game.patched.add("game/Generic$Added");
+
+		assertContains(fails(), "game/Generic$Added that a patch adds would be called game/class_1$Added");
 	}
 
 	@Test

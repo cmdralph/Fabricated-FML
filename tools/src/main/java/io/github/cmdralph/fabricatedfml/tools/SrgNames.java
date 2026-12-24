@@ -45,6 +45,9 @@ public final class SrgNames implements SourceNames {
 					names.mojang.put(words[2], words[1]);
 				}
 				case "m" -> names.member(SRG_FIELD.matcher(words[1]).matches() ? names.fields : names.methods, words[1], words[2]);
+				// The classes that only the client has: nothing a patch calls them.
+				case "x" -> {
+				}
 				default -> {
 					boolean method = words.length == 5;
 					names.member(method ? names.methods : names.fields, words[2], words[words.length - 1]);

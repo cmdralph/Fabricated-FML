@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,6 +28,8 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.archive.DeterministicJarWriter;
+
 /** What is made of Forge's inputs before the generators read them. */
 class ForgeInputsTest {
 	private static final String TABLE = """
@@ -38,8 +41,8 @@ class ForgeInputsTest {
 			m m_2_ method_20
 			m f_1_ field_10
 			o net/minecraft/class_1 m_3_ (I)V method_30
+			x net/minecraft/class_2
 			""";
-	private static final String NO_LAMBDAS = "{}";
 
 	@TempDir
 	Path folder;
@@ -91,49 +94,6 @@ class ForgeInputsTest {
 	}
 
 	@Test
-	void addedClassesAreNamedAfterTheClassAroundThem() throws Exception {
-		Map<String, byte[]> vanilla = classes(node("net/minecraft/class_1"), node("net/minecraft/class_1$2"));
-		Map<String, byte[]> patched = classes(node("net/minecraft/class_1"), node("net/minecraft/class_1$2"),
-				node("net/minecraft/Thing$Added"), node("net/minecraft/Thing$2"));
-
-		Map<String, byte[]> prepared = ForgeGame.prepare(vanilla, patched, NAMES, NO_LAMBDAS);
-
-		// Mojang's second anonymous class isn't Intermediary's.
-		assertEquals(Set.of("net/minecraft/class_1.class", "net/minecraft/class_1$2.class", "net/minecraft/class_1$Added.class",
-				"net/minecraft/class_1$2_added.class"), prepared.keySet());
-		assertEquals("net/minecraft/class_1$Added", NestedClasses.node(prepared.get("net/minecraft/class_1$Added.class"), 0).name);
-	}
-
-	@Test
-	void lambdasGetTheNamesOfTheGamesTheyArePairedWith() throws Exception {
-		ClassNode game = node("net/minecraft/class_1", lambda("method_1", "()V"), lambda("method_2", "()V"));
-		ClassNode platform = node("net/minecraft/class_1", lambda("lambda$a$0", "()V"), lambda("method_2", "()V"), uses("lambda$a$0"));
-		String pairs = """
-				{"net/minecraft/class_1": {"paired": {"lambda$a$0()V": "method_1()V"}, "plainOnly": ["method_2()V"],
-					"patchedOnly": ["method_2()V"]}}
-				""";
-
-		ClassNode prepared = NestedClasses.node(ForgeGame.prepare(classes(game), classes(platform), NAMES, pairs)
-				.get("net/minecraft/class_1.class"), 0);
-
-		// One that no pair names doesn't get to be the game's by having its name.
-		assertEquals(List.of("method_1", "method_2$ffml", "caller"), prepared.methods.stream().map(method -> method.name).toList());
-		Handle made = (Handle) ((org.objectweb.asm.tree.InvokeDynamicInsnNode) prepared.methods.get(2).instructions.getFirst()).bsmArgs[0];
-		assertEquals("method_1", made.getName());
-	}
-
-	@Test
-	void pairsThatDontFitTheGamesFail() {
-		Map<String, byte[]> vanilla = classes(node("net/minecraft/class_1", lambda("method_1", "()V")));
-		Map<String, byte[]> patched = classes(node("net/minecraft/class_1", lambda("lambda$a$0", "()V")));
-
-		for (String pairs : List.of("not json", "{\"net/minecraft/class_9\": {\"paired\": {}, \"patchedOnly\": []}}",
-				"{\"net/minecraft/class_1\": {\"paired\": {\"lambda$a$0()V\": \"method_7()V\"}, \"patchedOnly\": []}}")) {
-			assertThrows(IOException.class, () -> ForgeGame.prepare(vanilla, patched, NAMES, pairs), pairs);
-		}
-	}
-
-	@Test
 	void patchesThatNameWhatCantBeFoundFail() throws Exception {
 		ClassNode type = node("net/minecraft/class_1");
 		// The platform keeps an SRG name of its own for this one.
@@ -159,6 +119,23 @@ class ForgeInputsTest {
 
 			assertThrows(IllegalArgumentException.class, () -> PlatformInputs.read(options, Map.of()));
 		}
+	}
+
+	@Test
+	void aGeneratorTakesOnlyThePatchedJarThatGamesWrites() throws Exception {
+		Path names = Files.writeString(folder.resolve("names.txt"), TABLE);
+		Path forge = jar("forge.jar", Map.of());
+		Map<String, byte[]> vanilla = classes(node("net/minecraft/class_1"));
+		List<String> arguments = new ArrayList<>(List.of("--forge", forge.toString(), "--names", names.toString(), "--patched"));
+		arguments.add(jar("installers.jar", classes(node("net/minecraft/class_1"), node("net/minecraft/Thing$Added"))).toString());
+		Set<String> known = Set.of("forge", "names", "patched");
+
+		assertTrue(assertThrows(IOException.class, () -> PlatformInputs.read(Options.parse(arguments, known), vanilla)).getMessage()
+				.contains("net/minecraft/Thing$Added"));
+
+		arguments.set(arguments.size() - 1, jar("patched.jar",
+				classes(node("net/minecraft/class_1"), node("net/minecraft/class_1$Added"), node("net/minecraftforge/New"))).toString());
+		assertEquals(3, PlatformInputs.read(Options.parse(arguments, known), vanilla).patched().size());
 	}
 
 	@Test
@@ -238,19 +215,18 @@ class ForgeInputsTest {
 		assertFalse(NestedClasses.isSwitchMap(table));
 	}
 
+	private Path jar(String name, Map<String, byte[]> files) throws IOException {
+		Path jar = folder.resolve(name);
+		DeterministicJarWriter.write(jar, files);
+		return jar;
+	}
+
 	private static Handle handle(String name) {
 		return new Handle(Opcodes.H_INVOKESTATIC, "net/minecraft/class_1", name, "()V", false);
 	}
 
 	private static MethodNode lambda(String name, String desc) {
 		MethodNode method = new MethodNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, name, desc, null, null);
-		method.visitInsn(Opcodes.RETURN);
-		return method;
-	}
-
-	private static MethodNode uses(String lambda) {
-		MethodNode method = new MethodNode(Opcodes.ACC_STATIC, "caller", "()V", null, null);
-		method.visitInvokeDynamicInsn("run", "()Ljava/lang/Runnable;", handle("metafactory"), handle(lambda));
 		method.visitInsn(Opcodes.RETURN);
 		return method;
 	}
