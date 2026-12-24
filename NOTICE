@@ -87,4 +87,25 @@ Mixin (MIT), https://github.com/FabricMC/Mixin, version 0.17.5 (commit 499e381dc
   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+MCPConfig (a modified zlib licence), https://github.com/MinecraftForge/MCPConfig, version 1.20.1-20230612.114412
+Intermediary (CC0-1.0), https://github.com/FabricMC/intermediary, for 1.20.1
+  The table of names of Forge 1.20.1 that the program names in tools makes is an altered version of both: it says which name of
+  Intermediary each SRG name stands for. The names of classes in it are Mojang's; nothing else is taken from Mojang's mapping file.
+
+  Copyright (c) 2018 Forge Development LLC
+
+  This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for
+  any damages arising from the use of this software or data.
+
+  Permission is granted to anyone to use this software and data for any purpose, including commercial applications, and to
+  alter it and redistribute it freely, subject to the following restrictions:
+
+  1. The origin of this software and data must not be misrepresented; you must not claim that you wrote the original software
+     or data. If you use this software or data in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+
+  2. Altered versions must be plainly marked as such, and must not be misrepresented as being the original.
+
+  3. This notice may not be removed or altered from any distribution.
+
 The LGPL-2.1 allows using this code under the GPL-3.0 (section 3).
