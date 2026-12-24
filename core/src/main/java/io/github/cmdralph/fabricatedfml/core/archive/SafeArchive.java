@@ -4,6 +4,8 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -136,6 +138,7 @@ public final class SafeArchive implements Closeable {
 			SafeArchive archive = new SafeArchive(path, limits, zip, entries, (int) listed);
 			// Before Java is let at the jar.
 			archive.checkWhatJavaReadsWhole();
+			archive.checkJavaUsesIt();
 			archive.findCopies();
 			return archive;
 		} catch (ArchiveException | Error e) {
@@ -163,6 +166,22 @@ public final class SafeArchive implements Closeable {
 			} catch (ArchiveException e) {
 				throw new ArchiveException("Java can't read it whole: " + e.getMessage(), e);
 			}
+		}
+	}
+
+	/**
+	 * Java's class loader leaves out a whole jar, and says nothing, if it can't read a manifest that speaks of versions or of
+	 * a class path. Java itself is asked, for a file that is there; so it looks nowhere else, whatever that class path names.
+	 */
+	private void checkJavaUsesIt() throws ArchiveException {
+		String manifest = entries.keySet().stream().filter(name -> name.equalsIgnoreCase(JarFile.MANIFEST_NAME)).findFirst().orElse(null);
+		if (manifest == null) return;
+		try (URLClassLoader loader = new URLClassLoader(new URL[] { path.toUri().toURL() }, null)) {
+			if (loader.findResource(manifest) == null) throw new ArchiveException("Java can't make sense of its " + manifest + ", and would find no class of it");
+		} catch (ArchiveException e) {
+			throw e;
+		} catch (IOException e) {
+			throw new ArchiveException("Cannot open archive: " + e.getMessage(), e);
 		}
 	}
 

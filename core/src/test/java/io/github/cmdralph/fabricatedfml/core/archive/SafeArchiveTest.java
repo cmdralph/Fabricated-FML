@@ -380,6 +380,25 @@ class SafeArchiveTest {
 		}
 	}
 
+	/** Java's class loader leaves such a jar out without a word, so that none of its classes would be found. */
+	@ParameterizedTest
+	@ValueSource(strings = {"Multi-Release: true\nno colon", "Multi-Release: true\nLong: %s", "Class-Path: other.jar\nno colon", "no colon", "Long: %s", "Class-Path: other.jar"})
+	void opensAJarOnlyIfJavasClassLoaderDoes(String manifest) throws Exception {
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + manifest.formatted("x".repeat(600)) + "\n\n").text("a/B.class", "own")
+				.write(tmp.resolve("manifest.jar"));
+		boolean isFound;
+		try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+			isFound = loader.findResource("a/B.class") != null;
+		}
+		assertEquals(manifest.indexOf('\n') < 0, isFound);
+		if (isFound) {
+			SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close();
+		} else {
+			ArchiveException refused = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
+			assertTrue(refused.getMessage().contains("META-INF/MANIFEST.MF"), refused.getMessage());
+		}
+	}
+
 	/** Signed jars have manifests of several MB, a line or more for each of their files. */
 	@Test
 	void opensAJarWithALargeManifest() throws Exception {

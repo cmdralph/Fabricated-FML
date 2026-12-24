@@ -407,15 +407,22 @@ class HostileJarTest {
 		assertTrue(discovery.refused().get(0).reason().contains("changed"), discovery.refused().toString());
 	}
 
-	/** A signed jar's manifest names every entry, after the section that names the version. */
+	/** A signed jar's manifest names every entry, after the section that names the version. Java takes up to 16 MB of it. */
 	@Test
 	void ofAHugeManifestOnlyTheFirstSectionIsParsed() throws IOException {
-		String manifest = "Manifest-Version: 1.0\nImplementation-Version: 7\n\n" + "Name: x\nSealed: true\n\n".repeat(1_000_000);
+		String manifest = "Manifest-Version: 1.0\nImplementation-Version: 7\n\n" + "Name: x\nSealed: true\n\n".repeat(690_000);
 		Path jar = Files.write(folder.resolve("signed.jar"), stored(toml("license = \"MIT\"\n[[mods]]\nmodId = \"signed\"\nversion = \"${file.jarVersion}\"\n")
 				.text("META-INF/MANIFEST.MF", manifest).toBytes()));
 		assertTimeoutPreemptively(Duration.ofSeconds(8), () -> discovery.add(jar));
 		assertEquals(List.of("signed"), ids());
 		assertEquals("7", discovery.mods().get(0).file().first().version());
+	}
+
+	/** Java's class loader finds nothing in such a jar. */
+	@Test
+	void aManifestThatIsTooLongForJavaIsRefused() throws IOException {
+		refused(stored(mod("signed", "").text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n\n" + "Name: x\nSealed: true\n\n".repeat(730_000)).toBytes()),
+				"Java can't make sense of its META-INF/MANIFEST.MF");
 	}
 
 	@Test
