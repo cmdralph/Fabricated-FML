@@ -59,3 +59,8 @@ game net/minecraft/class_3248$1#run()V
 # as well. Its form passes what the thread needs to a constructor of Forge's, into a field that the game's run() does
 # not read: every player of a server in online mode would be turned away.
 game net/minecraft/class_3248#method_12642(Lnet/minecraft/class_2917;)V
+
+# A mod's entity data serializer is numbered past the game's. The mod's needs don't show that it has one: it may only
+# register it, and nothing of its own calls what the hooks' seams look for.
+always net/minecraft/class_2943#method_12719(Lnet/minecraft/class_2941;)I
+always net/minecraft/class_2943#method_12721(I)Lnet/minecraft/class_2941;
