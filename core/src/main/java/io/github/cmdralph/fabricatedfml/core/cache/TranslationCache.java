@@ -43,6 +43,8 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  *   <li><b>Integrity-checked:</b> every entry records the SHA-256 of each file it contains and of the record; entries are
  *       verified before use and rebuilt if anything differs. A file's hash is memoised by its metadata, which
  *       is trusted as the mods folder's files are.</li>
+ *   <li><b>Durable where remembered:</b> what a launch wrote is flushed to the disk before the index remembers its hash
+ *       ({@link Written}), so that a file a power cut left empty is read again, and made again.</li>
  *   <li><b>Atomic:</b> entries are written to a temporary directory and moved into place. Launches sharing one
  *       game directory keep each other's entries: one already there that is the same stays, and the index is
  *       merged under a lock.</li>
@@ -79,6 +81,8 @@ public final class TranslationCache {
 	private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
 	private final long launch;
 	private final RunningLaunch running;
+	/** What this launch wrote, to be on the disk before the index remembers it. */
+	final Written written = new Written();
 	/** How a stored jar gets into its place: another only in the tests, as no file system here refuses as Windows does. */
 	Mover mover = AtomicFiles::move;
 
@@ -517,7 +521,9 @@ public final class TranslationCache {
 
 	/** Records the hash of a file this cache just wrote, so the next launch doesn't hash it again. */
 	private void remember(Path file, String sha) throws IOException {
-		hashMemo.put(memoKey(file), new Memo(stamp(file), sha, launch));
+		String key = memoKey(file);
+		hashMemo.put(key, new Memo(stamp(file), sha, launch));
+		written.add(key);
 	}
 
 	private static String memoKey(Path file) {
@@ -546,12 +552,15 @@ public final class TranslationCache {
 	 * the index. Call once per launch after all lookups.
 	 */
 	public void finish(int maxUnusedLaunches) {
+		// Before the lock, which others wait for. What can't be flushed isn't remembered, so it is read again next time.
+		List<String> unflushed = written.flush();
 		IndexLock lock = IndexLock.of(root, notes);
 		try {
 			// Asked before the index is read: a launch that has ended by then has saved there what it used.
 			boolean beside = running.beside();
 			// What other launches sharing the game directory recorded since this one read the index.
 			long saved = readIndex(true);
+			unflushed.forEach(hashMemo::remove);
 			cleanAndSave(Math.max(launch, saved), maxUnusedLaunches, beside);
 		} finally {
 			running.end();
@@ -577,7 +586,10 @@ public final class TranslationCache {
 			Map<String, Object> nested = new TreeMap<>();
 			nestedIndex.forEach((k, n) -> nested.put(k, List.of(n.sha256(), n.launch())));
 			index.put("nested", nested);
-			AtomicFiles.writeAtomically(root.resolve(INDEX_FILE), Json.write(index, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"));
+			// An index that a power cut empties is only reset, so a launch that wrote nothing doesn't wait for the disk.
+			AtomicFiles.writeAtomically(root.resolve(INDEX_FILE), Json.write(index, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"),
+					written.isEmpty() ? file -> {
+					} : written.flusher);
 		} catch (IOException e) {
 			notes.add("Could not save cache index: " + e.getMessage());
 		}
