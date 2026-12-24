@@ -15,6 +15,11 @@ abstract class HudGuiMixin {
 		HudListenersCheck.crosshair();
 	}
 
+	@Inject(method = "renderExperienceBar", at = @At("HEAD"))
+	private void ffmltest$experienceBar(CallbackInfo info) {
+		HudBarsCheck.experienceBar();
+	}
+
 	@Inject(method = "renderHearts", at = @At("HEAD"))
 	private void ffmltest$hearts(CallbackInfo info) {
 		HudBarsCheck.hearts();

@@ -38,7 +38,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Forge's events around each element of the HUD the game draws, what mods added to Forge's list drawn in between, and the
- * heights of the bars as Forge counts them.
+ * heights of the bars as Forge counts them. Where Forge's changes run a mod's code in the game's drawing of an element, a
+ * failure there ends that element only, as on Forge.
  */
 @Mixin(Gui.class)
 abstract class GuiMixin {
@@ -136,7 +137,12 @@ abstract class GuiMixin {
 			target = "Lnet/minecraft/client/gui/Gui;renderHotbar(FLnet/minecraft/client/gui/GuiGraphics;)V"))
 	private void ffml$hotbar(Gui hud, float partialTick, GuiGraphics graphics, Operation<Void> original) {
 		if (!HudOverlays.before(VanillaGuiOverlay.HOTBAR)) return;
-		original.call(hud, partialTick, graphics);
+		try {
+			original.call(hud, partialTick, graphics);
+		} catch (RuntimeException e) {
+			HudOverlays.failed(VanillaGuiOverlay.HOTBAR, e);
+			return;
+		}
 		HudOverlays.after(VanillaGuiOverlay.HOTBAR);
 	}
 
@@ -152,7 +158,12 @@ abstract class GuiMixin {
 			target = "Lnet/minecraft/client/gui/components/BossHealthOverlay;render(Lnet/minecraft/client/gui/GuiGraphics;)V"))
 	private void ffml$bossBar(BossHealthOverlay bosses, GuiGraphics graphics, Operation<Void> original) {
 		if (!HudOverlays.before(VanillaGuiOverlay.BOSS_EVENT_PROGRESS)) return;
-		original.call(bosses, graphics);
+		try {
+			original.call(bosses, graphics);
+		} catch (RuntimeException e) {
+			HudOverlays.failed(VanillaGuiOverlay.BOSS_EVENT_PROGRESS, e);
+			return;
+		}
 		HudOverlays.after(VanillaGuiOverlay.BOSS_EVENT_PROGRESS);
 	}
 
@@ -298,8 +309,14 @@ abstract class GuiMixin {
 		if (!HudOverlays.before(VanillaGuiOverlay.ITEM_NAME)) return;
 		graphics.pose().pushPose();
 		graphics.pose().translate(0.0F, -ffml$aboveBars(), 0.0F);
-		original.call(hud, graphics);
-		graphics.pose().popPose();
+		try {
+			original.call(hud, graphics);
+		} catch (RuntimeException e) {
+			HudOverlays.failed(VanillaGuiOverlay.ITEM_NAME, e);
+			return;
+		} finally {
+			graphics.pose().popPose();
+		}
 		HudOverlays.after(VanillaGuiOverlay.ITEM_NAME);
 	}
 
@@ -325,7 +342,12 @@ abstract class GuiMixin {
 			target = "Lnet/minecraft/client/gui/Gui;renderEffects(Lnet/minecraft/client/gui/GuiGraphics;)V"))
 	private void ffml$effectIcons(Gui hud, GuiGraphics graphics, Operation<Void> original) {
 		if (!HudOverlays.before(VanillaGuiOverlay.POTION_ICONS)) return;
-		original.call(hud, graphics);
+		try {
+			original.call(hud, graphics);
+		} catch (RuntimeException e) {
+			HudOverlays.failed(VanillaGuiOverlay.POTION_ICONS, e);
+			return;
+		}
 		HudOverlays.after(VanillaGuiOverlay.POTION_ICONS);
 	}
 

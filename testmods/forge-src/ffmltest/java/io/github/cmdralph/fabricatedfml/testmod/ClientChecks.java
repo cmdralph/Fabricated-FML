@@ -63,7 +63,7 @@ public final class ClientChecks {
 		ClientTicksCheck.register();
 		HudCheck.register(modBus);
 		HudBarsCheck.register(modBus);
-		HudListenersCheck.register();
+		HudListenersCheck.register(modBus);
 		SetupCheck.register(modBus);
 		SkyCheck.register(modBus);
 		SearchCheck.register();

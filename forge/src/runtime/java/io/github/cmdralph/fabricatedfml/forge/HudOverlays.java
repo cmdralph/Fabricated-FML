@@ -64,6 +64,8 @@ public final class HudOverlays {
 		}
 		// Forge sets the drawing up anew for each of these, whatever a listener left behind
 		if (element.ordinal() <= VanillaGuiOverlay.ITEM_NAME.ordinal()) restore();
+		// Forge draws this bar with blending off. For the jump bar ForgeGui's own method turns it off.
+		if (element == VanillaGuiOverlay.EXPERIENCE_BAR) RenderSystem.disableBlend();
 		return true;
 	}
 
@@ -84,6 +86,11 @@ public final class HudOverlays {
 		} catch (RuntimeException e) {
 			failed(element.type(), e);
 		}
+	}
+
+	/** The game's drawing of the element threw, as a mod's code that runs in it may. Forge logs that and draws on. */
+	public static void failed(VanillaGuiOverlay element, RuntimeException e) {
+		failed(element.type(), e);
 	}
 
 	/** Gives everything ahead of the element in the list its turn. An element that has had its turn moves nothing. */

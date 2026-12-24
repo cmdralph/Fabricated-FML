@@ -20,15 +20,16 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
 
 /**
  * Where the game's bars are drawn when a mod's overlay, or a cancelled bar, changes the heights Forge counts, judged by the
  * icons that are drawn, as a mixin tells them. The client plays in survival for it, with armor, two rows of health and
- * little air.
+ * little air, and at the end with all its air on a mount.
  */
 public final class HudBarsCheck {
 	private enum Case {
-		NONE, MODS_BARS, NO_HEALTH, MOUNT
+		NONE, MODS_BARS, NO_HEALTH, MOUNT, MOUNT_BARS
 	}
 
 	/** An icon of the game's sheet: where it is in the sheet, and how high it was drawn. */
@@ -41,6 +42,7 @@ public final class HudBarsCheck {
 	private static int frames; // of the running case
 	private static int height;
 	private static float @Nullable [] heartsColor;
+	private static @Nullable Boolean experienceBlended;
 
 	private static @Nullable GameType mode;
 	private static double armor;
@@ -61,13 +63,18 @@ public final class HudBarsCheck {
 		if (running == Case.MODS_BARS) heartsColor = RenderSystem.getShaderColor().clone();
 	}
 
+	/** Told by a mixin as the experience bar is drawn, which Forge draws with blending off. */
+	public static void experienceBar() {
+		if (running == Case.MODS_BARS) experienceBlended = GL11.glIsEnabled(GL11.GL_BLEND);
+	}
+
 	static void register(IEventBus modBus) {
 		modBus.addListener(EventPriority.NORMAL, false, RegisterGuiOverlaysEvent.class, event -> {
 			event.registerBelow(VanillaGuiOverlay.PLAYER_HEALTH.id(), "bars_left", (gui, graphics, partialTick, width, tall) -> {
 				if (running == Case.MODS_BARS || running == Case.NO_HEALTH) gui.leftHeight += 10;
 			});
 			event.registerAbove(VanillaGuiOverlay.FOOD_LEVEL.id(), "bars_right", (gui, graphics, partialTick, width, tall) -> {
-				if (running == Case.MODS_BARS) gui.rightHeight += 10;
+				if (running == Case.MODS_BARS || running == Case.MOUNT_BARS) gui.rightHeight += 10;
 			});
 		});
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, RenderGuiOverlayEvent.Pre.class, event -> {
@@ -94,6 +101,7 @@ public final class HudBarsCheck {
 			armor = armorValue.getBaseValue();
 			health = maxHealth.getBaseValue();
 			problem = null;
+			experienceBlended = null;
 			minecraft.gameMode.setLocalMode(GameType.SURVIVAL);
 			armorValue.setBaseValue(10);
 			maxHealth.setBaseValue(40);
@@ -101,7 +109,8 @@ public final class HudBarsCheck {
 			enter(Case.MODS_BARS, tick);
 			return false;
 		}
-		minecraft.player.setAirSupply(100); // out of water it fills again
+		// out of water it fills again
+		minecraft.player.setAirSupply(running == Case.MOUNT_BARS ? minecraft.player.getMaxAirSupply() : 100);
 		if (frames < 2 && tick - since < 40) return false;
 		String found = judge();
 		if (problem == null) problem = found;
@@ -114,6 +123,11 @@ public final class HudBarsCheck {
 			horse.setPos(minecraft.player.position());
 			minecraft.player.startRiding(horse, true);
 			enter(Case.MOUNT, tick);
+			return false;
+		}
+		if (running == Case.MOUNT) {
+			minecraft.player.setAirSupply(minecraft.player.getMaxAirSupply());
+			enter(Case.MOUNT_BARS, tick);
 			return false;
 		}
 		enter(Case.NONE, tick);
@@ -148,12 +162,20 @@ public final class HudBarsCheck {
 			if (lowest != height - 49) return at("with a mod's bar below them, the hearts", hearts);
 			if (!armorIcons.equals(List.of(height - 69))) return at("over a mod's bar and two rows of health, the armor", armorIcons);
 			if (!air.equals(List.of(height - 59))) return at("over the food and a mod's bar, the air", air);
+			if (!Boolean.FALSE.equals(experienceBlended)) {
+				return "the experience bar was drawn with blending on, or not at all: " + experienceBlended;
+			}
 			return Arrays.equals(heartsColor, new float[] { 1, 1, 1, 1 }) ? null
 					: "the hearts were drawn in the color a listener of the armor left: " + Arrays.toString(heartsColor);
 		}
 		if (running == Case.NO_HEALTH) {
 			if (!hearts.isEmpty()) return at("cancelled, the hearts", hearts);
 			return armorIcons.equals(List.of(height - 49)) ? null : at("over a mod's bar in the health bar's place, the armor", armorIcons);
+		}
+		if (running == Case.MOUNT_BARS) {
+			int lowest = mountHearts.stream().mapToInt(y -> y).max().orElse(0);
+			if (!air.isEmpty()) return at("with all the player's air, the air", air);
+			return lowest == height - 49 ? null : at("over a mod's bar, the mount's hearts", mountHearts);
 		}
 		return !air.isEmpty() && !mountHearts.isEmpty() && air.stream().noneMatch(mountHearts::contains) ? null
 				: at("on a mount, the air", air) + " and the mount's hearts at " + mountHearts;
