@@ -232,6 +232,13 @@ final class RecipeWriter {
 			if (wishes.get(variable).isEmpty()) wishes.put(variable, wish);
 		});
 		for (int slot = 0; slot < parameters; slot++) slots.put(find(-1 - slot), slot);
+		if (own == null) {
+			// No mixin knows the method from the game. Those made for the platform find in it what they look for only where a slot
+			// that is free is taken again as there: Mixin goes on naming what was in one that isn't.
+			platforms.forEach(slots::putIfAbsent);
+			nextSlot = Math.max(parameters, platform.maxLocals);
+			return;
+		}
 		wishes.forEach((variable, wish) -> {
 			if (slots.containsKey(variable)) return;
 			// A parameter that gets another value stays where it is: mixins take the arguments from there.
@@ -274,7 +281,7 @@ final class RecipeWriter {
 		if (original == null || named.contains(code.get(at))) return false;
 		AbstractInsnNode insn = code.get(at);
 		int source = matching.source()[at];
-		if (slot(insn) >= 0) return slotOf(insn) == slot(original);
+		if (slot(insn) >= 0) return own == null || slotOf(insn) == slot(original);
 		if (insn instanceof JumpInsnNode jump) return leadsAlike(source, jump.label, ((JumpInsnNode) original).label);
 		if (insn instanceof TableSwitchInsnNode table) {
 			return leadAlike(source, table.dflt, table.labels, ((TableSwitchInsnNode) original).dflt, ((TableSwitchInsnNode) original).labels);
@@ -316,12 +323,14 @@ final class RecipeWriter {
 		int source = -1;
 		int from = -1;
 		int to = -1;
+		Map<Integer, Integer> places = new HashMap<>();
 		for (AbstractInsnNode insn : platform.instructions) {
 			boolean copy = insn.getOpcode() >= 0 && copies(at);
 			boolean splits = insn instanceof LabelNode one && needed.contains(one) || insn instanceof FrameNode || insn.getOpcode() >= 0;
-			if (from >= 0 && splits && !(copy && matching.source()[at] == source && matching.index()[at] == to)) {
-				recipe.instructions.add(copy(source, from, to));
+			if (from >= 0 && splits && !(copy && matching.source()[at] == source && matching.index()[at] == to && fits(at, places))) {
+				recipe.instructions.add(copy(source, from, to, places));
 				from = -1;
+				places.clear();
 			}
 			if (insn instanceof LabelNode one) {
 				if (needed.contains(one)) recipe.instructions.add(label.apply(one));
@@ -334,13 +343,14 @@ final class RecipeWriter {
 						from = matching.index()[at];
 					}
 					to = matching.index()[at] + 1;
+					if (slot(insn) >= 0) places.put(slot(original(at)), slotOf(insn));
 				} else {
 					recipe.instructions.add(redirected(written(insn, label)));
 				}
 				at++;
 			}
 		}
-		if (from >= 0) recipe.instructions.add(copy(source, from, to));
+		if (from >= 0) recipe.instructions.add(copy(source, from, to, places));
 		for (TryCatchBlockNode block : platform.tryCatchBlocks) {
 			recipe.tryCatchBlocks.add(new TryCatchBlockNode(label.apply(block.start), label.apply(block.end), label.apply(block.handler), block.type));
 		}
@@ -354,9 +364,16 @@ final class RecipeWriter {
 		return recipe;
 	}
 
-	private AbstractInsnNode copy(int source, int from, int to) {
+	/** Whether one copy can hold an instruction besides those that need its variables in these places. */
+	private boolean fits(int at, Map<Integer, Integer> places) {
+		if (slot(code.get(at)) < 0) return true;
+		int place = slotOf(code.get(at));
+		return places.getOrDefault(slot(original(at)), place) == place;
+	}
+
+	private AbstractInsnNode copy(int source, int from, int to, Map<Integer, Integer> places) {
 		MethodNode method = sources.get(source);
-		return Recipe.copy(method.name + method.desc, from, to);
+		return Recipe.copy(method.name + method.desc, from, to, places);
 	}
 
 	/** A written call, to where the rules send it. */

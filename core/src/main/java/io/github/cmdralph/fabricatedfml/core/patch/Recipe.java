@@ -7,7 +7,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
@@ -32,7 +34,8 @@ import org.objectweb.asm.tree.VarInsnNode;
  *
  * <p>A copy is an {@code invokedynamic} named {@value #COPY} with the first instruction, the one after the last, and the
  * game's method, counting only real instructions. Jumps inside the copied code lead to wherever the instruction they
- * lead to was copied. Everything else (labels, handlers, frames, sizes) is the recipe's own.
+ * lead to was copied. A copy may put variables in other slots, for a method the game lacks: its table is the platform's, and
+ * so are its slots. Everything else (labels, handlers, frames, sizes) is the recipe's own.
  *
  * <p>So is the table of local variables, which says what the platform's says. Where one is the game's, its name there is a
  * reference to the game's table ({@link #gameName}), as no name of the game's is written down. What the platform renamed has
@@ -59,6 +62,28 @@ public final class Recipe {
 	/** The instruction that stands for a copy. */
 	public static InvokeDynamicInsnNode copy(String method, int from, int to) {
 		return new InvokeDynamicInsnNode(COPY, "()V", NOBODY, method, from, to);
+	}
+
+	/**
+	 * The same with variables in other slots.
+	 *
+	 * @param slots the slot each gets, by the one it has in the game's method; one that isn't there keeps its own
+	 */
+	public static InvokeDynamicInsnNode copy(String method, int from, int to, Map<Integer, Integer> slots) {
+		String moved = new TreeMap<>(slots).entrySet().stream().filter(slot -> !slot.getKey().equals(slot.getValue()))
+				.map(slot -> slot.getKey() + ">" + slot.getValue()).collect(Collectors.joining(" "));
+		return moved.isEmpty() ? copy(method, from, to) : new InvokeDynamicInsnNode(COPY, "()V", NOBODY, method, from, to, moved);
+	}
+
+	/** What {@link #copy(String, int, int, Map)} was given, but for the slots that stay. */
+	private static Map<Integer, Integer> slots(InvokeDynamicInsnNode copy) {
+		if (copy.bsmArgs.length < 4) return Map.of();
+		Map<Integer, Integer> slots = new HashMap<>();
+		for (String slot : ((String) copy.bsmArgs[3]).split(" ")) {
+			int to = slot.indexOf('>');
+			slots.put(Integer.valueOf(slot.substring(0, to)), Integer.valueOf(slot.substring(to + 1)));
+		}
+		return slots;
 	}
 
 	/**
@@ -118,7 +143,7 @@ public final class Recipe {
 		out.add(head);
 		for (AbstractInsnNode insn : recipe.instructions) {
 			if (insn instanceof InvokeDynamicInsnNode dynamic && isCopy(dynamic)) {
-				source((String) dynamic.bsmArgs[0]).copy((Integer) dynamic.bsmArgs[1], (Integer) dynamic.bsmArgs[2]);
+				source((String) dynamic.bsmArgs[0]).copy((Integer) dynamic.bsmArgs[1], (Integer) dynamic.bsmArgs[2], slots(dynamic));
 			} else {
 				out.add(insn.clone(labels));
 			}
@@ -210,7 +235,7 @@ public final class Recipe {
 			}
 		}
 
-		void copy(int from, int to) {
+		void copy(int from, int to, Map<Integer, Integer> slots) {
 			if (from < 0 || to >= starts.length || from >= to) throw new IllegalArgumentException("No instructions " + from + " to " + to + " in " + name);
 			for (int i = starts[from]; i < starts[to]; i++) {
 				if (!before.containsKey(i)) {
@@ -224,11 +249,17 @@ public final class Recipe {
 					out.add(start);
 					out.add(new LineNumberNode(line, start));
 				}
-				out.add(code.get(i).clone(targets(code.get(i))));
+				out.add(in(slots, code.get(i).clone(targets(code.get(i)))));
 				LabelNode end = new LabelNode();
 				after.put(i, end);
 				out.add(end);
 			}
+		}
+
+		private static AbstractInsnNode in(Map<Integer, Integer> slots, AbstractInsnNode insn) {
+			if (insn instanceof VarInsnNode var) var.var = slots.getOrDefault(var.var, var.var);
+			else if (insn instanceof IincInsnNode iinc) iinc.var = slots.getOrDefault(iinc.var, iinc.var);
+			return insn;
 		}
 
 		private Map<LabelNode, LabelNode> targets(AbstractInsnNode insn) {

@@ -3,14 +3,18 @@ package io.github.cmdralph.fabricatedfml.core.patch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 /** The game's variables over code that a recipe copies in pieces, between variables of the platform's in the same slot. */
 class RecipeVariablesTest {
@@ -30,6 +34,24 @@ class RecipeVariablesTest {
 		MethodNode recipe = recipe(List.of(copy(0, 3), List.of(), copy(5, 6), List.of(), copy(3, 5), copy(10, 11)));
 
 		assertEquals(List.of("j 3..5", "j 6..8", "i 2..3", "i 8..10"), cooked(recipe));
+	}
+
+	@Test
+	void aCopyPutsVariablesWhereTheRecipeSays() {
+		MethodNode recipe = new MethodNode(Opcodes.ACC_STATIC, "other", "()V", null, null);
+		recipe.instructions.add(Recipe.copy(RUN, 0, 5, Map.of(0, 4)));
+		recipe.instructions.add(Recipe.copy(RUN, 5, 11, Map.of(0, 0, 3, 7)));
+		MethodNode made = new MethodNode(Opcodes.ACC_STATIC, "other", "()V", null, null);
+		MethodNode game = game();
+		Recipe.cook(recipe, made, key -> key.equals(RUN) ? game : null);
+
+		assertEquals("4 4 4 4 0 0 0 0", slots(made));
+		assertEquals("0 0 0 0 0 0 0 0", slots(game));
+	}
+
+	private static String slots(MethodNode method) {
+		return Recipe.code(method).stream().filter(insn -> insn instanceof VarInsnNode || insn instanceof IincInsnNode)
+				.map(insn -> String.valueOf(insn instanceof VarInsnNode store ? store.var : ((IincInsnNode) insn).var)).collect(Collectors.joining(" "));
 	}
 
 	/** Two loops, each with a variable {@code i} that three instructions count up. */

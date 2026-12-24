@@ -21,6 +21,7 @@ import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import io.github.cmdralph.fabricatedfml.core.patch.Recipe;
 
@@ -103,6 +104,54 @@ class RecipeVariablesTest {
 						.anyMatch(insn -> insn instanceof InvokeDynamicInsnNode copy && Recipe.isCopy(copy) && copy.bsmArgs[0].equals("run(I)I")));
 		assertEquals(tables(built.platforms("net/minecraft/Longer"), "run"), tables(built.cooked("net/minecraft/Longer"), "run"));
 		assertEquals(List.of("times"), names(built, "net/minecraft/Longer", "run(II)I"));
+	}
+
+	/**
+	 * What a frame doesn't say is gone, Mixin goes on naming while a later slot is in use. A variable that is read no more has
+	 * to lose its slot to another as in the platform's method, or a mixin gets the first loop's {@code id} in the second.
+	 */
+	@Test
+	void theVariablesOfANewMethodAreWhereThePlatformHasThem() throws Exception {
+		Built built = built().add("net/minecraft/Looping", """
+				package net.minecraft;
+				import net.neoforged.Hook;
+				public class Looping {
+					public static int run(int[] all, int start) {
+						int sum = start;
+						for (int one : all) {
+							int id = one * 7 + sum;
+							sum += id % 5;
+						}
+						return sum;
+					}
+				+	public static int run(int[] all, int start, int more) {
+				+		int seen = Hook.twice(more);
+				+		int sum = start;
+				+		for (int one : all) {
+				+			int id = one * 7 + sum;
+				+			sum += id % 5;
+				+		}
+				+		Hook.seen();
+				+		for (int other : all) {
+				+			long wide = other * 3L;
+				+			int id = other * 7 + sum;
+				+			sum += id % 5 + (int) wide;
+				+		}
+				+		return sum + seen;
+				+	}
+				}
+				""").generate(folder);
+
+		MethodNode recipe = method(built, "net/minecraft/Looping", "run([III)I");
+		assertTrue(Arrays.stream(recipe.instructions.toArray()).anyMatch(insn -> insn instanceof InvokeDynamicInsnNode copy && Recipe.isCopy(copy)
+				&& (int) copy.bsmArgs[2] - (int) copy.bsmArgs[1] > 5), "it isn't copied");
+		assertEquals(slots(built.platforms("net/minecraft/Looping")), slots(built.cooked("net/minecraft/Looping")));
+		assertEquals(tables(built.platforms("net/minecraft/Looping"), "run"), tables(built.cooked("net/minecraft/Looping"), "run"));
+	}
+
+	private static List<Integer> slots(ClassNode type) {
+		MethodNode method = type.methods.stream().filter(one -> one.desc.equals("([III)I")).findFirst().orElseThrow();
+		return Arrays.stream(method.instructions.toArray()).filter(VarInsnNode.class::isInstance).map(insn -> ((VarInsnNode) insn).var).toList();
 	}
 
 	/** The names that a method's recipe writes itself; a reference to the game's table is none. */
