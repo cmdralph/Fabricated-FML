@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -8,8 +9,11 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.jar.Attributes;
+import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
@@ -83,6 +87,18 @@ public record Platform(String id, String name, String version, String minecraft,
 				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"), string(json, "languageService"),
 				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"), strings(json, "typeChecks"),
 				dialect(json), overrides(json));
+	}
+
+	/**
+	 * The main section of a jar's manifest, for {@link #parseMetadata}, or null. One that can't be read says nothing to
+	 * NeoForge's dialect. Forge refuses such a jar, and without what it says its mixins would be missing without a word.
+	 */
+	Attributes mainSection(SafeArchive archive) throws IOException {
+		Attributes attributes = Discovery.manifest(archive);
+		if (attributes == null && dialect == Dialect.FORGE && archive.contains(JarFile.MANIFEST_NAME)) {
+			throw new ArchiveException("its MANIFEST.MF can't be read, or its first section is larger than 64 KiB");
+		}
+		return attributes;
 	}
 
 	/**

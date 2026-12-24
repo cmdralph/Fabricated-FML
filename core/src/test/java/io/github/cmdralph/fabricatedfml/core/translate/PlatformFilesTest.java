@@ -9,21 +9,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.Attributes;
+import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
+import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 class PlatformFilesTest {
+	@TempDir
+	Path folder;
+
 	@Test
 	void aPlatformIsReadWhole() throws JsonException {
 		Platform read = Platform.parse("""
@@ -129,5 +140,26 @@ class PlatformFilesTest {
 	@Test
 	void aMixinLevelThePlatformDroppedIsRefused() {
 		assertThrows(MetadataException.class, () -> written("[[mixins]]\nconfig = \"a.json\"\nbehaviorVersion = \"0.16.0\"\n", Set.of()));
+	}
+
+	private Attributes mainSection(Platform platform, String manifest) throws IOException {
+		TestJars jar = TestJars.create().text("other", "");
+		if (manifest != null) jar.text(JarFile.MANIFEST_NAME, manifest);
+		try (SafeArchive archive = SafeArchive.open(jar.write(folder.resolve("mod.jar")), ArchiveLimits.DEFAULTS)) {
+			return platform.mainSection(archive);
+		}
+	}
+
+	/** Forge refuses a jar with such a manifest; taken for none, it would lose its mixins without a word. */
+	@Test
+	void aManifestThatForgeCannotReadIsNotTakenForNone() throws Exception {
+		Platform forge = forge(", \"dialect\": \"forge\"");
+		for (String broken : List.of("X-Note:y\n\n", "X-Note: " + "y".repeat(600) + "\n\n", ("X-Note: " + "y".repeat(400) + "\n").repeat(200) + "\n")) {
+			assertNull(mainSection(forge(""), broken));
+			assertEquals("its MANIFEST.MF can't be read, or its first section is larger than 64 KiB",
+					assertThrows(ArchiveException.class, () -> mainSection(forge, broken)).getMessage());
+		}
+		assertNull(mainSection(forge, null));
+		assertEquals("a.mixins.json", mainSection(forge, "MixinConfigs: a.mixins.json\n\n").getValue("MixinConfigs"));
 	}
 }
