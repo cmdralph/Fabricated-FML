@@ -64,7 +64,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   with references in the place of those that are the game's (`Recipe`). A recipe file holds the recipes of one class
   (`ClassRecipes`), and no code of the game. It names the game's methods it copies from by a fingerprint, so a method that something
   else changed keeps its code, with a warning. One run of instructions that goes straight through, such as Fabric Loader's calls, is
-  taken along (`Original`).
+  taken along (`Original`). A method NeoForge adds keeps its variables where NeoForge has them, since a mod's mixin may name them
+  by number.
 - `GamePatches` cooks a class: hooks, then members, then shapes. Mods are checked against what it makes with all hooks, and the game
   gets what it makes with those that are needed, so what is checked is what runs.
 - Which hooks are needed says `hooks.json`. The build puts those that only work together into one seam (`HookSeams`) and works
@@ -93,6 +94,9 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
 - Where a method stays the game's, a mixin of ours has to do what NeoForge does there. The build compares what NeoForge calls in
   such a method with what ours does, and stops at a call that is lost unless [`neoforge/lost.txt`](../neoforge/lost.txt) says why
   that is well (`LostCalls`).
+- A mod's mixin was made for NeoForge's code. Where the method stays the game's, an `@Inject` or `@ModifyVariable` at NeoForge's form
+  of a call is moved to the game's form of the same call (`MovedPoints`). Which calls those are is worked out by the build and
+  lies in `calls.json` (`PlatformCalls`).
 
 ## Networking
 Payloads and their codecs are Fabric's. NeoForge's handshake runs beside Fabric's, as a configuration task that goes before

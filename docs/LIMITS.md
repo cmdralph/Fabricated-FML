@@ -6,7 +6,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
 ## Mods that stay off
 - Mods for FML's launcher: class processors, launch plugins, mod locators, dependency locators (libx, mafglib, and AnvilLib, which
   AnvilCraft needs).
-- Loaders and ports of Fabric (Sinytra Connector, Connector Extras, Forgified Fabric API) load, but what they are for has no use here.
+- Loaders and ports of Fabric for NeoForge (Sinytra Connector, Forgified Fabric API) work inside NeoForge's launcher too. Connector
+  Extras loads, but there is nothing here for it to add to.
 - Mods that ask for FML's `dependencyOverrides`.
 - FML picks among copies of a language by the version in their file name; we ask the language's own `version()`. A language is linked
   against a library copy that may not be the one a mod brings later.
@@ -29,7 +30,11 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
-- A mod's mixin that looks for NeoForge's code inside a method of the game doesn't find it where a mixin of ours does the same job.
+- A mod's mixin that looks for NeoForge's code inside a method of the game doesn't find it where a mixin of ours does the same job, or
+  where the method stays the game's. An `@Inject` or `@ModifyVariable` that names NeoForge's form of a call the game has too is moved
+  to the game's; other injections aren't, since what they are handed would differ.
+- Where a hook is left out, what NeoForge adds beside it has no effect: the setters for how an entity is tracked, for one, when a Fabric
+  mod's mixin keeps the method that reads them the game's.
 
 ## Blocks, items and entities
 - A block is removed before its tool takes damage.
