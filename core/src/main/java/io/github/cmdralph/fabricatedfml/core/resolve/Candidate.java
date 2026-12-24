@@ -8,10 +8,15 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
  *
  * @param jar    the name of the one in the mods folder that brings it, or its own
  * @param parent the mod that bundles it; null if none does, or a jar that is no mod
+ * @param tree   what the platform's lists hold of the jar; null stands for one that calls its mods mods and bundles nothing
  */
-public record Candidate(ModFile file, String source, boolean nested, String jar, Candidate parent) {
+public record Candidate(ModFile file, String source, boolean nested, String jar, Candidate parent, JarTree tree) {
 	public Candidate(ModFile file, String source, boolean nested, String jar) {
 		this(file, source, nested, jar, null);
+	}
+
+	public Candidate(ModFile file, String source, boolean nested, String jar, Candidate parent) {
+		this(file, source, nested, jar, parent, null);
 	}
 
 	@Override

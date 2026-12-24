@@ -77,7 +77,9 @@ public final class Resolver {
 		survivors.remove(LoadOrder.cycles(survivors.alive(), environment.listed(), names));
 		Set<String> warnings = new TreeSet<>(Rules.discouraged(survivors));
 		warnings.addAll(twice(replaced, names, releases));
-		return new Resolution(LoadOrder.sort(survivors.alive(), environment.provided().keySet(), environment.fabricMods().keySet()), sorted(survivors.rejected()), replaced, List.copyOf(warnings));
+		List<Candidate> loaded = LoadOrder.sort(survivors.alive(), environment.provided().keySet(), environment.files(), replaced.keySet(),
+				environment.fabricMods().keySet());
+		return new Resolution(loaded, sorted(survivors.rejected()), replaced, List.copyOf(warnings));
 	}
 
 	/**
@@ -85,10 +87,16 @@ public final class Resolver {
 	 * sorter keeps this order wherever no mod asks for another.
 	 *
 	 * @param loaded   the jars that load
-	 * @param platform the ids of the game and the platform, which have a place in it and no jar
+	 * @param replaced those that others took the place of, as {@link Resolution#replaced} has them
+	 * @return null for what is in that order and no candidate: the game, the platform and what Fabric Loader loads
 	 */
-	public static Map<String, Candidate> found(Collection<Candidate> loaded, Set<String> platform) {
-		return LoadOrder.found(loaded, platform);
+	public static Map<String, Candidate> found(Collection<Candidate> loaded, Environment environment, Collection<Candidate> replaced) {
+		return LoadOrder.found(loaded, environment.provided().keySet(), environment.files(), replaced);
+	}
+
+	/** Those of the jars that load before what has this id and is no candidate, as the platform is, in load order. */
+	public static List<Candidate> before(String id, Collection<Candidate> loaded, Environment environment, Collection<Candidate> replaced) {
+		return LoadOrder.before(id, loaded, environment.provided().keySet(), environment.files(), replaced, environment.fabricMods().keySet());
 	}
 
 	/**

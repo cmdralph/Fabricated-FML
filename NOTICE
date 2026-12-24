@@ -36,6 +36,9 @@ FancyModLoader (LGPL-2.1-only), https://github.com/neoforged/FancyModLoader
   core/src/main/java/io/github/cmdralph/fabricatedfml/core/enums/EnumExtender and EnumFile are ported from
   net/neoforged/fml/common/asm/enumextension/RuntimeEnumExtender and EnumPrototype of the same commit, with
   their messages, and EnumChecks makes the same checks before the game starts.
+  The way core/src/main/java/io/github/cmdralph/fabricatedfml/core/translate/JarTrees makes a module's name of a
+  file's is ported from net/neoforged/fml/jarmoduleinfo/ModuleDescriptorFactory of the same commit (which takes it
+  from the JDK's jdk.internal.module.ModulePath).
 Bus, MergeTool API and JarJar (LGPL-2.1-only), https://github.com/neoforged
 TypeTools (Apache-2.0), https://github.com/jhalterman/typetools
   As published, in the same place.
