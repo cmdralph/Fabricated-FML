@@ -250,11 +250,11 @@
  },
  "fastquit-forge": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "result": "unchecked"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.2+26.4.1neoforge"
  },
@@ -481,12 +481,16 @@
  },
  "photon-editor": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run photon-editor-platform-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, stopped"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "mc26.3-26.3.2.13-neoforge"
  },

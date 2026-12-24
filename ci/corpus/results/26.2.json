@@ -278,11 +278,11 @@
  "forgematica": {
   "client": {
    "result": "disabled",
-   "why": "Forgematica (forgematica) needs mafglib 0.4 or later, which is not installed"
+   "why": "Forgematica (forgematica) needs MaFgLib (mafglib), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
   },
   "server": {
    "result": "disabled",
-   "why": "Forgematica (forgematica) needs mafglib 0.4 or later, which is not installed"
+   "why": "Forgematica (forgematica) needs MaFgLib (mafglib), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
   },
   "version": "0.5.0+mc26.2"
  },
@@ -472,12 +472,16 @@
  },
  "photon-editor": {
   "client": {
-   "result": "disabled",
-   "why": "Photon (photon) needs ldlib2 26.2.2.49 or later, which is not installed"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "disabled",
-   "why": "Photon (photon) needs ldlib2 26.2.2.49 or later, which is not installed"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "mc26.2-26.2.2.13-neoforge"
  },

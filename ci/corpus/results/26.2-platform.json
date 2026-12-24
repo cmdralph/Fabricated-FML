@@ -275,12 +275,11 @@
  },
  "forgematica": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run forgematica-platform-server has left no world: make it first"
+   "result": "unchecked"
   },
   "server": {
    "result": "failed",
-   "why": "started, stopped"
+   "why": "no-crash, no-exception"
   },
   "version": "0.5.0+mc26.2"
  },
@@ -474,12 +473,16 @@
  },
  "photon-editor": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run photon-editor-platform-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, stopped"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "mc26.2-26.2.2.13-neoforge"
  },

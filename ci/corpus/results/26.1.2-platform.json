@@ -311,7 +311,7 @@
  "kambrik": {
   "client": {
    "result": "failed",
-   "why": "setup: The run kambrik-platform-server has left no world: make it first"
+   "why": "setup: The run corpus/kambrik-platform-server has left no world: make it first"
   },
   "server": {
    "result": "failed",
@@ -352,12 +352,16 @@
  },
  "kubejs": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run kubejs-platform-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, stopped"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-8.0.9+neoforge"
  },
@@ -405,12 +409,16 @@
  },
  "lootjs": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run lootjs-platform-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, stopped"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-4.0.0+neoforge"
  },

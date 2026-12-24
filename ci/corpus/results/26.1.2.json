@@ -315,11 +315,11 @@
  "kambrik": {
   "client": {
    "result": "disabled",
-   "why": "Kambrik (kambrik) needs the language loader kotlinforforge, which is not available"
+   "why": "Kambrik (kambrik) needs minecraft 1.21 or later, up to 1.21.1, but 26.1.2 is installed"
   },
   "server": {
    "result": "disabled",
-   "why": "Kambrik (kambrik) needs the language loader kotlinforforge, which is not available"
+   "why": "Kambrik (kambrik) needs minecraft 1.21 or later, up to 1.21.1, but 26.1.2 is installed"
   },
   "version": "8.0.0-beta.2"
  },
@@ -356,12 +356,12 @@
  },
  "kubejs": {
   "client": {
-   "result": "disabled",
-   "why": "KubeJS (kubejs) needs rhino 2101.2.8-build.91 or later, but 2101.2.7-build.85 is installed"
+   "result": "failed",
+   "why": "setup: The run corpus/kubejs-server has left no world: make it first"
   },
   "server": {
-   "result": "disabled",
-   "why": "KubeJS (kubejs) needs rhino 2101.2.8-build.91 or later, but 2101.2.7-build.85 is installed"
+   "result": "failed",
+   "why": "started"
   },
   "version": "26.1.2-8.0.9+neoforge"
  },
@@ -409,13 +409,12 @@
  },
  "lootjs": {
   "client": {
-   "nothing_to_see": "Modrinth lists the mod as unsupported on the client",
-   "result": "passed",
-   "why": "probe: no run of the platform to compare with"
+   "result": "failed",
+   "why": "setup: The run corpus/lootjs-server has left no world: make it first"
   },
   "server": {
-   "result": "unchecked",
-   "why": "probe: no run of the platform to compare with"
+   "result": "failed",
+   "why": "started"
   },
   "version": "26.1.2-4.0.0+neoforge"
  },
