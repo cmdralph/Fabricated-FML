@@ -44,7 +44,7 @@ Added only when a NeoForge mod is there. It holds NeoForge's published classes, 
 - **class tweaker**: access and injected interfaces, generated from NeoForge's own files;
 - **members**: the fields, methods and constructors that NeoForge adds, always there with a NeoForge mod;
 - **hooks**: the game's methods that NeoForge changes, each only when a loaded mod needs it;
-- **shapes**: superclasses, opened sealed classes and nest members (`ClassShapes`);
+- **shapes**: superclasses, sealed and abstract classes made open and concrete, and nest members (`ClassShapes`);
 - **by hand**: what [`neoforge/by-hand.txt`](../neoforge/by-hand.txt) lists, in our mixins. The build fails when a listed member is
   missing, or when its mixin has a priority that keeps mods' mixins from changing it;
 - **mixins of ours**, for what the generated code can't do beside Fabric API.
@@ -66,7 +66,11 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   (`ClassRecipes`), and no code of the game. It names the game's methods it copies from by a fingerprint, so a method that something
   else changed keeps its code, with a warning. One run of instructions that goes straight through, such as Fabric Loader's calls, is
   taken along (`Original`). A method NeoForge adds keeps its variables where NeoForge has them, since a mod's mixin may name them
-  by number.
+  by number. A method that differs only in how it was compiled is no hook: in its variables' slots, the numbers of a switch over
+  an enum or the way its jumps run (`CanonicalCode`).
+- A constructor of the game's that stays may call a superclass NeoForge replaced. The tables say what it calls there instead
+  (`ClassShapes`), and the build fails where that can't be known, or where a field NeoForge adds would stay unset
+  (`UnfilledFields`).
 - `GamePatches` cooks a class: hooks, then members, then shapes. Mods are checked against what it makes with all hooks, and the game
   gets what it makes with those that are needed, so what is checked is what runs.
 - Which hooks are needed says `hooks.json`. The build puts those that only work together into one seam (`HookSeams`) and works
@@ -81,7 +85,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   keeps the classes it patched itself. A Fabric Loader that isn't as expected ends the launch with a message: the game would run
   without them otherwise. With `allHooks` in the settings every hook loads, which tells a hook that is wrong from one that is missing.
 - A Fabric mod's mixin was made for the game's code. `HookClashes` compares what it picks in the game's class and in ours, and leaves out
-  each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`).
+  each hook that would make it fail, pick something else, or never run because the hooks call another method (`GamePatches.MOVED`)
+  or, for one that only its name leads to, none any more (`GamePatches.UNCALLED`, `UncalledMethods`).
   Where that can't be told, the method may not change at all: a handler takes a variable that isn't found anywhere it picks in the
   game's code, or not at a place where Mixin makes up the variables, or takes variables of a mod that Loader runs by Mixin's rules of
   before 0.10.0, which aren't ported.
