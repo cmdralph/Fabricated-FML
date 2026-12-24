@@ -4,7 +4,12 @@
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.network",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
-    "LoginNegotiationMixin"
+    "LoginNegotiationMixin",
+    "ServerRegisterChannelsMixin",
+    "ServerStatusMixin"
+  ],
+  "client": [
+    "client.ClientRegisterChannelsMixin"
   ],
   "injectors": {
     "defaultRequire": 1
