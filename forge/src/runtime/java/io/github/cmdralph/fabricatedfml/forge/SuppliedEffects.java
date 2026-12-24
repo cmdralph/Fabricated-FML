@@ -6,6 +6,7 @@ import java.util.function.Supplier;
 
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.world.effect.MobEffectInstance;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The effects of a food that was given some as suppliers, as Forge lets mods do. A supplier is asked each time, as on Forge,
@@ -21,16 +22,23 @@ public final class SuppliedEffects extends AbstractList<Pair<MobEffectInstance, 
 	/** The food's own list, which Fabric mods change, unless it holds a supplier. */
 	public static List<Pair<MobEffectInstance, Float>> of(List<Pair<MobEffectInstance, Float>> held) {
 		for (int i = 0; i < held.size(); i++) {
-			// The game's types don't show that an entry may hold a supplier.
-			if (((Pair<?, ?>) held.get(i)).getFirst() instanceof Supplier<?>) return new SuppliedEffects(held);
+			if (supplier(held.get(i)) != null) return new SuppliedEffects(held);
 		}
 		return held;
+	}
+
+	/** What has to be asked for the entry's effect. An effect is a supplier of itself, and is taken as it is. */
+	private static @Nullable Supplier<?> supplier(Pair<MobEffectInstance, Float> entry) {
+		// The game's types don't show that an entry may hold a supplier.
+		Object first = ((Pair<?, ?>) entry).getFirst();
+		return first instanceof Supplier<?> supplier && !(first instanceof MobEffectInstance) ? supplier : null;
 	}
 
 	@Override
 	public Pair<MobEffectInstance, Float> get(int index) {
 		Pair<MobEffectInstance, Float> entry = held.get(index);
-		if (!(((Pair<?, ?>) entry).getFirst() instanceof Supplier<?> supplier)) return entry;
+		Supplier<?> supplier = supplier(entry);
+		if (supplier == null) return entry;
 		return Pair.of((MobEffectInstance) supplier.get(), entry.getSecond());
 	}
 
