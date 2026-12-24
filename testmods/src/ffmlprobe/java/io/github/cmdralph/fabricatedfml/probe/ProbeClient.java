@@ -27,11 +27,16 @@ import org.jspecify.annotations.Nullable;
 @Mod(value = FfmlProbe.ID, dist = Dist.CLIENT)
 public final class ProbeClient {
 	private static final int WORLD_TICKS = 60;
+	/** How long it waits for the HUD, which a slow client draws late and a mod may leave out altogether. */
+	private static final int HUD_TICKS = 200;
 	/** The event that comes for each layer, under the name it has up to Minecraft 26.3 and since 26.4. */
 	private static final String[] LAYER_EVENTS = {"net.neoforged.neoforge.client.event.RenderGuiLayerEvent$Pre",
 			"net.neoforged.neoforge.client.event.RenderHudLayerEvent$Pre"};
 
 	private final Set<String> layers = new TreeSet<>();
+	/** The layer that a frame of the HUD began with; once it comes again, all layers have been drawn. */
+	private @Nullable Identifier first;
+	private boolean drawn;
 	private int ticks;
 	private boolean done;
 	private @Nullable AbstractButton open;
@@ -53,8 +58,8 @@ public final class ProbeClient {
 			Method layer = type.getMethod("getName");
 			NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, true, type, event -> {
 				try {
-					if (!done && layer.invoke(event) instanceof Identifier id && Findings.wanted(id)) {
-						layers.add(id.toString());
+					if (!done && layer.invoke(event) instanceof Identifier id) {
+						seen(id);
 					}
 				} catch (ReflectiveOperationException e) {
 					throw new IllegalStateException(e);
@@ -62,6 +67,17 @@ public final class ProbeClient {
 			});
 		} catch (NoSuchMethodException e) {
 			throw new IllegalStateException(e);
+		}
+	}
+
+	private void seen(Identifier layer) {
+		if (first == null) {
+			first = layer;
+		} else if (first.equals(layer)) {
+			drawn = true;
+		}
+		if (Findings.wanted(layer)) {
+			layers.add(layer.toString());
 		}
 	}
 
@@ -84,7 +100,7 @@ public final class ProbeClient {
 			button.onPress(new MouseButtonInfo(0, 0));
 		}
 		Minecraft minecraft = Minecraft.getInstance();
-		if (done || minecraft.level == null || minecraft.player == null || ++ticks < WORLD_TICKS) {
+		if (done || minecraft.level == null || minecraft.player == null || ++ticks < (drawn ? WORLD_TICKS : HUD_TICKS)) {
 			return;
 		}
 		done = true;

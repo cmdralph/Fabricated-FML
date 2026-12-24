@@ -473,8 +473,7 @@
    "checks": [
     "modernfix-start-time"
    ],
-   "result": "passed",
-   "why": "probe: no run of the platform to compare with"
+   "result": "passed"
   },
   "server": {
    "checks": [

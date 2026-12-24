@@ -25,6 +25,8 @@ public final class HarnessClient {
 
 	private static String screen = "";
 	private static int ticksInWorld;
+	/** The latest time seen in the world. */
+	private static long time = Long.MIN_VALUE;
 	/** Where the player joined: a visit to another dimension doesn't count, however long its loading takes. */
 	private static Object home;
 	private static int ticksAsked;
@@ -70,6 +72,13 @@ public final class HarnessClient {
 		if (minecraft.level.dimension() != home) {
 			return;
 		}
+		// The checks run on the server's ticks. One that is behind sets the client's clock back, and until it has caught
+		// up nothing is counted. A paused game has no ticks to wait for.
+		long now = minecraft.level.getGameTime();
+		if (now <= time && !minecraft.isPaused()) {
+			return;
+		}
+		time = Math.max(time, now);
 		ticksInWorld++;
 		if (ticksInWorld == 1) {
 			LOGGER.info("HARNESS joined a world as {}", minecraft.player.getName().getString());
