@@ -111,6 +111,14 @@ game net/minecraft/class_3503#method_33174(Lnet/minecraft/class_3300;)Ljava/util
 game net/minecraft/class_3503#method_43952(Lnet/minecraft/class_3497$class_7474;Ljava/util/List;)Lcom/mojang/datafixers/util/Either;
 # Fabric API's load conditions: LootManagerMixin of fabric-resource-conditions-api-v1.
 game net/minecraft/class_60#method_51194(Lnet/minecraft/class_8490;Lnet/minecraft/class_3300;Ljava/util/concurrent/Executor;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
+# Forge puts a registry's namespace in front of its tags' folder, for every registry but the game's, so that the tags of a
+# Fabric mod's own registry would no longer be read. TagManagerMixin does it for the registries of Forge and its mods.
+game net/minecraft/class_3505#method_40099(Lnet/minecraft/class_5321;)Ljava/lang/String;
+# Forge holds a food's effects as suppliers and hands out a new list each time, which loses what a Fabric mod adds to it,
+# and leaves suppliers where Fabric mods read effects. FoodPropertiesMixin asks what Forge's builder adds.
+game net/minecraft/class_4174#<init>(IFZZZLjava/util/List;)V
+game net/minecraft/class_4174#method_19235()Ljava/util/List;
+game net/minecraft/class_4174$class_4175#method_19239(Lnet/minecraft/class_1293;F)Lnet/minecraft/class_4174$class_4175;
 # Forge holds the entries of a brewing recipe by delegate, which tells only where an entry is replaced. Fabric API adds its
 # recipes with the game's constructor, after which Forge's fields would be empty for Forge's versions.
 game net/minecraft/class_1845#method_20361(Lnet/minecraft/class_1842;)Z

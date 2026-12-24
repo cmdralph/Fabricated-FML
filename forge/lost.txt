@@ -47,6 +47,8 @@ net/minecraft/class_1845$class_1846#<init>
 net/minecraft/class_7237#method_42098
 net/minecraft/class_7782#<clinit>
 net/minecraft/class_7655#method_45119
+# TagManagerMixin puts the namespace in front of the tags' folder of the registries of Forge and its mods, and of no other.
+net/minecraft/class_3505#method_40099
 
 # Fabric API's RegistryCodecsMixin puts a codec there that skips what can't be read, as Forge's LenientUnboundedMapCodec does.
 net/minecraft/class_6895#method_45947

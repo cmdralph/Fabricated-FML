@@ -35,7 +35,7 @@ final class NewRegistryCheck {
 
 	static void register(IEventBus modBus) {
 		modBus.addListener(EventPriority.NORMAL, false, NewRegistryEvent.class,
-				event -> gadgets = event.create(new RegistryBuilder<Gadget>().setName(FfmlTest.id("gadgets"))));
+				event -> gadgets = event.create(new RegistryBuilder<Gadget>().setName(FfmlTest.id("gadgets")).hasTags()));
 		modBus.addListener(EventPriority.NORMAL, false, DataPackRegistryEvent.NewRegistry.class,
 				event -> event.dataPackRegistry(FRUITS, Fruit.CODEC));
 		GADGETS.register(modBus);
@@ -49,6 +49,11 @@ final class NewRegistryCheck {
 		if (gadgets == null) return "NewRegistryEvent never came";
 		Gadget found = gadgets.get().getValue(FfmlTest.id("spanner"));
 		if (found != SPANNER.get()) return "the mod's registry holds " + found + " as ffmltest:spanner";
+		// Forge reads the tags of a mod's registry from a folder that begins with the registry's namespace.
+		var tags = gadgets.get().tags();
+		if (!tags.getTag(tags.createTagKey(FfmlTest.id("tools"))).contains(found)) {
+			return "#ffmltest:tools of the mod's registry doesn't hold ffmltest:spanner";
+		}
 		Fruit quince = level.registryAccess().registryOrThrow(FRUITS).get(FfmlTest.id("quince"));
 		return quince != null && quince.seeds() == 5 ? null : "the mod's data registry holds " + quince + " as ffmltest:quince";
 	}

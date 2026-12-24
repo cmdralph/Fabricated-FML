@@ -1,14 +1,17 @@
 package io.github.cmdralph.fabricatedfml.onfabric;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MobBucketItem;
 import net.minecraft.world.item.RecordItem;
 import net.minecraft.world.level.block.Block;
@@ -29,8 +32,8 @@ import net.minecraftforge.registries.RegistryObject;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Blocks and items made with suppliers, as Forge's mods make them. Forge leaves the game's own fields empty then, which
- * Fabric mods read.
+ * Blocks and items made with suppliers, as Forge's mods make them and as Forge's versions of the game's constructors do for
+ * the game's own. Forge leaves the game's own fields empty then, which Fabric mods read.
  */
 final class SuppliedCheck {
 	private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, OnFabric.ID);
@@ -73,11 +76,31 @@ final class SuppliedCheck {
 				missing(BUCKET.get(), BucketItem.class, Fluids.LAVA),
 				missing(CAT_BUCKET.get(), BucketItem.class, Fluids.WATER),
 				missing(CAT_BUCKET.get(), MobBucketItem.class, EntityType.CAT, SoundEvents.CAT_AMBIENT),
-				missing(RECORD.get(), RecordItem.class, SoundEvents.CAT_PURR));
+				missing(RECORD.get(), RecordItem.class, SoundEvents.CAT_PURR),
+				// The game's own, which Forge's versions of the game's constructors make with suppliers.
+				missing(Items.COD_BUCKET, BucketItem.class, Fluids.WATER),
+				missing(Items.COD_BUCKET, MobBucketItem.class, EntityType.COD, SoundEvents.BUCKET_EMPTY_FISH),
+				missing(Blocks.POTTED_DANDELION, FlowerPotBlock.class, Blocks.DANDELION),
+				unfiled(Blocks.DANDELION, Blocks.POTTED_DANDELION));
 		int ticks = ((FlowerBlock) FLOWER.get()).getEffectDuration();
 		String problem = problems.stream().filter(each -> each != null).findFirst().orElse(null);
 		OnFabric.report("supplied", problem != null || ticks == STEW_SECONDS * 20 ? problem
 				: "a flower for " + STEW_SECONDS + " seconds gives its effect for " + ticks + " ticks");
+	}
+
+	/** The game's map from a plant to its pot, which has another name at run time than here. */
+	private static @Nullable String unfiled(Block plant, Block pot) {
+		try {
+			for (Field field : FlowerPotBlock.class.getDeclaredFields()) {
+				if (!Modifier.isStatic(field.getModifiers()) || !Map.class.isAssignableFrom(field.getType())) continue;
+				field.setAccessible(true);
+				Object filed = ((Map<?, ?>) field.get(null)).get(plant);
+				if (filed == pot) return null;
+			}
+			return "the game's map from plants to pots doesn't have " + pot + " for " + plant;
+		} catch (IllegalAccessException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	/** What none of the fields has that the game itself declares in the class. */

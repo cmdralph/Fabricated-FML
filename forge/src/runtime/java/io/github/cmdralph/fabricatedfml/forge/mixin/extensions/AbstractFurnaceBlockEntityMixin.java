@@ -21,8 +21,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Forge's furnaces in the game's methods, which Fabric API's fuel values and remainders are in: the burn time of the item
@@ -81,11 +83,19 @@ abstract class AbstractFurnaceBlockEntityMixin {
 		return furnace;
 	}
 
+	/** Kept no longer than the tick, as it holds its world, and through that the server. */
+	@Inject(method = "serverTick", at = @At("RETURN"))
+	private static void ffml$ticked(CallbackInfo info) {
+		ffml$ticking = null;
+		ffml$result = null;
+	}
+
 	/** A mod's recipe may make its result from the input. The game's recipes give a copy, which is left out each tick. */
 	@SuppressWarnings("unchecked")
 	@ModifyExpressionValue(method = {"canBurn", "burn"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/crafting/Recipe;getResultItem(Lnet/minecraft/core/RegistryAccess;)Lnet/minecraft/world/item/ItemStack;"))
 	private static ItemStack ffml$assemble(ItemStack result, RegistryAccess access, Recipe<?> recipe) {
-		ffml$result = recipe.getClass().getName().startsWith("net.minecraft.") ? result
+		// Outside a tick, where a mod may ask for itself, there is no furnace to make it from.
+		ffml$result = ffml$ticking == null || recipe.getClass().getName().startsWith("net.minecraft.") ? result
 				: ((Recipe<Container>) recipe).assemble(ffml$ticking, access);
 		return ffml$result;
 	}

@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.onfabric;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -12,7 +13,10 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/** A pot made with suppliers, as NeoForge's mods make them. NeoForge leaves the game's own field empty, which Fabric mods read. */
+/**
+ * A pot made with suppliers, as NeoForge's mods make them, and one of the game's. NeoForge leaves the game's own field and map
+ * empty, which Fabric mods read.
+ */
 final class SuppliedCheck {
 	private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(OnFabric.ID);
 	private static final DeferredBlock<Block> PLANT = BLOCKS.registerSimpleBlock("plant", () -> BlockBehaviour.Properties.of().noLootTable());
@@ -32,7 +36,16 @@ final class SuppliedCheck {
 			Field potted = FlowerPotBlock.class.getDeclaredField("potted");
 			potted.setAccessible(true);
 			Object plant = potted.get(POT.get());
-			OnFabric.report("supplied", plant == PLANT.get() ? null : "the game's field for the plant in a mod's pot has " + plant);
+			// The game's own pots, and a Fabric mod's, are made with the block itself.
+			Object dandelion = potted.get(Blocks.POTTED_DANDELION);
+			Field byPlant = FlowerPotBlock.class.getDeclaredField("POTTED_BY_CONTENT");
+			byPlant.setAccessible(true);
+			Object pot = ((Map<?, ?>) byPlant.get(null)).get(Blocks.DANDELION);
+			String problem = null;
+			if (plant != PLANT.get()) problem = "the game's field for the plant in a mod's pot has " + plant;
+			else if (dandelion != Blocks.DANDELION) problem = "the game's field for the plant in its dandelion pot has " + dandelion;
+			else if (pot != Blocks.POTTED_DANDELION) problem = "the game's map has " + pot + " for the dandelion";
+			OnFabric.report("supplied", problem);
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException(e);
 		}

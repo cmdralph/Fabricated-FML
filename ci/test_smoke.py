@@ -29,11 +29,12 @@ CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "trans
                                  "animation", "overlay", "stencil", "faces", "cracks", "sprites", "particle")
 # The same for the Forge test mod on 1.20.1.
 FORGE_SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "loader", "enums", "tags",
-                       "lifecycle", "holder", "subscribers")
+                       "lifecycle", "holder", "subscribers", "latestat")
 FORGE_SERVER_CHECKS = FORGE_SHARED_CHECKS + (
     "slide", "push", "loot", "spawning", "blocks", "drown", "worldgen", "anvil", "enchant", "brewing", "remainder",
     "sleeping", "effects", "swimming", "ticks", "configs", "newregistry", "recipes", "advancement", "commands", "trades",
-    "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket", "states", "rails", "made")
+    "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket", "states", "rails", "made", "food",
+    "drops")
 FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "transition", "hud", "clientticks",
                                              "screen", "sound", "input", "digging", "search", "tooltip", "standalone",
                                              "model", "baking", "tint", "pixel", "particle", "outline", "overlay",

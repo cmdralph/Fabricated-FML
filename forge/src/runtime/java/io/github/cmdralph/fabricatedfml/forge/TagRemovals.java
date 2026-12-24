@@ -10,6 +10,7 @@ import com.mojang.serialization.Decoder;
 import com.mojang.serialization.DynamicOps;
 import net.fabricmc.fabric.api.tag.v1.FabricTagFile;
 import net.fabricmc.fabric.impl.tag.TagFileHooks;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagEntry;
 import net.minecraft.tags.TagFile;
 
@@ -18,7 +19,24 @@ import net.minecraft.tags.TagFile;
  * entries are handed to Fabric API, which takes them out of the tag.
  */
 public final class TagRemovals {
+	/** The tag whose file is read on this thread. The game reads the tags of several registries at once. */
+	private static final ThreadLocal<ResourceLocation> READ = new ThreadLocal<>();
+
 	private TagRemovals() {
+	}
+
+	public static void reading(ResourceLocation tag) {
+		READ.set(tag);
+	}
+
+	public static void read() {
+		READ.remove();
+	}
+
+	/** The tag of the file that is read, or the guess where none is. */
+	public static ResourceLocation tagRead(ResourceLocation guessed) {
+		ResourceLocation tag = READ.get();
+		return tag != null ? tag : guessed;
 	}
 
 	public static Codec<TagFile> reading(Codec<TagFile> base) {
