@@ -186,8 +186,10 @@ the build checks that.
 libraries, the settings, the side, every mod's access transformers, the bundled libraries with those of their mixin configs that
 are shadowed, and other mods' copies of the jar's own classes (`KeyParts`, `Translator`). The entry lists the classes of other mods it looked at with their hashes, and a hash of what all
 mods' mixins add to the game. Any difference redoes it, as does damage to the entry. Nothing is kept when the game's files could not
-be read. A jar that is replaced or written over while the game starts is left out of that launch with all it holds, and the settling
-begins again without it. One whose bytes are the same as before may only have got a link or other rights, so the mods are looked at
+be read. A launch that finds everything there goes on where it can't write: the report and the record of what Fabric mods do
+to the game are only warned about, and an index that can't be saved stays as it was. Whatever the game loads classes from and
+can't be written ends the launch (`CacheException`). A jar that is replaced or written over while the game starts is left out
+of that launch with all it holds, and the settling begins again without it. One whose bytes are the same as before may only have got a link or other rights, so the mods are looked at
 anew, three times at most. Results are stored only once all mods of a look are checked and every jar is still the one that was found.
 What takes time for a large one, writing and hashing its record, counts as work on the jar.
 When a broken mod is found, the rest is translated again without it (`Settling`); each such round has entries of its own.

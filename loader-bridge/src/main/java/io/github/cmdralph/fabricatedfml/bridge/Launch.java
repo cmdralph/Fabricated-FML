@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -22,6 +23,7 @@ import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
+import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.config.Config;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
@@ -240,7 +242,26 @@ final class Launch {
 			else parts.add(cache.sha256(jar));
 		}
 		String name = packed ? TranslationCache.entryName("fabric-mods", Hashing.sha256(String.join("\n", parts))) : null;
-		return FabricEffects.of(cache, name, fabric, game, others, patches, loader.isClient(), loader::checkReads);
+		return keptWhereItCanBe(name, kept -> FabricEffects.of(cache, kept, fabric, game, others, patches, loader.isClient(), loader::checkReads),
+				this::warn);
+	}
+
+	/** Works something out and keeps it in the cache under {@code name}, or nowhere when that is null. */
+	interface Work<T> {
+		T keptAs(String name) throws IOException, ReflectiveOperationException;
+	}
+
+	/**
+	 * For a record that only saves the work next time, and that the game loads nothing from: where it can't be written, the
+	 * work is done once more without it, and the launch goes on.
+	 */
+	static <T> T keptWhereItCanBe(String name, Work<T> work, Consumer<String> warn) throws IOException, ReflectiveOperationException {
+		try {
+			return work.keptAs(name);
+		} catch (CacheException e) {
+			warn.accept("The cache can't be written, so what Fabric mods do to the game is worked out again at each launch: " + e.getCause());
+			return work.keptAs(null);
+		}
 	}
 
 	/** To be asked before the game's classes are replaced, which changes what Loader's map holds. */
@@ -394,7 +415,6 @@ final class Launch {
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);
-		report.write(loader.gameDir());
 		LateFailures.watch(report, loader.gameDir());
 	}
 

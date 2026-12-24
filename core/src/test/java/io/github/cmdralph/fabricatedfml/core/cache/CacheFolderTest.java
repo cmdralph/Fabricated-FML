@@ -44,11 +44,9 @@ class CacheFolderTest {
 		TranslationCache cache = new TranslationCache(game, true, true);
 		block(cache, "entries");
 		block(cache, "nested");
-		block(cache, "blobs");
 		saysWhatToDo(cache, () -> cache.store("mod-1", Map.of("overlay.jar", new byte[] {1}), Map.of()));
 		saysWhatToDo(cache, () -> cache.storeNested(new byte[] {1}));
 		saysWhatToDo(cache, () -> cache.storeNested(out -> out.write(1), "parent", "inner.jar"));
-		saysWhatToDo(cache, () -> cache.storeBlob("table", new byte[] {1}));
 		block(cache, "tmp");
 		saysWhatToDo(cache, () -> cache.store("mod-1", Map.of(), Map.of()));
 		saysWhatToDo(cache, () -> cache.storeNested(out -> out.write(1), "parent", "inner.jar"));

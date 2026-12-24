@@ -247,18 +247,33 @@ public final class LoaderBridge {
 	}
 
 	static ClassBytesSource roots(List<Path> roots) {
-		return name -> {
-			for (Path root : roots) {
-				Path file;
-				try {
-					file = root.resolve(name + ".class");
-				} catch (IllegalArgumentException e) {
-					return null; // no file has such a name
-				}
-				if (Files.isRegularFile(file)) return Files.readAllBytes(file);
+		return new ClassBytesSource() {
+			@Override
+			public byte[] read(String name) throws IOException {
+				Path file = file(roots, name);
+				return file == null ? null : Files.readAllBytes(file);
 			}
-			return null;
+
+			@Override
+			public boolean contains(String name) {
+				Path file = file(roots, name);
+				return file != null && Files.isReadable(file);
+			}
 		};
+	}
+
+	/** The file a class is read from, or null. */
+	private static Path file(List<Path> roots, String name) {
+		for (Path root : roots) {
+			Path file;
+			try {
+				file = root.resolve(name + ".class");
+			} catch (IllegalArgumentException e) {
+				return null; // no file has such a name
+			}
+			if (Files.isRegularFile(file)) return file;
+		}
+		return null;
 	}
 
 	/**
@@ -285,7 +300,7 @@ public final class LoaderBridge {
 	public static final class Libraries implements ClassBytesSource, AutoCloseable {
 		private final List<ZipFile> jars = new ArrayList<>();
 
-		private Libraries(Collection<Path> classPath) {
+		Libraries(Collection<Path> classPath) {
 			for (Path path : classPath) {
 				try {
 					jars.add(new ZipFile(path.toFile()));
@@ -312,6 +327,11 @@ public final class LoaderBridge {
 				if (entry != null) return jar.getInputStream(entry).readAllBytes();
 			}
 			return null;
+		}
+
+		@Override
+		public synchronized boolean contains(String internalName) {
+			return jars.stream().anyMatch(jar -> jar.getEntry(internalName + ".class") != null);
 		}
 
 		@Override

@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.bytecode;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -92,6 +93,8 @@ public interface ClassBytesSource {
 		ClassBytesSource source = this;
 		byte[] absent = new byte[0];
 		Map<String, byte[]> read = new ConcurrentHashMap<>();
+		// Those the source said it has, without being asked for them.
+		Set<String> there = ConcurrentHashMap.newKeySet();
 		AtomicLong absentBytes = new AtomicLong();
 		return new ClassBytesSource() {
 			@Override
@@ -99,12 +102,7 @@ public interface ClassBytesSource {
 				byte[] kept = read.get(name);
 				if (kept == null) {
 					byte[] data = source.read(name);
-					if (data == null) {
-						if (absentBytes.get() > MAX_ABSENT) return null;
-						absentBytes.addAndGet(100 + name.length());
-						data = absent;
-					}
-					kept = read.putIfAbsent(name, data);
+					kept = data == null ? keepAbsent(name) : read.putIfAbsent(name, data);
 					if (kept == null) kept = data;
 				}
 				return kept == absent ? null : kept;
@@ -113,7 +111,20 @@ public interface ClassBytesSource {
 			@Override
 			public boolean contains(String name) throws IOException {
 				byte[] kept = read.get(name);
-				return kept == null ? source.contains(name) : kept != absent;
+				if (kept != null) return kept != absent;
+				if (there.contains(name)) return true;
+				boolean has = source.contains(name);
+				if (has) there.add(name);
+				else keepAbsent(name);
+				return has;
+			}
+
+			/** What is kept for the name now: its bytes where another thread read them first, null where no more names are kept. */
+			private byte[] keepAbsent(String name) {
+				if (absentBytes.get() > MAX_ABSENT) return null;
+				absentBytes.addAndGet(100 + name.length());
+				byte[] first = read.putIfAbsent(name, absent);
+				return first == null ? absent : first;
 			}
 		};
 	}

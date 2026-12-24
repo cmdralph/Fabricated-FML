@@ -87,13 +87,23 @@ class WorldGuardTest {
 
 	@Test
 	void aModThatFailsAsTheGameStartsIsSaidInTheReportToo(@TempDir Path game) throws IOException {
-		Report report = new Report().mod(Report.Status.PASSED, "pipes", "1", "pipes.jar", List.of());
-		report.write(game);
-		LateFailures.watch(report, game);
+		LateFailures.watch(new Report().mod(Report.Status.PASSED, "pipes", "1", "pipes.jar", List.of()), game);
 		WorldGuard.set(with("gears", "pipes"));
 		LateFailures.add("pipes", "its constructor failed");
 		assertTrue(Files.readString(game.resolve(Report.PATH)).contains("[DISABLED] pipes 1 (pipes.jar): its constructor failed"));
 		assertEquals(List.of("pipes"), ids(WorldGuard.get().check(world).missing()));
+	}
+
+	/** The report only informs: the game starts without it, and what fails later is still said once it can be written. */
+	@Test
+	void aReportThatCantBeWrittenEndsNoLaunch(@TempDir Path game) throws IOException {
+		Path file = Files.createDirectories(game.resolve(Report.PATH));
+		Path inTheWay = Files.writeString(file.resolve("in the way"), "");
+		LateFailures.watch(new Report().mod(Report.Status.PASSED, "pipes", "1", "pipes.jar", List.of()), game);
+		Files.delete(inTheWay);
+		Files.delete(file);
+		LateFailures.add("pipes", "its constructor failed");
+		assertTrue(Files.readString(file).contains("[DISABLED] pipes 1 (pipes.jar): its constructor failed"));
 	}
 
 	@Test
