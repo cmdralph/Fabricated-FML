@@ -1,3 +1,6 @@
 // What Forge 47 adds to the classes of 1.20.1 and our own code gives them, because it can't be generated or has to go
 // by the game's own code: one class#member a line, in Intermediary names, in the form of neoforge/by-hand.txt. Nothing
 // of the runtime for 1.20.1 gives any member yet.
+
+// Forge's tool rule by the stack goes by the game's own method, which a Fabric mod's tool overrides: DiggerItemMixin.
+net/minecraft/class_1766#isCorrectToolForDrops(Lnet/minecraft/class_1799;Lnet/minecraft/class_2680;)Z

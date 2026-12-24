@@ -53,3 +53,7 @@ game net/minecraft/class_1309#method_18400()V
 game net/minecraft/class_1309#method_18403(Lnet/minecraft/class_2338;)V
 # Fabric API's redirect of the END in a change of dimension, and its event there: EntityMixin of dimensions and events.
 game net/minecraft/class_1297#method_5731(Lnet/minecraft/class_3218;)Lnet/minecraft/class_1297;
+# Fabric API's block entity unload events: WorldChunkMixin.
+game net/minecraft/class_2818#method_12201(Lnet/minecraft/class_2338;Lnet/minecraft/class_2818$class_2819;)Lnet/minecraft/class_2586;
+# An armor's knockback resistance, which Fabric API's mixin already gives every material: with Forge's version it is there twice.
+game net/minecraft/class_1738#<init>(Lnet/minecraft/class_1741;Lnet/minecraft/class_1738$class_8051;Lnet/minecraft/class_1792$class_1793;)V

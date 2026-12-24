@@ -3,5 +3,20 @@
 
 # Gameplay.
 
+# The game's name and version lines stay as Fabric mods expect them, and Forge is not named there.
+net/minecraft/server/MinecraftServer#getServerModName
+
+# Data generation is a developer's tool and runs on Forge itself.
+net/minecraft/data/
+
+# The hooks that use this table of numbers have a copy with Forge's constants in it.
+net/minecraft/class_1665$1#<clinit>
+
+# Our mixin does what Forge's removal does, and leaves the call after it to the game, where Fabric API's event is.
+net/minecraft/class_3225.removeBlock
+
 # Our mixin calls changeDimension itself, through a shadow, which this check doesn't see as the entity's.
 net/minecraft/class_1297#method_5731
+
+# The method without the stack asks the sorted tiers itself in Forge's version, which a mod with such a tier gets.
+net/minecraft/class_1766#isCorrectToolForDrops
