@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
@@ -31,7 +32,9 @@ import net.minecraft.server.network.ServerStatusPacketListenerImpl;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkHooks;
+import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -53,12 +56,16 @@ final class NetworkCheck {
 
 	private static final DeferredRegister<Potion> POTIONS = DeferredRegister.create(ForgeRegistries.POTIONS, OnFabric.ID);
 	private static final RegistryObject<Potion> TONIC = POTIONS.register("tonic", () -> new Potion());
+	/** How often Forge told the channel of this mod's that the other side says what it hears. */
+	private static final AtomicInteger TOLD = new AtomicInteger();
 
 	private NetworkCheck() {
 	}
 
 	static void register(IEventBus modBus) {
 		POTIONS.register(modBus);
+		NetworkRegistry.newEventChannel(ResourceLocation.fromNamespaceAndPath(OnFabric.ID, "told"), () -> "1", any -> true, any -> true)
+				.addListener((NetworkEvent.ChannelRegistrationChangeEvent event) -> TOLD.incrementAndGet());
 	}
 
 	/** On the server's thread, once it has its status. */
@@ -144,8 +151,15 @@ final class NetworkCheck {
 		hear(connection, "unregister", ONE);
 		hear(connection, "register", THREE);
 		Set<String> heard = remote(connection);
+		if (!heard.equals(Set.of(TWO, THREE))) return "after an unregister and a register the other side hears " + heard;
+		// A client may name channels without end, so a packet has to cost what it names and not what was named before.
+		Set<ResourceLocation> before = NetworkHooks.getChannelList(connection).getRemoteLocations();
+		int told = TOLD.get();
+		hear(connection, "register", OnFabric.ID + ":told");
+		hear(connection, "register", ONE);
 		channel.close();
-		return heard.equals(Set.of(TWO, THREE)) ? null : "after an unregister and a register the other side hears " + heard;
+		if (TOLD.get() != told + 1) return "Forge's channel was told " + (TOLD.get() - told) + " times of one register that named it";
+		return before.contains(ResourceLocation.tryParse(ONE)) ? null : "the names heard were copied for a register";
 	}
 
 	private static void hear(Connection connection, String what, String names) {
