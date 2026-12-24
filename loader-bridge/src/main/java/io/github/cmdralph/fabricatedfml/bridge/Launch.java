@@ -393,7 +393,6 @@ final class Launch {
 		}
 		outcome.resolution().warnings().forEach(report::warning);
 		discovery.warnings(outcome.resolution().loaded()).forEach(report::warning);
-		report.write(loader.gameDir());
 		LateFailures.watch(report, loader.gameDir());
 	}
 

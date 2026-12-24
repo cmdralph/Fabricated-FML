@@ -17,17 +17,24 @@ public final class LateFailures {
 	private LateFailures() {
 	}
 
-	/** @param written the report of this launch, under {@code folder} */
-	static synchronized void watch(Report written, Path folder) {
-		report = written;
+	/** Writes this launch's report under {@code folder}, and again for each mod that fails from here on. */
+	static synchronized void watch(Report launch, Path folder) {
+		report = launch;
 		gameDir = folder;
+		write();
 	}
 
 	public static synchronized void add(String id, String reason) {
 		WorldGuard.failed(id, reason);
 		if (report == null) return;
+		report.failed(id, reason);
+		write();
+	}
+
+	/** The report only informs, so the game goes on without it. */
+	private static void write() {
 		try {
-			report.failed(id, reason).write(gameDir);
+			report.write(gameDir);
 		} catch (IOException e) {
 			LOGGER.warn("The report can't be written", e);
 		}
