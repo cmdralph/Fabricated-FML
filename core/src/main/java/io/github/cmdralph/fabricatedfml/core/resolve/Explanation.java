@@ -272,7 +272,10 @@ final class Explanation {
 				continue;
 			}
 			List<Candidate> others = broken.get(candidate.jar());
-			String reason = rejected.getOrDefault(candidate, unsure.get(candidate));
+			String reason = unsure.get(candidate);
+			// It may have lacked what is there now, and be out for the others.
+			if (reason != null && others != null) reason += "; " + alsoHolding(others);
+			if (reason == null) reason = rejected.get(candidate);
 			if (reason == null && others != null) reason = alsoHolding(others);
 			given(candidate, reason);
 		}

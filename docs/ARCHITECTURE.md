@@ -208,9 +208,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   that it could not read it from. So `SafeArchive` reads them first and refuses a jar where they aren't as long as their
   headers say. It refuses a folder named like a class too: the game's class loader would give nothing from it for another
   mod's class of that name. And it asks Java whether it uses the jar at all: with a manifest that it can't make sense of, it
-  leaves the jar out and says nothing. Before that `ManifestCheck` refuses one that costs Java too much. Java parses
-  a manifest for each jar that a class is loaded from, and with a class path each time the jar is opened. It warns of each name
-  that is there twice, is slow with many names of one hash, and looks for classes in every place that a class path names.
+  leaves the jar out and says nothing. Before that it refuses one that costs Java too much, as do the files of
+  a signature, which Java reads in the same way: `ManifestCost` counts their length, the warnings Java would print, the names it
+  would compare and the places in a class path as one sum, which may not be more for a jar with all it bundles.
 - What the game reads by name from the class path, as mixin configs and refmaps, is checked in the copy that Java gives
   (`SafeArchive.readFromClassPath`), which may be one for its version. What Fabric Loader reads from a jar's file is read as
   the jar has it.
@@ -231,7 +231,7 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   mods; the others are checked once for all that fit. `Explanation` finds the reasons at the end, for what is there then.
   What was found wrong with a mod by itself, where not all of that was there, is looked for again beside it before it is told,
   with copies of what it needs that it can use, and for three mods of a jar at most: each look may take a jar's whole time.
-  For the others the player reads that this was found beside other mods, if there is no other reason.
+  For the others the player reads that this was found beside other mods, and which mods of the jar can't be loaded.
 - A jar that runs out of time or memory gets a second try, as what was there beside it may have been the reason. When it runs out
   again it is out for the launch, and all begins anew without it and without those found broken so far, which are tried at the end.
   One that did well in between is looked at again beside each mod that is tried, but forgiven three times at most.

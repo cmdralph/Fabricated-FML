@@ -196,6 +196,30 @@ class SettlingFoldersTest extends SettlingFolders {
 		assertEquals("rival can't be used with part5 2", reason("suite.jar > mod5.jar"));
 	}
 
+	/** Which was out only beside another mod of its jar. */
+	@Test
+	void norThatWhatIsThereIsMissing() throws Exception {
+		TestJars[] parts = new TestJars[4];
+		for (int i = 0; i < 3; i++) parts[i] = mod("part" + i, "1", "").bytes("part" + i + "/Main.class", type("part" + i + "/Main", "gone/Type" + i));
+		parts[3] = mod("part3", "1", "").bytes("part3/Main.class", type("part3/Main", "base/Api"));
+		add("suite.jar", holding(mod("suite", "1", ""), parts));
+		add("base.jar", mod("base", "1", cantBeUsedWith("base", "part0")).bytes("base/Api.class", type("base/Api", null)));
+		settle();
+		assertTrue(reason("suite.jar > mod3.jar").contains("its jar also holds"), told());
+		assertTrue(reason("suite.jar > mod3.jar").contains("suite.jar > mod0.jar"), told());
+	}
+
+	@Test
+	void whatIsWrongWithOneCountsMoreThanWhatItCantBeUsedWith() throws Exception {
+		TestJars[] parts = new TestJars[5];
+		for (int i = 0; i < parts.length; i++) {
+			parts[i] = mod("part" + i, "1", i == 3 ? cantBeUsedWith("part3", "part4") : "").bytes("part" + i + "/Main.class", type("part" + i + "/Main", "gone/Type" + i));
+		}
+		add("suite.jar", holding(mod("suite", "1", ""), parts));
+		settle();
+		for (int i = 0; i < parts.length; i++) assertTrue(reason("suite.jar > mod" + i + ".jar").contains("gone/Type" + i), told());
+	}
+
 	/** What the other one has under the same name isn't what this one uses. */
 	@Test
 	void norThatWhatAnotherOfItsJarHasLacks() throws Exception {
