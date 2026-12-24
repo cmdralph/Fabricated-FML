@@ -51,8 +51,8 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  *   <li><b>Atomic:</b> entries are written to a temporary directory and moved into place. Launches sharing one
  *       game directory keep each other's entries: one already there that is the same stays, and the index is
  *       merged under a lock.</li>
- *   <li><b>Self-cleaning:</b> entries, nested jars and blobs unused for a configurable number of launches are
- *       deleted; an item that can't be deleted (a jar in use on Windows) is tried again the next launch.</li>
+ *   <li><b>Self-cleaning:</b> entries and nested jars unused for a configurable number of launches are deleted; an
+ *       item that can't be deleted (a jar in use on Windows) is tried again the next launch.</li>
  * </ul>
  */
 public final class TranslationCache {
@@ -71,7 +71,6 @@ public final class TranslationCache {
 	private static final long INDEX_LOCK_WAIT_MS = 5_000;
 	/** How many times a store tries again when another launch is storing the same entry. */
 	private static final int STORE_ATTEMPTS = 3;
-	private static final int BLOB_HASH_LENGTH = 32;
 
 	private final Path root;
 	private final boolean reuse;
@@ -103,7 +102,7 @@ public final class TranslationCache {
 		try {
 			createRealDirectories(realGame, candidate);
 			// Cleanup deletes inside these, so they must not lead out of the game directory either.
-			for (String dir : new String[] {"entries", "nested", "tmp", "blobs"}) createRealDirectory(root.resolve(dir));
+			for (String dir : new String[] {"entries", "nested", "tmp"}) createRealDirectory(root.resolve(dir));
 		} catch (IOException e) {
 			throw new IOException(CacheException.message(root, e), e);
 		}
@@ -172,13 +171,8 @@ public final class TranslationCache {
 	/** Directory-safe entry name: {@code <modid>-<first 40 hex of key>}. */
 	public static String entryName(String modId, String keyHash) {
 		String name = (modId + "-" + keyHash.substring(0, Math.min(40, keyHash.length()))).toLowerCase(java.util.Locale.ROOT);
-		requireSafe(name, "cache entry");
+		if (!SAFE_NAME.matcher(name).matches()) throw new IllegalArgumentException("Unsafe cache entry name " + name);
 		return name;
-	}
-
-	/** Refuses a name that could be no file of the cache's own (a path, a link's name), saying what it names. */
-	private static void requireSafe(String name, String what) {
-		if (!SAFE_NAME.matcher(name).matches()) throw new IllegalArgumentException("Unsafe " + what + " name " + name);
 	}
 
 	/** A file's SHA-256, valid while its {@code stamp} (size, times, file key) is unchanged. */
@@ -482,57 +476,6 @@ public final class TranslationCache {
 	}
 
 	/**
-	 * Stores a blob derived from known inputs (e.g. a mapping table) under {@code blobs/}. Its name says which inputs
-	 * it came from, not what it holds, so the file starts with the SHA-256 of its content for {@link #readBlob}.
-	 */
-	public Path storeBlob(String fileName, byte[] data) {
-		requireSafe(fileName, "blob");
-		Path target = root.resolve("blobs").resolve(fileName);
-		byte[] file = new byte[BLOB_HASH_LENGTH + data.length];
-		System.arraycopy(Hashing.sha256Digest().digest(data), 0, file, 0, BLOB_HASH_LENGTH);
-		System.arraycopy(data, 0, file, BLOB_HASH_LENGTH, data.length);
-		try {
-			AtomicFiles.writeAtomically(target, file, root.resolve("tmp"));
-		} catch (IOException e) {
-			throw new CacheException(root, e);
-		}
-		lastUsed.put("blobs/" + fileName, launch);
-		return target;
-	}
-
-	/**
-	 * Keeps a blob through this launch's cleanup, as reading it would: for one read only when needed (the mapping table,
-	 * PERF-2), which cleanup would otherwise take for unused.
-	 */
-	public void keepBlob(String fileName) {
-		requireSafe(fileName, "blob");
-		lastUsed.put("blobs/" + fileName, launch);
-	}
-
-	/** Reads a blob stored with {@link #storeBlob}, or empty if absent, damaged (then deleted) or reuse is disabled. */
-	public Optional<byte[]> readBlob(String fileName) throws IOException {
-		requireSafe(fileName, "blob");
-		lastUsed.put("blobs/" + fileName, launch);
-		if (!reuse) return Optional.empty();
-		Path file = root.resolve("blobs").resolve(fileName);
-		if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
-		byte[] bytes = Files.readAllBytes(file);
-		if (bytes.length < BLOB_HASH_LENGTH || !blobIntact(bytes)) {
-			notes.add("Cache item blobs/" + fileName + " failed verification and will be rebuilt");
-			deleteQuietly(file);
-			return Optional.empty();
-		}
-		return Optional.of(Arrays.copyOfRange(bytes, BLOB_HASH_LENGTH, bytes.length));
-	}
-
-	/** Whether a blob file's content matches the hash it starts with. */
-	private static boolean blobIntact(byte[] file) {
-		MessageDigest digest = Hashing.sha256Digest();
-		digest.update(file, BLOB_HASH_LENGTH, file.length - BLOB_HASH_LENGTH);
-		return MessageDigest.isEqual(digest.digest(), Arrays.copyOf(file, BLOB_HASH_LENGTH));
-	}
-
-	/**
 	 * SHA-256 of a file, memoised across launches so unchanged mods are not re-hashed. The memo is keyed by path,
 	 * size, modification time, creation time and, where the file system has them, change time and file key (inode):
 	 * copying a jar over another with its old timestamp kept ({@code cp -p}, a restored backup) still changes the change
@@ -586,8 +529,8 @@ public final class TranslationCache {
 	}
 
 	/**
-	 * Deletes entries, nested jars and blobs that have not been used for {@code maxUnusedLaunches}
-	 * launches, then persists the index. Call once per launch after all lookups.
+	 * Deletes entries and nested jars that have not been used for {@code maxUnusedLaunches} launches, then persists
+	 * the index. Call once per launch after all lookups.
 	 */
 	public void finish(int maxUnusedLaunches) {
 		IndexLock lock = indexLock();
@@ -645,7 +588,6 @@ public final class TranslationCache {
 	private void cleanAndSave(long savedLaunch, int maxUnusedLaunches) {
 		gcDirectory(root.resolve("entries"), "", maxUnusedLaunches);
 		gcDirectory(root.resolve("nested"), "nested/", maxUnusedLaunches);
-		gcDirectory(root.resolve("blobs"), "blobs/", maxUnusedLaunches);
 		// What is left that long unused has no file to clean: a name looked up but never stored (a failed translation).
 		// An item cleanup could not delete stays, to be tried again.
 		lastUsed.entrySet().removeIf(e -> launch - e.getValue() > maxUnusedLaunches && !stuck.contains(e.getKey()));

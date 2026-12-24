@@ -92,18 +92,6 @@ class TranslationCacheTest {
 	}
 
 	@Test
-	void verifiesBlobs(@TempDir Path game) throws Exception {
-		TranslationCache cache = new TranslationCache(game, true, true);
-		Path blob = cache.storeBlob("table.bin", new byte[] {1, 2, 3});
-		assertArrayEquals(new byte[] {1, 2, 3}, cache.readBlob("table.bin").orElseThrow());
-		byte[] damaged = Files.readAllBytes(blob);
-		damaged[damaged.length - 1] = 9;
-		Files.write(blob, damaged);
-		assertTrue(cache.readBlob("table.bin").isEmpty(), "damaged blob is rejected");
-		assertFalse(Files.exists(blob), "and deleted");
-	}
-
-	@Test
 	void requiresExpectedFiles(@TempDir Path game) throws Exception {
 		TranslationCache cache = new TranslationCache(game, true, true);
 		String name = TranslationCache.entryName("my_mod", "12".repeat(32));
@@ -175,7 +163,6 @@ class TranslationCacheTest {
 		TranslationCache cache = new TranslationCache(game, true, true);
 		assertThrows(IllegalArgumentException.class, () -> TranslationCache.entryName("../x", "00".repeat(32)));
 		assertThrows(IllegalArgumentException.class, () -> cache.store("ok", Map.of("../evil", new byte[0]), Map.of()));
-		assertThrows(IllegalArgumentException.class, () -> cache.storeBlob("a/b", new byte[0]));
 	}
 
 	@Test
@@ -199,23 +186,6 @@ class TranslationCacheTest {
 			next.finish(1);
 		}
 		assertFalse(Files.exists(new TranslationCache(game, true, true).root().resolve("entries").resolve(name)));
-	}
-
-	/** A blob a launch keeps without reading it (the mapping table, PERF-2) outlives cleanup; one nothing keeps doesn't. */
-	@Test
-	void keepsABlobALaunchKeepsUnread(@TempDir Path game) throws Exception {
-		TranslationCache first = new TranslationCache(game, true, true);
-		Path kept = first.storeBlob("kept.bin", new byte[] {1});
-		Path dropped = first.storeBlob("dropped.bin", new byte[] {2});
-		first.finish(1);
-		for (int i = 0; i < 3; i++) {
-			TranslationCache next = new TranslationCache(game, true, true);
-			next.keepBlob("kept.bin");
-			next.finish(1);
-		}
-		assertTrue(Files.isRegularFile(kept));
-		assertFalse(Files.exists(dropped));
-		assertThrows(IllegalArgumentException.class, () -> first.keepBlob("../x"));
 	}
 
 	/** A name looked up but never stored (its translation failed) leaves the index too, though it has no file. */
