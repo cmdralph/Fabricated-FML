@@ -11,12 +11,13 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /**
- * Numbers what a client without Forge isn't sent after all else, in the registries that Fabric API syncs. Then such a
- * client numbers what it has as the server does ({@link OtherClients#registries}).
+ * Numbers what a client isn't sent after all else, in the registries that Fabric API syncs. Then such a client numbers
+ * what it has as the server does ({@link OtherClients#registries}, {@link OtherClients#forForges}).
  */
 public final class RegistryOrder {
 	private static boolean potionsForForge;
@@ -37,7 +38,7 @@ public final class RegistryOrder {
 
 	/**
 	 * Fabric API leaves potions numbered as each side registered them, but Forge's mods send them by number. Where one of
-	 * them adds a potion, Fabric API syncs them as well, and turns away a client with Forge that lacks one.
+	 * them adds a potion, Fabric API syncs them as well, and turns away a client with Forge that lacks one of Forge's mods.
 	 */
 	private static void syncPotions() {
 		RegistryAttributeHolder potions = RegistryAttributeHolder.get(BuiltInRegistries.POTION.key());
@@ -57,13 +58,16 @@ public final class RegistryOrder {
 		MappedRegistryAccess<T> access = (MappedRegistryAccess<T>) (Object) registry;
 		ObjectList<Holder.Reference<T>> byNumber = access.ffml$byId();
 		List<Holder.Reference<T>> ordered = new ArrayList<>(byNumber.size());
-		List<Holder.Reference<T>> forges = new ArrayList<>();
 		ResourceLocation name = registry.key().location();
 		for (Holder.Reference<T> entry : byNumber) {
-			(entry != null && OtherClients.isLeftOut(name, entry.key().location()) ? forges : ordered).add(entry);
+			if (entry == null || !OtherClients.isSentLast(name, entry.key().location())) ordered.add(entry);
 		}
-		if (forges.isEmpty()) return;
-		ordered.addAll(forges);
+		if (ordered.size() == byNumber.size()) return;
+		// Fabric API's client numbers what it isn't sent in the order of the registry's names, which is not the order of
+		// registration: the same order here gives the same numbers.
+		for (ResourceLocation id : registry.keySet()) {
+			if (OtherClients.isSentLast(name, id)) ordered.add(registry.getHolderOrThrow(ResourceKey.create(registry.key(), id)));
+		}
 		for (int number = 0; number < ordered.size(); number++) {
 			Holder.Reference<T> entry = ordered.get(number);
 			byNumber.set(number, entry);

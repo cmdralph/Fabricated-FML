@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.onfabric;
 import com.mojang.authlib.GameProfile;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.AttributeKey;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -12,6 +13,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
@@ -56,6 +59,10 @@ final class NetworkCheck {
 
 	private static final DeferredRegister<Potion> POTIONS = DeferredRegister.create(ForgeRegistries.POTIONS, OnFabric.ID);
 	private static final RegistryObject<Potion> TONIC = POTIONS.register("tonic", () -> new Potion());
+	/** Under a Fabric mod's name, and by name not in the order in which they are registered. */
+	private static final DeferredRegister<Potion> FABRIC_POTIONS = DeferredRegister.create(ForgeRegistries.POTIONS, "fabric-api");
+	private static final List<RegistryObject<Potion>> OF_A_FABRIC_MOD = Stream.of("first", "second", "third")
+			.map(name -> FABRIC_POTIONS.register(name, () -> new Potion())).toList();
 	/** How often Forge told the channel of this mod's that the other side says what it hears. */
 	private static final AtomicInteger TOLD = new AtomicInteger();
 
@@ -63,6 +70,8 @@ final class NetworkCheck {
 	}
 
 	static void register(IEventBus modBus) {
+		// Before the other, so that they have to be moved behind it.
+		FABRIC_POTIONS.register(modBus);
 		POTIONS.register(modBus);
 		NetworkRegistry.newEventChannel(ResourceLocation.fromNamespaceAndPath(OnFabric.ID, "told"), () -> "1", any -> true, any -> true)
 				.addListener((NetworkEvent.ChannelRegistrationChangeEvent event) -> TOLD.incrementAndGet());
@@ -75,7 +84,7 @@ final class NetworkCheck {
 		run("heard-channels", NetworkCheck::heardChannels);
 		run("status-answer", () -> statusAnswer(server));
 		run("host-name", NetworkCheck::hostName);
-		run("potion-numbers", NetworkCheck::potionNumbers);
+		run("potion-numbers", () -> potionNumbers(server));
 	}
 
 	private interface Work {
@@ -220,13 +229,57 @@ final class NetworkCheck {
 		return new ClientIntentionPacket(data);
 	}
 
-	/** Forge's mods send potions by number, so Fabric API has to sync the numbers where a mod adds one. */
-	private static @Nullable String potionNumbers() throws ReflectiveOperationException {
-		Object synced = Class.forName("net.fabricmc.fabric.impl.registry.sync.RegistrySyncManager")
-				.getMethod("createAndPopulateRegistryMap", boolean.class, Map.class).invoke(null, true, null);
-		Object potions = synced == null ? null : ((Map<?, ?>) synced).get(Registries.POTION.location());
-		return potions instanceof Map<?, ?> numbers && numbers.containsKey(TONIC.getId()) ? null
-				: "Fabric API syncs no number of the potion: " + potions;
+	/**
+	 * Forge's mods send potions by number, so Fabric API has to sync the numbers where a mod adds one. A client with Forge
+	 * need not have a Fabric mod's potion, which it isn't sent, and has to number it as the server does.
+	 */
+	private static @Nullable String potionNumbers(MinecraftServer server) throws ReflectiveOperationException {
+		ResourceLocation registry = Registries.POTION.location();
+		Object sent = registriesSent(server, "FML3").get(registry);
+		if (!(sent instanceof Map<?, ?> potions) || !potions.containsKey(TONIC.getId())) {
+			return "a client with Forge is sent no number of the potion of a Forge mod: " + sent;
+		}
+		for (RegistryObject<Potion> potion : OF_A_FABRIC_MOD) {
+			if (potions.containsKey(potion.getId())) return "a client with Forge is sent " + potion.getId() + ", a Fabric mod's";
+		}
+		if (registriesSent(server, "NONE").containsKey(registry)) return "a client without Forge is sent potions";
+		// What Fabric API's client does with what it is sent, done to the server's own registry: no number may change.
+		Registry<Potion> games = server.registryAccess().registryOrThrow(Registries.POTION);
+		Map<ResourceLocation, Integer> numbers = numbersIn(games);
+		Class<?> mode = Class.forName("net.fabricmc.fabric.impl.registry.sync.RemappableRegistry$RemapMode");
+		Class.forName("net.fabricmc.fabric.impl.registry.sync.RegistrySyncManager").getMethod("apply", Map.class, mode)
+				.invoke(null, Map.of(registry, potions), mode.getField("REMOTE").get(null));
+		List<String> changed = numbersIn(games).entrySet().stream()
+				.filter(entry -> !entry.getValue().equals(numbers.get(entry.getKey())))
+				.map(entry -> entry.getKey() + " " + numbers.get(entry.getKey()) + " as " + entry.getValue()).toList();
+		return changed.isEmpty() ? null : "a client with Forge numbers otherwise: " + changed;
+	}
+
+	private static <T> Map<ResourceLocation, Integer> numbersIn(Registry<T> registry) {
+		return registry.keySet().stream().collect(Collectors.toMap(id -> id, id -> registry.getId(registry.get(id))));
+	}
+
+	/** The registries that Fabric API sends a client that said this version of FML's as it connected. */
+	private static Map<?, ?> registriesSent(MinecraftServer server, String version) throws ReflectiveOperationException {
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		EmbeddedChannel channel = new EmbeddedChannel(connection);
+		channel.attr(AttributeKey.<String>valueOf("fml:netversion")).set(version);
+		ServerPlayer player = new ServerPlayer(server, server.overworld(), profile("synced-" + version));
+		new ServerGamePacketListenerImpl(server, connection, player);
+		Class.forName("net.fabricmc.fabric.impl.registry.sync.RegistrySyncManager")
+				.getMethod("sendPacket", MinecraftServer.class, ServerPlayer.class).invoke(null, server, player);
+		Class<?> handlers = Class.forName("net.fabricmc.fabric.impl.registry.sync.packet.DirectRegistryPacketHandler");
+		Object handler = handlers.getConstructor().newInstance();
+		Object id = handlers.getMethod("getPacketId").invoke(handler);
+		boolean any = false;
+		for (Object packet = channel.readOutbound(); packet != null; packet = channel.readOutbound()) {
+			if (packet instanceof ClientboundCustomPayloadPacket payload && payload.getIdentifier().equals(id)) {
+				handlers.getMethod("receivePacket", FriendlyByteBuf.class).invoke(handler, payload.getData());
+				any = true;
+			}
+		}
+		channel.close();
+		return any ? (Map<?, ?>) handlers.getMethod("getSyncedRegistryMap").invoke(handler) : Map.of();
 	}
 
 	private static GameProfile profile(String name) {

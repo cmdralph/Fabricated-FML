@@ -184,7 +184,7 @@ on-fabric-status-answer	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabr
 on-fabric-placed-player	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS placed-player	a fake player that a Fabric mod puts in the player list, on a connection that never said hello, joins and can be written to
 on-fabric-heard-channels	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS heard-channels	the channels that a Fabric peer names are not named back as heard here, and are kept without a copy for each packet
 on-fabric-host-name	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS host-name	what a proxy writes behind the host name stays, and Forge's own mark comes out
-on-fabric-potion-numbers	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS potion-numbers	Fabric API syncs the numbers of potions where a Forge mod adds one
+on-fabric-potion-numbers	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS potion-numbers	Fabric API syncs the numbers of the potions of Forge mods, and a client with Forge need not have a Fabric mod's potion
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API
