@@ -1,16 +1,18 @@
 package io.github.cmdralph.fabricatedfml.core.cache;
 
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 
-/** The single folders of the cache, in the player's game directory: links, which it never goes through, and rights. */
+/** The folders of the cache, in the player's game directory: links, which it never goes through, rights and deleting. */
 final class CacheFiles {
 	private CacheFiles() {
 	}
@@ -60,6 +62,43 @@ final class CacheFiles {
 			}
 		} catch (IOException | UnsupportedOperationException e) {
 			// What is done with the folder next says what is wrong.
+		}
+	}
+
+	/**
+	 * Deletes a file or directory tree, best effort: a leftover is harmless and cleaned next launch. A link inside it,
+	 * symbolic or a Windows junction (which Java walks as a directory), is deleted itself, never what it leads to.
+	 */
+	static void deleteQuietly(Path path) {
+		if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return;
+		try {
+			Files.walkFileTree(path, new SimpleFileVisitor<>() {
+				@Override
+				public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+					if (!attrs.isOther() && !leavesItsParent(dir)) return FileVisitResult.CONTINUE;
+					Files.delete(dir);
+					return FileVisitResult.SKIP_SUBTREE;
+				}
+
+				@Override
+				public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+					Files.delete(file);
+					return FileVisitResult.CONTINUE;
+				}
+
+				@Override
+				public FileVisitResult visitFileFailed(Path file, IOException e) {
+					return FileVisitResult.CONTINUE;
+				}
+
+				@Override
+				public FileVisitResult postVisitDirectory(Path dir, IOException e) throws IOException {
+					Files.delete(dir);
+					return FileVisitResult.CONTINUE;
+				}
+			});
+		} catch (IOException ignored) {
+			// Best effort, as above.
 		}
 	}
 }

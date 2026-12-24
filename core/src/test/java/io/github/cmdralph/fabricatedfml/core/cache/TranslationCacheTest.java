@@ -326,7 +326,7 @@ class TranslationCacheTest {
 		TranslationCache cache = new TranslationCache(game, true, true);
 		Path dir = Files.createDirectories(cache.root().resolve("tmp").resolve("leftover"));
 		Files.createSymbolicLink(dir.resolve("link"), elsewhere);
-		TranslationCache.deleteQuietly(dir);
+		CacheFiles.deleteQuietly(dir);
 		assertFalse(Files.exists(dir));
 		assertTrue(Files.isRegularFile(outside));
 	}

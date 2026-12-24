@@ -6,12 +6,10 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.CopyOption;
 import java.nio.file.DirectoryStream;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.DigestOutputStream;
@@ -281,7 +279,7 @@ public final class TranslationCache {
 				}
 			}
 		} finally {
-			deleteQuietly(tmp);
+			CacheFiles.deleteQuietly(tmp);
 		}
 	}
 
@@ -330,7 +328,7 @@ public final class TranslationCache {
 	private void setAside(Path path) throws IOException {
 		Path aside = root.resolve("tmp").resolve(path.getFileName() + ".old-" + System.nanoTime());
 		AtomicFiles.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
-		deleteQuietly(aside);
+		CacheFiles.deleteQuietly(aside);
 	}
 
 	private void setAsideQuietly(Path path) {
@@ -352,7 +350,7 @@ public final class TranslationCache {
 					Files.write(tmp, data);
 					place(tmp, target, sha);
 				} finally {
-					deleteQuietly(tmp);
+					CacheFiles.deleteQuietly(tmp);
 				}
 			}
 		} catch (IOException e) {
@@ -411,7 +409,7 @@ public final class TranslationCache {
 			nestedIndex.put(nestedRef(parentSha, entry), new NestedRef(sha, launch));
 			return target;
 		} finally {
-			deleteQuietly(tmp);
+			CacheFiles.deleteQuietly(tmp);
 		}
 	}
 
@@ -602,7 +600,7 @@ public final class TranslationCache {
 						left.add(name);
 						continue;
 					}
-					deleteQuietly(p);
+					CacheFiles.deleteQuietly(p);
 					if (Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
 						// In use (a jar FML has open, on Windows): the item stays, as unused as before, for the next launch.
 						left.add(name);
@@ -666,47 +664,10 @@ public final class TranslationCache {
 		long cutoff = System.currentTimeMillis() - 60 * 60 * 1000L;
 		try (DirectoryStream<Path> stream = Files.newDirectoryStream(root.resolve("tmp"))) {
 			for (Path p : stream) {
-				if (Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff) deleteQuietly(p);
+				if (Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toMillis() < cutoff) CacheFiles.deleteQuietly(p);
 			}
 		} catch (IOException e) {
 			notes.add("Could not clean temporary cache files: " + e.getMessage());
-		}
-	}
-
-	/**
-	 * Deletes a file or directory tree, best effort: a leftover is harmless and cleaned next launch. A link inside it,
-	 * symbolic or a Windows junction (which Java walks as a directory), is deleted itself, never what it leads to.
-	 */
-	static void deleteQuietly(Path path) {
-		if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return;
-		try {
-			Files.walkFileTree(path, new SimpleFileVisitor<>() {
-				@Override
-				public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-					if (!attrs.isOther() && !CacheFiles.leavesItsParent(dir)) return FileVisitResult.CONTINUE;
-					Files.delete(dir);
-					return FileVisitResult.SKIP_SUBTREE;
-				}
-
-				@Override
-				public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-					Files.delete(file);
-					return FileVisitResult.CONTINUE;
-				}
-
-				@Override
-				public FileVisitResult visitFileFailed(Path file, IOException e) {
-					return FileVisitResult.CONTINUE;
-				}
-
-				@Override
-				public FileVisitResult postVisitDirectory(Path dir, IOException e) throws IOException {
-					Files.delete(dir);
-					return FileVisitResult.CONTINUE;
-				}
-			});
-		} catch (IOException ignored) {
-			// Best effort, as above.
 		}
 	}
 }

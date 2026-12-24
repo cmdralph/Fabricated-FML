@@ -52,6 +52,6 @@ final class RunningLaunch {
 	}
 
 	void end() {
-		if (trace != null) TranslationCache.deleteQuietly(trace);
+		if (trace != null) CacheFiles.deleteQuietly(trace);
 	}
 }
