@@ -250,8 +250,10 @@
  },
  "fastquit-forge": {
   "client": {
-   "result": "disabled",
-   "why": "Fastquit (fastquit) needs cloth_config 26.3.172 or later, before 26.5, which is not installed"
+   "checks": [
+    "fastquit-background"
+   ],
+   "result": "passed"
   },
   "server": {
    "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
@@ -478,12 +480,16 @@
  },
  "photon-editor": {
   "client": {
-   "result": "disabled",
-   "why": "Photon (photon) needs ldlib2 26.3.2.49 or later, which is not installed"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "disabled",
-   "why": "Photon (photon) needs ldlib2 26.3.2.49 or later, which is not installed"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "mc26.3-26.3.2.13-neoforge"
  },

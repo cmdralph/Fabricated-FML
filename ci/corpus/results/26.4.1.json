@@ -260,8 +260,10 @@
  },
  "fastquit-forge": {
   "client": {
-   "result": "disabled",
-   "why": "Fastquit (fastquit) needs cloth_config 26.3.172 or later, before 26.5, which is not installed"
+   "checks": [
+    "fastquit-background"
+   ],
+   "result": "passed"
   },
   "server": {
    "nothing_to_see": "Modrinth lists the mod as unsupported on the server",

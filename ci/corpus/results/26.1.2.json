@@ -356,18 +356,27 @@
  },
  "kubejs": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpus/kubejs-server has left no world: make it first"
+   "checks": [
+    "kubejs-scripts-client",
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "kubejs-recipes",
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-8.0.9+neoforge"
  },
  "l2library": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "l2library-tabs"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -409,12 +418,16 @@
  },
  "lootjs": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpus/lootjs-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-4.0.0+neoforge"
  },
@@ -457,12 +470,17 @@
  },
  "modernfix": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpus/modernfix-server has left no world: make it first"
+   "checks": [
+    "modernfix-start-time"
+   ],
+   "result": "passed",
+   "why": "probe: no run of the platform to compare with"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "modernfix-load-time"
+   ],
+   "result": "passed"
   },
   "version": "5.27.27+mc26.1.2"
  },

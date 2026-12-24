@@ -367,7 +367,10 @@
  },
  "l2library": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "l2library-tabs"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -465,8 +468,10 @@
  },
  "modernfix": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "checks": [
+    "modernfix-start-time"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
