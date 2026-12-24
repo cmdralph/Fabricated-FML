@@ -73,6 +73,11 @@ otherMods.each { setName, id ->
 	tasks.named('assemble') { dependsOn reobfuscated }
 }
 
+// Every jar is renamed with the names of all mixins, which the compiler writes, and the plugin doesn't say so to Gradle.
+tasks.matching { it.name.startsWith('reobf') }.configureEach {
+	dependsOn 'compileJava', refmapped.keySet().collect { "compile${it.capitalize()}Java" }
+}
+
 // A library and no mod, which is what makes the platform look for a language in it.
 tasks.named('languageJar', Jar) {
 	manifest { attributes('FMLModType': 'LANGPROVIDER', 'Implementation-Version': '1', 'MixinConfigs': 'ffmllang.mixins.json') }
