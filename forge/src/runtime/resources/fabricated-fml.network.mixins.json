@@ -9,6 +9,7 @@
     "LoginNegotiationMixin",
     "MappedRegistryAccess",
     "RegistrySyncMixin",
+    "ServerLoginAddonMixin",
     "ServerRegisterChannelsMixin",
     "ServerStatusMixin",
     "SyncedRegistriesMixin",
