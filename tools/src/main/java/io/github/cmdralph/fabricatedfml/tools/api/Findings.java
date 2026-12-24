@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
@@ -90,10 +91,15 @@ final class Findings {
 	private final Inputs inputs;
 	/** The name a game class goes by in the platform's own jars. */
 	private final UnaryOperator<String> platformName;
+	/** What the names of our own classes start with; null where none are looked for. */
+	private final String own;
+	/** What classes of ours can't resolve, each as {@code where -> what}. */
+	private final Set<String> fromOwn = new TreeSet<>();
 	private final Set<LinkProblem> seen = new HashSet<>();
 	private final Map<Reference, Uses> references = new TreeMap<>(REFERENCES);
 
-	Findings(ClassIndex world, Inputs inputs, UnaryOperator<String> platformName) {
+	Findings(ClassIndex world, Inputs inputs, UnaryOperator<String> platformName, String own) {
+		this.own = own;
 		this.world = world;
 		this.inputs = inputs;
 		this.platformName = platformName;
@@ -102,6 +108,9 @@ final class Findings {
 	void add(List<LinkProblem> problems) {
 		for (LinkProblem problem : problems) {
 			if (!seen.add(problem)) continue;
+			if (own != null && problem.referencingClass().startsWith(own)) {
+				fromOwn.add(problem.in() + " -> " + problem.owner() + (problem.member() == null ? "" : " " + problem.member()));
+			}
 			references.computeIfAbsent(new Reference(problem.kind(), target(problem), problem.owner(), problem.member()), key -> new Uses())
 					.add(problem.in());
 		}
@@ -234,6 +243,7 @@ final class Findings {
 
 		Map<String, Object> json = new LinkedHashMap<>(header);
 		json.put("totals", totals);
+		if (own != null) json.put("own", List.copyOf(fromOwn));
 		json.put("causes", causes);
 		json.put("references", listed);
 		return json;

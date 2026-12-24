@@ -276,6 +276,40 @@ class ApiCheckTest {
 		assertContains("No such library folder or jar", failure(arguments("o")));
 	}
 
+	/** A game that already has the platform's names, as one that Fabric Loader renamed has. */
+	@Test
+	void checksForgeAsItIsWhereTheNamesAreAlreadyTheSame() throws Exception {
+		String[] arguments = arguments("forge.json");
+		arguments[0] = "forge-renamed";
+		ApiCheck.run(new PrintStream(OutputStream.nullOutputStream()), arguments);
+		Map<String, Object> report = read(dir.resolve("forge.json"));
+		assertEquals("forge", report.get("platform"));
+		assertEquals(List.of(MISSING_CLASS, MISSING_ATTACH, MISSING_DATA, PRIVATE_SEED).stream().sorted().toList(),
+				references(report).stream().sorted().toList());
+		assertTrue(!report.containsKey("own"), "none of ours were asked for");
+	}
+
+	@Test
+	void takesNoMappingsForNamesThatAreAlreadyTheSame() {
+		String[] arguments = arguments("out.json", "--intermediary", "intermediary.jar");
+		arguments[0] = "forge-renamed";
+		assertContains("Unknown option --intermediary", failure(arguments));
+	}
+
+	@Test
+	void listsApartWhatOurOwnClassesCantResolve() throws Exception {
+		api = new Jar()
+				.add(Jar.type("io/github/cmdralph/Ours").code(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "use", "()V",
+						code -> code.visitMethodInsn(Opcodes.INVOKESTATIC, "net/neoforged/fml/Loader", "gone", "()V", false)))
+				.add(Jar.type(API).code(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "use", "()V",
+						code -> code.visitMethodInsn(Opcodes.INVOKESTATIC, "net/neoforged/fml/Loader", "lost", "()V", false)))
+				.write(dir.resolve("ours.jar"));
+		List<?> own = (List<?>) check("--own", "io/github/cmdralph/").get("own");
+		assertEquals(1, own.size(), own.toString());
+		assertContains("-> net/neoforged/fml/Loader gone()V", (String) own.get(0));
+		assertEquals(List.of(), check("--own", "io/github/nobody/").get("own"));
+	}
+
 	static void assertContains(String expected, String actual) {
 		assertTrue(actual.contains(expected), actual);
 	}
