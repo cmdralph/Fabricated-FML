@@ -11,6 +11,7 @@
     "BlocksMixin",
     "BrewingMixMixin",
     "BucketItemMixin",
+    "BuiltInRegistriesMixin",
     "CraftingHelperAccess",
     "CraftingHelperMixin",
     "CreativeModeTabMixin",

@@ -16,6 +16,7 @@ client-exit	*	client	*	status	^exit 0$	the client quit cleanly
 drawn	*	client	* !reference-client !testmod-reference-client !guard-client !joined-vanilla !refused-plain	shot	^colours (\d{3,}|[5-9]\d)$	the screenshot shows a drawn world, not a blank frame
 no-crash	*	*	*	crash	!.	no crash report was written
 no-exception	*	*	*	out	!Exception in (server tick loop|thread)|Mixin (apply|transformation) .* failed|Encountered an unexpected exception|Error executing task on	nothing failed hard
+no-empty	*	*	* !reference !reference-client	out	!Registry '(neo)?forge:.*' was empty after loading	a registry of the platform's that no mod adds to is no error
 self-test	*	server	self-test	out	this line is never logged, so the run has to fail	a failing check fails the run
 ffml-registry-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS registry SERVER\b	the block and the items are in the registries under their ids, filled in the game's order (server)
 ffml-mixin-server	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS mixin SERVER\b	the mixin ran and read its shadowed field, and its plugin found the config folder (server)
