@@ -46,6 +46,10 @@ Minecraft Forge (LGPL-2.1-only), https://github.com/MinecraftForge/MinecraftForg
   in commit ff5a8866aed6d9b9844f6d31eb9763445f9bf1ac (branch 1.20.1); ForgeManifest there finds a mod language's version
   as LanguageLoadingProvider does, and core/src/main/java/io/github/cmdralph/fabricatedfml/core/translate/Platform tries
   a version range as VersionSupportMatrix does.
+  What core/src/main/java/io/github/cmdralph/fabricatedfml/core/resolve/LoadOrder, core/metadata/Dialect and core/translate/
+  JarScan do in Forge's dialect follows net/minecraftforge/fml/loading/ModSorter and UniqueModListBuilder, and
+  moddiscovery/ModDiscoverer, ModValidator and JarInJarDependencyLocator of the same commit; core/resolve/JarSelection
+  fills its maps as JarSelector of JarJarSelector 0.3.19 (the published jar) does too.
 Bus, MergeTool API and JarJar (LGPL-2.1-only), https://github.com/neoforged
 TypeTools (Apache-2.0), https://github.com/jhalterman/typetools
   As published, in the same place.
