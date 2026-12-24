@@ -1,14 +1,17 @@
 package io.github.cmdralph.fabricatedfml.probe;
 
 import com.mojang.brigadier.CommandDispatcher;
+import java.util.stream.Collectors;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforgespi.language.IModInfo;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,7 +20,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This part looks at a dedicated server, a few ticks after it has started. A client is {@link ProbeClient}'s.
  *
- * <p>It also logs which kind of mod container it was given, which is the mod language that loaded it.
+ * <p>It also logs which kind of mod container it was given, which is the mod language that loaded it, and the order the
+ * mods are in.
  */
 @Mod(FfmlProbe.ID)
 public final class FfmlProbe {
@@ -32,6 +36,7 @@ public final class FfmlProbe {
 
 	public FfmlProbe(ModContainer container) {
 		Findings.LOGGER.info("PROBE container {}", container.getClass().getName());
+		Findings.LOGGER.info("PROBE order: {}", ModList.get().getMods().stream().map(IModInfo::getModId).collect(Collectors.joining(" ")));
 		NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, event -> commands = event.getDispatcher());
 		NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, this::started);
 		NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, this::tick);

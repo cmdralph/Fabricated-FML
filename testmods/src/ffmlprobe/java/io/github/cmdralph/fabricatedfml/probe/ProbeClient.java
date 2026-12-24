@@ -21,7 +21,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The probe of a client: once, a few seconds into a world, what the mods have added to it, and then the {@link Looks} the
- * run asks for. The mods' GUI layers are those that were drawn until then.
+ * run asks for. The mods' GUI layers are those that were drawn until then. With {@code -Dffml.probe.stop=true} it closes
+ * the game after that, as a player would.
  */
 @Mod(value = FfmlProbe.ID, dist = Dist.CLIENT)
 public final class ProbeClient {
@@ -92,5 +93,8 @@ public final class ProbeClient {
 		findings.list("gui_layers", layers.stream().toList());
 		new Looks(minecraft, findings).run();
 		findings.write();
+		if (Boolean.getBoolean("ffml.probe.stop")) {
+			minecraft.stop();
+		}
 	}
 }

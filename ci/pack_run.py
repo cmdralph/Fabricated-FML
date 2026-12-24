@@ -4,8 +4,10 @@
 A server first, then a client in the world it left, each several times: the first launch translates, the others show what
 a launch costs once everything is in the cache. The mods are those that ci/corpus/results/<minecraft>.json has as working
 on both sides, with all they need. Prints how long our part of each launch took and which mods are off beside the others,
-with the reason. Fails when the game does, or when a mod isn't even in the report.
-Folders: run/<minecraft>/pack-server and pack-client. Use it through scripts/heavy.sh.
+with the reason. Fails when the game does, or when a mod isn't even in the report. With --on platform the same mods run on
+NeoForge, once unless --launches says more: what fails there too isn't ours.
+Folders: run/<minecraft>/pack-server and pack-client, pack-platform-server and pack-platform-client. Use it through
+scripts/heavy.sh.
 """
 import argparse
 import json
@@ -22,6 +24,8 @@ import game  # noqa: E402
 import smoke  # noqa: E402
 
 WORKS = ("passed", "unchecked")
+# NeoForge's client shows what mods warn of on a screen that waits for a click, and among fifty mods one always does.
+NO_WARNINGS = "neoforge-client.toml:showLoadWarnings=false"
 TOOK = re.compile(r"(\d+) of (\d+) \S+ mods loaded in (\d+) ms \((\d+) translated, (\d+) from the cache\)")
 
 
@@ -60,19 +64,27 @@ def off(lines, items):
 
 def run_side(minecraft, items, side, options):
     """All launches of a side. Returns the ids of the checks that failed, with the jars nobody speaks of."""
-    run = {"run": "pack-" + side, "side": side, "on": "fabric", "config": "", "until": "", "commands": "",
-           "mods": corpus_run.OURS + (" harness" if side == "client" else ""), "world": "pack-server" if side == "client" else ""}
+    ours = options.on == "fabric"
+    name = "pack-" if ours else "pack-platform-"
+    # The harness that quits our client is a Fabric mod; on the platform the probe does it.
+    mods = corpus_run.OURS + (" harness" if side == "client" else "") if ours else corpus_run.PROBE_MOD
+    run = {"run": name + side, "side": side, "on": options.on, "config": "", "until": "", "commands": "", "mods": mods,
+           "world": name + "server" if side == "client" else ""}
     directory = smoke.run_folder(minecraft, run["run"])
     smoke.prepare(directory, minecraft, run, options)
+    if side == "client":
+        corpus_run.add_settings(directory, [NO_WARNINGS])
     for item in items:
         shutil.copy2(corpus.mod_path(item, game.CACHE), os.path.join(directory, "mods", item["file"]))
-    general = [row for row in check_log.table("checks.tsv") if row["id"] in corpus_run.GENERAL and row["side"] in ("*", side)]
+    without = () if ours else corpus_run.HARNESS
+    general = [row for row in check_log.table("checks.tsv")
+               if row["id"] in corpus_run.GENERAL and row["id"] not in without and row["side"] in ("*", side)]
     failed = []
     for number in range(1, options.launches + 1):
         smoke.launch(smoke.command(minecraft, run, directory, options), run, directory, number, options)
         out = check_log.lines_of(directory, "out#%d" % number)
         cost = took(out)
-        print("%s launch %d: %s" % (side, number, "no mod was loaded" if cost is None else
+        print("%s launch %d: %s" % (side, number, "on the platform" if not ours else "no mod was loaded" if cost is None else
               "%(loaded)d of %(found)d mods in %(ms)d ms, %(translated)d translated, %(cached)d from the cache" % cost), flush=True)
         lost = [row["id"] for row in general
                 if not check_log.holds(row["pattern"], check_log.lines_of(directory, row["file"].split("#")[0] + "#%d" % number))[0]]
@@ -80,6 +92,8 @@ def run_side(minecraft, items, side, options):
             print("  FAILED " + ", ".join(lost), flush=True)
             failed += lost
             break
+    if not ours:
+        return failed
     disabled, unnamed = off(check_log.lines_of(directory, "report"), items)
     for file, reason in sorted(disabled.items()):
         print("  off: %s: %s" % (file, reason[:300]))
@@ -92,11 +106,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("minecraft")
     parser.add_argument("--side", choices=("server", "client"), action="append", help="only this side; a client needs the server's world")
-    parser.add_argument("--launches", type=int, default=3)
+    parser.add_argument("--on", choices=("fabric", "platform"), default="fabric")
+    parser.add_argument("--launches", type=int, help="of each side; 3, and 1 on the platform")
     parser.add_argument("--without", action="append", default=[], metavar="SLUG", help="leave this mod out")
     parser.add_argument("--jvm", action="append", default=["-Xmx4G"], help="one more option for Java")
     parser.add_argument("--timeout", type=int, default=600, help="seconds one launch may take")
     options = parser.parse_args()
+    if options.launches is None:
+        options.launches = 3 if options.on == "fabric" else 1
+    if options.on == "platform":
+        options.jvm.append("-Dffml.probe.stop=true")
     options.__dict__.update(loader=game.VERSIONS["loader"], fabric_api=None, settle=1, until=None, ticks=100)
     items = working(options.minecraft, corpus.pins(options.minecraft), options.without)
     print("%d jars" % len(items), flush=True)
