@@ -1,5 +1,7 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
@@ -16,7 +18,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * The slide check, run by a server's ticks: a lane of probe blocks and one of stone high over the world's spawn, an
  * item pushed along each, and how far each slid. The same on an empty dedicated server, in a force-loaded chunk, and
- * in singleplayer, where it waits for the player so that the client sees it all.
+ * in singleplayer, where it waits for the player so that the client sees it all. The server's other checks start beside
+ * the lanes, and the run is not over before each has reported.
  */
 public final class Scenario {
 	private static final int HEIGHT = 250; // out of a player's reach
@@ -40,10 +43,12 @@ public final class Scenario {
 	private double pushedAt;
 	private boolean shown;
 	private Vec3 left; // where the player was before the trip
+	private final List<Ticked> waiting = new ArrayList<>(); // checks that have yet to report
 
 	public void tick(MinecraftServer server) {
 		ServerLevel level = server.overworld();
 		boolean alone = server.isDedicatedServer();
+		waiting.removeIf(check -> check.tick(level));
 		switch (step) {
 			case WAIT -> {
 				if (alone || !level.players().isEmpty() && ++ticks >= JOIN_TICKS) {
@@ -77,7 +82,7 @@ public final class Scenario {
 			}
 			case WATCH -> {
 				if (!alone && ticks == 0) breakBlock(level);
-				if (alone || ++ticks >= WATCH_TICKS) {
+				if ((alone || ++ticks >= WATCH_TICKS) && waiting.isEmpty()) {
 					cleanUp(level);
 				}
 			}
@@ -137,6 +142,7 @@ public final class Scenario {
 		lane(level, start.south(APART), Blocks.STONE.defaultBlockState());
 		onProbe = drop(level, start);
 		onStone = drop(level, start.south(APART));
+		waiting.addAll(ServerChecks.start(level, new BlockPos(start.getX() & ~15, HEIGHT, start.getZ() & ~15)));
 	}
 
 	private static void lane(ServerLevel level, BlockPos from, BlockState floor) {

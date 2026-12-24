@@ -65,6 +65,11 @@ public final class Checks {
 	public static void all(Level level) {
 		run("registry", level, Checks::registry);
 		run("access", level, () -> access(level));
+		ExtensionCheck.check(level);
+		EnumsCheck.check(level);
+		DataCheck.tags(level);
+		LoadingCheck.check(level);
+		SubscriberCheck.check(level);
 	}
 
 	/** The block and both items are found by their ids, and what a block may need was there before the blocks. */
