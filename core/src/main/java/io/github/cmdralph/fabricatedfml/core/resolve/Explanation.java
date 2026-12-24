@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,8 @@ final class Explanation {
 	private final Releases releases;
 	private final Map<String, Candidate> owners = new HashMap<>();
 	private final Map<String, List<Need>> asked = new HashMap<>();
+	/** The ids that those that are there require. */
+	private final Set<String> required = new HashSet<>();
 	/** Those that would be there by the id of a mod they bring. */
 	private final Map<String, List<Candidate>> providers = new HashMap<>();
 	private final Map<String, List<Need>> missed = new HashMap<>();
@@ -66,7 +69,9 @@ final class Explanation {
 			for (Mod mod : candidate.file().mods()) {
 				owners.put(mod.id(), candidate);
 				for (Dependency dependency : mod.dependencies()) {
-					if (counts(dependency)) asked.computeIfAbsent(dependency.id(), id -> new ArrayList<>()).add(new Need(candidate, mod, dependency));
+					if (!counts(dependency)) continue;
+					asked.computeIfAbsent(dependency.id(), id -> new ArrayList<>()).add(new Need(candidate, mod, dependency));
+					if (dependency.type() == Type.REQUIRED) required.add(dependency.id());
 				}
 			}
 		}
@@ -217,7 +222,13 @@ final class Explanation {
 	/** What a mod is told whose own jar's isn't there, if nothing else is wrong. For those that need it that is no reason. */
 	private String leftover(Candidate candidate) {
 		Candidate parent = candidate.parent();
-		return parent == null || owners.containsKey(parent.file().first().id()) ? null : Resolver.broughtBy(parent);
+		if (parent == null || owners.containsKey(parent.file().first().id())) return null;
+		// One that is there may need it, and have another copy of it.
+		for (Mod mod : candidate.file().mods()) {
+			Candidate used = required.contains(mod.id()) ? owners.get(mod.id()) : null;
+			if (used != null) return "the mod of " + parent.source() + ", which brings it, isn't loaded, and " + used.source() + " is used instead";
+		}
+		return Resolver.broughtBy(parent);
 	}
 
 	/** Whether one of the jars that aren't there has what this asks for, or may have it. */
