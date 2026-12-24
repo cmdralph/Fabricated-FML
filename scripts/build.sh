@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds the mod for NeoForge versions: scripts/build.sh <minecraft>... [-- <gradle arguments>]
+# Builds the mod for NeoForge and Forge versions: scripts/build.sh <minecraft>... [-- <gradle arguments>]
 #
-# For a Forge version there is no mod to build yet: it only generates the table of names and the games that the generators
-# compare (.cache/generated/<minecraft>). Nothing there may be shipped or committed.
+# For a Forge version it first makes the table of names and the games that the generators compare. Nothing of those may be
+# shipped or committed. A Forge version that has no project (forge/<minecraft>) stops after generating.
 #
-# First it generates what depends on NeoForge's changes to the game (.cache/generated/<minecraft>): the class tweaker,
+# First it generates what depends on the platform's changes to the game (.cache/generated/<minecraft>): the class tweaker,
 # the recipes for the members NeoForge adds and for the methods it changes, and the tables the launcher reads. Loom needs
 # the class tweaker before it sets up Minecraft, so this can't be a task of the same build. It is redone when a tool, a
 # rule or a pinned version changes.
@@ -21,11 +21,12 @@ tools="$root/tools/build/install/tools"
 JAVA_HOME="${FFML_JAVA_25:-${JAVA_HOME_25_X64:-/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home}}"
 java() { "$JAVA_HOME/bin/java" -Xmx3G -cp "$tools/lib/*" "$@"; }
 
-# The games of a Forge version: the plain ones as Fabric Loader renames them, the table of names proved against those, and
-# the game and Forge's jars with those names.
-forge_games() {
+# What a build of a Forge version is made from: the plain games as Fabric Loader renames them, the table of names proved
+# against those, the game and Forge's jars with those names, and then what is generated for NeoForge too, from these.
+forge_generate() {
 	local version="$1" main=io.github.cmdralph.fabricatedfml.tools.Main
 	local paths names out stamp client server patched universal patches srg loader others libraries tsrg mojang intermediary obfuscated official
+	local games platform pieces jar renamed
 	paths="$(python3 -B "$root/ci/inputs.py" "$version")"
 	{ read -r client; read -r server; read -r patched; read -r universal; read -r patches; read -r srg; read -r loader
 		read -r others; read -r libraries; } <<< "$paths"
@@ -34,13 +35,34 @@ forge_games() {
 	out="$root/.cache/generated/$version"
 	stamp="$( { printf '%s\n' "$client" "$server" "$patched" "$universal" "$patches/.complete" "$srg" "$tsrg" "$mojang" "$intermediary" "$obfuscated" "$0"
 		printf '%s\n' "$loader,$others,$libraries" | tr , '\n'
-		printf '%s\n' "$tools"/lib/*.jar; } | tr '\n' '\0' | xargs -0 cat | shasum -a 256)"
+		printf '%s\n' "$root/forge/by-hand.txt" "$root/forge/hooks.rules" "$tools"/lib/*.jar; } | tr '\n' '\0' | xargs -0 cat | shasum -a 256)"
 	[ "$(cat "$out/.stamp" 2>/dev/null)" != "$stamp" ] || return 0
 	rm -rf "$out"
-	mkdir -p "$out"
-	java $main games --loader "$loader" --intermediary "$intermediary" --client "$client" --server "$server" --out "$out/games"
-	java $main names --tsrg "$tsrg" --mojang "$mojang" --intermediary "$intermediary" --obf "$obfuscated" --server "$official" --renamed "$out/games/client.jar,$out/games/server.jar" --out "$out/names.txt"
-	java $main games --names "$out/names.txt" --srg "$srg" --patched "$patched" --forge "$universal,$others" --patches "$patches" --libraries "$libraries" --out "$out/games"
+	mkdir -p "$out/resources/fabricated-fml"
+	games="$out/games"
+	java $main games --loader "$loader" --intermediary "$intermediary" --client "$client" --server "$server" --out "$games"
+	java $main names --tsrg "$tsrg" --mojang "$mojang" --intermediary "$intermediary" --obf "$obfuscated" --server "$official" --patched "$patched" --renamed "$games/client.jar,$games/server.jar" --out "$out/names.txt"
+	java $main games --names "$out/names.txt" --srg "$srg" --patched "$patched" --forge "$universal,$others" --patches "$patches" --libraries "$libraries" --out "$games"
+	# Forge's jars for the runtime library, the universal jar first: the renamed one where games wrote one, which is the
+	# same for both sides, and otherwise the published one.
+	pieces="$(printf '%s\n' "$universal,$others" | tr , '\n' | while IFS= read -r jar; do
+		renamed="$games/forge/client/${jar##*/}"
+		if [ -f "$renamed" ]; then printf '%s\n' "$renamed"; else printf '%s\n' "$jar"; fi
+	done)"
+	printf '%s\n' "$pieces" > "$out/pieces"
+	universal="${pieces%%$'\n'*}"
+	platform="$(printf '%s' "$pieces" | tr '\n' ,)"
+	client="$games/client.jar"
+	server="$games/server.jar"
+	patched="$games/patched.jar"
+	java $main tweaks --vanilla "$client,$server" --patched "$patched" --forge "$platform" --names "$out/names.txt" --out "$out/resources/fabricated-fml/runtime.classtweaker"
+	java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --forge "$platform" --names "$out/names.txt" --patches "$patches" --by-hand "$root/forge/by-hand.txt" --minecraft "$version" --rules "$root/forge/hooks.rules" --out "$out/members"
+	java $main hooks --vanilla "$client,$server" --server "$server" --patched "$patched" --forge "$platform" --names "$out/names.txt" --patches "$patches" --members "$out/members/members.json" --minecraft "$version" --rules "$root/forge/hooks.rules" --out "$out/hooks"
+	# The build asks the same of our own mixins.
+	printf '%s\n' --kind forge --vanilla "$client,$server" --patched "$patched" --platform "$platform" > "$out/jars"
+	java $main hookseams --kind forge --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json" --needs "$out/resources/fabricated-fml/needs.json"
+	java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$universal" "$out/members/classes,$out/hooks/classes" "$client" "$server"
+	java io.github.cmdralph.fabricatedfml.tools.runtime.MovedCalls "$out/resources/fabricated-fml/moved.json" "$out/members/recipes" "$out/hooks/recipes" "$universal" "$client" "$server"
 	printf '%s\n' "$stamp" > "$out/.stamp"
 }
 
@@ -48,7 +70,13 @@ tasks=()
 selected=
 for version in "${versions[@]}"; do
 	platform="$(python3 -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["versions"].get(sys.argv[2], {}).get("platform", ""))' "$root/ci/versions.json" "$version")"
-	if [ "$platform" = forge ]; then forge_games "$version"; continue; fi
+	if [ "$platform" = forge ]; then
+		forge_generate "$version"
+		[ -d "$root/forge/$version" ] || continue
+		tasks+=(":forge:$version:build")
+		selected="$selected${selected:+,}$version"
+		continue
+	fi
 	paths="$(python3 -B "$root/ci/inputs.py" "$version")"
 	{ read -r client; read -r server; read -r patched; read -r neoforge; read -r patches; } <<< "$paths"
 	out="$root/.cache/generated/$version"
