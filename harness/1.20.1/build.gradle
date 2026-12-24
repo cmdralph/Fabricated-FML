@@ -9,3 +9,31 @@ dependencies {
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
 }
+
+// The mod of harness.gradle's netJar, for the networking of this version's Fabric API.
+sourceSets {
+    net {
+        java.srcDirs = ['net/java']
+        resources.srcDirs = ["${rootDir}/harness/net/resources"]
+        compileClasspath += main.compileClasspath
+    }
+}
+loom.createRemapConfigurations(sourceSets.net)
+
+dependencies {
+    modNetImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.pins.versions[project.name].fabric_api}"
+}
+
+def netClasses = tasks.register('netClassesJar', Jar) {
+    from sourceSets.net.output
+    archiveBaseName = 'ffml-harness-net'
+    destinationDirectory = layout.buildDirectory.dir('net-named')
+}
+def netJar = tasks.register('netJar', net.fabricmc.loom.task.RemapJarTask) {
+    inputFile = netClasses.flatMap { it.archiveFile }
+    classpath.from sourceSets.net.compileClasspath
+    addNestedDependencies = false
+    archiveBaseName = 'ffml-harness-net'
+    destinationDirectory = layout.buildDirectory.dir('net-libs')
+}
+tasks.named('assemble') { dependsOn netJar }

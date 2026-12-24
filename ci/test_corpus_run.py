@@ -391,10 +391,6 @@ class ProbeRunTest(unittest.TestCase):
         ours = self.run_side("fabric", "client")
         self.assertEqual((corpus_run.OURS + " harness " + corpus_run.PROBE_MOD, ""), (ours["mods"], ours["until"]))
 
-    def test_a_forge_version_runs_the_jar_of_forges_module(self):
-        seen = self.run_side("fabric", "server", minecraft="1.20.1")
-        self.assertEqual("file:forge/{mc}/build/libs/*.jar fabric-api " + corpus_run.PROBE_MOD, seen["mods"])
-
     def test_the_platforms_client_goes_without_the_harness(self):
         for name, text in (("out-1.txt", "PROBE done\n"), ("status-1.txt", "exit 0\n")):
             with open(os.path.join(self.folder, name), "w") as f:

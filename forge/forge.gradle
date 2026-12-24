@@ -144,11 +144,12 @@ def runtimeClasses = tasks.register('runtimeIntermediary', Sync) {
 processResources {
     def values = [version: version, minecraft: game, java: pin.java, platform: pin.platform_version, loader_min: pin.loader_min]
     inputs.properties(values)
-    filesMatching(['fabric.mod.json', '*.mixins.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) }
+    // A dollar sign that is no value of ours is \u0024 in them, which has to come out as it is.
+    filesMatching(['fabric.mod.json', '*.mixins.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) { escapeBackslash = true } }
     from(tables) { into 'fabricated-fml' }
     // Declared as files too: a missing one would be left out of the jar without a word.
     ['tables/data/shapes.json', 'tables/data/enums.json', 'tables/data/calls.json', 'tables/data/bundled.json', 'hooks/hooks.json', 'names.txt'].each { inputs.file("${generated}/${it}") }
-    from("${generated}/hooks/hooks.json", "${generated}/names.txt") { into 'fabricated-fml' }
+    from(["${generated}/hooks/hooks.json", "${generated}/names.txt"]) { into 'fabricated-fml' }
     // The jar gets it with the hooks each seam needs, from ownSeams.
     exclude 'fabricated-fml/seams.json'
 }
