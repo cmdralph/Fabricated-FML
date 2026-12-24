@@ -76,7 +76,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
   without Fabric API away over NeoForge's own entries.
 - A client without NeoForge (vanilla, or Fabric without this mod) gets in only while no mod adds content it would need. In
   recipes it is shown an empty slot where NeoForge's is a fluid, and it gets no tags of a NeoForge mod's own registries,
-  even if a Fabric port on it has the same registry.
+  even if a Fabric port on it has the same registry. Nor do its commands hold arguments of a type that NeoForge or one of
+  its mods registers, even if a Fabric port on it has the same type.
 - Two things can still turn such a client away, neither tried: data that sets NeoForge's environment attributes in a biome or
   dimension type, and NeoForge's data component predicates on an item's `can_break` or `can_place_on`.
 
