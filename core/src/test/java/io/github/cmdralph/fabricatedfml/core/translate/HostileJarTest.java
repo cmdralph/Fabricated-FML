@@ -118,6 +118,7 @@ class HostileJarTest {
 	void aBundledJarsNamesAreCheckedToo() throws IOException {
 		byte[] inner = TestJars.create().text("../../evil", "x").toBytes();
 		refused(mod("outer", "").text(BUNDLE, list(entry("inner", "inner.jar"))).bytes("inner.jar", inner).toBytes(), "evil");
+		assertTrue(reason("hostile.jar").contains("its bundled jar inner.jar can't be used: "), reason("hostile.jar"));
 		assertEquals(List.of(), strays());
 	}
 

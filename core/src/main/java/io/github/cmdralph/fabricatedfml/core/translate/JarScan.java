@@ -290,7 +290,7 @@ final class JarScan {
 			if (++bundledJars > MAX_BUNDLED) throw new ArchiveException("it bundles more than " + MAX_BUNDLED + " jars");
 			if (bundledBytes > MAX_BUNDLED_BYTES) throw new ArchiveException("the jars it bundles are too large");
 			String name = source + " > " + jar.path().substring(jar.path().lastIndexOf('/') + 1);
-			try (SafeArchive inner = SafeArchive.open(stored, ArchiveLimits.DEFAULTS)) {
+			try (SafeArchive inner = openBundled(stored, name)) {
 				entries += inner.entryNames().size();
 				lists += inner.listBytes();
 				if (entries > MAX_ENTRIES || lists > MAX_LISTS) throw new ArchiveException("the jars it bundles hold too many files");
@@ -324,6 +324,18 @@ final class JarScan {
 		}
 	}
 
+	private static SafeArchive openBundled(Path stored, String name) throws ArchiveException {
+		try {
+			return SafeArchive.open(stored, ArchiveLimits.DEFAULTS);
+		} catch (ArchiveException e) {
+			throw new ArchiveException(unusable(name, e.getMessage()), e);
+		}
+	}
+
+	private static String unusable(String name, String reason) {
+		return "its bundled jar " + fileName(name) + " can't be used: " + reason;
+	}
+
 	private void bundledLibrary(SafeArchive inner, NestedJar jar, Path stored, String name, Candidate parent, boolean brings) throws IOException {
 		String reason = unsupportedFile(inner);
 		List<ModLanguages.Provided> provided = List.of();
@@ -338,7 +350,7 @@ final class JarScan {
 		bundled.add(found);
 		if (!provided.isEmpty()) offer(inner, provided, stored, name, found);
 		if (reason == null) return;
-		reason = "its bundled jar " + fileName(name) + " can't be used: " + reason;
+		reason = unusable(name, reason);
 		if (parent == null) {
 			if (libraryProblem == null) libraryProblem = reason;
 		} else {
