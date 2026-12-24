@@ -193,6 +193,24 @@ def lostCalls = tasks.register('lostCalls', JavaExec) {
     } as CommandLineArgumentProvider)
 }
 
+// A mixin of ours that doesn't apply shows in the game only when its target class is loaded: each is looked at here.
+def ownMixins = tasks.register('ownMixins', JavaExec) {
+    def out = layout.buildDirectory.file('own-mixins')
+    def mod = files(sourceSets.main.output)
+    def jars = file("${generated}/jars")
+    def minecraft = sourceSets.main.compileClasspath
+    inputs.files(mod, ownSeams, runtimeJar, jars, minecraft)
+    outputs.file(out)
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    classpath = configurations.tools
+    mainClass = 'io.github.cmdralph.fabricatedfml.tools.runtime.OwnMixinCheck'
+    argumentProviders.add({
+        def (client, server) = jars.readLines().collate(2).collectEntries()['--vanilla'].split(',').toList()
+        ['--mod', mod.files*.path.join(','), '--seams', files(ownSeams).singleFile.path, '--client', client, '--server', server,
+         out.get().asFile.path] + files(runtimeJar).files*.path + minecraft.files*.path
+    } as CommandLineArgumentProvider)
+}
+
 def guardedClasses = tasks.register('guardedClasses') {
     def classes = files(sourceSets.main.java.classesDirectory)
     inputs.files(classes)
@@ -204,7 +222,7 @@ def guardedClasses = tasks.register('guardedClasses') {
 }
 
 jar {
-    dependsOn defaultClashes, hookCheck, lostCalls, guardedClasses
+    dependsOn defaultClashes, hookCheck, lostCalls, ownMixins, guardedClasses
     archiveBaseName = "fabricated-fml-${game}"
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }

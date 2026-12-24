@@ -179,6 +179,19 @@ final class LocalWant {
 		}
 	}
 
+	/**
+	 * Whether what isn't found where Mixin finds these variables may be there all the same: the type wanted isn't known, or a
+	 * variable there may be of another type than the one told, as {@link MadeUpTable#isVague} says.
+	 */
+	boolean mayBeThere(MixinLocals locals, Variable[] found) {
+		if (captured == null && type == null) return true;
+		// The arguments are of the types that the method declares.
+		for (int slot = locals.firstLocal(); slot < found.length; slot++) {
+			if (found[slot] != null && MadeUpTable.isVague(found[slot].desc())) return true;
+		}
+		return false;
+	}
+
 	/** What is taken where Mixin finds these variables; nothing where it finds none or can't tell which. */
 	List<Variable> of(MixinLocals locals, Variable[] found) {
 		if (captured != null) return captured(locals, found);

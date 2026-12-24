@@ -66,8 +66,10 @@ public final class MixinProbe {
 	 *                  nothing or can't tell which
 	 * @param guessed   whether that is nothing at one of them where an entry Mixin makes up is asked, whose type may be
 	 *                  another than the one told here
+	 * @param missing   whether that is nothing at one of them although no variable there may be of another type than the one
+	 *                  told here: Mixin finds nothing there either
 	 */
-	public record Point(Kind kind, List<Integer> positions, List<List<Variable>> seen, boolean guessed) {
+	public record Point(Kind kind, List<Integer> positions, List<List<Variable>> seen, boolean guessed, boolean missing) {
 	}
 
 	/** @param complete false where there was too much to look through */
