@@ -1,0 +1,32 @@
+{
+  "id": "forge",
+  "name": "Forge",
+  "version": "${platform}",
+  "minecraft": "${minecraft}",
+  "dialect": "forge",
+  "namespace": "intermediary",
+  "metadata": "META-INF/mods.toml",
+  "versionOverrides": {"mod.forge": ["47.1.79"]},
+  "loaders": {"javafml": "47", "lowcodefml": "47", "minecraft": "1.0"},
+  "mixinLevels": {"0.9.2": "0.11.0"},
+  "defaultMixin": "0.9.2",
+  "modMarkers": ["Lnet/minecraftforge/fml/common/Mod;"],
+  "hookMarkers": ["Lnet/minecraftforge/fml/common/Mod$EventBusSubscriber;"],
+  "tweakable": ["net/minecraft/", "com/mojang/minecraft/", "com/mojang/rubydung/", "com/mojang/blaze3d/", "com/mojang/math/",
+    "com/mojang/realmsclient/"],
+  "clientPackages": ["net/minecraft/client/", "net/minecraft/realms/", "com/mojang/blaze3d/", "com/mojang/realmsclient/",
+    "com/mojang/text2speech/", "net/minecraftforge/client/", "org/lwjgl/"],
+  "suppliedLibraries": ["io.github.llamalad7:mixinextras-forge", "io.github.llamalad7:mixinextras-common"],
+  "unsupported": {
+    "META-INF/coremods.json": "it changes classes with Forge's JavaScript coremods, which isn't supported",
+    "META-INF/services/cpw.mods.modlauncher.api.ITransformationService": "it changes how Forge's launcher loads classes, which isn't there",
+    "META-INF/services/net.minecraftforge.forgespi.locating.IModLocator": "it finds mods for Forge's launcher, which isn't there",
+    "META-INF/services/net.minecraftforge.forgespi.locating.IDependencyLocator": "it finds mods for Forge's launcher, which isn't there",
+    "META-INF/services/net.minecraftforge.fml.loading.ImmediateWindowProvider": "it replaces Forge's early window, which isn't there"
+  },
+  "languageService": "net.minecraftforge.forgespi.language.IModLanguageProvider",
+  "languageBase": "",
+  "versionLookup": "net/minecraftforge/fml/loading/JarVersionLookupHandler.getImplementationVersion(Ljava/lang/Class;)Ljava/util/Optional;",
+  "redirects": {},
+  "typeChecks": {}
+}

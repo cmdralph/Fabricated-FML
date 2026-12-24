@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -161,5 +162,24 @@ class PlatformFilesTest {
 		}
 		assertNull(mainSection(forge, null));
 		assertEquals("a.mixins.json", mainSection(forge, "MixinConfigs: a.mixins.json\n\n").getValue("MixinConfigs"));
+	}
+
+	/** As the build ships it for Forge 1.20.1, with the placeholders it fills in. */
+	@Test
+	void forgesPlatformFileIsReadAndSaysWhatForgeDoes() throws IOException, JsonException, MetadataException {
+		String text = Files.readString(Path.of("../forge/src/main/resources/fabricated-fml/platform.json"));
+		Platform forge = Platform.parse(text.replace("${platform}", "47.4.32").replace("${minecraft}", "1.20.1"));
+		assertEquals(Dialect.FORGE, forge.dialect());
+		assertEquals("forge", forge.id());
+		assertEquals("intermediary", forge.namespace());
+		assertEquals("META-INF/mods.toml", forge.metadataPath());
+		assertEquals(Map.of("javafml", "47", "lowcodefml", "47", "minecraft", "1.0"), forge.loaders());
+		// A range that only the version Forge also counts as is in.
+		assertTrue(forge.inRange("mod", "forge", "[47.1,47.2)", "47.4.32"));
+		assertFalse(forge.inRange("mod", "forge", "[48,)", "47.4.32"));
+		assertEquals("0.11.0", forge.loaderFor(forge.defaultMixin()));
+		assertTrue(forge.isClientOnly("net/minecraft/client/main/Main"));
+		assertFalse(forge.isClientOnly("net/minecraftforge/common/MinecraftForge"));
+		assertTrue(forge.unsupported().containsKey("META-INF/coremods.json"));
 	}
 }
