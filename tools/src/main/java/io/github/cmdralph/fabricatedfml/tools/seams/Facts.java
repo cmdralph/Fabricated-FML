@@ -265,7 +265,7 @@ final class Facts {
 	}
 
 	private boolean changes(String owner, MethodNode method, String declarer, Ref ref) {
-		return Mutations.of(owner, method, game::isMutable, this::isEvent).contains(declarer + "." + ref.name() + ":" + ref.desc());
+		return Mutations.of(owner, method, game, this::isEvent).contains(declarer + "." + ref.name() + ":" + ref.desc());
 	}
 
 	/** The static fields that the code of an event, or what it calls, fills, each with the events. */
@@ -289,7 +289,7 @@ final class Facts {
 	}
 
 	private void fill(String event, String owner, MethodNode method) {
-		for (String field : Mutations.of(owner, method, game::isMutable, one -> false)) {
+		for (String field : Mutations.of(owner, method, game, one -> false)) {
 			filled.computeIfAbsent(field, key -> new TreeSet<>()).add(event);
 		}
 	}

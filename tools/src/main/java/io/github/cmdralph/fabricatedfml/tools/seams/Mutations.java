@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.tools.seams;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.objectweb.asm.Handle;
@@ -41,32 +42,42 @@ final class Mutations {
 
 	/**
 	 * @param owner   the method's class
-	 * @param mutable whether calling an object of a class can change it
+	 * @param game    tells which objects can be changed, and which fields' collections a call hands out
 	 * @param isEvent whether a class is an event of the platform's
 	 * @return the fields changed, each as {@code owner.name:desc} with the owner the instruction names
 	 */
-	static Set<String> of(String owner, MethodNode method, Predicate<String> mutable, Predicate<String> isEvent) {
-		Set<String> changed = new HashSet<>();
-		if (method.instructions.size() == 0) return changed;
+	static Set<String> of(String owner, MethodNode method, Game game, Predicate<String> isEvent) {
+		return follow(owner, method, new Follower(game::isMutable, isEvent, game::handedOut)).changed;
+	}
+
+	/** The fields whose collection a method returns, or a part of it, named as in {@link #of}. */
+	static Set<String> returned(String owner, MethodNode method, Predicate<String> mutable) {
+		return follow(owner, method, new Follower(mutable, type -> false, call -> Set.of())).returned;
+	}
+
+	private static Follower follow(String owner, MethodNode method, Follower follower) {
+		if (method.instructions.size() == 0) return follower;
 		try {
-			new Analyzer<>(new Follower(changed, mutable, isEvent)).analyze(owner, method);
+			new Analyzer<>(follower).analyze(owner, method);
 		} catch (AnalyzerException e) {
 			// The build's own inputs are classes a compiler made.
 			throw new IllegalStateException("Can't follow the values of " + owner + "#" + method.name + method.desc, e);
 		}
-		return changed;
+		return follower;
 	}
 
 	private static final class Follower extends Interpreter<Origin> {
-		private final Set<String> changed;
+		final Set<String> changed = new HashSet<>();
+		final Set<String> returned = new HashSet<>();
 		private final Predicate<String> mutable;
 		private final Predicate<String> isEvent;
+		private final Function<MethodInsnNode, Set<String>> handedOut;
 
-		Follower(Set<String> changed, Predicate<String> mutable, Predicate<String> isEvent) {
+		Follower(Predicate<String> mutable, Predicate<String> isEvent, Function<MethodInsnNode, Set<String>> handedOut) {
 			super(Opcodes.ASM9);
-			this.changed = changed;
 			this.mutable = mutable;
 			this.isEvent = isEvent;
+			this.handedOut = handedOut;
 		}
 
 		private static Origin of(int size) {
@@ -149,11 +160,12 @@ final class Mutations {
 			if (returned == Type.VOID_TYPE) return null;
 			// What a collection hands out, such as the list under a key, is still a part of it.
 			boolean part = onObject && returned.getSort() == Type.OBJECT && mutable.test(call.owner);
-			return part ? new Origin(1, values.get(0).fields()) : of(returned.getSize());
+			return new Origin(returned.getSize(), part ? values.get(0).fields() : handedOut.apply(call));
 		}
 
 		@Override
 		public void returnOperation(AbstractInsnNode insn, Origin value, Origin expected) {
+			returned.addAll(value.fields());
 		}
 
 		@Override

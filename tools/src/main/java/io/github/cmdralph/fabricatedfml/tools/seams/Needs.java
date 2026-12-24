@@ -102,7 +102,7 @@ final class Needs {
 		Set<Ref> refs = Refs.of(body.owner(), body.method(), game::addedAnonymous);
 		Set<String> changed = new HashSet<>();
 		for (Refs.Body one : Refs.bodies(body.owner(), body.method(), game::addedAnonymous)) {
-			changed.addAll(Mutations.of(one.owner().name, one.method(), game::isMutable, facts::isEvent));
+			changed.addAll(Mutations.of(one.owner().name, one.method(), game, facts::isEvent));
 		}
 		Set<String> made = made(body.method());
 		for (Ref ref : refs) {

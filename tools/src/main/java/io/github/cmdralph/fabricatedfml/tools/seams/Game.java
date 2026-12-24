@@ -15,8 +15,10 @@ import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
@@ -54,6 +56,8 @@ final class Game {
 	private final Map<String, Set<String>> asked;
 	/** The game classes with an added method, by its {@code name(args)ret}; filled when first asked. */
 	private Map<String, Set<String>> overriding;
+	/** By method, as {@code class.name(args)ret}, what {@link #handedOut} tells of it. */
+	private final Map<String, Set<String>> handedOut = new HashMap<>();
 
 	Game(Vocabulary vocabulary, Map<String, byte[]> vanilla, PatchedClasses patched, Map<String, byte[]> platform) {
 		this.vocabulary = vocabulary;
@@ -253,6 +257,24 @@ final class Game {
 		return type.startsWith("it/unimi/dsi/fastutil/") || type.startsWith("com/google/common/collect/")
 				|| type.startsWith("java/util/concurrent/atomic/") || isBelow(type, "java/util/Collection")
 				|| isBelow(type, "java/util/Map") || isBelow(type, "java/lang/ThreadLocal");
+	}
+
+	/**
+	 * The fields whose collection a method of the platform's, or one it adds to the game, returns as it is, each as
+	 * {@code owner.name:desc}: what a caller changes in that, it changes in the field.
+	 */
+	Set<String> handedOut(MethodInsnNode call) {
+		Type returned = Type.getReturnType(call.desc);
+		if (returned.getSort() != Type.OBJECT || !isMutable(returned.getInternalName())) return Set.of();
+		Ref ref = new Ref(call.getOpcode(), call.owner, call.name, call.desc);
+		String declarer = declarer(ref);
+		if (declarer == null || vocabulary.isBus(declarer)
+				|| !declarer.startsWith(vocabulary.platform()) && !isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) {
+			return Set.of();
+		}
+		MethodNode method = method(declarer, ref.name(), ref.desc());
+		if (method == null) return Set.of();
+		return handedOut.computeIfAbsent(declarer + "." + ref.name() + ref.desc(), key -> Mutations.returned(declarer, method, this::isMutable));
 	}
 
 	/**

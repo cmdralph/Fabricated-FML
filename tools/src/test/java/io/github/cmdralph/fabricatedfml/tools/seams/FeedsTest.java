@@ -32,10 +32,10 @@ class FeedsTest {
 	private static final String API = "net/neoforged/neoforge/";
 	private static final String EXTENSIBLE = "net/neoforged/fml/common/asm/enumextension/IExtensibleEnum";
 	private static final String[] EVENTS = {"Stored", "Drawn", "Built", "Added", "Dumped", "Sloped", "Spawned", "Played", "Laid", "Sorted",
-			"Flown", "Cached"};
+			"Flown", "Cached", "Ticked"};
 	private static final List<String> METHODS = List.of("<init>()V", "store()V", "draw()Ljava/lang/String;", "add()V", "dump()I",
 			"slope()Z", "spawn()Z", "play(Lnet/minecraft/Tone;)Ljava/lang/String;", "lay()V", "sort()V", "swim()V", "wade()V", "page()I",
-			"fly()V", "cached()V");
+			"fly()V", "cached()V", "tick()V");
 	private static final String PRIORITIES = "file:data/recipe_priorities.json";
 	private static final String ATTRIBUTES = "file:data#neoforge:swim_speed|neoforge:nametag_distance|neoforge:creative_flight"
 			+ "|neoforge:gliding_flight";
@@ -87,6 +87,19 @@ class FeedsTest {
 						if (held == null) held = String.valueOf(1);
 						return held;
 					}
+				}
+				""");
+		sources.put(API + "common/Tickets", """
+				package net.neoforged.neoforge.common;
+				public class Tickets {
+					private static final Tickets HELD = new Tickets();
+					private final java.util.Map<String, java.util.List<String>> near = new java.util.HashMap<>();
+					private final java.util.Map<String, java.util.List<String>> far = new java.util.HashMap<>();
+					private java.util.Map<String, java.util.List<String>> kept(boolean isFar) { return isFar ? far : near; }
+					private void add(String chunk) { kept(true).computeIfAbsent(chunk, key -> new java.util.ArrayList<>()).add(chunk); }
+					public static void force(String chunk) { HELD.add(chunk); }
+					public static boolean isForced(String chunk) { return HELD.kept(false).containsKey(chunk); }
+					public static int count() { return HELD.near.size() + HELD.far.size(); }
 				}
 				""");
 		sources.put(API + "common/NeoForgeMod", """
@@ -206,10 +219,15 @@ class FeedsTest {
 				+		%s
 				+		net.neoforged.neoforge.common.Keys.all();
 					}
+
+					public void tick() {
+				+		%s
+				+		net.neoforged.neoforge.common.Tickets.count();
+					}
 				}
 				""";
 		sources.put(RIG, rig.formatted(post("Built"), post("Stored"), post("Drawn"), post("Added"), post("Dumped"), post("Sloped"),
-				post("Spawned"), post("Played"), post("Laid"), post("Sorted"), post("Flown"), post("Cached")));
+				post("Spawned"), post("Played"), post("Laid"), post("Sorted"), post("Flown"), post("Cached"), post("Ticked")));
 		return sources;
 	}
 
@@ -328,6 +346,13 @@ class FeedsTest {
 		assertFalse(triggers().contains(API + "event/AskEvent.look"), "one that writes nothing");
 		assertFalse(triggers().contains(API + "event/AskEvent.hide"), "one that no mod can call");
 		assertFalse(triggers().contains(API + "common/Keys.all"), "a cache that serves only through the method that fills it");
+	}
+
+	/** What a method changes in a collection that another of the platform's hands it, it changes in the field. */
+	@Test
+	void loadsWhatReadsACollectionThatAModFillsThroughAGetter() {
+		assertTrue(loaded(API + "common/Tickets.force").contains("tick"), triggers().toString());
+		assertFalse(triggers().contains(API + "common/Tickets.isForced"), "one that only looks");
 	}
 
 	@Test

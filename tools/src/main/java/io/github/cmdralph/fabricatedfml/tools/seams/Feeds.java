@@ -12,6 +12,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
@@ -120,6 +121,7 @@ final class Feeds {
 		Set<String> set = new TreeSet<>();
 		boolean reads = false;
 		for (AbstractInsnNode insn : body.method().instructions) {
+			if (insn instanceof MethodInsnNode call) reads |= game.handedOut(call).stream().anyMatch(field -> named(field) != null);
 			if (!(insn instanceof FieldInsnNode field)) continue;
 			String name = named(new Ref(field.getOpcode(), field.owner, field.name, field.desc));
 			if (name == null) continue;
@@ -128,14 +130,19 @@ final class Feeds {
 		}
 		// Following the values takes long, and only what is read can be changed.
 		if (reads) {
-			for (String field : Mutations.of(body.owner().name, body.method(), game::isMutable, facts::isEvent)) {
-				int colon = field.indexOf(':');
-				int dot = field.lastIndexOf('.', colon);
-				String name = named(new Ref(Opcodes.GETFIELD, field.substring(0, dot), field.substring(dot + 1, colon), field.substring(colon + 1)));
+			for (String field : Mutations.of(body.owner().name, body.method(), game, facts::isEvent)) {
+				String name = named(field);
 				if (name != null) set.add(name);
 			}
 		}
 		return List.copyOf(set);
+	}
+
+	/** As {@link #named(Ref)}, of a field as {@code owner.name:desc}. */
+	private String named(String field) {
+		int colon = field.indexOf(':');
+		int dot = field.lastIndexOf('.', colon);
+		return named(new Ref(Opcodes.GETFIELD, field.substring(0, dot), field.substring(dot + 1, colon), field.substring(colon + 1)));
 	}
 
 	/** The field a reference means, as {@link #read} names it; null where no hook reads it, or for an enum's constant. */
