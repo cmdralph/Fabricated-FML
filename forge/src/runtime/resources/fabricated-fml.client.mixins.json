@@ -4,7 +4,15 @@
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.client",
   "compatibilityLevel": "JAVA_17",
 	"client": [
-		"ForgeGuiMixin"
+		"BlockColorsMixin",
+		"DimensionEffectsAccess",
+		"DimensionSpecialEffectsManagerMixin",
+		"ForgeGuiMixin",
+		"ItemBlockRenderTypesMixin",
+		"ItemColorsMixin",
+		"KeyMappingMixin",
+		"OptionsMixin",
+		"ParticleEngineMixin"
 	],
   "injectors": {
     "defaultRequire": 1
