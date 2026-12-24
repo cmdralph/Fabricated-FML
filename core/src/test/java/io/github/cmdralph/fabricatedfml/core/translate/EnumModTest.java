@@ -206,7 +206,7 @@ class EnumModTest {
 		add("deep", adding("deep", "game/Kind DEEP_SEA_FISH ()V"));
 		Settling.Outcome outcome = settle();
 		assertEquals(List.of("deep"), loaded(outcome));
-		assertEquals("whole, which brings it, isn't loaded, and no other mod needs it", disabled(outcome).get("deep_sea"));
+		assertEquals("the mod of whole.jar, which brings it, isn't loaded, and no mod that is loaded needs it", disabled(outcome).get("deep_sea"));
 	}
 
 	@Test

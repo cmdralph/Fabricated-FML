@@ -17,7 +17,7 @@ import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 /** A bundled mod is there for the one that brings it, or for others that need it. */
 class SettlingBundledTest extends SettlingFolders {
-	private static final String GONE = "whole, which brings it, isn't loaded, and no other mod needs it";
+	private static final String GONE = "the mod of whole.jar, which brings it, isn't loaded, and no mod that is loaded needs it";
 
 	private static TestJars part(String id, String toml) {
 		return mod(id, "1", toml);
@@ -109,7 +109,7 @@ class SettlingBundledTest extends SettlingFolders {
 		TestJars middle = holding(part("middle", ""), part("inner", ""));
 		add("whole.jar", holding(broken(mod("whole", "1", ""), "whole"), middle));
 		assertEquals(List.of(), settle());
-		assertEquals("middle, which brings it, isn't loaded, and no other mod needs it", reason("whole.jar > mod0.jar > mod0.jar"));
+		assertEquals("the mod of whole.jar > mod0.jar, which brings it, isn't loaded, and no mod that is loaded needs it", reason("whole.jar > mod0.jar > mod0.jar"));
 		add("user.jar", mod("user", "1", needs("user", "middle", "")));
 		assertEquals(List.of("user.jar", "whole.jar > mod0.jar", "whole.jar > mod0.jar > mod0.jar"), settle());
 	}
@@ -182,5 +182,59 @@ class SettlingBundledTest extends SettlingFolders {
 		add("whole.jar", holding(broken(mod("whole", "1", ""), "whole"), part("part", "")));
 		add("rival.jar", mod("rival", "1", cantBeUsedWith("rival", "part")));
 		assertEquals(List.of("rival.jar"), settle());
+	}
+
+	/** What it brings isn't out for want of it: another mod lacks something. */
+	@Test
+	void aModIsNotToldThatItIsOutForItself() throws Exception {
+		add("app.jar", holding(mod("app", "1", needs("app", "lib", "")), part("lib", needs("lib", "base", ""))));
+		add("base.jar", mod("base", "1", needs("base", "gone", "")));
+		assertEquals(List.of(), settle());
+		assertEquals("lib needs base, which is disabled: base needs gone, which is not installed", reason("app.jar > mod0.jar"));
+		assertEquals("app needs lib, which is disabled: base needs gone, which is not installed", reason("app.jar"));
+	}
+
+	/** Beside a mod that is there, the jar isn't looked at again. */
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void aBrokenModWhoseJarDoesNotFitIsToldWhatIsWrongWithIt(boolean another) throws Exception {
+		TestJars app = broken(mod("app", "1", ""), "app");
+		if (another) holding(app, part("one", ""), part("two", ""));
+		else holding(app, part("two", ""));
+		add("app.jar", app);
+		add("rival.jar", mod("rival", "1", cantBeUsedWith("rival", "two")));
+		assertEquals(List.of("rival.jar"), settle());
+		assertTrue(reason("app.jar").contains("gone/Type"), reason("app.jar"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "1", "3" })
+	void aBrokenModWhoseJarBringsAnotherVersionOfALibraryIsToldWhatIsWrongWithIt(String version) throws Exception {
+		add("dead.jar", holding(broken(mod("dead", "1", ""), "dead"), bringing(part("part", ""), version, "[" + version + "]")));
+		add("fine.jar", bringing(mod("fine", "1", ""), "2", "[2]"));
+		assertEquals(List.of("fine.jar"), settle());
+		assertTrue(reason("dead.jar").contains("gone/Type"), reason("dead.jar"));
+	}
+
+	/** Nobody needs it while the mod that does is out for a third one, which then goes itself. */
+	@Test
+	void whatNobodyNeedsForAWhileIsThereForWhoNeedsItLater() throws Exception {
+		add("map.jar", broken(mod("map", "1", ""), "map"));
+		TestJars core = holding(part("core", cantBeUsedWith("core", "map")), part("compat", needs("compat", "map", "versionRange = \"[2]\"")));
+		add("addon.jar", holding(mod("addon", "1", needs("addon", "core", "")), core));
+		add("other.jar", holding(mod("other", "1", ""), part("part", needs("part", "core", ""))));
+		assertEquals(List.of("addon.jar", "addon.jar > mod0.jar", "other.jar", "other.jar > mod0.jar"), settle());
+	}
+
+	/** Its newer copy needs less, so what only the older one needed is gone, which is no loss. */
+	@Test
+	void aJarIsThereThatMakesWhatIsLeftOfAnotherNeedless() throws Exception {
+		String optional = "type = \"optional\"\nversionRange = \"[2]\"";
+		add("aaa.jar", mod("aaa", "1", ""));
+		add("bbb.jar", holding(mod("bbb", "1", ""), mod("qqq", "1", needs("qqq", "ppp", ""))));
+		add("ccc.jar", holding(mod("ccc", "1", needs("ccc", "aaa", optional)), part("ppp", "")));
+		add("ddd.jar", holding(mod("ddd", "1", needs("ddd", "ccc", optional)), mod("qqq", "2", "")));
+		List<String> loaded = settle();
+		assertTrue(loaded.containsAll(List.of("aaa.jar", "bbb.jar", "ddd.jar")), loaded.toString());
 	}
 }

@@ -224,7 +224,7 @@ public final class Resolver {
 
 	/** Why a bundled mod that may be fine goes with the one that brings it. */
 	public static String broughtBy(Candidate owner) {
-		return owner.file().first().id() + ", which brings it, isn't loaded, and no other mod needs it";
+		return "the mod of " + owner.source() + ", which brings it, isn't loaded, and no mod that is loaded needs it";
 	}
 
 	static String shared(Names names, Mod mod, Candidate owner) {

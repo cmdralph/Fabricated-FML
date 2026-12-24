@@ -66,8 +66,8 @@ public final class Settling {
 	private final Map<Candidate, String> unusable = new LinkedHashMap<>();
 	/** What was found wrong with the others, but for what the rules about their descriptions say. */
 	private final Map<Candidate, String> faults = new LinkedHashMap<>();
-	/** The same of bundled mods that were only looked at beside one that needs them. */
-	private final Map<Candidate, String> faultsOfNeeded = new HashMap<>();
+	/** Of those, and of any other that was looked at, what is wrong with it whatever else is there. */
+	private final Map<Candidate, String> own = new HashMap<>();
 	/** Those that ever took too much, which may have been due to others. */
 	private final Set<Candidate> exhausted = new HashSet<>();
 	/** Found at fault before all had to begin again: what is there without them is found first. */
@@ -187,7 +187,7 @@ public final class Settling {
 		out(best).forEach(others::addAll);
 		Map<Candidate, String> refused = new HashMap<>();
 		discovery.refused().forEach(jar -> jar.known().forEach(candidate -> refused.put(candidate, jar.reason())));
-		faultsOfNeeded.forEach(faults::putIfAbsent);
+		faults.putAll(own);
 		return new Outcome(Resolver.explained(best.loaded(), others, refused, unusable, faults, this::beside, releases), best.mods(), best.libraries(),
 				best.ids());
 	}
@@ -253,13 +253,10 @@ public final class Settling {
 	/** Tries the mods of a jar beside what is there, with what they need, and notes what is wrong with them. */
 	private Optional<Outcome> with(Outcome kept, Set<Candidate> jar, boolean all) throws IOException, JsonException, ReflectiveOperationException {
 		Map<Candidate, String> found = new HashMap<>();
-		Set<Candidate> some = withWhatTheyNeed(jar, kept);
-		Optional<Outcome> outcome = attempt(kept, some, all, found);
+		Optional<Outcome> outcome = attempt(kept, withWhatTheyNeed(jar, kept), all, found);
 		faults.keySet().removeAll(jar);
-		some.stream().filter(candidate -> !jar.contains(candidate)).forEach(faultsOfNeeded::remove);
 		found.forEach((candidate, reason) -> {
 			if (jar.contains(candidate)) faults.put(candidate, reason);
-			else if (candidate.parent() != null) faultsOfNeeded.put(candidate, reason);
 		});
 		return outcome;
 	}
@@ -312,11 +309,12 @@ public final class Settling {
 	/**
 	 * Resolves these, and drops from them what others give way to although it can't be loaded itself. So it does with what jars
 	 * bundle whose own mod isn't loaded, if no other needs it: beside the Fabric mods that take the place of the rest of such a jar
-	 * it may stop the game, and nobody asked for it.
+	 * it may stop the game, and nobody asked for it. Those stay among the ones that are left: with others there it may be needed.
 	 */
 	private Resolution resolve(Set<Candidate> left, Set<Candidate> kept, Map<String, Integer> rounds) {
+		Set<Candidate> there = new LinkedHashSet<>(left);
 		for (int step = 0; ; step++) {
-			Resolution resolution = resolveBeside(left);
+			Resolution resolution = resolveBeside(there);
 			Set<Candidate> used = new HashSet<>(resolution.replaced().values());
 			Map<Candidate, String> broken = new LinkedHashMap<>();
 			for (Rejection rejection : resolution.disabled()) {
@@ -324,17 +322,17 @@ public final class Settling {
 			}
 			if (broken.isEmpty()) {
 				// That a mod counts on a language another brings doesn't show in what it requires.
-				if (!left.removeIf(Needs.wanted(resolution.loaded(), offering, environment.client()).negate())) return resolution;
+				if (!there.removeIf(Needs.wanted(resolution.loaded(), offering, environment.client()).negate())) return resolution;
 				continue;
 			}
 			// One that is only out because of another of them may do with a copy that takes that one's place.
 			Set<Candidate> first = Needs.first(broken.keySet(), environment.client());
-			if (first.size() < broken.size() && step < MAX_STEPS) {
-				left.removeAll(first);
-				continue;
+			if (first.size() == broken.size() || step >= MAX_STEPS) {
+				addTheirJars(broken, left, rounds);
+				first = broken.keySet();
 			}
-			addTheirJars(broken, left, rounds);
-			left.removeAll(broken.keySet());
+			left.removeAll(first);
+			there.removeAll(first);
 		}
 	}
 
@@ -351,7 +349,10 @@ public final class Settling {
 			if (!lost.isEmpty()) throw new Changed(lost);
 			for (Translated one : result) {
 				if (one.ranOut()) exhausted.add(one.mod().candidate());
-				if (!one.verdict().broken().isEmpty()) broken.put(one.mod().candidate(), reason(one));
+				own.remove(one.mod().candidate());
+				if (one.verdict().broken().isEmpty()) continue;
+				broken.put(one.mod().candidate(), reason(one));
+				if (one.copied().isEmpty() && !one.ranOut()) own.put(one.mod().candidate(), reason(one));
 			}
 		}
 		if (broken.isEmpty()) broken.putAll(MixinConfigs.clashes(loading, ids));

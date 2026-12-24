@@ -91,14 +91,11 @@ final class Explanation {
 			if (reason != null) give(candidate, reason);
 			else if (copy != null && !Resolver.isNewer(candidate, copy, releases)) replace(candidate, copy);
 			else if (faults.containsKey(candidate)) give(candidate, faults.get(candidate));
-			else {
-				String problem = beside(candidate, copy);
-				given(candidate, problem == null ? leftover(candidate) : problem);
-			}
+			else given(candidate, beside(candidate, copy));
 		}
 		refused.forEach(this::gone);
 		follow();
-		List<Candidate> left = left();
+		List<Candidate> left = left().stream().filter(candidate -> leftover(candidate) == null).toList();
 		if (left.size() <= MAX_TRIED) left.forEach(candidate -> given(candidate, circle(candidate)));
 		follow();
 		together(left());
@@ -217,6 +214,7 @@ final class Explanation {
 		return copy == null || Resolver.ids(candidate).containsAll(Resolver.ids(copy)) ? null : Resolver.shared(names, candidate.file().first(), copy);
 	}
 
+	/** What a mod is told whose own jar's isn't there, if nothing else is wrong. For those that need it that is no reason. */
 	private String leftover(Candidate candidate) {
 		Candidate parent = candidate.parent();
 		return parent == null || owners.containsKey(parent.file().first().id()) ? null : Resolver.broughtBy(parent);
@@ -254,6 +252,11 @@ final class Explanation {
 			if (reasons.containsKey(candidate)) broken.putIfAbsent(candidate.jar(), candidate);
 		}
 		for (Candidate candidate : left) {
+			String leftover = leftover(candidate);
+			if (leftover != null) {
+				reasons.put(candidate, leftover);
+				continue;
+			}
 			Candidate other = broken.get(candidate.jar());
 			String reason = rejected.get(candidate);
 			if (reason == null && other != null) reason = Resolver.alsoHolding(other, reasons.get(other));
