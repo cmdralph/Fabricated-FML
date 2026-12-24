@@ -6,6 +6,7 @@
   "mixins": [
     "CommandTreeMixin",
     "ConnectionMixin",
+    "FakePlayerNetworkingMixin",
     "ItemAttributeModifiersMixin",
     "MappedRegistryAccess",
     "NetworkFiltersMixin",
@@ -19,6 +20,7 @@
     "ServerPayloadMixin",
     "ServerSendMixin",
     "SlotDisplayMixin",
+    "StatusAnswerMixin",
     "TagPayloadAccess",
     "TagsPacketAccess",
     "VanillaFilterMixin"

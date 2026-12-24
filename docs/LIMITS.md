@@ -75,7 +75,8 @@ stops a mod from loading is told to the player in the report; the rest of this l
   without Fabric API away over NeoForge's own entries.
 - A client without NeoForge (vanilla, or Fabric without this mod) gets in only while no mod adds content it would need. In
   recipes it is shown an empty slot where NeoForge's is a fluid, and it gets no tags of a NeoForge mod's own registries,
-  even if a Fabric port on it has the same registry.
+  even if a Fabric port on it has the same registry. Nor do its commands hold arguments of a type that NeoForge or one of
+  its mods registers, even if a Fabric port on it has the same type.
 - Two things can still turn such a client away, neither tried: data that sets NeoForge's environment attributes in a biome or
   dimension type, and NeoForge's data component predicates on an item's `can_break` or `can_place_on`.
 
@@ -146,4 +147,9 @@ Networking:
 - A client on Forge itself can't join a server with Fabricated-FML, nor a client with it a server on Forge. Both are refused as
   they log in.
 - Players without Forge get none of the attributes and command arguments of Forge and its mods, no tags of the registries that
-  these made, and none of Forge's own entries in tags and in Fabric API's list of registries.
+  these made, and none of Forge's own entries in tags and in Fabric API's list of registries, where the argument types of
+  Forge's mods are left out too.
+- Of the potions only the numbers of the game's and of Forge mods' are synced. A Fabric mod's potion that a Forge mod
+  sends by number is misread where the potions of the two sides' Fabric mods differ.
+- A client that lacks a recipe serializer of the server's isn't turned away by name as it logs in: it fails as it reads the
+  recipes.

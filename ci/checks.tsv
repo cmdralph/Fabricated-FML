@@ -180,6 +180,12 @@ on-fabric-fluid-sound	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS flui
 on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS shared-answer	a fluid's answer from an interface of its mod's goes before ours
 on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
 on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier have their content in the game's own fields, where Fabric mods look
+on-fabric-fake-player	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fake-player	Fabric API keeps no networking for a fake player, and doesn't tell Fabric's mods of it
+on-fabric-status-answer	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS status-answer	the server list is answered with the status that is given, which a Fabric mod may change
+on-fabric-placed-player	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS placed-player	a fake player that a Fabric mod puts in the player list, on a connection that never said hello, joins and can be written to
+on-fabric-heard-channels	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS heard-channels	the channels that a Fabric peer names are not named back as heard here, and are kept without a copy for each packet
+on-fabric-host-name	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS host-name	what a proxy writes behind the host name stays, and Forge's own mark comes out
+on-fabric-potion-numbers	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS potion-numbers	Fabric API syncs the numbers of the potions of Forge mods, and a client with Forge need not have a Fabric mod's potion
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API
@@ -226,6 +232,7 @@ ffml-host-travel	1.20.1	client	joined	host:out	#1 \[ffmltest\] PASS travel SERVE
 ffml-host-no-fail	*	client	joined	host:out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result on the server
 plain-told	*	client	joined-plain joined-vanilla	host:out	#1 ffmlplain sent a joining player	a mod that adds nothing for clients sent the client without NeoForge what only NeoForge's can read
 plain-read	*	client	joined-plain joined-vanilla	out	\[CHAT\] ffmlplain sent everything	the client without NeoForge read all of it and stayed connected
+plain-nothing-missed	*	client	joined-plain	out	!Registry entry \(ffmlplain:	what a server's mod keeps to itself, its argument types for one, doesn't turn that client away
 refused-missing	*	client	refused-plain	out	Registry entry \(ffmlon_fabric:\S+\) is missing from local registry	a client that lacks a mod's content is turned away and told what it lacks
 refused-not-platform	*	client	refused-plain	out	!Registry entry \((neo)?forge:	NeoForge's and Forge's own entries are no reason to turn it away
 refused-closed	*	client	refused-plain	out	!HARNESS joined a world	it does not get into the world

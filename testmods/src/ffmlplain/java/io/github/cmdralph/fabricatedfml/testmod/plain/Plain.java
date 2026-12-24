@@ -33,7 +33,8 @@ import org.slf4j.Logger;
 
 /**
  * A mod that adds nothing a client needs: a client without NeoForge has to get into a server that has it, although it
- * has a registry of its own with a tag, and sends a joining player things of NeoForge's that such a client can't read.
+ * has a registry of its own with a tag and an argument type for a command ({@code Arguments}), and sends a joining player
+ * things of NeoForge's that such a client can't read.
  */
 @Mod(Plain.ID)
 public final class Plain {
