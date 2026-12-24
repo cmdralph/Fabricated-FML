@@ -184,7 +184,7 @@ on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS sh
 on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
 on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier, and the game's pots and mob buckets, have their content in the game's own fields, where Fabric mods look
 on-fabric-late	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS late	objects made before their sound, fluid, effect or block is registered work, as a Fabric mod makes them
-on-fabric-pot	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS pot	a pot made before its plant is registered takes the plant
+on-fabric-pot	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS pot	a pot made before its plant is registered takes the plant
 on-fabric-tagfolder	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS tagfolder	the tags of a registry of Fabric API's are read from the folder the game gives them
 on-fabric-early-tagfolder	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS early-tagfolder	the folder of the tags of such a registry can be asked for before Forge has a list of its mods, as a Fabric mod's initializer may
 on-fabric-drops	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS drops	a copy of a block's settings keeps what dropsLike named, and dropsLike replaces an earlier lack of a table
