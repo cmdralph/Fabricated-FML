@@ -80,10 +80,11 @@ tasks.named('languageJar', Jar) {
 tasks.named('brokenMixinJar', Jar) {
 	manifest { attributes('MixinConfigs': 'ffmlbroken_mixin.mixins.json') }
 }
-sourceSets.inLanguage.compileClasspath = sourceSets.language.output + sourceSets.inLanguage.compileClasspath
+// Only the classes: javac warns of a path element that is not there, as the resources of these sets are.
+sourceSets.inLanguage.compileClasspath = sourceSets.language.output.classesDirs + sourceSets.inLanguage.compileClasspath
 
 // Ahead of the game, so that the stand-in is the class javac sees.
-sourceSets.brokenLink.compileClasspath = sourceSets.linkStub.output + sourceSets.brokenLink.compileClasspath
+sourceSets.brokenLink.compileClasspath = sourceSets.linkStub.output.classesDirs + sourceSets.brokenLink.compileClasspath
 
 tasks.withType(ProcessResources).configureEach {
 	def values = [minecraft: minecraft, forge: pin.platform_version]
