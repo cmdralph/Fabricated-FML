@@ -10,6 +10,7 @@ import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.registries.GameData;
 import net.minecraftforge.registries.RegistryManager;
 
@@ -47,6 +48,7 @@ public final class Registration {
 
 	/** Takes the place of {@code GameData.postRegisterEvents} in Forge's mod loading. */
 	public static void register() {
+		int games = BuiltInRegistries.BLOCK.size();
 		try {
 			GameData.postRegisterEvents();
 		} catch (RuntimeException failed) {
@@ -58,6 +60,8 @@ public final class Registration {
 			}
 			throw failed;
 		}
+		// Forge gives the states their values once all is registered; until the tags are loaded the game has done so for its own.
+		BuiltInRegistries.BLOCK.stream().skip(games).forEach(block -> block.getStateDefinition().getPossibleStates().forEach(BlockState::initCache));
 		RegistryOrder.arrange();
 	}
 

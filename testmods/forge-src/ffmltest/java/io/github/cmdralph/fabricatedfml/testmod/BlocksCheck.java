@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
@@ -22,6 +24,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -45,12 +48,16 @@ final class BlocksCheck {
 	private static volatile boolean refuseUse;
 	private static volatile @Nullable Player actor;
 	private static int used;
+	/** Whether the state of the mod's liquid knew its fluid when all was registered. */
+	private static volatile boolean flowed;
 
 	private BlocksCheck() {
 	}
 
 	static void register(IEventBus modBus) {
 		BLOCKS.register(modBus);
+		modBus.addListener(EventPriority.NORMAL, false, FMLCommonSetupEvent.class,
+				event -> flowed = !Oil.BLOCK.get().defaultBlockState().getFluidState().isEmpty());
 		MinecraftForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, BlockEvent.BreakEvent.class, event -> {
 			if (event.getPlayer() == actor && event.getPos().equals(kept)) event.setCanceled(true);
 		});
@@ -66,6 +73,9 @@ final class BlocksCheck {
 	}
 
 	static void check(ServerLevel level, BlockPos pos) {
+		Checks.run("states", level, BlocksCheck::states);
+		Checks.run("rails", level, () -> activates(Blocks.ACTIVATOR_RAIL) && !activates(Blocks.POWERED_RAIL) ? null
+				: "activator rail: " + activates(Blocks.ACTIVATOR_RAIL) + ", powered rail: " + activates(Blocks.POWERED_RAIL));
 		try {
 			Checks.run("blocks", level, () -> {
 				FakePlayer player = Players.fake(level, "builder");
@@ -83,6 +93,20 @@ final class BlocksCheck {
 			Stubborn.holds = false;
 			Players.clear(level, pos);
 		}
+	}
+
+	private static @Nullable String states() {
+		if (!flowed) return "during setup the state of the mod's liquid had no fluid";
+		for (Block block : BuiltInRegistries.BLOCK) {
+			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+				if (Block.stateById(Block.getId(state)) != state) return state + " has the number " + Block.getId(state);
+			}
+		}
+		return null;
+	}
+
+	private static boolean activates(Block rail) {
+		return ((PoweredRailBlock) rail).isActivatorRail();
 	}
 
 	private static @Nullable String events(ServerLevel level, BlockPos pos, FakePlayer player) {

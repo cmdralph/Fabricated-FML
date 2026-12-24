@@ -8,6 +8,7 @@
   },
   "mixins": [
     "BiomeAccess",
+    "BlocksMixin",
     "BrewingMixMixin",
     "CraftingHelperAccess",
     "CraftingHelperMixin",
@@ -26,6 +27,7 @@
     "ModResourcePackUtilMixin",
     "ModifiableBiomeInfoMixin",
     "PoiTypesAccess",
+    "PoweredRailBlockAccess",
     "RegistryManagerMixin",
     "StructuresBecomeConfiguredFixMixin",
     "TagAppenderMixin",

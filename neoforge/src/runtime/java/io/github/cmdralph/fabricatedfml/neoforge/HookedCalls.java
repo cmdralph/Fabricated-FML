@@ -7,8 +7,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.PackRepository;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.PoweredRailBlock;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.event.IModBusEvent;
@@ -70,11 +68,6 @@ public final class HookedCalls {
 	/** The game always ticks its tests; NeoForge asks first, which FML's production flag would answer with no. */
 	public static boolean gameTestsTick() {
 		return true;
-	}
-
-	/** The game's constructor doesn't tell its two rails apart, as NeoForge's added one does. */
-	public static boolean isActivatorRail(PoweredRailBlock rail) {
-		return rail == Blocks.ACTIVATOR_RAIL || rail != Blocks.POWERED_RAIL && rail.isActivatorRail();
 	}
 
 	/** Fabric mods sync their registries through Fabric API, which NeoForge doesn't know of. */

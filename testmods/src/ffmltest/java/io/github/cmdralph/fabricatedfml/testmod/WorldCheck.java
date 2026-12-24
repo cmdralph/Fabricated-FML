@@ -7,6 +7,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
@@ -36,10 +37,12 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -121,10 +124,26 @@ final class WorldCheck {
 			Checks.run("chunk", level, () -> chunk(level, pos));
 			Checks.run("structure", level, () -> structure(level, pos));
 			Checks.run("wrapped", level, () -> wrapped(level));
+			Checks.run("states", level, WorldCheck::states);
+			Checks.run("rails", level, () -> activates(Blocks.ACTIVATOR_RAIL) && !activates(Blocks.POWERED_RAIL) ? null
+					: "activator rail: " + activates(Blocks.ACTIVATOR_RAIL) + ", powered rail: " + activates(Blocks.POWERED_RAIL));
 		} finally {
 			running = false;
 			Players.clear(level, pos);
 		}
+	}
+
+	private static @Nullable String states() {
+		for (Block block : BuiltInRegistries.BLOCK) {
+			for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+				if (Block.stateById(Block.getId(state)) != state) return state + " has the number " + Block.getId(state);
+			}
+		}
+		return null;
+	}
+
+	private static boolean activates(Block rail) {
+		return ((PoweredRailBlock) rail).isActivatorRail();
 	}
 
 	private static Holder<Enchantment> sharpness(ServerLevel level) {

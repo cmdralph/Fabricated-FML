@@ -24,6 +24,7 @@ net/minecraft/class_7923#<clinit>
 net/minecraft/class_2248#<clinit>
 net/minecraft/class_1792#<clinit>
 net/minecraft/class_7477#<clinit>
+net/minecraft/class_2246#<clinit>
 net/minecraft/class_7477#method_43989
 
 # Forge holds and compares the entry by a delegate, which differs from the entry only where one is replaced; that isn't

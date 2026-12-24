@@ -97,7 +97,8 @@ game [26.1-26.3] net/minecraft/world/level/saveddata/SavedDataType#codec()Lcom/m
 # get a second number. The game's map is filled once.
 game net/minecraft/world/level/block/Block#<clinit>()V
 
-# NeoForge leaves out the loop that numbers the block states, because its callback does that.
+# NeoForge leaves out the loop that numbers the block states, because its callback does that. BlocksMixin tells the two
+# rails apart, which NeoForge does in the same method.
 game net/minecraft/world/level/block/Blocks#<clinit>()V
 
 # The same for fluid states, which only 26.4 takes from NeoForge. Our FluidsMixin gives the game's fluids the properties
@@ -363,9 +364,6 @@ redirect net/neoforged/fml/ModLoader.postEvent(Lnet/neoforged/bus/api/Event;)V i
 
 # FML says production here, so NeoForge's version would never run the game's tests.
 redirect net/neoforged/neoforge/gametest/GameTestHooks.isGametestEnabled()Z io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.gameTestsTick
-
-# The game's constructor of a powered rail cannot say which of the two rails it is.
-redirect net/minecraft/world/level/block/PoweredRailBlock.isActivatorRail()Z io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.isActivatorRail
 
 # NeoForge knows only the game's own registries as synced; Fabric mods sync theirs through Fabric API.
 redirect [26.1-26.3] net/neoforged/neoforge/registries/RegistryManager.isNonSyncedBuiltInRegistry(Lnet/minecraft/core/Registry;)Z io/github/cmdralph/fabricatedfml/neoforge/HookedCalls.isNonSyncedBuiltInRegistry

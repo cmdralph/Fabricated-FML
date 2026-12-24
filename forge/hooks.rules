@@ -84,6 +84,9 @@ game net/minecraft/class_2248#<clinit>()V
 game net/minecraft/class_2248#method_8389()Lnet/minecraft/class_1792;
 game net/minecraft/class_1792#<clinit>()V
 game net/minecraft/class_7477#<clinit>()V
+# Forge takes out the loop that numbers the states of the game's blocks and gives them their values, because its own
+# registry does that. Here BlocksMixin tells the two rails apart, which Forge does in the same method.
+game net/minecraft/class_2246#<clinit>()V
 game net/minecraft/class_7477#method_43989(Lnet/minecraft/class_2680;)Ljava/util/Optional;
 game net/minecraft/class_7477#method_43990(Lnet/minecraft/class_6880;Ljava/util/Set;)V
 game net/minecraft/class_1799#method_7909()Lnet/minecraft/class_1792;
