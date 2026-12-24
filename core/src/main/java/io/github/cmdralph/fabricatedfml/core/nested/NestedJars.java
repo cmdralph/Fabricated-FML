@@ -153,7 +153,7 @@ public final class NestedJars {
 		if (identifier.get("group") == null) throw broken("an entry has no group");
 		// It may be empty: Kotlin for Forge lists two like that.
 		return new NestedJar(text(identifier, "group", MAX_TEXT), required(identifier, "artifact", MAX_TEXT), range,
-				artifactVersion, path);
+				artifactVersion, path, Boolean.parseBoolean(String.valueOf(jar.get("isObfuscated"))));
 	}
 
 	/** A plain relative entry name: no root, drive, backslash, or empty, {@code .} or {@code ..} part. */
