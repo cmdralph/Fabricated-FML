@@ -9,6 +9,7 @@
   "mixins": [
     "BiomeAccess",
     "BlockBehaviourAccess",
+    "BlockInitTrackerMixin",
     "BlockPropertiesAccess",
     "BlockPropertiesMixin",
     "BlocksMixin",

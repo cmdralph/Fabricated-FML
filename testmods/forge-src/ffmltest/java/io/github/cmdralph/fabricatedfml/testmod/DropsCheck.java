@@ -19,6 +19,8 @@ final class DropsCheck {
 
 	private static final RegistryObject<Block> EARLY = BLOCKS.register("early_drops",
 			() -> new Block(BlockBehaviour.Properties.of().dropsLike(later())));
+	private static final RegistryObject<Block> SUPPLIED = BLOCKS.register("supplied_drops",
+			() -> new Block(BlockBehaviour.Properties.of().lootFrom(() -> DropsCheck.LATE.get())));
 	private static final RegistryObject<Block> STONY = BLOCKS.register("stony_drops",
 			() -> new Block(BlockBehaviour.Properties.of().dropsLike(Blocks.STONE)));
 	private static final RegistryObject<Block> LATE = BLOCKS.register("late_drops", DropsCheck::later);
@@ -40,9 +42,11 @@ final class DropsCheck {
 			ResourceLocation late = FfmlTest.id("blocks/late_drops");
 			ResourceLocation stone = ResourceLocation.withDefaultNamespace("blocks/stone");
 			ResourceLocation early = EARLY.get().getLootTable();
+			ResourceLocation supplied = SUPPLIED.get().getLootTable();
 			ResourceLocation stony = STONY.get().getLootTable();
-			return early.equals(late) && LATE.get().getLootTable().equals(late) && stony.equals(stone) ? null
-					: "a block that drops like a later one has the table " + early + ", one that drops like stone " + stony;
+			return early.equals(late) && supplied.equals(late) && LATE.get().getLootTable().equals(late) && stony.equals(stone) ? null
+					: "a block that drops like a later one has the table " + early + ", one that has its loot from the later one " + supplied
+							+ ", one that drops like stone " + stony;
 		});
 	}
 }
