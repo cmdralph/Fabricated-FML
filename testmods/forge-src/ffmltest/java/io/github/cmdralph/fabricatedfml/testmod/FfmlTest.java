@@ -59,6 +59,7 @@ public final class FfmlTest {
 		SpawnCheck.register(modBus);
 		TickCheck.register();
 		BlocksCheck.register(modBus);
+		MadeCheck.register(modBus);
 		WorkCheck.register(modBus);
 		BrewCheck.register(modBus);
 		SleepCheck.register(modBus);

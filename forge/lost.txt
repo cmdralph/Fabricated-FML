@@ -24,6 +24,8 @@ net/minecraft/class_7923#<clinit>
 net/minecraft/class_2248#<clinit>
 net/minecraft/class_1792#<clinit>
 net/minecraft/class_7477#<clinit>
+# The states of all points of interest, which only a class that extends the game's list of them could read: none does.
+net/minecraft/class_7477.f_218067_
 net/minecraft/class_2246#<clinit>
 net/minecraft/class_7477#method_43989
 
@@ -140,7 +142,3 @@ net/minecraft/class_846$class_851$class_4578#method_22785
 
 # ModelBakerMixin sends Forge's bake with the usual textures to this one.
 net/minecraft/class_1088$class_7778#method_45873
-
-# These call Forge's constructor beside the game's, which fills the same fields.
-net/minecraft/class_2349#<init>
-net/minecraft/class_4059#<init>

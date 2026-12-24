@@ -25,6 +25,7 @@ final class ServerChecks {
 		CapabilityCheck.check(level, shared);
 		SpawnCheck.check(level, shared);
 		BlocksCheck.check(level, shared);
+		MadeCheck.check(level, shared);
 		WorkCheck.check(level, shared);
 		BrewCheck.check(level, shared);
 		SleepCheck.check(level, shared);

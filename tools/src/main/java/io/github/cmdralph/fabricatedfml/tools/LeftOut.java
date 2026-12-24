@@ -6,7 +6,7 @@ import java.util.Map;
 /** A member or class of the platform's that is not taken, and why. */
 record LeftOut(String key, Reason reason, String detail) {
 	enum Reason {
-		ENUM_CONSTANT("it is an enum constant, which only an enum extension can add"),
+		ENUM_CONSTANT("it is an enum constant that can't go behind the game's own"),
 		INTERFACE_FIELD("it is a field of an interface, and only classes get fields"),
 		ABSTRACT_IN_CONCRETE_CLASS("abstract, in a class vanilla makes objects of"),
 		RETYPED_FIELD("vanilla has a field of this name with another type"),

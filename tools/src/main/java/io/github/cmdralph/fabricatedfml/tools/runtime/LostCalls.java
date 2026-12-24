@@ -36,13 +36,13 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
 /**
  * Finds what the platform's version of a method of the game's calls and ours doesn't, of the platform's own methods and of
  * those it adds to the game's classes: neither the method with our hooks names it, nor any code of our own, nor a method that
- * the platform adds and either of them calls. Each must have its reason in a file, where {@code #} starts a comment and a line
- * is one of
+ * the platform adds and either of them calls. Finds too which members of the platform's the game's classes lack, as
+ * {@link MissingMembers} says. Each must have its reason in a file, where {@code #} starts a comment and a line is one of
  *
  * <pre>
  * [&lt;first&gt;-&lt;last&gt;] &lt;package&gt;/         whatever the game's classes under it call
  * [&lt;first&gt;-&lt;last&gt;] &lt;class&gt;#&lt;name&gt;    whatever its methods of that name call
- * [&lt;first&gt;-&lt;last&gt;] &lt;owner&gt;.&lt;name&gt;    this method, whoever calls it
+ * [&lt;first&gt;-&lt;last&gt;] &lt;owner&gt;.&lt;name&gt;    this member, whoever calls it, or that isn't there
  * </pre>
  *
  * The range is optional, and a line that finds nothing fails the build too. A call that a rule of the hooks redirects is
@@ -53,7 +53,7 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
  * Forge version.
  */
 public final class LostCalls {
-	private static final String OURS = "io/github/cmdralph/";
+	static final String OURS = "io/github/cmdralph/";
 	/** What an older compiler makes for nested classes to reach their outer one's private members. */
 	private static final String ACCESSOR = "#access$";
 	private static final Set<String> OF_EVERY_OBJECT = Stream.of(Object.class.getMethods()).map(Method::getName).collect(Collectors.toSet());
@@ -65,13 +65,15 @@ public final class LostCalls {
 		LeadingOptions options = LeadingOptions.of(given, Set.of("platform"));
 		String platform = options.named().getOrDefault("platform", "neoforge");
 		String[] args = options.rest();
-		Map<String, Set<String>> lost = find(Jars.read(List.of(Path.of(args[4]))), Jars.read(List.of(Path.of(args[5]))),
-				Jars.read(Stream.of(args).skip(6).map(Path::of).toList()), HookRules.parse(Files.readString(Path.of(args[2])), args[3]),
-				code(platform));
-		List<String> wrong = unexplained(lost, Files.readAllLines(Path.of(args[1])), args[3]);
+		Map<String, byte[]> library = Jars.read(List.of(Path.of(args[4])));
+		Map<String, byte[]> patched = Jars.read(List.of(Path.of(args[5])));
+		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(6).map(Path::of).toList());
+		Map<String, Set<String>> lost = find(library, patched, game, HookRules.parse(Files.readString(Path.of(args[2])), args[3]), code(platform));
+		Set<String> missing = MissingMembers.find(library, NestedClasses.align(game, patched), game);
+		List<String> wrong = unexplained(lost, missing, Files.readAllLines(Path.of(args[1])), args[3]);
 		if (!wrong.isEmpty()) {
 			System.err.println("What " + (platform.equals("forge") ? "Forge" : "NeoForge") + " calls in these methods of the game, nothing of "
-					+ "ours does (see " + args[1] + "):\n  " + String.join("\n  ", wrong));
+					+ "ours does, or the game's classes lack a member of its (see " + args[1] + "):\n  " + String.join("\n  ", wrong));
 			System.exit(1);
 		}
 		Files.writeString(Path.of(args[0]), "");
@@ -181,8 +183,8 @@ public final class LostCalls {
 		return rules.redirect(call.substring(0, name), call.substring(name + 1, desc), call.substring(desc)) != null;
 	}
 
-	/** The losses without a reason, then the reasons without a loss. */
-	static List<String> unexplained(Map<String, Set<String>> lost, List<String> reasons, String minecraft) {
+	/** The losses without a reason, then the missing members, then the reasons without a loss. */
+	static List<String> unexplained(Map<String, Set<String>> lost, Set<String> missing, List<String> reasons, String minecraft) {
 		Set<String> unused = new LinkedHashSet<>();
 		for (String raw : reasons) {
 			String line = raw.replaceAll("(^|\\s)#.*", "").strip();
@@ -205,6 +207,11 @@ public final class LostCalls {
 			}
 			if (!left.isEmpty()) wrong.add(method + ": " + String.join(", ", new TreeSet<>(left)));
 		});
+		for (String member : missing) {
+			String name = member.replaceAll("[(:].*", "").replace('#', '.');
+			unused.remove(name);
+			if (!known.contains(name)) wrong.add(member + " is missing");
+		}
 		for (String one : unused) wrong.add("nothing is lost by " + one);
 		return wrong;
 	}

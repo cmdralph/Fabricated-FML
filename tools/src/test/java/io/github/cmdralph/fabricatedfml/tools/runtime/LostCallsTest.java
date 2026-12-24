@@ -156,18 +156,25 @@ class LostCallsTest {
 	@Test
 	void eachLossNeedsAReasonAndEachReasonALoss() throws Exception {
 		Map<String, Set<String>> lost = lost(library(), "");
-		assertEquals(List.of(), LostCalls.unexplained(lost, List.of("# why", ANVIL + "#create # so", EVENTS + ".after"), "26.3"));
-		assertEquals(List.of(), LostCalls.unexplained(lost, List.of("net/minecraft/"), "26.3"));
+		assertEquals(List.of(), LostCalls.unexplained(lost, Set.of(), List.of("# why", ANVIL + "#create # so", EVENTS + ".after"), "26.3"));
+		assertEquals(List.of(), LostCalls.unexplained(lost, Set.of(), List.of("net/minecraft/"), "26.3"));
 		assertEquals(List.of(ANVIL + "#take(I)I: " + EVENTS + ".after", "nothing is lost by " + ANVIL + "#tak"),
-				LostCalls.unexplained(lost, List.of(ANVIL + "#create", ANVIL + "#tak"), "26.3"));
+				LostCalls.unexplained(lost, Set.of(), List.of(ANVIL + "#create", ANVIL + "#tak"), "26.3"));
+	}
+
+	@Test
+	void aMissingMemberNeedsAReasonToo() {
+		Set<String> missing = Set.of(ANVIL + "#<init>(I)V");
+		assertEquals(List.of(ANVIL + "#<init>(I)V is missing"), LostCalls.unexplained(Map.of(), missing, List.of(), "26.3"));
+		assertEquals(List.of(), LostCalls.unexplained(Map.of(), missing, List.of(ANVIL + ".<init>"), "26.3"));
 	}
 
 	@Test
 	void aReasonMayHoldForSomeVersionsOnly() throws Exception {
 		Map<String, Set<String>> lost = lost(library("create"), "");
-		assertEquals(List.of(), LostCalls.unexplained(lost, List.of("[26.3-26.4] " + ANVIL + "#take", "[26.1-26.2] " + ANVIL + "#create"), "26.3"));
-		assertEquals(1, LostCalls.unexplained(lost, List.of("[26.1-26.2] " + ANVIL + "#take"), "26.3").size());
-		assertThrows(IllegalArgumentException.class, () -> LostCalls.unexplained(lost, List.of("[26.1] " + ANVIL + "#take"), "26.3"));
-		assertThrows(IllegalArgumentException.class, () -> LostCalls.unexplained(lost, List.of("lost " + ANVIL + "#take"), "26.3"));
+		assertEquals(List.of(), LostCalls.unexplained(lost, Set.of(), List.of("[26.3-26.4] " + ANVIL + "#take", "[26.1-26.2] " + ANVIL + "#create"), "26.3"));
+		assertEquals(1, LostCalls.unexplained(lost, Set.of(), List.of("[26.1-26.2] " + ANVIL + "#take"), "26.3").size());
+		assertThrows(IllegalArgumentException.class, () -> LostCalls.unexplained(lost, Set.of(), List.of("[26.1] " + ANVIL + "#take"), "26.3"));
+		assertThrows(IllegalArgumentException.class, () -> LostCalls.unexplained(lost, Set.of(), List.of("lost " + ANVIL + "#take"), "26.3"));
 	}
 }

@@ -101,7 +101,8 @@ Members, hooks and shapes go into the game's classes before any class tweaker or
   that such a mixin hides with a method for its own use gets a copy of its call in the class (`HiddenDefaults`).
 - Where a method stays the game's, a mixin of ours has to do what NeoForge does there. The build compares what NeoForge calls in
   such a method with what ours does, and stops at a call that is lost unless [`neoforge/lost.txt`](../neoforge/lost.txt) says why
-  that is well (`LostCalls`).
+  that is well (`LostCalls`). It stops the same way at a member of NeoForge's that a mod may name and the game's class gets from
+  nowhere (`MissingMembers`).
 - Each of our own mixins is held against the game's classes of either side as they are at launch, without the optional hooks, with
   each of them and with all. The build stops at one that wouldn't apply, and at one that no config lists (`OwnMixinCheck`).
 - A mod's mixin was made for NeoForge's code. Where the method stays the game's, an `@Inject` or `@ModifyVariable` at NeoForge's form
@@ -126,6 +127,9 @@ A client numbers what it is sent as the server says and counts its own on from t
 A client that claims to know NeoForge and doesn't is sent what it can't read, which ends its own connection only.
 
 ## Enum constants
+A constant that the platform itself adds to an enum of the game's comes with the members, behind the game's own, which keep
+their numbers (`EnumConstants`).
+
 Mods name a file of constants that they add to enums. `Discovery` reads it with FML's rules (`EnumFile`), and `Verifier`
 checks each entry on bytes against the enum and the mod's classes (`EnumChecks`), as a fault would stop the game when the
 enum's class loads. What the game's extensible enums allow is in `fabricated-fml/enums.json`, which the build writes from

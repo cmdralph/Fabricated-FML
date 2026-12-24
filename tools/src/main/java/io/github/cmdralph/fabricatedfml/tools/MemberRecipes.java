@@ -34,8 +34,8 @@ import io.github.cmdralph.fabricatedfml.tools.patches.MethodRecipes;
 /**
  * Writes a class's taken members as a file of {@link ClassRecipes}: the added fields, methods and constructors as the
  * platform has them, and for each of the game's constructors, or its static initialiser, that gives an added field its
- * value, the game's method with only that code added. The anonymous classes and switch tables the code uses become classes
- * of their own beside the target and in its nest.
+ * value, the game's method with only that code added. An enum that gets constants also gets the platform's list of them. The
+ * anonymous classes and switch tables the code uses become classes of their own beside the target and in its nest.
  *
  * <p>The added lambdas get names that can't meet the game's, or those of the methods the platform changes.
  */
@@ -107,6 +107,12 @@ final class MemberRecipes {
 		}
 		for (Map.Entry<String, Map<ClassMembers.Insertion, MethodNode>> method : byMethod.entrySet()) {
 			all.add(initialised(members.gameMethod(method.getKey()), method.getValue()));
+		}
+		if (!members.constants().isEmpty()) {
+			MethodNode list = MethodRecipes.write(target.name, EnumConstants.list(members.game()), EnumConstants.list(members.patched));
+			// A synthetic recipe goes only with one that names it, and the initialiser's call is code of the game's.
+			list.access &= ~Opcodes.ACC_SYNTHETIC;
+			all.add(list);
 		}
 		// Our own code may give a field its value later than a final one can take it.
 		Stream<FieldNode> declared = members.declared.stream()

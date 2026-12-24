@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
@@ -120,7 +121,10 @@ final class ClassMembers {
 				&& !present.contains(field.name + ":" + field.desc) && !components.contains(field.name)).toList();
 		if (addedMethods.isEmpty() && addedFields.isEmpty() && components.isEmpty() && !platform.shapes.constructors().containsKey(name)) return null;
 		ClassMembers members = new ClassMembers(platform, vanilla, patched, byHand);
-		addedFields.forEach(members::field);
+		Map<Boolean, List<FieldNode>> constant = addedFields.stream().collect(Collectors.partitioningBy(field -> EnumConstants.is(field)
+				&& !byHand.contains(members.key(field.name + ":" + field.desc))));
+		members.constants(constant.get(true));
+		constant.get(false).forEach(members::field);
 		components.forEach(new RecordComponents(members)::add);
 		Constructors constructors = new Constructors(members);
 		for (MethodNode method : addedMethods) {
@@ -167,6 +171,11 @@ final class ClassMembers {
 		return null;
 	}
 
+	/** The taken constants of an enum. */
+	List<FieldNode> constants() {
+		return fields.stream().filter(EnumConstants::is).toList();
+	}
+
 	/** Whether there is anything to give the game's class. */
 	boolean adds() {
 		return !methods.isEmpty() || !fields.isEmpty() || !constructors.isEmpty() || !declared.isEmpty();
@@ -185,10 +194,14 @@ final class ClassMembers {
 
 	/**
 	 * Takes back a field's value. The field stays where hooks can give it one, and goes with it otherwise, as does the
-	 * accessor of a record component.
+	 * accessor of a record component. A constant of an enum goes with all others.
 	 */
 	void drop(String name, String why) {
 		FieldNode field = fields.stream().filter(candidate -> candidate.name.equals(name)).findFirst().orElseThrow();
+		if (EnumConstants.is(field)) {
+			leaveConstants(constants(), name + ": " + why);
+			return;
+		}
 		values.remove(name);
 		valueCode.remove(name);
 		recount();
@@ -263,10 +276,6 @@ final class ClassMembers {
 			fill(field);
 			return;
 		}
-		if ((field.access & Opcodes.ACC_ENUM) != 0) {
-			leave(key(field.name + ":" + field.desc), LeftOut.Reason.ENUM_CONSTANT, null);
-			return;
-		}
 		LeftOut unvalued = unvalued(field);
 		if (unvalued == null) {
 			fields.add(field);
@@ -275,6 +284,30 @@ final class ClassMembers {
 		String obstacle = fill(field);
 		if (obstacle == null) return;
 		leave(unvalued.key(), unvalued.reason(), unvalued.detail() == null ? obstacle : unvalued.detail() + "; " + obstacle);
+	}
+
+	/** Takes the constants the platform adds to the enum: all of them or none, as one method lists them. */
+	private void constants(List<FieldNode> added) {
+		if (added.isEmpty()) return;
+		String obstacle = EnumConstants.obstacle(game(), patched);
+		for (FieldNode field : added) {
+			if (obstacle != null) break;
+			List<FieldValues.Use> made = FieldValues.of(game(), patched, field, true).uses();
+			LeftOut refusal = made.isEmpty() ? new LeftOut(field.name, LeftOut.Reason.NEEDS_INITIALISER, null) : value(field.name, field, made);
+			if (refusal == null) fields.add(field);
+			else obstacle = field.name + ": " + (refusal.detail() == null ? refusal.reason().text : refusal.detail());
+		}
+		if (obstacle != null) leaveConstants(added, obstacle);
+	}
+
+	private void leaveConstants(List<FieldNode> constants, String why) {
+		for (FieldNode field : constants) {
+			values.remove(field.name);
+			valueCode.remove(field.name);
+			fields.remove(field);
+			leave(key(field.name + ":" + field.desc), LeftOut.Reason.ENUM_CONSTANT, why);
+		}
+		recount();
 	}
 
 	/** Takes what gives a field its value in the game's methods, or says why that can't be put there by itself. */
