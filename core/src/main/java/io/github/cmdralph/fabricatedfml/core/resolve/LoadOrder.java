@@ -17,9 +17,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import org.apache.maven.artifact.versioning.ArtifactVersion;
+import org.apache.maven.artifact.versioning.DefaultArtifactVersion;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Mod;
@@ -190,40 +192,31 @@ final class LoadOrder {
 	 * {@code ordering} asks for, and otherwise by where a hash map of all jars has theirs.
 	 *
 	 * @param jars     without {@link #cycles circles}
-	 * @param platform the ids of the game and the platform, which are jars of their own in that map
-	 * @param files    as {@link #found} takes them, as is {@code replaced}
-	 * @param others   the ids of what else is in the list our runtime gives FML
+	 * @param replaced as {@link #found} takes them
 	 */
-	static List<Candidate> sort(Collection<Candidate> jars, Set<String> platform, List<JarTree> files, Collection<Candidate> replaced,
-			Set<String> others) {
-		Sorting sorting = sorting(jars, platform, files, replaced, others);
+	static List<Candidate> sort(Collection<Candidate> jars, Environment environment, Collection<Candidate> replaced) {
+		Sorting sorting = sorting(jars, environment, replaced);
 		return sorting.jars(sorting.order().stream());
 	}
 
 	/** Those of {@link #sort} that come before what has this id and is no candidate, as the platform is. */
-	static List<Candidate> before(String id, Collection<Candidate> jars, Set<String> platform, List<JarTree> files,
-			Collection<Candidate> replaced, Set<String> others) {
-		Sorting sorting = sorting(jars, platform, files, replaced, others);
+	static List<Candidate> before(String id, Collection<Candidate> jars, Environment environment, Collection<Candidate> replaced) {
+		Sorting sorting = sorting(jars, environment, replaced);
 		int place = sorting.index().get(id);
 		return sorting.jars(sorting.order().stream().takeWhile(number -> number != place));
 	}
 
-	private static Sorting sorting(Collection<Candidate> jars, Set<String> platform, List<JarTree> files, Collection<Candidate> replaced,
-			Set<String> others) {
+	private static Sorting sorting(Collection<Candidate> jars, Environment environment, Collection<Candidate> replaced) {
 		List<Candidate> owners = new ArrayList<>();
 		Map<String, Integer> index = new HashMap<>();
-		Map<String, JarTree> standIns = new HashMap<>();
-		files.forEach(file -> standIns.putIfAbsent(file.id(), file));
-		found(jars, platform, files, replaced).forEach((first, jar) -> {
-			JarTree file = jar == null ? standIns.get(first) : null;
-			List<Mod> mods = jar != null ? jar.file().mods() : file != null ? file.mods() : List.of();
-			// The platform is known by its id alone where nothing is said about its jar.
-			for (String id : mods.isEmpty() ? List.of(first) : mods.stream().map(Mod::id).toList()) {
+		for (Resolver.Place place : found(jars, environment, replaced)) {
+			for (String id : place.ids()) {
 				index.put(id, owners.size());
-				owners.add(jar);
+				owners.add(place.jar());
 			}
-		});
-		for (String id : new TreeSet<>(others)) {
+		}
+		// Our runtime gives FML these too.
+		for (String id : new TreeSet<>(environment.fabricMods().keySet())) {
 			if (index.putIfAbsent(id, owners.size()) == null) owners.add(null);
 		}
 		Graph graph = new Graph(owners.size());
@@ -242,78 +235,79 @@ final class LoadOrder {
 	}
 
 	/**
-	 * What FML's sorter starts from, by first id: see {@link Resolver#found}. FML puts its files into a hash map by their
-	 * ids three times, and takes each time the order the map gives. First those of the game, the platform and the mods
-	 * folder; then these and what its locator takes of the bundled jars; then those of them whose mods it lists.
+	 * What FML's sorter starts from: see {@link Resolver#found}. FML puts its files into a hash map by their ids three
+	 * times, keeps the newest of each id, and takes each time the order the map gives. First those of the game, the platform
+	 * and the mods folder; then these and what its locator takes of the bundled jars; then those of them whose mods it lists.
 	 *
-	 * @param files    what FML's lists hold that is no candidate: libraries in the mods folder, what Fabric Loader loads, and
-	 *                 the platform's own jar with what it bundles
 	 * @param replaced the jars that another with the same mod takes the place of
-	 * @return null for what is no candidate. A jar that FML's lists don't hold is last
+	 * @return with the jars last that FML's lists don't hold
 	 */
-	static Map<String, Candidate> found(Collection<Candidate> jars, Set<String> platform, List<JarTree> files,
-			Collection<Candidate> replaced) {
+	static List<Resolver.Place> found(Collection<Candidate> jars, Environment environment, Collection<Candidate> replaced) {
 		Comparator<JarTree> byName = Comparator.<JarTree, String>comparing(file -> file.name().toLowerCase(Locale.ROOT))
 				.thenComparing(JarTree::id);
-		Map<String, JarTree> own = new HashMap<>();
-		List<JarTree> folder = new ArrayList<>();
-		// What has no candidate and still has a place among the mods.
-		Set<String> standing = new HashSet<>(platform);
-		for (JarTree file : files) {
-			if (platform.contains(file.id())) {
-				own.put(file.id(), file);
-				continue;
-			}
-			folder.add(file);
-			if (file.game()) standing.add(file.id());
-		}
 		Map<String, Candidate> byFirst = new HashMap<>();
+		// These are kept whatever else has their ids.
+		Set<JarTree> staying = new HashSet<>();
+		List<JarTree> folder = new ArrayList<>(environment.files());
 		for (Candidate jar : jars) {
-			byFirst.put(jar.file().first().id(), jar);
+			JarTree tree = tree(jar);
+			staying.add(tree);
+			byFirst.put(tree.id(), jar);
+			if (!jar.nested()) folder.add(tree);
+		}
+		for (Candidate jar : replaced) {
 			if (!jar.nested()) folder.add(tree(jar));
 		}
-		// Of two in the mods folder with one id, FML keeps one, and looks only at what that one bundles.
-		Set<String> kept = folder.stream().map(JarTree::id).collect(Collectors.toSet());
-		Set<JarTree> lost = new HashSet<>();
-		for (Candidate jar : replaced) {
-			if (jar.nested()) continue;
-			JarTree tree = tree(jar);
-			folder.add(tree);
-			if (kept.contains(tree.id())) lost.add(tree);
-		}
 		folder.sort(byName);
-		List<JarTree> listed = new ArrayList<>();
-		for (String id : new TreeSet<>(platform)) {
-			JarTree file = own.get(id);
-			listed.add(file != null ? file : JarTree.library(id, id, true));
-		}
-		listed.addAll(folder);
+		List<JarTree> platform = new TreeSet<>(environment.provided().keySet()).stream()
+				.map(id -> environment.platform() != null && environment.platform().id().equals(id) ? environment.platform() : JarTree.library(id, id, null, true)).toList();
+		staying.addAll(platform);
 
-		List<String> first = hashed(listed.stream().map(JarTree::id).toList());
-		listed.removeAll(lost);
-		List<JarTree> bundled = JarSelection.select(listed);
-		List<String> second = new ArrayList<>(first);
-		bundled.forEach(file -> second.add(file.id()));
-		Map<String, JarTree> byId = new HashMap<>();
-		Stream.concat(listed.stream(), bundled.stream()).forEach(file -> byId.putIfAbsent(file.id(), file));
+		List<JarTree> listed = Stream.concat(platform.stream(), folder.stream()).toList();
+		List<JarTree> first = hashed(listed, staying);
+		// FML looks only at what the files bundle that it keeps.
+		List<JarTree> bundled = JarSelection.select(listed.stream().filter(new HashSet<>(first)::contains).toList());
+		List<JarTree> second = hashed(Stream.concat(first.stream(), bundled.stream()).toList(), staying);
 
-		Map<String, Candidate> order = new LinkedHashMap<>();
-		for (String id : hashed(hashed(second).stream().filter(id -> byId.get(id).game()).toList())) {
-			Candidate jar = byFirst.get(id);
-			if (jar != null || standing.contains(id)) order.put(id, jar);
+		List<Resolver.Place> places = new ArrayList<>();
+		Set<String> placed = new HashSet<>();
+		for (JarTree file : hashed(second.stream().filter(file -> file.game() || byFirst.containsKey(file.id())).toList(), staying)) {
+			Candidate jar = byFirst.get(file.id());
+			// Of the others only Fabric mods are there.
+			if (jar == null && !platform.contains(file) && (file.mods().isEmpty() || !environment.files().contains(file))) continue;
+			places.add(new Resolver.Place(file.id(), jar == null ? file.mods() : jar.file().mods(), jar));
+			placed.add(file.id());
 		}
-		jars.stream().filter(jar -> !order.containsKey(jar.file().first().id()))
-				.sorted(Comparator.comparing(LoadOrder::tree, byName))
-				.forEach(jar -> order.put(jar.file().first().id(), jar));
-		return order;
+		jars.stream().filter(jar -> !placed.contains(jar.file().first().id())).sorted(Comparator.comparing(LoadOrder::tree, byName))
+				.forEach(jar -> places.add(new Resolver.Place(jar.file().first().id(), jar.file().mods(), jar)));
+		return places;
 	}
 
 	private static JarTree tree(Candidate jar) {
 		return jar.tree() != null ? jar.tree() : JarTree.of(jar.jar(), jar.file().mods(), true);
 	}
 
-	/** In a hash map's order. That depends on how the map is filled too, so this fills it as FML does. */
-	private static List<String> hashed(List<String> ids) {
-		return List.copyOf(ids.stream().collect(Collectors.groupingBy(Function.identity())).keySet());
+	/**
+	 * One file for each id, in a hash map's order. That depends on how the map is filled too, so this fills it as FML does.
+	 *
+	 * @param staying those that are kept whatever their versions are
+	 */
+	private static List<JarTree> hashed(List<JarTree> files, Set<JarTree> staying) {
+		return files.stream().collect(Collectors.groupingBy(JarTree::id)).values().stream().map(same -> newest(same, staying)).toList();
+	}
+
+	/** Of two with one version, FML keeps the first. */
+	private static JarTree newest(List<JarTree> files, Set<JarTree> staying) {
+		if (files.size() == 1) return files.get(0);
+		JarTree newest = null;
+		ArtifactVersion version = null;
+		for (JarTree file : files) {
+			if (staying.contains(file)) return file;
+			ArtifactVersion other = new DefaultArtifactVersion(file.version());
+			if (version != null && other.compareTo(version) <= 0) continue;
+			newest = file;
+			version = other;
+		}
+		return newest;
 	}
 }

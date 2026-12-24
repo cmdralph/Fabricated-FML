@@ -104,8 +104,8 @@ processResources {
     inputs.properties(values)
     filesMatching(['fabric.mod.json', '*.mixins.json', 'fabricated-fml/platform.json', 'fabricated-fml/runtime.json']) { expand(values) }
     from("${generated}/tables/data") { into 'fabricated-fml' }
-    // Declared as a file too: a missing one would be left out of the jar without a word.
-    inputs.file("${generated}/hooks/hooks.json")
+    // Declared as files too: a missing one would be left out of the jar without a word.
+    ['tables/data/shapes', 'tables/data/enums', 'tables/data/calls', 'tables/data/bundled', 'hooks/hooks'].each { inputs.file("${generated}/${it}.json") }
     from("${generated}/hooks/hooks.json") { into 'fabricated-fml' }
     // The jar gets it with the hooks each seam needs, from ownSeams.
     exclude 'fabricated-fml/seams.json'

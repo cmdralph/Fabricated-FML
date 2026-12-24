@@ -35,7 +35,7 @@ class RecordedOrderTest {
 	private static final String PLATFORM = "neoforge";
 
 	/** The jars that are loaded here, what else is in FML's lists, and the order it gave all of them. */
-	private record Recorded(List<Candidate> candidates, List<JarTree> files, List<String> order) {
+	private record Recorded(List<Candidate> candidates, List<JarTree> files, JarTree platform, List<String> order) {
 	}
 
 	@ParameterizedTest
@@ -45,12 +45,12 @@ class RecordedOrderTest {
 		assertEquals(mods, recorded.order().size());
 		Map<String, String> fabric = new HashMap<>();
 		for (JarTree file : recorded.files()) {
-			if (file.game() && !file.id().equals(PLATFORM)) file.mods().forEach(one -> fabric.put(one.id(), one.version()));
+			if (file.game()) file.mods().forEach(one -> fabric.put(one.id(), one.version()));
 		}
 		List<JarTree> mixed = new ArrayList<>(recorded.files());
 		Collections.shuffle(mixed, new Random(1));
 		Environment environment = new Environment(true, Map.of("minecraft", version, PLATFORM, "1.0"), fabric, Map.of("javafml", "1.0"))
-				.withFiles(mixed);
+				.withFiles(mixed, recorded.platform());
 		Resolution result = Mods.resolve(shuffled(recorded.candidates(), 2), Map.of(), environment);
 		assertEquals(List.of(), result.disabled());
 		List<String> loaded = ids(result.loaded());
@@ -76,7 +76,7 @@ class RecordedOrderTest {
 		Map<String, JarTree> trees = new HashMap<>();
 		try (InputStream in = getClass().getResourceAsStream(name)) {
 			for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
-				if (line.startsWith("order: ")) return new Recorded(candidates, files, List.of(line.substring("order: ".length()).split(" ")));
+				if (line.startsWith("order: ")) return new Recorded(candidates, files, trees.get(PLATFORM), List.of(line.substring("order: ".length()).split(" ")));
 				String[] fields = line.split("\t");
 				boolean other = fields[0].startsWith("~");
 				String source = other ? fields[0].substring(1) : fields[0];
@@ -85,7 +85,7 @@ class RecordedOrderTest {
 				String flag = fields.length > 2 && (fields[2].equals("game") || fields[2].equals("library")) ? fields[2] : null;
 				JarTree tree;
 				if (fields[1].startsWith("module ")) {
-					tree = JarTree.library(fileName, fields[1].substring("module ".length()), "game".equals(flag));
+					tree = JarTree.library(fileName, fields[1].substring("module ".length()), null, "game".equals(flag));
 				} else {
 					ModFile.Mod[] mods = Arrays.stream(fields[1].split(", ")).map(RecordedOrderTest::described).toArray(ModFile.Mod[]::new);
 					tree = JarTree.of(fileName, List.of(mods), !"library".equals(flag));
@@ -97,7 +97,7 @@ class RecordedOrderTest {
 					String path = fields.length > at + 3 ? fields[at + 3] : "META-INF/jarjar/" + fileName;
 					trees.get(source.substring(0, around))
 							.bundle(new NestedJar(library[0], library[1], fields[at + 2], fields[at + 1], path), tree);
-				} else if (other) {
+				} else if (other && !source.equals(PLATFORM)) {
 					files.add(tree);
 				}
 				// What a jar that is no candidate bundles is one all the same, but in the platform's jar and a Fabric mod's.

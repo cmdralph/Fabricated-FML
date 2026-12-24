@@ -19,6 +19,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -246,6 +248,14 @@ class DiscoveryTest {
 		// Without a kind the platform reads no jar that describes no mods.
 		assertEquals(List.of("plain"), listed(discovery.files()));
 		assertEquals(List.of("inner"), listed(discovery.files().get(0).bundled().stream().map(JarTree.Bundled::jar).toList()));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"MOD, 1", "LIBRARY, 1", "GAMELIBRARY, 1", "LANGPROVIDER, 0"})
+	void onlyALibraryOfAKindThatThePlatformKnowsIsKept(String kind, int kept) throws IOException {
+		discovery.add(jar("lib.jar", TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nFMLModType: " + kind + "\n\n")));
+		assertEquals(1, discovery.refused().size());
+		assertEquals(kept, discovery.files().size());
 	}
 
 	@Test

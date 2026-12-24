@@ -13,7 +13,7 @@ import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 
 class JarSelectionTest {
 	private static JarTree library(String module) {
-		return JarTree.library(module + ".jar", module, false);
+		return JarTree.library(module + ".jar", module, null, false);
 	}
 
 	/** A jar that bundles one version of the library {@code g:artifact}, which it asks for in {@code range}. */

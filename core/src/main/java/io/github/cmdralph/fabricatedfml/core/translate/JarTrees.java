@@ -53,7 +53,7 @@ public final class JarTrees {
 	public static JarTree of(SafeArchive archive, String fileName, List<ModFile.Mod> mods) throws IOException {
 		Attributes attributes = Discovery.manifest(archive);
 		String kind = attributes == null ? null : attributes.getValue("FMLModType");
-		if (mods.isEmpty()) return JarTree.library(fileName, moduleName(archive, fileName, attributes), "MOD".equals(kind));
+		if (mods.isEmpty()) return JarTree.library(fileName, moduleName(archive, fileName, attributes), Discovery.jarVersion(archive), "MOD".equals(kind));
 		return JarTree.of(fileName, mods, kind == null || kind.equals("MOD"));
 	}
 
@@ -102,6 +102,7 @@ public final class JarTrees {
 			written.put("name", one.jar().name());
 			if (one.jar().mods().isEmpty()) written.put("module", one.jar().id());
 			else written.put("mods", one.jar().mods().stream().map(ModFile.Mod::id).toList());
+			written.put("jarVersion", one.jar().version());
 			written.put("game", one.jar().game());
 			written.put("jars", written(one.jar()));
 			jars.add(written);
@@ -116,7 +117,7 @@ public final class JarTrees {
 	 * @param bundled what {@link #write} made of the jar
 	 */
 	public static JarTree platform(String id, String bundled) throws JsonException {
-		JarTree platform = JarTree.of(id, List.of(mod(id)), true);
+		JarTree platform = JarTree.of(id, List.of(mod(id, "")), true);
 		read(platform, Json.parseObject(bundled).get("jars"));
 		return platform;
 	}
@@ -126,8 +127,9 @@ public final class JarTrees {
 			if (!(one instanceof Map<?, ?> jar)) throw new JsonException("A bundled jar is no object");
 			boolean game = Boolean.TRUE.equals(jar.get("game"));
 			String name = text(jar, "name");
-			JarTree tree = jar.get("mods") == null ? JarTree.library(name, text(jar, "module"), game)
-					: JarTree.of(name, Json.asList(jar.get("mods")).stream().map(mod -> mod(String.valueOf(mod))).toList(), game);
+			String version = text(jar, "jarVersion");
+			JarTree tree = jar.get("mods") == null ? JarTree.library(name, text(jar, "module"), version, game)
+					: JarTree.of(name, Json.asList(jar.get("mods")).stream().map(mod -> mod(String.valueOf(mod), version)).toList(), game);
 			into.bundle(new NestedJar(text(jar, "group"), text(jar, "artifact"), text(jar, "range"), text(jar, "version"), text(jar, "path"),
 					Boolean.TRUE.equals(jar.get("obfuscated"))), tree);
 			read(tree, jar.get("jars"));
@@ -139,9 +141,9 @@ public final class JarTrees {
 		throw new JsonException("A bundled jar has no " + key);
 	}
 
-	/** A mod of which only the id counts here. */
-	private static ModFile.Mod mod(String id) {
-		return new ModFile.Mod(id, "", id, "", "", "", null, null, List.of());
+	/** A mod of which only these count here. */
+	private static ModFile.Mod mod(String id, String version) {
+		return new ModFile.Mod(id, version, id, "", "", "", null, null, List.of());
 	}
 
 	/** The mods a jar describes; none where it describes none, or not so that they can be read. */

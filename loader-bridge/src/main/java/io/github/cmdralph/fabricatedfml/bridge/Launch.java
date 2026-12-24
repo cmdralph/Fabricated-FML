@@ -126,11 +126,9 @@ final class Launch {
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
 		for (Path jar : loadedByFabric()) discovery.addAlongside(jar);
-		// The platform's lists hold these besides the mods, and the order in which mods load comes from those lists.
-		List<JarTree> files = new ArrayList<>(discovery.files());
-		files.add(JarTrees.platform(platform.id(), text("bundled.json")));
 		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()), others(installed),
-				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList()).withFiles(files);
+				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList())
+				.withFiles(discovery.files(), JarTrees.platform(platform.id(), text("bundled.json")));
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
 			// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
@@ -368,23 +366,21 @@ final class Launch {
 		Map<String, Path> found = new LinkedHashMap<>();
 		Map<String, Map<String, String>> standIns = new HashMap<>();
 		Map<String, String> others = new TreeMap<>(environment.fabricMods());
-		Map<String, JarTree> files = new HashMap<>();
-		environment.files().forEach(file -> files.putIfAbsent(file.id(), file));
-		Resolver.found(originals.keySet(), environment, replaced).forEach((id, jar) -> {
-			if (jar != null || environment.provided().containsKey(id)) {
-				found.put(id, originals.get(jar));
-				return;
+		for (Resolver.Place file : Resolver.found(originals.keySet(), environment, replaced)) {
+			if (file.jar() != null || environment.provided().containsKey(file.id())) {
+				found.put(file.id(), originals.get(file.jar()));
+				continue;
 			}
 			// A Fabric mod that is one of the platform's too: in the list it stands where that one does.
 			Map<String, String> ids = new TreeMap<>();
-			for (ModFile.Mod mod : files.get(id).mods()) {
+			for (ModFile.Mod mod : file.mods()) {
 				String version = others.remove(mod.id());
 				if (version != null) ids.put(mod.id(), version);
 			}
-			if (ids.isEmpty()) return;
-			found.put(id, null);
-			standIns.put(id, ids);
-		});
+			if (ids.isEmpty()) continue;
+			found.put(file.id(), null);
+			standIns.put(file.id(), ids);
+		}
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
 				found, standIns, others, packs, languages.languages(), library.enumPlan()));
 		loader.add(additions);

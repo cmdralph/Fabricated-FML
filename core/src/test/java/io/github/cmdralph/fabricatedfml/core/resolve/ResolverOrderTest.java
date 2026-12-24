@@ -15,7 +15,6 @@ import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.server;
 import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.shuffled;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +31,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -74,10 +74,10 @@ class ResolverOrderTest {
 		Set<String> platform = Set.of("minecraft", "neoforge");
 		Set<String> unmoved = new HashSet<>(platform);
 		jars.stream().filter(jar -> jar.file().mods().stream().allMatch(mod -> mod.dependencies().isEmpty())).forEach(jar -> unmoved.add(jar.file().first().id()));
-		Map<String, Candidate> found = Resolver.found(shuffled(jars, 2), server(), List.of());
-		assertEquals(order.stream().filter(unmoved::contains).toList(), found.keySet().stream().filter(unmoved::contains).toList());
+		List<Resolver.Place> found = Resolver.found(shuffled(jars, 2), server(), List.of());
+		assertEquals(order.stream().filter(unmoved::contains).toList(), found.stream().map(Resolver.Place::id).filter(unmoved::contains).toList());
 		assertEquals(jars.size() + platform.size(), found.size());
-		assertNull(found.get("neoforge"));
+		assertEquals(platform, found.stream().filter(place -> place.jar() == null).map(Resolver.Place::id).collect(Collectors.toSet()));
 	}
 
 	/** The record names no artifacts, so each bundled jar stands for one of its own name. */
@@ -103,10 +103,56 @@ class ResolverOrderTest {
 	void aModThatFmlsListsDontHoldIsLast() {
 		List<Candidate> jars = List.of(jar("a.jar", false, mod("a", "1.0")), jar("gone.jar > b.jar", true, mod("b", "1.0")),
 				jar("c.jar", false, mod("c", "1.0")));
-		List<String> found = List.copyOf(Resolver.found(jars, server(), List.of()).keySet());
+		List<String> found = found(jars);
 		assertEquals(5, found.size());
 		assertEquals("b", found.get(4));
 		assertEquals(List.of("a", "c", "b"), order(Mods.resolve(jars, Map.of(), server())));
+	}
+
+	/** The ids that FML's sorter starts from beside these files. */
+	private static List<String> found(List<Candidate> jars, JarTree... files) {
+		return Resolver.found(jars, server().withFiles(List.of(files), null), List.of()).stream().map(Resolver.Place::id).toList();
+	}
+
+	private static List<Candidate> mods(int count) {
+		return IntStream.range(0, count).map(i -> i * 7919 % 1000).mapToObj(i -> jar("mod" + i + ".jar", false, mod("mod" + i, "1.0"))).toList();
+	}
+
+	/** The game's and the platform's own files are there all the same, and every mod needs them. */
+	@Test
+	void aLibraryNamedLikeTheGameTakesNoPlaceOfIts() {
+		for (int count = 0; count < 30; count++) {
+			List<String> found = found(mods(count), JarTree.library("a.jar", "minecraft", "99", false), JarTree.library("b.jar", "neoforge", "99", false));
+			assertEquals(found(mods(count)), found);
+			assertEquals(count + 2, found.size());
+		}
+	}
+
+	/** Which of them is found first says nothing: FML keeps the newest, and a jar without a version is older than any. */
+	@Test
+	void aLibraryNamedLikeAModTakesNoPlaceOfIts() {
+		for (int count = 1; count < 30; count++) {
+			assertEquals(found(mods(count)), found(mods(count), JarTree.library("a.jar", "mod0", null, false)));
+			JarTree suite = JarTree.library("suite.jar", "suite", null, false);
+			suite.bundle(new NestedJar("g", "a", "[1,)", "1", "a.jar"), JarTree.library("a.jar", "mod0", null, false));
+			assertEquals(found(mods(count), JarTree.library("suite.jar", "suite", null, false)), found(mods(count), suite));
+		}
+	}
+
+	@Test
+	void ofTwoVersionsOfALibraryOnlyTheNewerCounts() {
+		JarTree old = JarTree.library("lib-1.jar", "lib", "1.9", false);
+		for (int i = 0; i < 40; i++) old.bundle(new NestedJar("g", "old" + i, "[1,)", "1", i + ".jar"), JarTree.library(i + ".jar", "old" + i, null, false));
+		JarTree newer = JarTree.library("lib-2.jar", "lib", "1.10", false);
+		for (int count = 0; count < 30; count++) assertEquals(found(mods(count), newer), found(mods(count), old, newer));
+		// So many files more do change the order.
+		assertTrue(IntStream.range(0, 30).anyMatch(count -> !found(mods(count), newer).equals(found(mods(count), old))));
+	}
+
+	/** A library that calls itself a mod is a file in FML's list, but has no mod that others could load after. */
+	@Test
+	void aFileWithoutModsHasNoPlaceAmongThem() {
+		assertFalse(found(mods(3), JarTree.library("a.jar", "some.lib", null, true)).contains("some.lib"));
 	}
 
 	/** Both the platform and a Fabric mod are in the list that FML sorts. */

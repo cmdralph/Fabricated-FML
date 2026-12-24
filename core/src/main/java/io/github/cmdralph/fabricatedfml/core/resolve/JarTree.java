@@ -43,14 +43,16 @@ public final class JarTree {
 	private final List<Mod> mods;
 	private final String id;
 	private final String identification;
+	private final String version;
 	private final boolean game;
 	private final List<Bundled> bundled = new ArrayList<>();
 
-	private JarTree(String name, List<Mod> mods, String id, String identification, boolean game) {
+	private JarTree(String name, List<Mod> mods, String id, String identification, String version, boolean game) {
 		this.name = name;
 		this.mods = mods;
 		this.id = id;
 		this.identification = identification;
+		this.version = version;
 		this.game = game;
 	}
 
@@ -62,16 +64,17 @@ public final class JarTree {
 	 * @param game whether the platform lists its mods, which it doesn't for one that calls itself a library
 	 */
 	public static JarTree of(String name, List<Mod> mods, boolean game) {
-		return new JarTree(name, List.copyOf(mods), mods.get(0).id(), mods.stream().map(Mod::id).collect(Collectors.joining()), game);
+		return new JarTree(name, List.copyOf(mods), mods.get(0).id(), mods.stream().map(Mod::id).collect(Collectors.joining()), mods.get(0).version(), game);
 	}
 
 	/**
 	 * A jar that describes none, which the platform knows by the name of its Java module.
 	 *
-	 * @param game whether it calls itself a mod all the same
+	 * @param version as its manifest has it; null where it has none
+	 * @param game    whether it calls itself a mod all the same
 	 */
-	public static JarTree library(String name, String module, boolean game) {
-		return new JarTree(name, List.of(), module, "library:" + module, game);
+	public static JarTree library(String name, String module, String version, boolean game) {
+		return new JarTree(name, List.of(), module, "library:" + module, version == null ? Environment.NO_VERSION : version, game);
 	}
 
 	/** Adds a jar that this one bundles, while it is being read. */
@@ -97,6 +100,11 @@ public final class JarTree {
 	/** What its locator tells two bundled jars apart by. */
 	String identification() {
 		return identification;
+	}
+
+	/** The first mod's, or else the jar's. */
+	public String version() {
+		return version;
 	}
 
 	public boolean game() {

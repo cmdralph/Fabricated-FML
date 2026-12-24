@@ -77,26 +77,37 @@ public final class Resolver {
 		survivors.remove(LoadOrder.cycles(survivors.alive(), environment.listed(), names));
 		Set<String> warnings = new TreeSet<>(Rules.discouraged(survivors));
 		warnings.addAll(twice(replaced, names, releases));
-		List<Candidate> loaded = LoadOrder.sort(survivors.alive(), environment.provided().keySet(), environment.files(), replaced.keySet(),
-				environment.fabricMods().keySet());
+		List<Candidate> loaded = LoadOrder.sort(survivors.alive(), environment, replaced.keySet());
 		return new Resolution(loaded, sorted(survivors.rejected()), replaced, List.copyOf(warnings));
 	}
 
 	/**
-	 * The jars as FML has found them before it sorts them by what their mods ask for, by the ids of their first mods. Its
-	 * sorter keeps this order wherever no mod asks for another.
+	 * A file in the platform's list of those whose mods it lists.
+	 *
+	 * @param id   the first mod's
+	 * @param mods none for the game
+	 * @param jar  null for what is no candidate: the game, the platform and what Fabric Loader loads
+	 */
+	public record Place(String id, List<Mod> mods, Candidate jar) {
+		List<String> ids() {
+			return mods.isEmpty() ? List.of(id) : mods.stream().map(Mod::id).toList();
+		}
+	}
+
+	/**
+	 * The jars as FML has found them before it sorts them by what their mods ask for. Its sorter keeps this order wherever no
+	 * mod asks for another.
 	 *
 	 * @param loaded   the jars that load
 	 * @param replaced those that others took the place of, as {@link Resolution#replaced} has them
-	 * @return null for what is in that order and no candidate: the game, the platform and what Fabric Loader loads
 	 */
-	public static Map<String, Candidate> found(Collection<Candidate> loaded, Environment environment, Collection<Candidate> replaced) {
-		return LoadOrder.found(loaded, environment.provided().keySet(), environment.files(), replaced);
+	public static List<Place> found(Collection<Candidate> loaded, Environment environment, Collection<Candidate> replaced) {
+		return LoadOrder.found(loaded, environment, replaced);
 	}
 
 	/** Those of the jars that load before what has this id and is no candidate, as the platform is, in load order. */
 	public static List<Candidate> before(String id, Collection<Candidate> loaded, Environment environment, Collection<Candidate> replaced) {
-		return LoadOrder.before(id, loaded, environment.provided().keySet(), environment.files(), replaced, environment.fabricMods().keySet());
+		return LoadOrder.before(id, loaded, environment, replaced);
 	}
 
 	/**

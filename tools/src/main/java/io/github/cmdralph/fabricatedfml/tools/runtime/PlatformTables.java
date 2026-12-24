@@ -89,7 +89,7 @@ public final class PlatformTables {
 	/** What the platform's jar bundles, at any depth: the order in which mods load depends on it. */
 	static String bundled(Path platform) throws IOException, MetadataException {
 		// Only what the jar bundles is written of it.
-		JarTree root = JarTree.library("platform", "platform", true);
+		JarTree root = JarTree.library("platform", "platform", null, true);
 		try (SafeArchive jar = SafeArchive.open(platform, ArchiveLimits.DEFAULTS)) {
 			bundled(jar, root);
 		}

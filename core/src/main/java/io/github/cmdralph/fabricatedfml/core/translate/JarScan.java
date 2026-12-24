@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.jar.Attributes;
 
@@ -36,6 +37,8 @@ import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
 final class JarScan {
 	/** How a manifest calls a jar that the platform takes for a library rather than a mod. */
 	private static final String LIBRARY = "LIBRARY";
+	/** What a jar can call itself in its manifest. */
+	private static final Set<String> KINDS = Set.of("MOD", LIBRARY, "GAMELIBRARY");
 	private static final int MAX_DEPTH = 8;
 	// For all that one jar in the mods folder bundles, at any depth.
 	private static final int MAX_BUNDLED = 1024;
@@ -164,8 +167,8 @@ final class JarScan {
 		int languagesBefore = languages.size();
 		JarTree tree = tree(archive, name);
 		nested(archive, sha, name, null, tree, 1, true);
-		// The platform reads no jar in the mods folder that doesn't say what it is, unless it describes mods.
-		if (kind != null && !kind.equals("MOD")) library = tree;
+		// The platform reads no jar in the mods folder that doesn't say what it is, in its words, unless it describes mods.
+		if (kind != null && KINDS.contains(kind)) library = tree;
 		if (unread != null) throw new ArchiveException(unread);
 		if (libraryProblem != null) throw new ArchiveException(libraryProblem);
 		if (provided.isEmpty() && languages.size() == languagesBefore) throw new ArchiveException("it is a library and no mod, which isn't supported yet");

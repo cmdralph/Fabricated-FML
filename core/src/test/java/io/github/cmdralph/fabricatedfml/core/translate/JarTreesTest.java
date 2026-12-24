@@ -71,10 +71,10 @@ class JarTreesTest {
 
 	@Test
 	void whatThePlatformBundlesIsReadAsItWasWritten() throws JsonException {
-		JarTree platform = JarTree.library("universal.jar", "universal", true);
-		JarTree extras = JarTree.library("extras.jar", "extras.module", false);
+		JarTree platform = JarTree.library("universal.jar", "universal", null, true);
+		JarTree extras = JarTree.library("extras.jar", "extras.module", "1.5.2", false);
 		platform.bundle(new NestedJar("g", "extras", "[1,)", "1.5", "META-INF/jarjar/extras.jar", true), extras);
-		extras.bundle(new NestedJar("", "inner", "[2]", "2", "inner.jar"), JarTree.library("inner.jar", "inner", true));
+		extras.bundle(new NestedJar("", "inner", "[2]", "2", "inner.jar"), JarTree.library("inner.jar", "inner", null, true));
 
 		JarTree read = JarTrees.platform("testplatform", JarTrees.write(platform));
 		assertEquals("testplatform", read.id());
@@ -82,6 +82,7 @@ class JarTreesTest {
 		JarTree.Bundled one = read.bundled().get(0);
 		assertEquals(platform.bundled().get(0).entry(), one.entry());
 		assertEquals("extras.module", one.jar().id());
+		assertEquals("1.5.2", one.jar().version());
 		assertEquals(extras.bundled().get(0).entry(), one.jar().bundled().get(0).entry());
 		assertEquals(true, one.jar().bundled().get(0).jar().game());
 		assertEquals(JarTrees.write(platform), JarTrees.write(read));

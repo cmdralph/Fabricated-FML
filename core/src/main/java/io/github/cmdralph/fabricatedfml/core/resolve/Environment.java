@@ -21,10 +21,11 @@ import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
  * @param loaders  language loader name to version
  * @param missing  why a language loader that a jar brings isn't there, by its name
  * @param files    what the platform's lists of files hold that is no candidate, which the load order depends on: libraries
- *                 in the mods folder, what Fabric Loader loads, and the platform's own jar with what it bundles
+ *                 in the mods folder, and what Fabric Loader loads
+ * @param platform the platform's own jar with what it bundles, or null where that isn't known
  */
 public record Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders,
-		Map<String, String> missing, List<JarTree> files) {
+		Map<String, String> missing, List<JarTree> files, JarTree platform) {
 	/** The version of a jar that names none; FML takes it to be in every range. */
 	static final String NO_VERSION = "0.0NONE";
 
@@ -40,17 +41,17 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 	}
 
 	public Environment(boolean client, Map<String, String> provided, Map<String, String> fabric, Map<String, String> loaders) {
-		this(client, provided, fabric, loaders, Map.of(), List.of());
+		this(client, provided, fabric, loaders, Map.of(), List.of(), null);
 	}
 
 	/** The same beside these files. */
-	public Environment withFiles(List<JarTree> files) {
-		return new Environment(client, provided, fabric, loaders, missing, files);
+	public Environment withFiles(List<JarTree> files, JarTree platform) {
+		return new Environment(client, provided, fabric, loaders, missing, files, platform);
 	}
 
 	/** The same with these language loaders, which depend on the mods that are there. */
 	public Environment withLoaders(Map<String, String> loaders, Map<String, String> missing) {
-		return new Environment(client, provided, fabric, loaders, missing, files);
+		return new Environment(client, provided, fabric, loaders, missing, files, platform);
 	}
 
 	/**
@@ -67,7 +68,7 @@ public record Environment(boolean client, Map<String, String> provided, Map<Stri
 				}
 			}
 		}
-		return new Environment(client, provided, spelled, loaders, missing, this.files);
+		return new Environment(client, provided, spelled, loaders, missing, this.files, platform);
 	}
 
 	/** The version of the Fabric mod that stands for a mod of the platform, as Fabric writes it, or null. */
