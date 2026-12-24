@@ -4,8 +4,7 @@
 	"package": "io.github.cmdralph.fabricatedfml.forge.mixin.sound",
 	"compatibilityLevel": "JAVA_17",
 	"client": [
-		"SoundEngineMixin",
-		"SoundInstanceInvoker"
+		"SoundEngineMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

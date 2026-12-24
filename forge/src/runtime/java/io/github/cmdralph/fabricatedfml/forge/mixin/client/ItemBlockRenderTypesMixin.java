@@ -22,9 +22,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * One answer for a block's and a fluid's render type, whichever side set it. Forge's added tables are copies of the game's,
- * taken when the class was made, so what a Fabric mod sets later is only in the game's, and what a Forge mod sets has to
- * reach the game's, which the game draws by.
+ * One answer for a block's and a fluid's render type, whichever side set it. Forge keeps tables of its own, copied from the
+ * game's when the class is made, where what a Fabric mod sets later would be missing and what a Forge mod sets would not
+ * reach the game. So Forge's methods read and write the game's tables, which the game draws by.
  */
 @Mixin(ItemBlockRenderTypes.class)
 abstract class ItemBlockRenderTypesMixin {
@@ -35,6 +35,9 @@ abstract class ItemBlockRenderTypesMixin {
 	@Shadow
 	@Final
 	private static Map<Fluid, RenderType> TYPE_BY_FLUID;
+
+	@Shadow
+	private static boolean renderCutout;
 
 	/** The sets Forge mods gave, which may have more than the one layer the game knows. */
 	@Unique
@@ -56,8 +59,9 @@ abstract class ItemBlockRenderTypesMixin {
 	 * would, translucent before cutout before solid.
 	 */
 	@Inject(method = "setRenderLayer(Lnet/minecraft/world/level/block/Block;Lnet/minecraftforge/client/ChunkRenderTypeSet;)V",
-			at = @At("TAIL"))
+			at = @At("HEAD"), cancellable = true, remap = false)
 	private static void ffml$toGame(Block block, ChunkRenderTypeSet layers, CallbackInfo ci) {
+		ci.cancel();
 		List<RenderType> list = layers.asList();
 		if (list.isEmpty()) return;
 		ffml$sets.put(block, layers);
@@ -65,16 +69,20 @@ abstract class ItemBlockRenderTypesMixin {
 	}
 
 	@Inject(method = "setRenderLayer(Lnet/minecraft/world/level/material/Fluid;Lnet/minecraft/client/renderer/RenderType;)V",
-			at = @At("TAIL"))
+			at = @At("HEAD"), cancellable = true)
 	private static void ffml$fluidToGame(Fluid fluid, RenderType layer, CallbackInfo ci) {
+		ci.cancel();
 		TYPE_BY_FLUID.put(fluid, layer);
 	}
 
-	/** Leaves go by the graphics setting, which Forge's method reads from the game. */
-	@Inject(method = "getRenderLayers", at = @At("HEAD"), cancellable = true)
+	/** Leaves go by the graphics setting, as in the game. */
+	@Inject(method = "getRenderLayers", at = @At("HEAD"), cancellable = true, remap = false)
 	private static void ffml$layers(BlockState state, CallbackInfoReturnable<ChunkRenderTypeSet> cir) {
 		Block block = state.getBlock();
-		if (block instanceof LeavesBlock) return;
+		if (block instanceof LeavesBlock) {
+			cir.setReturnValue(ffml$single.get(renderCutout ? RenderType.cutoutMipped() : RenderType.solid()));
+			return;
+		}
 		ChunkRenderTypeSet set = ffml$sets.get(block);
 		if (set == null) {
 			RenderType layer = TYPE_BY_BLOCK.get(block);

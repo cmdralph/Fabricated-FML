@@ -64,7 +64,7 @@ abstract class SoundEngineMixin {
 			target = "Lnet/minecraft/client/sounds/SoundBufferLibrary;getStream(Lnet/minecraft/resources/ResourceLocation;Z)Ljava/util/concurrent/CompletableFuture;"))
 	private CompletableFuture<AudioStream> ffml$modStream(SoundBufferLibrary library, ResourceLocation path, boolean looping,
 			Operation<CompletableFuture<AudioStream>> original, @Local(argsOnly = true) SoundInstance instance, @Local Sound sound) {
-		if (ffml$ownStream.get(instance.getClass())) return ((SoundInstanceInvoker) instance).ffml$getStream(library, sound, looping);
+		if (ffml$ownStream.get(instance.getClass())) return instance.getStream(library, sound, looping);
 		return original.call(library, path, looping);
 	}
 
