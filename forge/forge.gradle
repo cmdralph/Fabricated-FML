@@ -254,6 +254,30 @@ def ownMixins = tasks.register('ownMixins', JavaExec) {
     } as CommandLineArgumentProvider)
 }
 
+// A class that a hook uses and a side doesn't have, or a field of ours that is read and never written, shows in the game only
+// when the code runs: both are looked for on either side, with what a Fabric install of that side has.
+def hookSoundness = tasks.register('hookSoundness', JavaExec) {
+    def out = layout.buildDirectory.file('hook-soundness')
+    def client = "${generated}/games/client.jar".toString()
+    def server = "${generated}/games/server.jar".toString()
+    def cache = System.getenv('FFML_CACHE') ?: "${rootDir}/.cache"
+    def bundle = file("${cache}/versions/${game}/server.jar")
+    def manifest = file("${cache}/meta/vanilla-${game}.json")
+    def allowed = file("${rootDir}/forge/unsound.txt")
+    // What is nested in the mod's jar.
+    def nested = configurations.detachedConfiguration(configurations.include.dependencies.toArray(new Dependency[0]))
+    nested.transitive = false
+    def others = configurations.apiAsPublished + sourceSets.main.compileClasspath + configurations.shaded + nested
+    inputs.files(mainRemapped, ownSeams, runtimeJar, client, server, others, bundle, manifest, allowed)
+    outputs.file(out)
+    program(it, 'runtime.HookSoundness')
+    argumentProviders.add({
+        ['--mod', files(mainRemapped).files*.path.join(','), '--seams', files(ownSeams).singleFile.path, '--client', client, '--server', server,
+         '--allow', allowed.path, '--minecraft', game, '--server-bundle', bundle.path, '--client-manifest', manifest.path,
+         out.get().asFile.path] + files(runtimeJar).files*.path + others.files*.path
+    } as CommandLineArgumentProvider)
+}
+
 def guardedClasses = tasks.register('guardedClasses') {
     def classes = files(sourceSets.main.java.classesDirectory)
     inputs.files(classes)
@@ -265,7 +289,7 @@ def guardedClasses = tasks.register('guardedClasses') {
 }
 
 jar {
-    dependsOn defaultClashes, hookCheck, lostCalls, ownMixins, guardedClasses
+    dependsOn defaultClashes, hookCheck, lostCalls, ownMixins, hookSoundness, guardedClasses
     from(configurations.shaded.elements.map { all -> all.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     from(runtimeJar) { into 'META-INF/fabricated-fml' }
     from(ownSeams) { into 'fabricated-fml' }
