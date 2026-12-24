@@ -76,7 +76,10 @@ class SafeArchiveTest {
 					if (loaded != null) classes.add(name);
 				}
 				assertEquals(classes, archive.classEntryNames());
-				assertEquals("own", archive.readText("a/B.txt"), "files are read from the jar, not by a class loader");
+				assertEquals("own", archive.readText("a/B.txt"), "a file is read as the jar has it");
+				try (InputStream in = loader.getResourceAsStream("a/B.txt")) {
+					assertArrayEquals(in.readAllBytes(), archive.readFromClassPath("a/B.txt"), "but for what a class loader reads");
+				}
 				assertEquals("99", archive.readText("META-INF/versions/99/a/B.class"));
 			}
 		}
@@ -426,6 +429,31 @@ class SafeArchiveTest {
 		Path jar = TestJars.create().text(folder, "").text("a.txt", "1").write(tmp.resolve("folder.jar"));
 		ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close());
 		assertEquals("Folder named like a class: '" + folder + "'", e.getMessage());
+	}
+
+	/** Mixin asks the class loader for its configs, and Fabric Loader reads other files from the jar itself. */
+	@Test
+	void readsAFileFromTheClassPathAsJavaGivesIt() throws Exception {
+		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n")
+				.text("a.json", "own").text("META-INF/versions/9/a.json", "9").text("META-INF/versions/9/new.json", "9")
+				.text("META-INF/versions/99/late.json", "99").text("dir/x", "").text("own.json", "own").text("folder.json/", "")
+				// A folder is found where a file of the same hash says that there is a version to look at.
+				.text("Aa.json", "own").text("META-INF/versions/9/BB.json", "9").text("META-INF/versions/9/Aa.json/", "")
+				.write(tmp.resolve("files.jar"));
+		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS); URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+			for (String name : List.of("a.json", "new.json", "late.json", "own.json", "folder.json", "BB.json", "Aa.json", "missing.json")) {
+				String loaded = null;
+				try (InputStream in = loader.getResourceAsStream(name)) {
+					if (in != null) loaded = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+				}
+				byte[] found = archive.readFromClassPath(name);
+				assertEquals(loaded, found == null ? null : new String(found, StandardCharsets.UTF_8), name);
+				assertEquals(loaded != null, archive.isOnClassPath(name), name);
+			}
+			assertEquals("own", archive.readText("a.json"));
+			assertNull(archive.read("new.json"));
+			assertFalse(archive.contains("new.json"));
+		}
 	}
 
 	@Test

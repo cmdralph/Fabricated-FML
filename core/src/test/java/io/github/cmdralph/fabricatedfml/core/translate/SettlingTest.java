@@ -412,6 +412,16 @@ class SettlingTest extends SettlingCase {
 		assertEquals(List.of("lib", "app"), loaded(settle()));
 	}
 
+	/** Mixin gets a config from the class loader, which takes the copy for a newer Java where there is one. */
+	@Test
+	void aMixinConfigIsCheckedAsJavaGivesIt() throws Exception {
+		add("own", TranslationFixture.mod("own", CONFIG).text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nMulti-Release: true\n\n")
+				.text("shared.json", EMPTY).text("META-INF/versions/9/shared.json", "{\"package\": \"own.mixin\", \"required\": true, \"mixins\": [\"Gone\"]}"));
+		Settling.Outcome outcome = settle();
+		assertEquals(List.of(), loaded(outcome));
+		assertTrue(disabled(outcome).get("own").contains("the mixin class is not in the jar"), disabled(outcome).get("own"));
+	}
+
 	@Test
 	void aBrokenCopyOfABundledModIsNoFaultOfItsUser() throws Exception {
 		byte[] calls = TranslationFixture.type("app/Main", "Lapi/Mod;", writer -> TranslationFixture.uses(writer, "<clinit>", "lib/Api", "hello()V"));

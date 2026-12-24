@@ -33,8 +33,9 @@ import io.github.cmdralph.fabricatedfml.core.Fence;
  * what Java reads whole without a limit, the manifest and the files of a signature, is as long as its header says. Reads
  * additionally count the actual decompressed bytes, so archives that lie about sizes in their headers are still bounded.
  *
- * <p>A jar can hold other copies of its classes for newer versions of Java. A class is the copy that Java would load here,
- * whichever that is; the entries of the copies have names of their own.
+ * <p>A jar can hold other copies of its files for newer versions of Java. A class is the copy that Java would load here,
+ * whichever that is; the entries of the copies have names of their own. Another file is read as the jar has it, and by
+ * {@link #readFromClassPath} as Java's class loader gives it.
  *
  * <p>The underlying file is opened read-only and never modified.
  */
@@ -52,7 +53,7 @@ public final class SafeArchive implements Closeable {
 	private final ArchiveLimits limits;
 	private final ZipFile zip;
 	private final Map<String, ZipEntry> entries;
-	/** By a class's own name, where Java takes another copy than the entry of that name. */
+	/** By a file's own name, where Java takes another copy than the entry of that name. */
 	private final Map<String, ZipEntry> copies = new LinkedHashMap<>();
 	private final int listBytes;
 	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
@@ -177,9 +178,12 @@ public final class SafeArchive implements Closeable {
 	private void findCopies() throws ArchiveException {
 		Set<String> names = new LinkedHashSet<>();
 		for (String entry : entries.keySet()) {
-			if (!entry.startsWith(VERSIONS) || !entry.endsWith(CLASS)) continue;
+			if (!entry.startsWith(VERSIONS)) continue;
 			int end = entry.indexOf('/', VERSIONS.length());
-			if (end > 0) names.add(entry.substring(end + 1));
+			if (end < 0) continue;
+			// A folder too: Java finds it for the file of its name.
+			String name = entry.substring(end + 1, entry.length() - (entry.endsWith("/") && end + 1 < entry.length() ? 1 : 0));
+			if (!name.isEmpty()) names.add(name);
 		}
 		if (names.isEmpty()) return;
 		try (JarFile jar = new JarFile(path.toFile(), false, ZipFile.OPEN_READ, JarFile.runtimeVersion())) {
@@ -197,9 +201,16 @@ public final class SafeArchive implements Closeable {
 		}
 	}
 
+	/** A class as Java's class loader gives it; any other file as the jar has it, which is how Fabric Loader reads one. */
 	private ZipEntry entry(String name) {
-		ZipEntry copy = copies.get(name);
-		return copy == null ? entries.get(name) : copy;
+		return name.endsWith(CLASS) ? loaded(name) : entries.get(name);
+	}
+
+	/** What Java's class loader takes for a name from this jar, which may be a folder. */
+	private ZipEntry loaded(String name) {
+		ZipEntry entry = copies.get(name);
+		if (entry == null) entry = entries.get(name);
+		return entry == null ? entries.get(name + "/") : entry;
 	}
 
 	/** About what an entry takes in the archive's list: a fixed part, its name, and what else is said about it. */
@@ -301,6 +312,22 @@ public final class SafeArchive implements Closeable {
 	 */
 	public synchronized byte[] read(String name) throws ArchiveException {
 		return read(entry(name));
+	}
+
+	/** Whether Java's class loader finds something of this name in the jar. */
+	public boolean isOnClassPath(String name) {
+		return loaded(name) != null;
+	}
+
+	/**
+	 * A file as Java's class loader gives it, within the limits of {@link #read}: what the game reads by name from the
+	 * class path, as Mixin does its configs, has to be looked at in this copy. A folder of the name is given empty.
+	 *
+	 * @return the bytes, or {@code null} if Java finds nothing of the name here
+	 */
+	public synchronized byte[] readFromClassPath(String name) throws ArchiveException {
+		ZipEntry entry = loaded(name);
+		return entry != null && entry.isDirectory() ? new byte[0] : read(entry);
 	}
 
 	private synchronized byte[] read(ZipEntry entry) throws ArchiveException {

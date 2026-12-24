@@ -202,6 +202,9 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   that it could not read it from. So `SafeArchive` reads them first and refuses a jar where they aren't as long as their
   headers say. It refuses a folder named like a class too: the game's class loader would give nothing from it for another
   mod's class of that name.
+- What the game reads by name from the class path, as mixin configs and refmaps, is checked in the copy that Java gives
+  (`SafeArchive.readFromClassPath`), which may be one for its version. What Fabric Loader reads from a jar's file is read as
+  the jar has it.
 - Looking into a jar and checking its mod languages run behind the same `Fence` as the checks of mods. All the language
   jars that one jar in `mods/` brings share its limit, and nothing is kept of one that ran out.
 - So does looking at the libraries that no mod brings, with a limit of its own for each jar in `mods/`. One that runs out

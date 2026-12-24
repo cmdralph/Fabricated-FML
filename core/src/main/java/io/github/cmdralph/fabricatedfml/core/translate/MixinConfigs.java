@@ -37,7 +37,7 @@ public final class MixinConfigs {
 			Attributes attributes = Discovery.manifest(library);
 			String names = attributes == null ? null : attributes.getValue("MixinConfigs");
 			if (names == null) return List.of();
-			return Arrays.stream(names.split(",")).map(String::strip).filter(library::contains).distinct()
+			return Arrays.stream(names.split(",")).map(String::strip).filter(library::isOnClassPath).distinct()
 					.map(name -> new MixinConfig(name, List.of(), null)).toList();
 		} catch (IOException e) {
 			return List.of(); // the check of the mod that brings it reads it too, and tells of it
