@@ -137,6 +137,15 @@ class NamesTest {
 	}
 
 	@Test
+	void theTableTellsTheWayBackAndWhatOnlyTheClientHas() {
+		Names names = Names.parse("names 1\nc game/Screen game/class_9\nx game/class_9\n");
+		assertEquals("game/Screen", names.original("game/class_9"));
+		assertEquals("mod/Own", names.original("mod/Own"));
+		assertEquals(Set.of("game/class_9"), names.clientClasses());
+		assertThrows(IllegalArgumentException.class, () -> Names.parse("names 1\nc game/A game/class_1\nc game/B game/class_1\n"));
+	}
+
+	@Test
 	void anotherKindOfTextIsNoTable() {
 		for (String text : List.of("", "names 2\n", "names 1\nc one", "names 1\nx a b\n", "names 1\nm m_1_ a\nm m_1_ b\n", "names 1\no a b c d e\n")) {
 			assertThrows(IllegalArgumentException.class, () -> Names.parse(text), text);

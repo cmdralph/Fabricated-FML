@@ -63,6 +63,7 @@ class NamesInputsTest(unittest.TestCase):
         self.put("libraries/" + CONFIG, config)
         self.put("installers/forge-%s.jar" % forge, installer)
         client, mappings, intermediary = b"client", b"mappings", b"intermediary"
+        self.put("versions/1.20.1/server-classes.jar", b"server classes")
         self.put("versions/1.20.1/client.jar", client)
         self.put("versions/1.20.1/client-mappings.txt", mappings)
         self.put("libraries/net/fabricmc/intermediary/1.20.1/intermediary-1.20.1.jar", intermediary)
@@ -80,10 +81,10 @@ class NamesInputsTest(unittest.TestCase):
             names_inputs.inputs(minecraft)
         self.assertIn(message, str(caught.exception))
 
-    def test_the_four_inputs_are_printed_in_the_order_of_the_options(self):
+    def test_the_five_inputs_are_printed_in_the_order_of_the_options(self):
         self.cache()
         paths = names_inputs.inputs("1.20.1")
-        self.assertEqual(["joined.tsrg", "client-mappings.txt", "intermediary-1.20.1.jar", "client.jar"],
+        self.assertEqual(["joined.tsrg", "client-mappings.txt", "intermediary-1.20.1.jar", "client.jar", "server-classes.jar"],
                          [os.path.basename(p) for p in paths])
         with open(paths[0]) as tsrg:
             self.assertEqual("tsrg2 obf srg id\n", tsrg.read())

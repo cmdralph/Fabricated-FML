@@ -2,7 +2,8 @@
 """Fetches what the table of names of a Forge version is made from, and prints where it is.
 
 ci/names_inputs.py <minecraft> prints one path a line: MCPConfig's joined.tsrg, Mojang's client mappings, Intermediary's
-jar and Mojang's client jar, which the tools' `names` program takes as --tsrg, --mojang, --intermediary and --obf.
+jar, Mojang's client jar and the classes of its server, which the tools' `names` program takes as --tsrg, --mojang,
+--intermediary, --obf and --server.
 
 Forge's installer is read for where MCPConfig is and what its hash is, and is not run. Mojang's files are checked against
 the hashes of its version manifest, and the two others against the hashes here.
@@ -77,12 +78,12 @@ def intermediary(minecraft):
 
 
 def inputs(minecraft):
-    """The four paths, in the order above."""
+    """The five paths, in the order above."""
     pins = game.VERSIONS["versions"].get(minecraft)
     if not pins or pins["platform"] != "forge":
         raise game.GameError("%s is not a Forge version" % minecraft)
     return [srg_names(mcp_config(installer(pins["platform_version"]))), client_mappings(minecraft), intermediary(minecraft),
-            game.game_jar(minecraft, "client")]
+            game.game_jar(minecraft, "client"), game.unbundled_server(minecraft)]
 
 
 def main():

@@ -165,6 +165,19 @@ class NamesCommandTest {
 	}
 
 	@Test
+	void whatTheServersJarLacksIsOfTheClientOnly() throws Exception {
+		game.clientOnly.add("e");
+		game.clientOnly.add("d");
+		assertEquals(TABLE + "x game/class_4\nx game/class_5\n", game.make());
+	}
+
+	@Test
+	void aServersJarWithClassesThatTheClientsLacksFails() {
+		game.serverOnly.put("zz", type("zz", OBJECT));
+		assertContains(fails(), "the server's jar has classes that the client's lacks");
+	}
+
+	@Test
 	void theRenamedGameNeedNotBeThere() throws Exception {
 		assertEquals(TABLE, game.make());
 	}

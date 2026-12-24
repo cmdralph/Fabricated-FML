@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.names;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,7 +21,8 @@ import java.util.TreeSet;
  *
  * <p>The text has a line for each: {@code c class name}, {@code m member name}, {@code o owner member name} for a field and
  * {@code o owner member descriptor name} for a method, with {@code b} in place of {@code o} for a bridge. The lines of one
- * class are in the order of its members.
+ * class are in the order of its members. {@code x name} is a class that only the client has, by its name in the game that
+ * runs: unlike Mojang's names, that doesn't tell by its package.
  */
 public final class Names {
 	/** The names that this table is for. */
@@ -45,6 +47,9 @@ public final class Names {
 	}
 
 	private final Map<String, String> classes = new HashMap<>();
+	/** {@link #classes} the other way. */
+	private final Map<String, String> originals = new HashMap<>();
+	private final Set<String> clientClasses = new HashSet<>();
 	private final Map<String, String> members = new HashMap<>();
 	private final Map<String, Map<String, String>> byOwner = new HashMap<>();
 	/** The rows of {@link #byOwner} for methods, by name alone. */
@@ -60,7 +65,8 @@ public final class Names {
 		for (String line : text.substring(VERSION.length() + 1).split("\n")) {
 			String[] words = line.split(" ");
 			boolean isNew = switch (words[0] + words.length) {
-				case "c3" -> names.classes.put(words[1], words[2]) == null;
+				case "c3" -> names.originals.put(words[2], words[1]) == null & names.classes.put(words[1], words[2]) == null;
+				case "x2" -> names.clientClasses.add(words[1]);
 				case "m3" -> names.members.put(words[1], words[2]) == null;
 				case "o4" -> names.byOwner.computeIfAbsent(words[2], member -> new HashMap<>()).put(words[1], words[3]) == null;
 				case "o5", "b5" -> names.byOwner.computeIfAbsent(words[2] + words[3], member -> new HashMap<>()).put(words[1], words[4]) == null;
@@ -77,6 +83,16 @@ public final class Names {
 	/** @param name an internal name; arrays aren't */
 	public String type(String name) {
 		return classes.getOrDefault(name, name);
+	}
+
+	/** The name that Forge mods have for the class that the game calls {@code name}; {@code name} where the two don't differ. */
+	public String original(String name) {
+		return originals.getOrDefault(name, name);
+	}
+
+	/** The classes that a dedicated server doesn't have, by their names in the game that runs. */
+	public Set<String> clientClasses() {
+		return Collections.unmodifiableSet(clientClasses);
 	}
 
 	/** Whether the game has a class of this name. */

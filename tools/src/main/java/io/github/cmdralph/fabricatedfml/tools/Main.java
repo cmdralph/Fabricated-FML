@@ -28,7 +28,8 @@ public final class Main {
 			--ours <folder,...> --seams <seams.json> --out <json>
 			seams    --vanilla <jar,...> --patched <jar> --platform <jar,...> [--ours <jar>] [--listing <listing.json>] \
 			[--mods <jar,...>] [--dependencies <jar,...>] [--config <platform.json>] --out <json> [--markdown <md>]
-			names    --tsrg <joined.tsrg> --mojang <client mappings> --intermediary <jar> --obf <client jar> [--renamed <jar,...>] --out <file>""";
+			names    --tsrg <joined.tsrg> --mojang <client mappings> --intermediary <jar> --obf <client jar> --server <server classes jar> \
+			[--renamed <jar,...>] --out <file>""";
 
 	private Main() {
 	}
@@ -49,7 +50,7 @@ public final class Main {
 					Set.of("vanilla", "patched", "platform", "listing", "hooks", "ours", "seams", "out")));
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
-			case "names" -> NamesCommand.run(Options.parse(rest, Set.of("tsrg", "mojang", "intermediary", "obf", "renamed", "out")));
+			case "names" -> NamesCommand.run(Options.parse(rest, Set.of("tsrg", "mojang", "intermediary", "obf", "server", "renamed", "out")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);
 		}
 	}

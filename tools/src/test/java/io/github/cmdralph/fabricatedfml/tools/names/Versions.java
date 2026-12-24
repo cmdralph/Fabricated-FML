@@ -7,9 +7,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -70,6 +72,10 @@ final class Versions {
 
 	final Map<String, Type> obfuscated = new LinkedHashMap<>();
 	final Map<String, Type> renamed = new LinkedHashMap<>();
+	/** The obfuscated classes that the server's jar lacks. */
+	final Set<String> clientOnly = new HashSet<>();
+	/** Obfuscated classes that only the server's jar has. */
+	final Map<String, Type> serverOnly = new LinkedHashMap<>();
 	final StringBuilder mojang = new StringBuilder("# a comment\n");
 	final StringBuilder tsrg = new StringBuilder("tsrg2 obf srg id\n");
 	final StringBuilder tiny = new StringBuilder("v1\tofficial\tintermediary\n");
@@ -121,8 +127,12 @@ final class Versions {
 		Path tsrgFile = Files.writeString(dir.resolve("joined.tsrg"), tsrg);
 		Path intermediary = jar(dir.resolve("intermediary.jar"), Map.of("mappings/mappings.tiny", tiny.toString().getBytes(StandardCharsets.UTF_8)));
 		Path game = jar(dir.resolve("client.jar"), classes(obfuscated));
+		Map<String, Type> onServer = new LinkedHashMap<>(obfuscated);
+		onServer.keySet().removeAll(clientOnly);
+		onServer.putAll(serverOnly);
+		Path server = jar(dir.resolve("server.jar"), classes(onServer));
 		List<String> arguments = new ArrayList<>(List.of("names", "--mojang", mojangFile.toString(), "--tsrg", tsrgFile.toString(),
-				"--intermediary", intermediary.toString(), "--obf", game.toString(), "--out", out().toString()));
+				"--intermediary", intermediary.toString(), "--obf", game.toString(), "--server", server.toString(), "--out", out().toString()));
 		if (jars.length > 0) {
 			arguments.add("--renamed");
 			arguments.add(String.join(",", Arrays.stream(jars).map(Path::toString).toList()));

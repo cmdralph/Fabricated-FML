@@ -15,12 +15,14 @@ import java.util.stream.Stream;
 /**
  * The table that core's {@code names/Names} reads, made of the game.
  *
+ * @param clientOnly   how many classes only the client has
  * @param severalNames the SRG names that stand for more than one name in the game
  */
-record NameTable(String text, int classes, int members, int byOwner, Set<String> severalNames) {
+record NameTable(String text, int classes, int members, int byOwner, int clientOnly, Set<String> severalNames) {
 	private static final Pattern SRG = Pattern.compile("[mf]_\\d+_");
 
-	static NameTable of(Game game) throws TableException {
+	/** @param clientOnly the classes that only the client has, by their names in the game that runs */
+	static NameTable of(Game game, Set<String> clientOnly) throws TableException {
 		StringBuilder text = new StringBuilder("names 1\n");
 		int classes = 0;
 		Map<String, Set<String>> named = new TreeMap<>();
@@ -60,7 +62,8 @@ record NameTable(String text, int classes, int members, int byOwner, Set<String>
 			});
 		}
 		byOwner.forEach(line -> text.append(line).append('\n'));
-		return new NameTable(text.toString(), classes, members.size(), byOwner.size(), Collections.unmodifiableSet(severalNames));
+		new TreeSet<>(clientOnly).forEach(name -> text.append("x ").append(name).append('\n'));
+		return new NameTable(text.toString(), classes, members.size(), byOwner.size(), clientOnly.size(), Collections.unmodifiableSet(severalNames));
 	}
 
 	private static Stream<Game.Declaration> declarations(Game.Type type) {
