@@ -53,7 +53,7 @@ final class Constructors {
 
 	/** Why a constructor that isn't the compiler's own can't be taken, or null. */
 	private LeftOut refusal(String key, MethodNode constructor, List<MethodNode> code, Set<String> used) {
-		String source = members.patch.constructor(simpleName(members.patched.name), declared(members.patched, constructor.desc));
+		String source = members.patch.constructor(members.patched.name, declared(members.patched, constructor.desc));
 		if (source == null) return new LeftOut(key, LeftOut.Reason.NOT_WHOLLY_ADDED, null);
 		LeftOut refusal = members.refusal(key, constructor, code, used);
 		if (refusal != null) return refusal;
@@ -70,7 +70,7 @@ final class Constructors {
 			if (insn instanceof FieldInsnNode put && put.getOpcode() == Opcodes.PUTFIELD && put.owner.equals(members.patched.name)
 					&& members.vanilla.fields.stream()
 							.anyMatch(field -> field.name.equals(put.name) && (field.access & Opcodes.ACC_SYNTHETIC) == 0)
-					&& !assigns(source, put.name)) {
+					&& members.patch.fieldNames(put.name).stream().noneMatch(name -> assigns(source, name))) {
 				return put.name;
 			}
 		}

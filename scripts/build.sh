@@ -1,6 +1,9 @@
 #!/bin/bash
 # Builds the mod for NeoForge versions: scripts/build.sh <minecraft>... [-- <gradle arguments>]
 #
+# For a Forge version there is no mod to build yet: it only generates the table of names and the games that the generators
+# compare (.cache/generated/<minecraft>). Nothing there may be shipped or committed.
+#
 # First it generates what depends on NeoForge's changes to the game (.cache/generated/<minecraft>): the class tweaker,
 # the recipes for the members NeoForge adds and for the methods it changes, and the tables the launcher reads. Loom needs
 # the class tweaker before it sets up Minecraft, so this can't be a task of the same build. It is redone when a tool, a
@@ -18,8 +21,34 @@ tools="$root/tools/build/install/tools"
 JAVA_HOME="${FFML_JAVA_25:-${JAVA_HOME_25_X64:-/opt/homebrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home}}"
 java() { "$JAVA_HOME/bin/java" -Xmx3G -cp "$tools/lib/*" "$@"; }
 
+# The games of a Forge version: the plain ones as Fabric Loader renames them, the table of names proved against those, and
+# the game and Forge's jars with those names.
+forge_games() {
+	local version="$1" main=io.github.cmdralph.fabricatedfml.tools.Main
+	local paths names out stamp client server patched universal patches srg loader others libraries tsrg mojang intermediary obfuscated official
+	paths="$(python3 -B "$root/ci/inputs.py" "$version")"
+	{ read -r client; read -r server; read -r patched; read -r universal; read -r patches; read -r srg; read -r loader
+		read -r others; read -r libraries; } <<< "$paths"
+	names="$(python3 -B "$root/ci/names_inputs.py" "$version")"
+	{ read -r tsrg; read -r mojang; read -r intermediary; read -r obfuscated; read -r official; } <<< "$names"
+	out="$root/.cache/generated/$version"
+	stamp="$( { printf '%s\n' "$client" "$server" "$patched" "$universal" "$patches/.complete" "$srg" "$tsrg" "$mojang" "$intermediary" "$obfuscated" "$0"
+		printf '%s\n' "$loader,$others,$libraries" | tr , '\n'
+		printf '%s\n' "$tools"/lib/*.jar; } | tr '\n' '\0' | xargs -0 cat | shasum -a 256)"
+	[ "$(cat "$out/.stamp" 2>/dev/null)" != "$stamp" ] || return 0
+	rm -rf "$out"
+	mkdir -p "$out"
+	java $main games --loader "$loader" --intermediary "$intermediary" --client "$client" --server "$server" --out "$out/games"
+	java $main names --tsrg "$tsrg" --mojang "$mojang" --intermediary "$intermediary" --obf "$obfuscated" --server "$official" --renamed "$out/games/client.jar,$out/games/server.jar" --out "$out/names.txt"
+	java $main games --names "$out/names.txt" --srg "$srg" --patched "$patched" --forge "$universal,$others" --patches "$patches" --libraries "$libraries" --out "$out/games"
+	printf '%s\n' "$stamp" > "$out/.stamp"
+}
+
 tasks=()
+selected=
 for version in "${versions[@]}"; do
+	platform="$(python3 -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["versions"].get(sys.argv[2], {}).get("platform", ""))' "$root/ci/versions.json" "$version")"
+	if [ "$platform" = forge ]; then forge_games "$version"; continue; fi
 	paths="$(python3 -B "$root/ci/inputs.py" "$version")"
 	{ read -r client; read -r server; read -r patched; read -r neoforge; read -r patches; } <<< "$paths"
 	out="$root/.cache/generated/$version"
@@ -41,6 +70,7 @@ for version in "${versions[@]}"; do
 		printf '%s\n' "$stamp" > "$out/.stamp"
 	fi
 	tasks+=(":neoforge:$version:build")
+	selected="$selected${selected:+,}$version"
 done
-selected="$(IFS=,; echo "${versions[*]}")"
+[ ${#tasks[@]} -gt 0 ] || exit 0
 exec "$root/scripts/gradle.sh" "-Pffml.mc=$selected" "${tasks[@]}" "$@"

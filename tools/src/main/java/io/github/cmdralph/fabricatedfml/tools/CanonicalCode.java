@@ -248,11 +248,16 @@ public final class CanonicalCode {
 		}
 	}
 
-	/** The body of the lambda a handle refers to, or null when the handle is no lambda of this class. */
+	/**
+	 * The body of the lambda a handle refers to, or null when the handle is no lambda of this class. A lambda has the name
+	 * the compiler gave it, or the one Intermediary gave the game's.
+	 */
 	public static MethodNode lambda(ClassNode owner, Handle handle) {
-		if (!handle.getOwner().equals(owner.name) || !handle.getName().startsWith("lambda$")) return null;
+		String name = handle.getName();
+		if (!handle.getOwner().equals(owner.name) || !name.startsWith("lambda$") && !name.startsWith("method_")) return null;
 		for (MethodNode method : owner.methods) {
-			if (method.name.equals(handle.getName()) && method.desc.equals(handle.getDesc()) && (method.access & Opcodes.ACC_SYNTHETIC) != 0) {
+			if (method.name.equals(name) && method.desc.equals(handle.getDesc())
+					&& (method.access & (Opcodes.ACC_SYNTHETIC | Opcodes.ACC_BRIDGE)) == Opcodes.ACC_SYNTHETIC) {
 				return method;
 			}
 		}

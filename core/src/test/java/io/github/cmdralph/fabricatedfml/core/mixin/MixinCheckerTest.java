@@ -204,6 +204,21 @@ class MixinCheckerTest {
 	}
 
 	@Test
+	void theNameThatAnAccessorsOwnNameSaysGoesThroughTheRefmap() {
+		MixinFixture fixture = MixinFixture.of(source("""
+				@Mixin(Thing.class)
+				interface R {
+					@Accessor int getAmount();
+					@Invoker void callAdvance();
+				}
+				"""));
+		String config = "{\"required\": true, \"package\": \"mod\", \"mixins\": [\"R\"], \"refmap\": \"r.json\"}";
+		assertClean(fixture.check(config, Map.of("r.json",
+				"{\"mappings\": {\"mod/R\": {\"amount\": \"count:I\", \"advance\": \"Lgame/Thing;tick()V\"}}}")));
+		assertBroken(fixture.check(config, Map.of("r.json", "{\"mappings\": {\"mod/R\": {\"amount\": \"count:I\"}}}")), "finds no method advance()V");
+	}
+
+	@Test
 	void aMixinWhoseSuperclassIsNotAboveItsTargetIsLeftOut() {
 		MixinFixture fixture = MixinFixture.of(source("@Mixin(Thing.class)\nabstract class M extends Base {}"),
 				source("@Mixin(Thing.class)\nabstract class Wrong extends Unrelated {}"),

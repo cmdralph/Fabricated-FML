@@ -31,6 +31,8 @@ public final class Platform {
 	public final Set<String> getters;
 	/** The methods that ask one of the game's own getters in place of the field it returns, as {@code class#name(args)ret}. */
 	public final Set<String> asking;
+	/** Which platform this is. */
+	public final PlatformKind kind;
 	/** The classes the platform adds to the game that are neither anonymous nor local. */
 	final Set<String> addedClasses = new TreeSet<>();
 	/** The game at runtime for what both sides run, and for what only the client runs. */
@@ -69,13 +71,24 @@ public final class Platform {
 	/** @param kept whether a method, as {@code class#name(args)ret}, stays the game's, whatever the platform does with it */
 	public Platform(Map<String, byte[]> vanilla, Set<String> serverPaths, Map<String, byte[]> patched, Map<String, byte[]> neoforge, Path patches,
 			Predicate<String> kept) throws IOException, MetadataException {
+		this(PlatformKind.NEOFORGE, vanilla, serverPaths, patched, neoforge, patches, kept);
+	}
+
+	/**
+	 * @param patched  the patched game's files, as {@link PlatformInputs} gives them
+	 * @param neoforge the files of the platform's jars
+	 */
+	public Platform(PlatformKind kind, Map<String, byte[]> vanilla, Set<String> serverPaths, Map<String, byte[]> patched,
+			Map<String, byte[]> neoforge, Path patches, Predicate<String> kept) throws IOException, MetadataException {
+		this.kind = kind;
 		this.kept = kept;
 		this.vanilla = vanilla;
 		this.serverPaths = serverPaths;
 		PatchedClasses prepared = PatchedClasses.of(vanilla, patched, neoforge);
 		this.patched = NestedClasses.align(vanilla, prepared.files());
 		getters = prepared.getters();
-		asking = prepared.asked().keySet();
+		asking = new TreeSet<>(prepared.asked().keySet());
+		if (kind.changedAhead()) asking.addAll(FieldGetters.asked(vanilla, this.patched));
 		this.patches = patches;
 		for (String path : this.patched.keySet()) {
 			if (!path.endsWith(".class") || vanilla.containsKey(path)) continue;
@@ -94,9 +107,9 @@ public final class Platform {
 		serverClasses = both.or(own).or(added);
 		client = new Verification(new ClassIndex(clientClasses));
 		server = new Verification(new ClassIndex(serverClasses));
-		tweaks = PlatformTweaks.read(vanilla, neoforge).tweaks();
+		tweaks = PlatformTweaks.read(kind, vanilla, this.patched, neoforge).tweaks();
 		tweaked = new ClassIndex(Jars.classes(vanilla), tweaks, Map.of());
-		injected = PlatformTweaks.injected(neoforge);
+		injected = PlatformTweaks.injected(kind, vanilla, this.patched, neoforge);
 		for (List<String> types : injected.values()) {
 			for (String type : types) {
 				String name = type.contains("<") ? type.substring(0, type.indexOf('<')) : type;
@@ -168,11 +181,20 @@ public final class Platform {
 		String outer = NestedClasses.outer(name);
 		PatchText text = texts.get(outer);
 		if (text == null) {
-			Path file = patches.resolve(outer + ".java.patch");
-			text = PatchText.parse(Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : "");
+			Path file = patchFile(patches, outer);
+			text = PatchText.parse(Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : "", kind.sources());
 			texts.put(outer, text);
 		}
 		return text;
+	}
+
+	/**
+	 * Where the patch of a class's source file is, if there is one.
+	 *
+	 * @param folder the platform's patch folder
+	 */
+	public Path patchFile(Path folder, String name) {
+		return folder.resolve(NestedClasses.outer(kind.sources().type(NestedClasses.outer(name))) + ".java.patch");
 	}
 
 	/** A vanilla class and the classes nested in the same source file. */

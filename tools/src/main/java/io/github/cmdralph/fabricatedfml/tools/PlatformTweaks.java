@@ -10,6 +10,11 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.signature.SignatureReader;
+import org.objectweb.asm.signature.SignatureVisitor;
+import org.objectweb.asm.signature.SignatureWriter;
+import org.objectweb.asm.tree.ClassNode;
 
 import io.github.cmdralph.fabricatedfml.core.access.AccessTransformer;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
@@ -19,7 +24,7 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 
-/** The platform's own access transformers and injected interfaces as one class tweaker file. */
+/** The platform's own access transformers and added interfaces as one class tweaker file. */
 public final class PlatformTweaks {
 	static final String INTERFACES = "META-INF/injected-interfaces.json";
 	/** The packages Fabric Loader applies class tweakers to. */
@@ -36,8 +41,17 @@ public final class PlatformTweaks {
 	}
 
 	static void run(Options options) throws IOException, MetadataException {
-		Result result = read(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("neoforge"))));
-		String text = result.tweaks().write("official");
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		PlatformKind kind = PlatformKind.NEOFORGE;
+		Result result;
+		if (options.has("forge")) {
+			PlatformInputs forge = PlatformInputs.read(options, vanilla);
+			kind = forge.kind();
+			result = read(kind, vanilla, NestedClasses.align(vanilla, forge.patched()), forge.platform());
+		} else {
+			result = read(vanilla, Jars.read(List.of(options.path("neoforge"))));
+		}
+		String text = result.tweaks().write(kind.namespace());
 		Coverage.write(options.path("out"), text);
 		if (options.has("notes")) Coverage.write(options.path("notes"), String.join("\n", result.notes()) + "\n");
 		Map<String, Long> counts = new TreeMap<>();
@@ -51,19 +65,90 @@ public final class PlatformTweaks {
 	 *                 injected interfaces
 	 */
 	static Result read(Map<String, byte[]> vanilla, Map<String, byte[]> neoforge) throws IOException, MetadataException {
+		return read(PlatformKind.NEOFORGE, vanilla, Map.of(), neoforge);
+	}
+
+	/**
+	 * @param patched the patched game's files, which say what interfaces are added where the platform doesn't list them
+	 */
+	static Result read(PlatformKind kind, Map<String, byte[]> vanilla, Map<String, byte[]> patched, Map<String, byte[]> platform)
+			throws IOException, MetadataException {
 		ClassTweaks tweaks = new ClassTweaks();
 		List<String> notes = new ArrayList<>();
 		ClassIndex game = new ClassIndex(Jars.classes(vanilla));
-		for (String path : transformers(neoforge)) {
-			AccessTransformer.parse(text(neoforge, path)).convert(game, TWEAKABLE, tweaks, notes);
+		for (String path : transformers(kind, platform)) {
+			AccessTransformer.parse(text(platform, path)).convert(game, TWEAKABLE, tweaks, notes);
 		}
-		if (neoforge.containsKey(INTERFACES)) inject(vanilla, neoforge, tweaks, notes);
+		if (kind.interfaces() == null) add(vanilla, patched, tweaks, notes);
+		else if (platform.containsKey(kind.interfaces())) inject(vanilla, platform, tweaks, notes);
 		return new Result(tweaks, notes);
 	}
 
-	private static List<String> transformers(Map<String, byte[]> neoforge) throws MetadataException {
-		if (!neoforge.containsKey(ModsTomlParser.NEOFORGE_PATH)) throw new MetadataException("The platform jar has no mods.toml");
-		return ModsTomlParser.parse(text(neoforge, ModsTomlParser.NEOFORGE_PATH), null).accessTransformers();
+	private static List<String> transformers(PlatformKind kind, Map<String, byte[]> platform) throws MetadataException {
+		if (kind.metadata() == null) return List.of(kind.transformer());
+		if (!platform.containsKey(kind.metadata())) throw new MetadataException("The platform jar has no mods.toml");
+		return ModsTomlParser.parse(text(platform, kind.metadata()), null).accessTransformers();
+	}
+
+	/**
+	 * The interfaces the platform adds to each class of the game, by the class's internal name, each with its type
+	 * arguments as the platform writes them.
+	 */
+	static Map<String, List<String>> injected(PlatformKind kind, Map<String, byte[]> vanilla, Map<String, byte[]> patched,
+			Map<String, byte[]> platform) throws MetadataException {
+		return kind.interfaces() == null ? added(vanilla, patched) : injected(platform);
+	}
+
+	/** What the patched classes implement and the game's don't, each as a class tweaker writes it. */
+	private static Map<String, List<String>> added(Map<String, byte[]> vanilla, Map<String, byte[]> patched) {
+		Map<String, List<String>> added = new TreeMap<>();
+		vanilla.forEach((path, bytes) -> {
+			byte[] after = patched.get(path);
+			String name = path.endsWith(".class") ? path.substring(0, path.length() - 6) : null;
+			if (name == null || after == null || !TWEAKABLE.test(name) || NestedClasses.isNumbered(name)) return;
+			ClassNode game = NestedClasses.node(bytes, ClassReader.SKIP_CODE);
+			ClassNode node = NestedClasses.node(after, ClassReader.SKIP_CODE);
+			Map<String, String> written = written(node.signature);
+			List<String> types = node.interfaces.stream().filter(type -> !game.interfaces.contains(type))
+					.map(type -> written.getOrDefault(type, type)).toList();
+			if (!types.isEmpty()) added.put(name, types);
+		});
+		return added;
+	}
+
+	/** The interfaces of a class signature with type arguments, by their names. */
+	private static Map<String, String> written(String signature) {
+		List<SignatureWriter> interfaces = new ArrayList<>();
+		if (signature != null) {
+			new SignatureReader(signature).accept(new SignatureVisitor(Opcodes.ASM9) {
+				@Override
+				public SignatureVisitor visitInterface() {
+					SignatureWriter writer = new SignatureWriter();
+					interfaces.add(writer);
+					return writer;
+				}
+			});
+		}
+		Map<String, String> written = new TreeMap<>();
+		for (SignatureWriter writer : interfaces) {
+			// Between the L and the semicolon.
+			String type = writer.toString().substring(1, writer.toString().length() - 1);
+			int generics = type.indexOf('<');
+			if (generics > 0) written.put(type.substring(0, generics), type);
+		}
+		return written;
+	}
+
+	private static void add(Map<String, byte[]> vanilla, Map<String, byte[]> patched, ClassTweaks tweaks, List<String> notes) {
+		added(vanilla, patched).forEach((target, types) -> types.forEach(type -> tweaks.addInterface(target, type)));
+		vanilla.forEach((path, bytes) -> {
+			byte[] after = patched.get(path);
+			String name = path.endsWith(".class") ? path.substring(0, path.length() - 6) : null;
+			if (name == null || after == null || !TWEAKABLE.test(name) || NestedClasses.isNumbered(name)) return;
+			List<String> gone = new ArrayList<>(NestedClasses.node(bytes, ClassReader.SKIP_CODE).interfaces);
+			gone.removeAll(NestedClasses.node(after, ClassReader.SKIP_CODE).interfaces);
+			gone.forEach(type -> notes.add("interface: the platform takes " + type + " from " + name + ", which stays"));
+		});
 	}
 
 	private static String text(Map<String, byte[]> files, String path) throws MetadataException {

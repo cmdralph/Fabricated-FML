@@ -21,6 +21,7 @@ import io.github.cmdralph.fabricatedfml.tools.Causes;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 import io.github.cmdralph.fabricatedfml.tools.Platform;
+import io.github.cmdralph.fabricatedfml.tools.PlatformInputs;
 
 /**
  * Writes the added members. What can be taken depends on the hooks, as a member may call a method that only a hook brings,
@@ -34,13 +35,14 @@ public final class Members {
 
 	public static void run(Options options) throws IOException, MetadataException {
 		long start = System.nanoTime();
-		Map<String, byte[]> neoforge = Jars.read(List.of(options.path("neoforge")));
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		PlatformInputs inputs = PlatformInputs.read(options, vanilla);
 		HookRules rules = HookRules.parse(options.has("rules") ? Files.readString(options.path("rules"), StandardCharsets.UTF_8) : "",
 				options.path("minecraft").toString());
-		Platform platform = new Platform(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("server"))).keySet(),
-				Jars.read(List.of(options.path("patched"))), neoforge, options.path("patches"), rules::game);
+		Platform platform = new Platform(inputs.kind(), vanilla, Jars.read(List.of(options.path("server"))).keySet(), inputs.patched(),
+				inputs.platform(), options.path("patches"), rules::game);
 		Set<String> byHand = options.has("by-hand") ? AddedMembers.byHand(Files.readString(options.path("by-hand"))) : Set.of();
-		AddedMembers.Result result = take(Games.of(platform, neoforge, null, rules), byHand, options.path("patches"));
+		AddedMembers.Result result = take(Games.of(platform, inputs.platform(), null, rules), byHand, options.path("patches"));
 		AddedMembers.write(options.path("out"), result);
 		System.out.println("Members: " + result.listing().get("totals") + " in " + (System.nanoTime() - start) / 1_000_000_000 + " s");
 	}

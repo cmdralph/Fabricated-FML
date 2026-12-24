@@ -23,9 +23,10 @@ public final class MethodRecipes {
 	 *
 	 * @param game     the game's method
 	 * @param platform the platform's method of the same name
+	 * @param named    whether both call their local variables the same
 	 */
-	public static int[] align(ClassNode gameClass, MethodNode game, ClassNode platformClass, MethodNode platform) {
-		return Alignment.of(game, lambdas(gameClass), platform, lambdas(platformClass)).original;
+	public static int[] align(ClassNode gameClass, MethodNode game, ClassNode platformClass, MethodNode platform, boolean named) {
+		return Alignment.of(game, lambdas(gameClass), platform, lambdas(platformClass), named).original;
 	}
 
 	/**
@@ -36,7 +37,8 @@ public final class MethodRecipes {
 	 * @param method the method as it is to be, with expanded frames; it names what the class will hold
 	 */
 	public static MethodNode write(String owner, MethodNode game, MethodNode method) throws AnalyzerException {
-		Alignment alignment = Alignment.of(game, Handle::toString, method, Handle::toString);
+		// The method is the game's with code put in, so its variables are called the same.
+		Alignment alignment = Alignment.of(game, Handle::toString, method, Handle::toString, true);
 		Matching matching = Matching.of(List.of(game), alignment, method, Handle::toString, Handle::toString, insn -> false, Integer.MAX_VALUE, true);
 		return new RecipeWriter(owner, game, List.of(game), method, matching, handle -> handle, (to, name, desc) -> null).write().recipe();
 	}

@@ -315,7 +315,7 @@ final class ClassMembers {
 
 	/** Where a value goes in the game's method, or why it can go nowhere. */
 	Placement.Result place(FieldValues.Use use) {
-		if (placement == null) placement = new Placement(game(), patched);
+		if (placement == null) placement = new Placement(game(), patched, platform.kind.namedVariables());
 		return placement.place(gameMethod(use.method()), use);
 	}
 

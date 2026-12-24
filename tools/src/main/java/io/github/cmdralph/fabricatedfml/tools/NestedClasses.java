@@ -24,6 +24,8 @@ import org.objectweb.asm.tree.InnerClassNode;
  * that adds one renumbers those after it, so before two builds are compared the platform's are given the vanilla names.
  */
 public final class NestedClasses {
+	private static final int TABLE = Opcodes.ACC_STATIC | Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC;
+
 	private NestedClasses() {
 	}
 
@@ -33,10 +35,11 @@ public final class NestedClasses {
 		return dollar >= 0 && dollar + 1 < name.length() && Character.isDigit(name.charAt(dollar + 1));
 	}
 
+	/** Whether a class is the table of a switch: all it has is a compiler's arrays of numbers, whatever they are called. */
 	public static boolean isSwitchMap(ClassNode node) {
 		if ((node.access & Opcodes.ACC_SYNTHETIC) == 0 || node.fields.isEmpty()) return false;
 		for (FieldNode field : node.fields) {
-			if (!field.name.startsWith("$SwitchMap$")) return false;
+			if (!field.desc.equals("[I") || (field.access & TABLE) != TABLE) return false;
 		}
 		return true;
 	}

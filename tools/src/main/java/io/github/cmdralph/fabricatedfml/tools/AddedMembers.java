@@ -72,7 +72,7 @@ public final class AddedMembers {
 		AddedClasses added = AddedClasses.of(platform);
 		ClassTweaks open = Links.prune(platform, found, added, byHand, hooked);
 		// The platform's access transformers are in the class tweaker already; these lines go on top.
-		List<String> tweaks = open.write("official").lines().skip(1).toList();
+		List<String> tweaks = open.write(platform.kind.namespace()).lines().skip(1).toList();
 
 		Map<String, byte[]> recipes = new TreeMap<>();
 		Map<String, byte[]> classes = new TreeMap<>(added.files);

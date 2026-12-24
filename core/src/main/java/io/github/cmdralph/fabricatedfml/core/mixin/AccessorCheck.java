@@ -104,10 +104,16 @@ final class AccessorCheck {
 			return null;
 		}
 		// Mixin only warns about a prefix of the other kind, and takes the whole name.
-		if (!prefixes.contains(matcher.group(1))) return method.name;
+		if (!prefixes.contains(matcher.group(1))) return resolved(method.name);
 		String rest = matcher.group(2);
-		if (rest.equals(rest.toUpperCase(Locale.ROOT))) return rest;
-		return rest.substring(0, 1).toLowerCase(Locale.ROOT) + rest.substring(1);
+		if (rest.equals(rest.toUpperCase(Locale.ROOT))) return resolved(rest);
+		return resolved(rest.substring(0, 1).toLowerCase(Locale.ROOT) + rest.substring(1));
+	}
+
+	/** Mixin looks a name up in the refmap that it made of the method's own, as it does one that the annotation gives. */
+	private String resolved(String name) {
+		Selector selector = Selector.parse(mixin.resolve(name), false, context.budget());
+		return selector == null ? name : selector.name();
 	}
 
 	private static String clipped(String name) {

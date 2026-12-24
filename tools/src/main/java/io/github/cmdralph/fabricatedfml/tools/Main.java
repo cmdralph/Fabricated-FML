@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.tools.games.GamesCommand;
 import io.github.cmdralph.fabricatedfml.tools.names.NamesCommand;
 import io.github.cmdralph.fabricatedfml.tools.patches.Hooks;
 import io.github.cmdralph.fabricatedfml.tools.patches.Members;
@@ -17,11 +18,13 @@ import io.github.cmdralph.fabricatedfml.tools.seams.SeamsCommand;
 public final class Main {
 	private static final String USAGE = """
 			coverage --vanilla <jar,...> --patched <jar> --out <json> [--markdown <md>] [--patches <dir>]
-			tweaks   --vanilla <jar,...> --neoforge <universal jar> --out <class tweaker> [--notes <txt>]
-			members  --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
+			tweaks   --vanilla <jar,...> <platform> --out <class tweaker> [--notes <txt>]
+			members  --vanilla <jar,...> --server <server classes jar> <platform> \
 			--patches <dir> --minecraft <version> [--rules <file>] --out <dir> [--by-hand <txt>]
-			hooks    --vanilla <jar,...> --server <server classes jar> --patched <jar> --neoforge <universal jar> \
+			hooks    --vanilla <jar,...> --server <server classes jar> <platform> \
 			--patches <dir> --members <members.json> --minecraft <version> [--rules <file>] --out <dir>
+			  where <platform> is --patched <jar> --neoforge <universal jar> (tweaks needs no --patched), or for Forge
+			  --patched <jar> --forge <jar,...> --names <table> --lambdas <lambdas.json>
 			hookseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> \
 			[--config <platform.json>] --out <hooks.json> [--needs <needs.json>] [--mods <jar,...> --report <txt>]
 			ownseams --vanilla <jar,...> --patched <jar> --platform <jar,...> --listing <listing.json> --hooks <hooks.json> \
@@ -39,11 +42,11 @@ public final class Main {
 		List<String> rest = Arrays.asList(args).subList(1, args.length);
 		switch (args[0]) {
 			case "coverage" -> Coverage.run(Options.parse(rest, Set.of("vanilla", "patched", "out", "markdown", "patches")));
-			case "tweaks" -> PlatformTweaks.run(Options.parse(rest, Set.of("vanilla", "neoforge", "out", "notes")));
+			case "tweaks" -> PlatformTweaks.run(Options.parse(rest, Set.of("vanilla", "patched", "neoforge", "forge", "names", "lambdas", "out", "notes")));
 			case "members" -> Members.run(Options.parse(rest,
-					Set.of("vanilla", "server", "patched", "neoforge", "patches", "minecraft", "rules", "out", "by-hand")));
+					Set.of("vanilla", "server", "patched", "neoforge", "forge", "names", "lambdas", "patches", "minecraft", "rules", "out", "by-hand")));
 			case "hooks" -> Hooks.run(Options.parse(rest,
-					Set.of("vanilla", "server", "patched", "neoforge", "patches", "members", "minecraft", "rules", "out")));
+					Set.of("vanilla", "server", "patched", "neoforge", "forge", "names", "lambdas", "patches", "members", "minecraft", "rules", "out")));
 			case "hookseams" -> HookseamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "listing", "config", "out", "needs", "mods", "report")));
 			case "ownseams" -> OwnSeamsCommand.run(Options.parse(rest,
@@ -51,6 +54,7 @@ public final class Main {
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
 			case "names" -> NamesCommand.run(Options.parse(rest, Set.of("tsrg", "mojang", "intermediary", "obf", "server", "renamed", "out")));
+			case "games" -> GamesCommand.run(Options.parse(rest, Set.of("loader", "intermediary", "client", "server", "names", "srg", "patched", "forge", "patches", "libraries", "out")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);
 		}
 	}

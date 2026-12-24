@@ -29,18 +29,18 @@ final class Variables {
 	}
 
 	/** @param platform the patched class, whose methods the rules name get their variable */
-	static void restore(ClassNode game, ClassNode platform, HookRules rules) throws AnalyzerException {
+	static void restore(ClassNode game, ClassNode platform, HookRules rules, boolean named) throws AnalyzerException {
 		for (MethodNode method : platform.methods) {
 			String key = platform.name + "#" + method.name + method.desc;
 			String variable = rules.variable(key);
 			if (variable == null) continue;
 			MethodNode original = game.methods.stream().filter(one -> (one.name + one.desc).equals(method.name + method.desc)).findFirst()
 					.orElseThrow(() -> new IllegalStateException("The game has no " + key));
-			restore(original, method, variable, platform.name);
+			restore(original, method, variable, platform.name, named);
 		}
 	}
 
-	private static void restore(MethodNode original, MethodNode method, String name, String owner) throws AnalyzerException {
+	private static void restore(MethodNode original, MethodNode method, String name, String owner, boolean named) throws AnalyzerException {
 		String key = owner + "#" + method.name + method.desc;
 		LocalVariableNode variable = original.localVariables == null ? null : original.localVariables.stream()
 				.filter(one -> one.name.equals(name)).findFirst().orElse(null);
@@ -56,7 +56,7 @@ final class Variables {
 		}
 
 		// Lambdas are named anew by the compiler: any two are taken for the same.
-		Alignment alignment = Alignment.of(original, handle -> "", method, handle -> "");
+		Alignment alignment = Alignment.of(original, handle -> "", method, handle -> "", named);
 		List<AbstractInsnNode> now = Recipe.code(method);
 		AbstractInsnNode place = null;
 		for (int i = 0; i < now.size() && place == null; i++) {

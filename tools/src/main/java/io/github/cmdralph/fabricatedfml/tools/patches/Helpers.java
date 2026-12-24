@@ -79,7 +79,7 @@ final class Helpers {
 		for (MethodNode method : node.methods) {
 			accessors.apply(method);
 			for (AbstractInsnNode insn : method.instructions) {
-				if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETSTATIC && field.name.startsWith("$SwitchMap$")
+				if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETSTATIC && field.desc.equals("[I")
 						&& tables.containsKey(field.owner)) {
 					field.owner = table(field.owner, field.name);
 				}

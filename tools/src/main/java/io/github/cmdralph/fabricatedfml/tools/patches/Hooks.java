@@ -30,6 +30,7 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
 import io.github.cmdralph.fabricatedfml.tools.Options;
 import io.github.cmdralph.fabricatedfml.tools.Platform;
+import io.github.cmdralph.fabricatedfml.tools.PlatformInputs;
 import io.github.cmdralph.fabricatedfml.tools.PlatformTweaks;
 
 /**
@@ -55,7 +56,8 @@ public final class Hooks {
 
 	public static void run(Options options) throws IOException, MetadataException {
 		long start = System.nanoTime();
-		Map<String, byte[]> neoforge = Jars.read(List.of(options.path("neoforge")));
+		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
+		PlatformInputs inputs = PlatformInputs.read(options, vanilla);
 		MemberList members;
 		try {
 			members = MemberList.parse(Files.readString(options.path("members"), StandardCharsets.UTF_8));
@@ -64,9 +66,9 @@ public final class Hooks {
 		}
 		String minecraft = options.path("minecraft").toString();
 		HookRules rules = HookRules.parse(options.has("rules") ? Files.readString(options.path("rules"), StandardCharsets.UTF_8) : "", minecraft);
-		Platform platform = new Platform(Jars.read(options.paths("vanilla")), Jars.read(List.of(options.path("server"))).keySet(),
-				Jars.read(List.of(options.path("patched"))), neoforge, options.path("patches"), rules::game);
-		Result result = generate(Games.of(platform, neoforge, members, rules), options.path("patches"));
+		Platform platform = new Platform(inputs.kind(), vanilla, Jars.read(List.of(options.path("server"))).keySet(), inputs.patched(),
+				inputs.platform(), options.path("patches"), rules::game);
+		Result result = generate(Games.of(platform, inputs.platform(), members, rules), options.path("patches"));
 		write(options.path("out"), result);
 		System.out.println("Hooks: " + result.listing().get("totals") + " in " + (System.nanoTime() - start) / 1_000_000_000 + " s");
 	}
@@ -149,7 +151,7 @@ public final class Hooks {
 
 	private static Unit unit(Games games, Path patches, String outer, List<String> classes, List<String> numbered)
 			throws IOException, AnalyzerException {
-		Path file = patches.resolve(outer + ".java.patch");
+		Path file = games.platform().patchFile(patches, outer);
 		PatchLines lines = Files.exists(file) ? PatchLines.parse(Files.readString(file, StandardCharsets.UTF_8)) : PatchLines.NONE;
 		List<String> gameNumbered = classes.stream().filter(NestedClasses::isNumbered).toList();
 		Helpers helpers = new Helpers(games, outer, numbered, gameNumbered);
@@ -164,12 +166,12 @@ public final class Hooks {
 			ClassNode after = helpers.normalised(name);
 			// Where the constructors are replaced by the platform's for the new superclass, they call that one's.
 			if (!games.platform().shapes.constructors().containsKey(name)) Helpers.gameSuperCalls(after, game.superName);
-			Variables.restore(game, after, games.rules());
+			Variables.restore(game, after, games.rules(), games.platform().kind.namedVariables());
 			BothCalls.restore(game, after, games.rules());
 			List<Selection.Picked> picked = new Selection(games, game, after, lines, leftOut).pick();
 			if (picked.isEmpty()) continue;
 			if (copied == null) copied = new CopiedCode(games.platform().nest(name));
-			ClassPatch patch = new ClassPatch(game, after, copied, games.rules());
+			ClassPatch patch = new ClassPatch(game, after, copied, games.rules(), games.platform().kind);
 			patch.write(picked);
 			targets.add(new Target(name, vanilla, after, helpers, picked, patch));
 		}
@@ -228,7 +230,7 @@ public final class Hooks {
 		listing.put("totals", totals);
 		listing.put("classes", classes);
 		listing.put("left-out", leftOut.stream().map(LeftOut::json).toList());
-		listing.put("tweaks", validation.tweaks().write("official").lines().skip(1).toList());
+		listing.put("tweaks", validation.tweaks().write(games.platform().kind.namespace()).lines().skip(1).toList());
 		listing.put("helpers", nested);
 		return new Result(recipes, helpers, listing);
 	}
