@@ -50,7 +50,8 @@ configurations {
 
 dependencies {
     minecraft "com.mojang:minecraft:${game}"
-    mappings loom.officialMojangMappings()
+    // With the names of lambdas, which mixins of ours go into.
+    mappings loom.layered { officialMojangMappings { nameSyntheticMembers = true } }
     modImplementation "net.fabricmc:fabric-loader:${rootProject.pins.loader}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}"
     apiAsPublished("net.fabricmc.fabric-api:fabric-api:${pin.fabric_api}") { exclude group: 'net.fabricmc', module: 'fabric-loader' }

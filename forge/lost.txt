@@ -99,6 +99,7 @@ net/minecraft/class_315#load
 net/minecraft/class_324#method_1690
 net/minecraft/class_324#method_1691
 net/minecraft/class_324#method_1697
+net/minecraft/class_325#method_1704
 net/minecraft/class_325#method_1708
 net/minecraft/class_4696#method_23680
 
