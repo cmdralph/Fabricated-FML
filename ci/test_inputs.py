@@ -3,7 +3,6 @@ import hashlib
 import io
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -71,11 +70,8 @@ class ForgeTest(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.addCleanup(setattr, game, "CACHE", game.CACHE)
         game.CACHE = os.path.join(self.folder.name, "cache")
-        self.sources = os.path.join(self.folder.name, "refs", "forge-1.20.1")
         for patch in (mock.patch.object(urllib.request, "urlopen", side_effect=OSError("no network in a test")),
-                      mock.patch.object(time, "sleep"),
-                      mock.patch.dict(os.environ, {"FFML_REFS": os.path.join(self.folder.name, "refs"),
-                                                   "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})):
+                      mock.patch.object(time, "sleep")):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -91,21 +87,11 @@ class ForgeTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def git(self, *command):
-        return subprocess.check_output(["git", "-C", self.sources, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-                                       + list(command)).decode().strip()
-
-    def forge_sources(self):
-        """A repository with one patch, at the commit that is pinned."""
-        patch = os.path.join(self.sources, "patches", "minecraft", "net", "A.java.patch")
-        os.makedirs(os.path.dirname(patch))
-        with open(patch, "w") as out:
-            out.write("text")
-        self.git("init", "-q")
-        self.git("add", ".")
-        self.git("commit", "-q", "-m", "patches")
-        self.pin(inputs.SOURCES, FORGE, self.git("rev-parse", "HEAD"))
-        return patch
+    def userdev(self, *names, text="text"):
+        """A development kit with these files, where a fetched one is kept, pinned."""
+        kit = zipped({name: text for name in names or ("patches/net/A.java.patch", "config.json")})
+        self.pin(inputs.FORGE_USERDEV_SHA1, FORGE, sha1(kit))
+        return self.put("installers/forge-%s-userdev.jar" % FORGE, kit)
 
     def loader(self):
         names = ["org.ow2.asm:asm:9", "net.fabricmc:sponge-mixin:1", "net.fabricmc:fabric-loader:" + LOADER]
@@ -148,7 +134,7 @@ class ForgeTest(unittest.TestCase):
     def test_the_lines_of_a_forge_version_are_printed_in_order(self):
         self.installation()
         self.loader()
-        self.forge_sources()
+        self.userdev()
         out = io.StringIO()
         with mock.patch.object(sys, "argv", ["inputs.py", "1.20.1"]), contextlib.redirect_stdout(out):
             inputs.main()
@@ -182,30 +168,45 @@ class ForgeTest(unittest.TestCase):
         self.put("meta/fabric-1.20.1-%s-profile.json" % LOADER, json.dumps({"libraries": []}))
         self.refused("names no Loader", inputs.loader_class_path, "1.20.1")
 
-    def test_the_patches_are_those_of_the_pinned_commit(self):
-        patch = self.forge_sources()
-        folder = inputs.forge_patches(FORGE)
-        self.assertTrue(os.path.isfile(os.path.join(folder, "net", "A.java.patch")))
+    def patch_files(self, folder):
+        return {os.path.relpath(os.path.join(r, f), folder) for r, _, files in os.walk(folder) for f in files}
+
+    def test_the_patches_are_those_of_the_pinned_development_kit(self):
+        self.userdev()
+        folder = inputs.forge_patches("1.20.1", FORGE)
+        self.assertEqual({".complete", "net/A.java.patch"}, self.patch_files(folder))
         with open(os.path.join(folder, ".complete")) as done:
-            self.assertEqual(inputs.SOURCES[FORGE], done.read())
-        with open(patch, "w") as out:
-            out.write("changed")
-        self.assertEqual(folder, inputs.forge_patches(FORGE), "a copy that is complete is kept")
-        os.remove(os.path.join(folder, ".complete"))
-        self.refused("are changed", inputs.forge_patches, FORGE)
-        self.git("commit", "-q", "-a", "-m", "more")
-        self.refused("are not at commit", inputs.forge_patches, FORGE)
+            self.assertEqual(inputs.FORGE_USERDEV_SHA1[FORGE], done.read())
+        os.remove(os.path.join(game.CACHE, "installers", "forge-%s-userdev.jar" % FORGE))
+        self.assertEqual(folder, inputs.forge_patches("1.20.1", FORGE), "a copy that is complete is kept")
+        self.userdev("patches/net/B.java.patch")
+        inputs.forge_patches("1.20.1", FORGE)
+        self.assertEqual({".complete", "net/B.java.patch"}, self.patch_files(folder), "another kit's patches are made again")
+        urllib.request.urlopen.assert_not_called()
 
-    def test_sources_that_are_not_there_or_not_pinned_are_refused(self):
-        self.refused("run scripts/refs.sh", inputs.forge_patches, FORGE)
-        self.refused("No hash of Forge's sources", inputs.forge_patches, "1")
+    def test_a_development_kit_that_does_not_have_the_pinned_hash_is_not_used(self):
+        self.userdev()
+        self.put("installers/forge-%s-userdev.jar" % FORGE, zipped({"patches/net/Other.java.patch": "other"}))
+        self.refused("Could not download", inputs.forge_patches, "1.20.1", FORGE)
+        self.assertFalse(os.path.exists(os.path.join(game.CACHE, "platform", "patches-forge-" + FORGE)))
 
-    def test_every_forge_version_has_its_sources_and_the_loader_its_hash(self):
-        with open(os.path.join(game.ROOT, "scripts", "refs.sh")) as script:
-            fetched = script.read()
+    def test_nothing_is_fetched_until_the_hash_of_the_development_kit_is_pinned(self):
+        for version in (FORGE, "1"):
+            self.pin(inputs.FORGE_USERDEV_SHA1, FORGE, None)
+            self.refused("forge-1.20.1-%s-userdev.jar into FORGE_USERDEV_SHA1" % version, inputs.forge_patches, "1.20.1", version)
+        urllib.request.urlopen.assert_not_called()
+
+    def test_a_kit_of_forges_with_a_path_out_of_the_folder_or_without_patches_is_refused(self):
+        self.userdev("patches/../../../evil.patch")
+        self.refused("outside its folder", inputs.forge_patches, "1.20.1", FORGE)
+        self.assertFalse(os.path.exists(os.path.join(self.folder.name, "evil.patch")))
+        self.userdev("config.json")
+        self.refused("has no patches", inputs.forge_patches, "1.20.1", FORGE)
+
+    def test_every_forge_version_has_a_place_for_its_development_kit_and_the_loader_its_hash(self):
         for minecraft, pins in game.VERSIONS["versions"].items():
             if pins["platform"] == "forge":
-                self.assertIn(inputs.SOURCES[pins["platform_version"]], fetched, "scripts/refs.sh fetches another commit")
+                self.assertIn(pins["platform_version"], inputs.FORGE_USERDEV_SHA1)
         self.assertIn(LOADER, inputs.LOADERS)
 
     def test_a_version_that_is_not_built_is_refused(self):

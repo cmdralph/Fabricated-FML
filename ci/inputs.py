@@ -7,13 +7,12 @@ platform's installer patches it, the platform's own jar and the folder of its pa
 For a Forge version there is more: Forge's installer patches only the classes it changes, in the names of MCPConfig (SRG),
 so the whole game in those names follows, then Fabric Loader's class path, the other Forge jars and the libraries that the
 game and Forge run with, each of the last three as one comma-separated line. The table of names is made from what
-ci/names_inputs.py prints. Forge's patches come from its sources, which scripts/refs.sh fetches.
+ci/names_inputs.py prints. Forge's patches come from its development kit, as NeoForge's do.
 """
 import glob
 import json
 import os
 import shutil
-import subprocess
 import sys
 import zipfile
 
@@ -21,13 +20,29 @@ import game
 import names_inputs
 
 USERDEV = "https://maven.neoforged.net/releases/net/neoforged/neoforge/{v}/neoforge-{v}-userdev.jar"
-# By Forge version, the commit of its sources that the version was built from, and whose patches its classes match.
-SOURCES = {"47.4.32": "ff5a8866aed6d9b9844f6d31eb9763445f9bf1ac"}
+FORGE_USERDEV = "https://maven.minecraftforge.net/net/minecraftforge/forge/{m}-{v}/forge-{m}-{v}-userdev.jar"
+# By Forge version, the SHA-1 of its development kit. To be filled in: nothing is built from a kit that isn't pinned.
+FORGE_USERDEV_SHA1 = {"47.4.32": None}
 # By Loader version, the SHA-1 of its jar, which the profile that lists it doesn't give.
 LOADERS = {"0.20.1": "7c7f9831e9f27b303d5d08decb5f4258a9f03296"}
 # The jars of a Forge installation that run beside the universal jar: those of Forge's own version, and two with theirs.
 FORGE_JARS = ("fmlcore", "fmlloader", "javafmllanguage", "lowcodelanguage", "mclanguage")
 FORGE_PARTS = ("forgespi", "eventbus")
+
+
+def unpack(jar, folder):
+    """Takes the patches of a development kit out into a folder."""
+    with zipfile.ZipFile(jar) as kit:
+        names = [n for n in kit.namelist() if n.startswith("patches/") and n.endswith(".patch")]
+        if not names:
+            raise game.GameError("The development kit has no patches")
+        for name in names:
+            target = os.path.normpath(os.path.join(folder, name[len("patches/"):]))
+            if not target.startswith(folder + os.sep):
+                raise game.GameError("The development kit has a file outside its folder: " + name)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as out:
+                out.write(kit.read(name))
 
 
 def patches(version, jar=None):
@@ -36,17 +51,7 @@ def patches(version, jar=None):
     done = os.path.join(folder, ".complete")
     if not os.path.isfile(done):
         jar = jar or game.fetch(USERDEV.format(v=version), os.path.join(game.CACHE, "installers", "neoforge-%s-userdev.jar" % version))
-        with zipfile.ZipFile(jar) as kit:
-            names = [n for n in kit.namelist() if n.startswith("patches/") and n.endswith(".patch")]
-            if not names:
-                raise game.GameError("NeoForge's development kit has no patches")
-            for name in names:
-                target = os.path.normpath(os.path.join(folder, name[len("patches/"):]))
-                if not target.startswith(folder + os.sep):
-                    raise game.GameError("The development kit has a file outside its folder: " + name)
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                with open(target, "wb") as out:
-                    out.write(kit.read(name))
+        unpack(jar, folder)
         open(done, "w").close()
     return folder
 
@@ -58,35 +63,25 @@ def one(pattern):
     return found[0]
 
 
-def refs():
-    return os.environ.get("FFML_REFS") or os.path.join(game.ROOT, ".refs")
-
-
-def forge_patches(version):
-    """Forge's patches out of its sources at the version's commit, in a folder like that of NeoForge's."""
-    commit = names_inputs.pinned(SOURCES, version, "Forge's sources")
+def forge_patches(minecraft, version):
+    """Forge's patches as its development kit has them, in a folder like that of NeoForge's."""
+    url = FORGE_USERDEV.format(m=minecraft, v=version)
+    checksum = FORGE_USERDEV_SHA1.get(version)
+    if not checksum:
+        raise game.GameError("The SHA-1 of the development kit of Forge %s isn't pinned: write that of %s "
+                             "into FORGE_USERDEV_SHA1 in ci/inputs.py" % (version, url))
     folder = os.path.join(game.CACHE, "platform", "patches-forge-" + version)
     done = os.path.join(folder, ".complete")
     if os.path.isfile(done):
         with open(done) as f:
-            if f.read() == commit:
+            if f.read() == checksum:
                 return folder
-    sources = os.path.join(refs(), "forge-1.20.1")
-
-    def ask(*command):
-        try:
-            return subprocess.check_output(["git", "-C", sources] + list(command), stderr=subprocess.DEVNULL).decode().strip()
-        except (OSError, subprocess.CalledProcessError):
-            raise game.GameError("Forge's sources are not in %s: run scripts/refs.sh" % sources)
-
-    if not os.path.isdir(os.path.join(sources, ".git")) or ask("rev-parse", "HEAD") != commit:
-        raise game.GameError("Forge's sources in %s are not at commit %s: run scripts/refs.sh" % (sources, commit))
-    if ask("status", "--porcelain", "--", "patches/minecraft"):
-        raise game.GameError("Forge's patches in %s are changed" % sources)
+    jar = game.fetch(url, os.path.join(game.CACHE, "installers", "forge-%s-userdev.jar" % version), checksum)
+    # What another kit or an unfinished run left there is not this kit's.
     shutil.rmtree(folder, ignore_errors=True)
-    shutil.copytree(os.path.join(sources, "patches", "minecraft"), folder)
+    unpack(jar, folder)
     with open(done, "w") as f:
-        f.write(commit)
+        f.write(checksum)
     return folder
 
 
@@ -143,7 +138,7 @@ def forge(minecraft, version):
             game.unbundled_server(minecraft),
             patched_client(folder, installer, version),
             one(os.path.join(libraries, "forge", "*-" + version, "forge-*-universal.jar")),
-            forge_patches(version),
+            forge_patches(minecraft, version),
             one(os.path.join(folder, "libraries", "net", "minecraft", "client", "*", "client-*-srg.jar")),
             ",".join(loader_class_path(minecraft)),
             ",".join(ours),
