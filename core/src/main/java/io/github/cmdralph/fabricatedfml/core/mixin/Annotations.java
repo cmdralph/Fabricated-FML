@@ -53,6 +53,13 @@ final class Annotations {
 		return null;
 	}
 
+	/** Changes an attribute that is written. */
+	static void set(AnnotationNode annotation, String name, Object value) {
+		for (int i = 0; i + 1 < annotation.values.size(); i += 2) {
+			if (name.equals(annotation.values.get(i))) annotation.values.set(i + 1, value);
+		}
+	}
+
 	static String string(AnnotationNode annotation, String name, String fallback) {
 		return value(annotation, name) instanceof String string ? string : fallback;
 	}

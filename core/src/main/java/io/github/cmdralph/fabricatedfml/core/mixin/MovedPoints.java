@@ -1,14 +1,19 @@
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -24,23 +29,26 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
  * Moves the points of a mod's mixins to the game's calls. Some of the game's methods stay as they are although the platform
  * changes them, as a mixin of Fabric's goes by a call the platform gives other arguments. A mod's mixin that names the
  * platform's call then finds nothing. Where it only says at which place its code goes, the game's call in that place does as
- * well. A handler that gets the call's arguments or makes the call itself would need the platform's, so it stays.
+ * well. A handler that gets the call's arguments or makes the call itself would need the platform's, so it stays, as does one
+ * that takes a variable by its number, which may be another one there. So does one that may find nothing: the mod is ready
+ * for that, perhaps with another handler.
  */
 public final class MovedPoints {
 	private static final String AT = Annotations.INJECTION_PACKAGE + "At;";
 	/** Real mods have a class or two. Past this many bytes a jar keeps its points where they are. */
 	private static final int MAX_MOVED = 4 << 20;
 
-	private final ChangedCalls calls;
-	private final Set<String> changed = new HashSet<>();
+	/** The changed methods of each of the game's classes: the platform's calls in it, each with the game's, by name and descriptor. */
+	private final Map<String, Map<String, Map<String, String>>> changed = new HashMap<>();
 	private final Map<String, byte[]> moved = new TreeMap<>();
 	private final Budget budget = new Budget();
-	private int size;
 
 	/** For the mixins of one jar. */
 	public MovedPoints(ChangedCalls calls) {
-		this.calls = calls;
-		calls.methods().keySet().forEach(method -> changed.add(method.substring(0, method.indexOf('#'))));
+		calls.methods().forEach((method, pairs) -> {
+			int name = method.indexOf('#');
+			changed.computeIfAbsent(method.substring(0, name), type -> new HashMap<>()).put(method.substring(name + 1), pairs);
+		});
 	}
 
 	/** The mixin classes that go before the mod's own, by their entries. */
@@ -49,55 +57,117 @@ public final class MovedPoints {
 	}
 
 	/**
-	 * A mod's mixin class with its points moved.
+	 * Moves what can be moved.
 	 *
-	 * @param data  the class file, or null
-	 * @param world what it is mixed into
-	 * @return {@code data} itself where nothing has to move
+	 * @param mixins  all that the mod's configs list: whether one can be moved depends on the others
+	 * @param classes the mod's own
+	 * @param world   what they are mixed into
 	 */
-	public byte[] in(String mixin, byte[] data, ClassIndex world) {
-		if (data == null || changed.isEmpty()) return data;
-		String entry = mixin + ".class";
-		if (moved.containsKey(entry)) return moved.get(entry);
-		ClassBytesSource own = name -> data;
-		ClassNode node = own.readNode(mixin, 0);
-		if (node == null) return data;
+	public void move(Collection<String> mixins, ClassBytesSource classes, ClassIndex world) {
+		if (changed.isEmpty()) return;
+		Set<String> known = new HashSet<>();
+		List<String> candidates = new ArrayList<>();
+		int size = 0;
 		try {
-			if (!move(node, world)) return data;
-			ClassWriter writer = new ClassWriter(0);
-			node.accept(writer);
-			byte[] written = writer.toByteArray();
-			size += written.length;
-			if (size > MAX_MOVED) return data;
-			moved.put(entry, written);
-			return written;
-		} catch (RuntimeException | StackOverflowError e) {
-			// It is damaged, or takes too long to look at: the check says so.
-			return data;
+			for (String mixin : mixins) {
+				ClassNode node = classes.readNode(mixin, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
+				if (node != null && isCandidate(mixin, node, known)) candidates.add(mixin);
+			}
+			for (String mixin : candidates) {
+				byte[] written = moved(mixin, classes, known, world);
+				if (written == null) continue;
+				size += written.length;
+				if (size > MAX_MOVED) return;
+				moved.put(mixin + ".class", written);
+			}
+		} catch (Budget.Exhausted e) {
+			// The check has the same limit, and says so.
 		}
 	}
 
-	private boolean move(ClassNode mixin, ClassIndex world) {
+	/** Whether a mixin has points in changed methods. Also notes which of the game's calls it goes by. */
+	private boolean isCandidate(String mixin, ClassNode node, Set<String> known) {
+		try {
+			boolean any = false;
+			for (String target : targets(node)) {
+				Map<String, Map<String, String>> methods = changed.get(target);
+				if (methods == null) continue;
+				any = true;
+				for (MethodNode handler : node.methods) {
+					AnnotationNode injector = InjectorType.annotation(handler);
+					if (injector != null) note(target, methods, injector, known);
+				}
+			}
+			return any;
+		} catch (Budget.Exhausted e) {
+			throw e;
+		} catch (RuntimeException | StackOverflowError e) {
+			// It is damaged: the check says so.
+			return false;
+		}
+	}
+
+	/** Notes the game's calls that an injector names and that aren't the platform's too. */
+	private void note(String target, Map<String, Map<String, String>> methods, AnnotationNode injector, Set<String> known) {
+		List<AnnotationNode> points = new ArrayList<>();
+		points(injector, points);
+		List<Selector> named = points.stream().map(this::named).filter(Objects::nonNull).toList();
+		if (named.isEmpty()) return;
+		List<Selector> selectors = selectors(injector);
+		methods.forEach((method, pairs) -> {
+			if (!isIn(selectors, target, method)) return;
+			pairs.forEach((platforms, games) -> {
+				if (named.stream().anyMatch(point -> names(point, games) && !names(point, platforms))) known.add(place(target, method, games));
+			});
+		});
+	}
+
+	private static String place(String target, String method, String games) {
+		return target + "#" + method + " " + games;
+	}
+
+	/** A mixin class with its points moved, or null where nothing has to. */
+	private byte[] moved(String mixin, ClassBytesSource classes, Set<String> known, ClassIndex world) {
+		ClassNode node = classes.readNode(mixin, 0);
+		if (node == null) return null;
+		try {
+			if (!move(node, known, world)) return null;
+			ClassWriter writer = new ClassWriter(0);
+			node.accept(writer);
+			return writer.toByteArray();
+		} catch (Budget.Exhausted e) {
+			throw e;
+		} catch (RuntimeException | StackOverflowError e) {
+			return null;
+		}
+	}
+
+	private boolean move(ClassNode mixin, Set<String> known, ClassIndex world) {
 		Set<String> targets = targets(mixin);
 		// One that has the platform's call keeps the point there for all.
-		if (targets.isEmpty() || !changed.containsAll(targets)) return false;
+		if (!changed.keySet().containsAll(targets)) return false;
 		List<ClassNode> classes = targets.stream().map(world::readNode).toList();
 		if (classes.contains(null)) return false;
-		List<AnnotationNode> all = new ArrayList<>();
 		Map<AnnotationNode, String> places = new IdentityHashMap<>();
 		for (MethodNode handler : mixin.methods) {
 			AnnotationNode injector = InjectorType.annotation(handler);
-			if (injector == null) continue;
-			points(injector, all);
-			for (AnnotationNode point : places(injector)) {
-				String game = game(point, Annotations.strings(injector, "method"), classes);
-				if (game != null) places.put(point, game);
+			if (injector == null || mayFindNothing(handler, injector)) continue;
+			List<Selector> selectors = selectors(injector);
+			if (isPutBetween(injector)) {
+				Handler between = new Handler(mixin.name, handler, injector);
+				for (AnnotationNode point : Annotations.annotations(injector, "at")) place(point, between, selectors, classes, known, places);
+			}
+			for (AnnotationNode slice : Annotations.annotations(injector, "slice")) {
+				for (AnnotationNode point : Annotations.annotations(slice, "from")) place(point, null, selectors, classes, known, places);
+				for (AnnotationNode point : Annotations.annotations(slice, "to")) place(point, null, selectors, classes, known, places);
 			}
 		}
-		// Where the mod has a point at the game's call too, that one is for a game without the platform's.
-		places.values().removeIf(game -> all.stream().anyMatch(point -> names(point, Set.of(game))));
-		places.forEach((point, game) -> point.values.set(point.values.indexOf("target") + 1, game));
+		places.forEach((point, game) -> Annotations.set(point, "target", game));
 		return !places.isEmpty();
+	}
+
+	private static boolean mayFindNothing(MethodNode handler, AnnotationNode injector) {
+		return Annotations.number(injector, "require", -1) == 0 || Annotations.mixin(handler, "injection/Group") != null;
 	}
 
 	private static Set<String> targets(ClassNode mixin) {
@@ -110,22 +180,15 @@ public final class MovedPoints {
 		return targets;
 	}
 
-	/** The points of an injector that only say where: those of code that is put in between, and the ends of its slices. */
-	private static List<AnnotationNode> places(AnnotationNode injector) {
-		List<AnnotationNode> places = new ArrayList<>();
+	/** Whether an injector's points only say where its code goes, as the ends of every slice do. */
+	private static boolean isPutBetween(AnnotationNode injector) {
 		InjectorType type = InjectorType.of(injector);
-		if (type == InjectorType.INJECT || type == InjectorType.MODIFY_VARIABLE) places.addAll(Annotations.annotations(injector, "at"));
-		for (AnnotationNode slice : Annotations.annotations(injector, "slice")) {
-			places.addAll(Annotations.annotations(slice, "from"));
-			places.addAll(Annotations.annotations(slice, "to"));
-		}
-		// Counted in instructions, a place is another one where the arguments are others.
-		places.removeIf(point -> Annotations.constant(point, "shift", "").equals("BY"));
-		return places;
+		return type == InjectorType.INJECT || type == InjectorType.MODIFY_VARIABLE;
 	}
 
 	/** Every {@code @At} in an annotation, however deep. */
-	private static void points(AnnotationNode annotation, List<AnnotationNode> points) {
+	private void points(AnnotationNode annotation, List<AnnotationNode> points) {
+		budget.spend(1);
 		if (annotation.desc.equals(AT)) points.add(annotation);
 		if (annotation.values == null) return;
 		for (int i = 1; i < annotation.values.size(); i += 2) {
@@ -135,15 +198,35 @@ public final class MovedPoints {
 		}
 	}
 
+	private record Handler(String mixin, MethodNode method, AnnotationNode injector) {
+		/** Whether it finds the same variables wherever a place is: only an argument and a name are the same in both versions. */
+		boolean keepsItsVariables(String target, MethodNode into) {
+			LocalWant changed = LocalWant.changed(mixin, target, method, injector);
+			return Stream.concat(Stream.ofNullable(changed), LocalWant.of(mixin, target, method, injector, into).stream())
+					.allMatch(want -> want.isArgsOnly() || want.goesByName());
+		}
+	}
+
+	/** @param handler whose code goes there; null for the end of a slice */
+	private void place(AnnotationNode point, Handler handler, List<Selector> selectors, List<ClassNode> targets, Set<String> known,
+			Map<AnnotationNode, String> places) {
+		budget.spend(1);
+		// Counted in instructions, a place is another one where the arguments are others.
+		if (!Annotations.string(point, "value", "").startsWith("INVOKE") || Annotations.constant(point, "shift", "").equals("BY")) return;
+		Selector named = named(point);
+		String game = named == null ? null : game(named, handler, selectors, targets, known);
+		if (game != null) places.put(point, game);
+	}
+
 	/** The game's call that a point has to name in every method its handler goes into, or null. */
-	private String game(AnnotationNode point, List<String> selectors, List<ClassNode> targets) {
-		if (!Annotations.string(point, "value", "").startsWith("INVOKE")) return null;
+	private String game(Selector named, Handler handler, List<Selector> selectors, List<ClassNode> targets, Set<String> known) {
 		String found = null;
 		for (ClassNode target : targets) {
 			boolean any = false;
 			for (MethodNode method : target.methods) {
-				if (selectors.stream().noneMatch(selector -> matches(selector, target.name, method.name, method.desc))) continue;
-				String game = game(point, target.name + "#" + method.name + method.desc, method);
+				if (!isIn(selectors, target.name, method.name + method.desc)) continue;
+				if (handler != null && !handler.keepsItsVariables(target.name, method)) return null;
+				String game = game(named, target.name, method, known);
 				if (game == null || found != null && !found.equals(game)) return null;
 				found = game;
 				any = true;
@@ -153,32 +236,41 @@ public final class MovedPoints {
 		return found;
 	}
 
-	private String game(AnnotationNode point, String key, MethodNode method) {
-		Map<String, String> changed = calls.methods().getOrDefault(key, Map.of());
-		if (changed.isEmpty()) return null;
+	private String game(Selector named, String target, MethodNode method, Set<String> known) {
+		Map<String, String> pairs = changed.get(target).getOrDefault(method.name + method.desc, Map.of());
+		if (pairs.isEmpty()) return null;
 		Set<String> there = new HashSet<>();
 		budget.spend(method.instructions.size());
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn instanceof MethodInsnNode call) there.add("L" + call.owner + ";" + call.name + call.desc);
 		}
-		if (names(point, there)) return null;
-		List<String> games = changed.entrySet().stream().filter(call -> there.contains(call.getValue()) && names(point, Set.of(call.getKey())))
+		if (there.stream().anyMatch(call -> names(named, call))) return null;
+		List<String> games = pairs.entrySet().stream().filter(pair -> there.contains(pair.getValue()) && names(named, pair.getKey()))
 				.map(Map.Entry::getValue).toList();
-		return games.size() == 1 ? games.get(0) : null;
+		// A mod with a point at the game's call too has that one for a game without the platform's.
+		return games.size() == 1 && !known.contains(place(target, method.name + method.desc, games.get(0))) ? games.get(0) : null;
 	}
 
-	/** Whether a point names one of these calls. */
-	private boolean names(AnnotationNode point, Set<String> calls) {
+	/** What a point names, or null for one that names nothing. */
+	private Selector named(AnnotationNode point) {
 		String target = Annotations.string(point, "target", "");
-		return !target.isEmpty() && calls.stream().anyMatch(call -> {
-			int name = call.indexOf(';') + 1;
-			int desc = call.indexOf('(');
-			return matches(target, call.substring(1, name - 1), call.substring(name, desc), call.substring(desc));
-		});
+		return target.isEmpty() ? null : Selector.parse(target, true, budget);
 	}
 
-	private boolean matches(String written, String owner, String name, String desc) {
-		Selector selector = Selector.parse(written, true, budget);
-		return selector != null && selector.matches(owner, name, desc, budget);
+	private boolean names(Selector point, String call) {
+		int name = call.indexOf(';') + 1;
+		int desc = call.indexOf('(');
+		return point.matches(call.substring(1, name - 1), call.substring(name, desc), call.substring(desc), budget);
+	}
+
+	/** The methods an injector says it goes into. */
+	private List<Selector> selectors(AnnotationNode injector) {
+		return Annotations.strings(injector, "method").stream().map(selector -> Selector.parse(selector, true, budget)).filter(Objects::nonNull).toList();
+	}
+
+	private boolean isIn(List<Selector> selectors, String target, String method) {
+		budget.spend(1L + selectors.size());
+		int desc = method.indexOf('(');
+		return selectors.stream().anyMatch(selector -> selector.matches(target, method.substring(0, desc), method.substring(desc), budget));
 	}
 }

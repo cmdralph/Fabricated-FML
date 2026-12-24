@@ -58,6 +58,11 @@ final class LocalWant {
 		return !names.isEmpty();
 	}
 
+	/** Whether nothing but the name chooses it. */
+	boolean goesByName() {
+		return isNamed() && ordinal < 0 && index < 0;
+	}
+
 	/**
 	 * All that a handler takes of the variables beyond the arguments, which hooks may change.
 	 *

@@ -1,7 +1,8 @@
 package io.github.cmdralph.fabricatedfml.tools.runtime;
 
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,7 +23,8 @@ final class PlatformCalls {
 	}
 
 	/**
-	 * Only where one call has gone and one of its name is there instead, as often: then each is in the place of the game's.
+	 * Only where one call has gone and one of its name is there instead, as often, and the calls that both versions make once
+	 * come before and after it alike: then each is in the place of the game's.
 	 *
 	 * @param game the game's classes by their paths, as the platform's
 	 */
@@ -45,27 +47,53 @@ final class PlatformCalls {
 		return new ChangedCalls(methods);
 	}
 
-	private static Map<String, String> pairs(Map<String, Integer> before, Map<String, Integer> after) {
-		Map<String, List<String>> gone = without(before, after.keySet());
-		Map<String, List<String>> come = without(after, before.keySet());
+	private static Map<String, String> pairs(List<String> before, List<String> after) {
+		Map<String, List<String>> gone = without(before, after);
+		Map<String, List<String>> come = without(after, before);
+		Set<String> landmarks = once(before);
+		landmarks.retainAll(once(after));
 		Map<String, String> changed = new TreeMap<>();
+		if (landmarks.isEmpty()) return changed;
 		come.forEach((named, calls) -> {
 			List<String> games = gone.getOrDefault(named, List.of());
-			if (calls.size() == 1 && games.size() == 1 && after.get(calls.get(0)).equals(before.get(games.get(0)))) changed.put(calls.get(0), games.get(0));
+			if (calls.size() != 1 || games.size() != 1) return;
+			if (passed(before, games.get(0), landmarks).equals(passed(after, calls.get(0), landmarks))) changed.put(calls.get(0), games.get(0));
 		});
 		return changed;
 	}
 
-	/** The calls that the others don't have, by class and name. */
-	private static Map<String, List<String>> without(Map<String, Integer> calls, Set<String> others) {
-		return calls.keySet().stream().filter(call -> !others.contains(call)).collect(Collectors.groupingBy(call -> call.substring(0, call.indexOf('('))));
+	/** Which landmarks come before a call, each time it is made. */
+	private static List<Set<String>> passed(List<String> calls, String call, Set<String> landmarks) {
+		List<Set<String>> passed = new ArrayList<>();
+		Set<String> so = new HashSet<>();
+		for (String one : calls) {
+			if (one.equals(call)) passed.add(Set.copyOf(so));
+			else if (landmarks.contains(one)) so.add(one);
+		}
+		return passed;
 	}
 
-	/** How often a method makes each call, written {@code Lclass;name(arguments)result}. */
-	private static Map<String, Integer> calls(MethodNode method) {
-		Map<String, Integer> calls = new HashMap<>();
+	private static Set<String> once(List<String> calls) {
+		Set<String> once = new HashSet<>(calls);
+		Set<String> seen = new HashSet<>();
+		for (String call : calls) {
+			if (!seen.add(call)) once.remove(call);
+		}
+		return once;
+	}
+
+	/** The calls that the others don't have, by class and name. */
+	private static Map<String, List<String>> without(List<String> calls, List<String> others) {
+		Set<String> theirs = Set.copyOf(others);
+		return calls.stream().distinct().filter(call -> !theirs.contains(call)).collect(Collectors.groupingBy(call -> call.substring(0, call.indexOf('('))));
+	}
+
+	/** The calls of a method in the order of its code, written {@code Lclass;name(arguments)result}. */
+	private static List<String> calls(MethodNode method) {
+		List<String> calls = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) {
-			if (insn instanceof MethodInsnNode call) calls.merge("L" + call.owner + ";" + call.name + call.desc, 1, Integer::sum);
+			// The compiler numbers the ways to an outer class's private members, so the same number may be another one.
+			if (insn instanceof MethodInsnNode call && !call.name.startsWith("access$")) calls.add("L" + call.owner + ";" + call.name + call.desc);
 		}
 		return calls;
 	}

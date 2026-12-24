@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,6 +98,11 @@ public final class MixinChecker {
 		} catch (JsonException | RuntimeException | StackOverflowError e) {
 			// Its own check says so.
 		}
+	}
+
+	/** The mixins of this side in all configs it was told of, by internal name. */
+	public Set<String> expected() {
+		return Collections.unmodifiableSet(listed.mixins());
 	}
 
 	/**
