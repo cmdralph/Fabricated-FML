@@ -3,11 +3,18 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.jar.Attributes;
+import java.util.jar.Manifest;
 
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
 
 /**
@@ -33,11 +40,15 @@ import io.github.cmdralph.fabricatedfml.core.metadata.Versions;
  *                          {@code owner.name} of the static method that answers them on Fabric
  * @param typeChecks        its types that mods ask an object for and Fabric has another class for, each to the
  *                          {@code owner.name} of the static method that answers whether any object is what they mean
+ * @param dialect           how its jars describe themselves; {@code dialect} in the file, {@code neoforge} where it has none
+ * @param versionOverrides  versions that a range is also tried with, because the platform counts what was made for them as
+ *                          made for its own, by {@code mod.<id>} or {@code languageloader.<name>}
  */
 public record Platform(String id, String name, String version, String minecraft, String namespace, String metadataPath, Map<String, String> loaders,
 		Map<String, String> mixinLevels, String defaultMixin, List<String> modMarkers, List<String> hookMarkers, List<String> tweakable,
 		List<String> clientPackages, List<String> suppliedLibraries, Map<String, String> unsupported, String languageService,
-		String languageBase, String versionLookup, Map<String, String> redirects, Map<String, String> typeChecks) {
+		String languageBase, String versionLookup, Map<String, String> redirects, Map<String, String> typeChecks, Dialect dialect,
+		Map<String, List<String>> versionOverrides) {
 	public Platform {
 		loaders = Map.copyOf(loaders);
 		mixinLevels = Map.copyOf(mixinLevels);
@@ -50,6 +61,18 @@ public record Platform(String id, String name, String version, String minecraft,
 		unsupported = Collections.unmodifiableMap(new TreeMap<>(unsupported));
 		redirects = Map.copyOf(redirects);
 		typeChecks = Map.copyOf(typeChecks);
+		versionOverrides = Map.copyOf(versionOverrides);
+	}
+
+	/** A platform of NeoForge's dialect, which takes every range by itself. */
+	public Platform(String id, String name, String version, String minecraft, String namespace, String metadataPath,
+			Map<String, String> loaders, Map<String, String> mixinLevels, String defaultMixin, List<String> modMarkers,
+			List<String> hookMarkers, List<String> tweakable, List<String> clientPackages, List<String> suppliedLibraries,
+			Map<String, String> unsupported, String languageService, String languageBase, String versionLookup,
+			Map<String, String> redirects, Map<String, String> typeChecks) {
+		this(id, name, version, minecraft, namespace, metadataPath, loaders, mixinLevels, defaultMixin, modMarkers, hookMarkers, tweakable,
+				clientPackages, suppliedLibraries, unsupported, languageService, languageBase, versionLookup, redirects, typeChecks,
+				Dialect.NEOFORGE, Map.of());
 	}
 
 	public static Platform parse(String text) throws JsonException {
@@ -58,7 +81,38 @@ public record Platform(String id, String name, String version, String minecraft,
 				strings(json, "loaders"), strings(json, "mixinLevels"), string(json, "defaultMixin"), list(json, "modMarkers"),
 				list(json, "hookMarkers"), list(json, "tweakable"),
 				list(json, "clientPackages"), list(json, "suppliedLibraries"), strings(json, "unsupported"), string(json, "languageService"),
-				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"), strings(json, "typeChecks"));
+				string(json, "languageBase"), string(json, "versionLookup"), strings(json, "redirects"), strings(json, "typeChecks"),
+				dialect(json), overrides(json));
+	}
+
+	/**
+	 * What a jar's metadata and manifest say about it, in the platform's dialect.
+	 *
+	 * @param text     the file at {@link #metadataPath}
+	 * @param manifest the main section of the jar's manifest, or null
+	 * @param holds    whether the jar has a file of this name on its class path
+	 */
+	public ModFile parseMetadata(String text, Attributes manifest, Predicate<String> holds) throws MetadataException {
+		return dialect.parse(text, manifest, holds, new Dialect.Game(minecraft, version, System.getProperty("java.version")));
+	}
+
+	/** The version of a mod language that a jar brings, as far as its whole manifest gives it; else null. */
+	public String languageVersion(Manifest manifest, String provider) {
+		return dialect.languageVersion(manifest, provider, version);
+	}
+
+	/**
+	 * Whether a range takes what is there: the version itself, or one that the platform counts it as, as Forge's
+	 * {@code VersionSupportMatrix} does.
+	 *
+	 * @param kind {@code mod} or {@code languageloader}
+	 */
+	public boolean inRange(String kind, String id, String range, String present) throws MetadataException {
+		if (Versions.matches(range, present)) return true;
+		for (String other : versionOverrides.getOrDefault(kind + "." + id, List.of())) {
+			if (Versions.matches(range, other)) return true;
+		}
+		return false;
 	}
 
 	public boolean isTweakable(String internalName) {
@@ -87,6 +141,25 @@ public record Platform(String id, String name, String version, String minecraft,
 			if (Versions.compare(level, behaviour) <= 0 && (best == null || Versions.compare(level, best) > 0)) best = level;
 		}
 		return best == null ? null : mixinLevels.get(best);
+	}
+
+	private static Dialect dialect(Map<String, Object> json) throws JsonException {
+		if (!json.containsKey("dialect")) return Dialect.NEOFORGE;
+		for (Dialect dialect : Dialect.values()) {
+			if (dialect.name().toLowerCase(Locale.ROOT).equals(json.get("dialect"))) return dialect;
+		}
+		throw new JsonException("The platform file names no dialect that is known: " + json.get("dialect"));
+	}
+
+	private static Map<String, List<String>> overrides(Map<String, Object> json) throws JsonException {
+		if (!json.containsKey("versionOverrides")) return Map.of();
+		if (!(json.get("versionOverrides") instanceof Map<?, ?> values)) throw new JsonException("The platform file's versionOverrides is no object");
+		Map<String, List<String>> result = new TreeMap<>();
+		for (Map.Entry<?, ?> entry : values.entrySet()) {
+			if (!(entry.getValue() instanceof List<?> versions)) throw new JsonException("The versionOverrides of " + entry.getKey() + " are no list");
+			result.put(String.valueOf(entry.getKey()), versions.stream().map(String::valueOf).toList());
+		}
+		return result;
 	}
 
 	private static String string(Map<String, Object> json, String key) throws JsonException {

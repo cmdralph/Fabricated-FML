@@ -68,6 +68,13 @@ class ModsTomlParserTest {
 		assertEquals(List.of(ModsTomlParser.DEFAULT_ACCESS_TRANSFORMER), file.accessTransformers());
 	}
 
+	/** Two mods of one id would each be given every dependency of that id: thousands of each must not be read first. */
+	@Test
+	void aModIdDeclaredTwiceEndsTheReading() {
+		String text = "license='MIT'\n" + "[[mods]]\nmodId='small'\n".repeat(5000) + "[[dependencies.small]]\nmodId='x'\n".repeat(5000);
+		assertTrue(refusal(text).contains("twice"));
+	}
+
 	@Test
 	void refusesWhatThePlatformRefuses() {
 		assertTrue(refusal("[[mods]]\nmodId='small'").contains("license"));
