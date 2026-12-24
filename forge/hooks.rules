@@ -51,3 +51,5 @@ game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
 # Going to sleep and waking up, as Fabric API's sleep events take their places in the game's code: LivingEntityMixin.
 game net/minecraft/class_1309#method_18400()V
 game net/minecraft/class_1309#method_18403(Lnet/minecraft/class_2338;)V
+# Fabric API's redirect of the END in a change of dimension, and its event there: EntityMixin of dimensions and events.
+game net/minecraft/class_1297#method_5731(Lnet/minecraft/class_3218;)Lnet/minecraft/class_1297;
