@@ -157,6 +157,11 @@ final class Built {
 		return listed;
 	}
 
+	/** What the platform's own list opens, which ships beside the hooks. */
+	String opened() {
+		return games.platform().tweaks().write("official");
+	}
+
 	/** What is left out, each as {@code class#name(args)ret reason}. */
 	List<String> leftOut() {
 		return ((List<?>) result.listing().get("left-out")).stream().map(one -> (Map<?, ?>) one)

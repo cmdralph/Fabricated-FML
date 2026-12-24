@@ -209,16 +209,21 @@ class AccessTest {
 				"accessible class " + A + "Typed",
 				"accessible field " + A + "Base opened I",
 				"accessible field " + A + "Base raised I",
-				"accessible field " + A + "Sheet strip L" + A + "Sheet$Strip;",
 				"accessible field " + A + "Values extra I",
+				"accessible field " + A + "Values unused I",
 				"accessible method " + A + "Base <init> (I)V",
-				"accessible method " + A + "Sheet$Strip frame ()I",
+				"accessible method " + A + "Hidden <init> ()V",
 				"accessible method " + A + "Shut <init> ()V",
+				"accessible method " + A + "Typed <init> ()V",
 				"accessible method " + A + "Values first ()I",
-				"accessible method " + A + "Values second ()I",
+				"accessible method " + A + "Values second ()I"),
+				platform.tweaks().write("official").lines().skip(1).map(line -> line.replace('\t', ' ')).sorted().toList(), "what the patches open");
+		assertEquals(List.of(
+				"accessible field " + A + "Sheet strip L" + A + "Sheet$Strip;",
+				"accessible method " + A + "Sheet$Strip frame ()I",
 				"extendable method " + A + "Sheet$Strip frame ()I",
-				"mutable field " + A + "Counter total I"), listing.tweaks());
-		assertEquals(14, ((Map<?, ?>) listing.result().listing().get("totals")).get("tweaks"));
+				"mutable field " + A + "Counter total I"), listing.tweaks(), "what the taken code needs besides");
+		assertEquals(4, ((Map<?, ?>) listing.result().listing().get("totals")).get("tweaks"));
 	}
 
 	@Test

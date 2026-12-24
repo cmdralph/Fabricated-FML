@@ -44,16 +44,10 @@ public final class PlatformTweaks {
 
 	static void run(Options options) throws IOException, MetadataException {
 		Map<String, byte[]> vanilla = Jars.read(options.paths("vanilla"));
-		PlatformKind kind = PlatformKind.NEOFORGE;
-		Result result;
-		if (options.has("forge")) {
-			PlatformInputs forge = PlatformInputs.read(options, vanilla);
-			kind = forge.kind();
-			result = read(kind, vanilla, NestedClasses.align(vanilla, forge.patched()), forge.platform());
-		} else {
-			result = read(vanilla, Jars.read(List.of(options.path("neoforge"))));
-		}
-		String text = result.tweaks().write(kind.namespace());
+		PlatformInputs inputs = PlatformInputs.read(options, vanilla);
+		// As Platform reads it: what the generators take to be open has to be in this file.
+		Result result = read(inputs.kind(), vanilla, NestedClasses.align(vanilla, inputs.patched()), inputs.platform());
+		String text = result.tweaks().write(inputs.kind().namespace());
 		Coverage.write(options.path("out"), text);
 		if (options.has("notes")) Coverage.write(options.path("notes"), String.join("\n", result.notes()) + "\n");
 		Map<String, Long> counts = new TreeMap<>();
@@ -62,16 +56,11 @@ public final class PlatformTweaks {
 	}
 
 	/**
-	 * @param vanilla the game's files
-	 * @param neoforge the platform jar's files: its {@code mods.toml}, the access transformers that names, and the list of
-	 *                 injected interfaces
-	 */
-	static Result read(Map<String, byte[]> vanilla, Map<String, byte[]> neoforge) throws IOException, MetadataException {
-		return read(PlatformKind.NEOFORGE, vanilla, Map.of(), neoforge);
-	}
-
-	/**
-	 * @param patched the patched game's files, which say what interfaces are added where the platform doesn't list them
+	 * @param vanilla  the game's files
+	 * @param patched  the patched game's files, which say what the patches make public, and what interfaces they add where the
+	 *                 platform doesn't list them
+	 * @param platform the platform jar's files: its access transformers and what names them, and its list of injected
+	 *                 interfaces if it has one
 	 */
 	static Result read(PlatformKind kind, Map<String, byte[]> vanilla, Map<String, byte[]> patched, Map<String, byte[]> platform)
 			throws IOException, MetadataException {
