@@ -1,165 +1,311 @@
 {
  "ae2": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.16-beta"
  },
  "ageing-spawners": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "11.0.0"
  },
  "ai-improvements": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "0.5.4"
  },
  "applied-energistics-2-wireless-terminals": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.4-beta"
  },
  "better-modlist": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.8"
  },
  "better-mods-button": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2"
  },
  "c2me-neoforge": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run c2me-neoforge-server has left no world: make it first"
+   "checks": [
+    "c2me-neoforge-random"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "c2me-neoforge-command",
+    "c2me-neoforge-storage"
+   ],
+   "result": "passed"
   },
   "version": "0.4.0-alpha.0.103+26.1.2"
  },
  "connector": {
+  "client": {
+   "result": "disabled",
+   "why": "it finds mods for NeoForge's launcher, which isn't there"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "disabled",
+   "why": "it finds mods for NeoForge's launcher, which isn't there"
   },
   "version": "3.0.0-beta.7+26.1.2"
  },
  "connector-extras": {
+  "client": {
+   "result": "unchecked"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "unchecked"
   },
   "version": "2.0.4+26.1.2"
  },
  "corpse": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.1.22+26.1.2"
  },
  "curios": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started, no-crash, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "15.0.1+26.1.2"
  },
  "dynamictrees": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "1.8.0-BETA04"
  },
  "fallingleavesforge": {
+  "client": {
+   "checks": [
+    "fallingleavesforge-particles"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.1.2-3.1.0"
  },
  "forgified-fabric-api": {
+  "client": {
+   "result": "disabled",
+   "why": "its bundled jar forgified-fabric-loader-2.5.83+0.19.3+26.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "disabled",
+   "why": "its bundled jar forgified-fabric-loader-2.5.83+0.19.3+26.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
   },
   "version": "0.155.3+26.1.2+3.5.10"
  },
  "friends-and-foes-forge": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks attributes: friendsandfoes:barnacle={\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraft, friendsandfoes:crab={\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraft:bur, friendsandfoes:glare={\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraft:burning_time\":\"1.0\",\"minecraft:cam (+8 more)",
-    "lacks creative_tabs: minecraft:combat={\"friendsandfoes:totem_of_freezing\":1,\"friendsandfoes:totem_of_illusion\":1,\"friendsandfoes:wildfire_crown\":1}, minecraft:functional_blocks={\"friendsandfoes:acacia_beehive\":1,\"friendsandfoes:bamboo_beehive\":1,\"friendsandfoes:birch_beehive\":1,\"friendsandfoes:cherry_beehive, minecraft:ingredients={\"friendsandfoes:barnacle_tooth\":1,\"friendsandfoes:crab_claw\":1,\"friendsandfoes:penguin_feather\":1,\"friendsandfoes:wildfire_crown_fragment (+3 more)",
-    "lacks data_maps: minecraft:villager_profession neoforge:raid_hero_gifts={\"friendsandfoes:beekeeper\":\"{loot_table:\\\"friendsandfoes:gameplay/hero_of_the_village/beekeeper_gift\\\"}\"",
-    "extra entities friendsandfoes:barnacle: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 16!",
-    "lacks entities friendsandfoes:barnacle capabilities: items",
-    "extra entities friendsandfoes:crab: created=error: java.lang.IllegalArgumentException: Unregistered serializer net.minecraft.network.syncher.EntityDataSerializer$$Lambda for 18!",
-    "lacks entities friendsandfoes:crab capabilities: items",
-    "extra entities friendsandfoes:glare: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:glare capabilities: items",
-    "extra entities friendsandfoes:iceologer: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "lacks entities friendsandfoes:iceologer capabilities: items",
-    "extra entities friendsandfoes:illusioner: created=error: java.lang.NullPointerException: Cannot invoke \"net.minecraft.world.entity.ai.attributes.AttributeSupplier.getValue(net.minecraft.core.Holder)\" be",
-    "and 24 more differences"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks attributes: friendsandfoes:barnacle={\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"4.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraft, friendsandfoes:crab={\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_damage\":\"2.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraft:bur, friendsandfoes:glare={\"minecraft:armor\":\"0.0\",\"minecraft:armor_toughness\":\"0.0\",\"minecraft:attack_knockback\":\"0.0\",\"minecraft:burning_time\":\"1.0\",\"minecraft:cam (+8 more)"
+   "result": "passed"
   },
   "version": "neoforge-5.0.9+mc26.1.2"
  },
  "gravestone-mod": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "neoforge-1.0.40+26.1.2"
  },
  "guard-villagers": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "3.0.5"
  },
  "guideme": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.17-beta"
  },
  "iron-chests": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-neoforge-16.7.5"
  },
  "iron-furnaces": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "4.4.2"
  },
  "jade-addons-forge": {
+  "client": {
+   "checks": [
+    "jade-addons-plugin-client",
+    "jade-addons-no-fail-client"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "jade-addons-plugin-server",
+    "jade-addons-no-fail-server"
+   ],
+   "result": "passed"
   },
   "version": "26.0.2+neoforge"
  },
  "kaleidoscope-world-liquor": {
+  "client": {
+   "result": "disabled",
+   "why": "Kaleidoscope World Liquor (kaleidoscope_world_liquor) needs kaleidoscope_tavern 1.1.2 or later, which is not installed"
+  },
   "server": {
    "result": "disabled",
    "why": "Kaleidoscope World Liquor (kaleidoscope_world_liquor) needs kaleidoscope_tavern 1.1.2 or later, which is not installed"
@@ -167,6 +313,10 @@
   "version": "1.1.6-neoforge+26.1.2"
  },
  "kambrik": {
+  "client": {
+   "result": "disabled",
+   "why": "Kambrik (kambrik) needs the language loader kotlinforforge, which is not available"
+  },
   "server": {
    "result": "disabled",
    "why": "Kambrik (kambrik) needs the language loader kotlinforforge, which is not available"
@@ -174,20 +324,41 @@
   "version": "8.0.0-beta.2"
  },
  "kotlin-for-forge": {
+  "client": {
+   "checks": [
+    "kotlin-for-forge-mod-client"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "disabled",
-   "why": "the jar can't be used: its bundled jar thedarkcolour.kfflang-neoforge-6.6.0.jar can't be used: it brings its own mod language, which isn't supported yet"
+   "checks": [
+    "kotlin-for-forge-mod-server"
+   ],
+   "result": "passed"
   },
   "version": "6.6.0"
  },
  "krypton-fnp": {
+  "client": {
+   "checks": [
+    "krypton-fnp-natives-client"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "disabled",
-   "why": "Krypton Reno (kreno) needs SpringLotus (springlotus), which is disabled: mixin springlotus.neoforge.mixins.json, one/pkg/libsl/neoforge/mixin/event/ItemStackMixin into net/minecraft/world/item/ItemStack: @Inject onItemBroke finds no method applyDamage(ILnet/minecraft/world/entity/LivingEntity;Ljava/"
+   "checks": [
+    "krypton-fnp-natives-server",
+    "krypton-fnp-command"
+   ],
+   "result": "passed"
   },
   "version": "26.3.2-26.1.2"
  },
  "kubejs": {
+  "client": {
+   "result": "disabled",
+   "why": "KubeJS (kubejs) needs rhino 2101.2.8-build.91 or later, but 2101.2.7-build.85 is installed"
+  },
   "server": {
    "result": "disabled",
    "why": "KubeJS (kubejs) needs rhino 2101.2.8-build.91 or later, but 2101.2.7-build.85 is installed"
@@ -195,44 +366,77 @@
   "version": "26.1.2-8.0.9+neoforge"
  },
  "l2library": {
+  "client": {
+   "result": "unchecked"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "l2library-attribute"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2.1+2"
  },
  "ldlib": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "mc26.1.x-26.1.2.51-neoforge"
  },
  "lightmans-currency": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run lightmans-currency-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1-1.0.0.7"
  },
  "lootjs": {
+  "client": {
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the client",
+   "result": "passed",
+   "why": "probe: no run of the platform to compare with"
+  },
   "server": {
-   "result": "disabled",
-   "why": "mixin lootjs.mixins.json, com/almostreliable/lootjs/mixin/LootPoolMixin into net/minecraft/world/level/storage/loot/LootPool: @Shadow field name:Ljava/lang/String; is not in net/minecraft/world/level/storage/loot/LootPool"
+   "result": "unchecked",
+   "why": "probe: no run of the platform to compare with"
   },
   "version": "26.1.2-4.0.0+neoforge"
  },
  "lost-cities-modern-tweaks": {
+  "client": {
+   "result": "unchecked",
+   "why": "probe: no run of the platform to compare with"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "4.0.1"
  },
  "mafglib": {
+  "client": {
+   "result": "disabled",
+   "why": "MaFgLib (mafglib) needs FoxifiedClassTweaker (foxified_classtweaker), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
+  },
   "server": {
    "result": "disabled",
    "why": "MaFgLib (mafglib) needs FoxifiedClassTweaker (foxified_classtweaker), which is disabled: its bundled jar foxified-classtweaker-processor-0.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
@@ -251,6 +455,10 @@
   "version": "1.12.1+26.1-neoforge"
  },
  "modernfix": {
+  "client": {
+   "result": "failed",
+   "why": "setup: The run corpus/modernfix-server has left no world: make it first"
+  },
   "server": {
    "result": "failed",
    "why": "started, no-exception"
@@ -258,132 +466,233 @@
   "version": "5.27.27+mc26.1.2"
  },
  "modular-golems": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2.1"
  },
  "paragliders": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run paragliders-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.4"
  },
  "playerrevive": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "disabled",
-   "why": "PlayerRevive (playerrevive) needs CreativeCore (creativecore), which is disabled: mixin creativecore.forge.mixins.json, team/creative/creativecore/mixin/ServerConfigurationPacketListenerImplMixin into net/minecraft/server/network/ServerConfigurationPacketListenerImpl: @Redirect handleConfigurationFi"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.1.2"
  },
  "powah": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "7.0.4-alpha-neoforge"
  },
  "re-avaritia": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run re-avaritia-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started, no-exception"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "1.4.5+neoforge-26.1.2"
  },
  "security-craft": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run security-craft-server has left no world: make it first"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "v1.10.2.1"
  },
  "sophisticated-backpacks": {
   "client": {
-   "result": "failed",
-   "why": "joined, stayed, client-exit, drawn, no-crash"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
-   "differences": [
-    "lacks entities sophisticatedbackpacks:everlasting_backpack_item: saved=is not saved",
-    "extra entities sophisticatedbackpacks:everlasting_backpack_item: created=error: java.lang.NoSuchFieldError: Class net.p3pp3rf1y.sophisticatedbackpacks.upgrades.everlasting.EverlastingBackpackItemEntity does not have member fi",
-    "extra advancements: sophisticatedbackpacks:recipes/misc/compat/comforts/sleeping_upgrade_black, sophisticatedbackpacks:recipes/misc/compat/comforts/sleeping_upgrade_blue, sophisticatedbackpacks:recipes/misc/compat/comforts/sleeping_upgrade_brown (+13 more)"
+   "checks": [
+    "probe"
    ],
-   "result": "failed",
-   "why": "probe: lacks entities sophisticatedbackpacks:everlasting_backpack_item: saved=is not saved"
+   "result": "passed"
   },
   "version": "26.1.2-3.26.29.2300"
  },
  "sophisticated-core": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-1.5.53.2545"
  },
  "sophisticated-storage": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-1.5.146.2286"
  },
  "structure-gel-api": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.22.0"
  },
  "the-bumblezone": {
+  "client": {
+   "result": "unchecked",
+   "why": "probe: no run of the platform to compare with"
+  },
   "server": {
-   "result": "disabled",
-   "why": "mixin the_bumblezone-neoforge.mixins.json, com/telepathicgrunt/the_bumblezone/mixin/neoforge/world/StructureTemplateAccessor into net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate: the accessor bumblezone$callAddEntitiesToWorld finds no method addEntitiesToWorld(Lnet/mine"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "7.19.9+26.1.2-neoforge"
  },
  "the-lost-cities": {
+  "client": {
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the client",
+   "result": "passed",
+   "why": "probe: no run of the platform to compare with"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.2-10.0.12"
  },
  "the-undergarden": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run the-undergarden-server has left no world: make it first"
+   "result": "unchecked",
+   "why": "probe: no run of the platform to compare with"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "0.9.9"
  },
  "visuality-forge": {
+  "client": {
+   "checks": [
+    "visuality-config"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.0"
  },
  "yes-steve-model": {
+  "client": {
+   "result": "failed",
+   "why": "joined, stayed, client-exit, drawn"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.6.5-neoforge+mc26.1-hotfix"
  },
  "yuushya-townscape": {
+  "client": {
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
+  },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "2.3.0"
  }

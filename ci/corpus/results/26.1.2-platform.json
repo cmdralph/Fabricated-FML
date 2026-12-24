@@ -67,7 +67,10 @@
    "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "26.1.8"
  },
@@ -167,10 +170,14 @@
  },
  "fallingleavesforge": {
   "client": {
-   "result": "unchecked"
+   "checks": [
+    "fallingleavesforge-particles"
+   ],
+   "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "26.1.2-3.1.0"
  },
@@ -436,7 +443,10 @@
    "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "version": "1.12.1+26.1-neoforge"
  },
@@ -650,7 +660,8 @@
    "result": "passed"
   },
   "server": {
-   "result": "unchecked"
+   "nothing_to_see": "Modrinth lists the mod as unsupported on the server",
+   "result": "passed"
   },
   "version": "3.0.0"
  },
