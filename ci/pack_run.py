@@ -142,6 +142,9 @@ def main():
         options.launches = 3 if options.on == "fabric" else 1
     if options.on == "platform":
         options.jvm.append("-Dffml.probe.stop=true")
+    if options.probe:
+        # Each mod's blocks are tried where it runs alone. Those of fifty side by side fill the memory, on NeoForge too.
+        options.jvm.append("-Dffml.probe.list=true")
     options.__dict__.update(loader=game.VERSIONS["loader"], fabric_api=None, settle=1, until=None,
                             ticks=300 if options.probe else 100)
     items = working(options.minecraft, corpus.pins(options.minecraft), options.without)

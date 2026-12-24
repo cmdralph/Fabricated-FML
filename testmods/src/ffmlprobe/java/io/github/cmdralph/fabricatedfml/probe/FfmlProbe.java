@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
  * Writes into the game folder's probe.json what the other mods add to the game and what of it works, then logs "PROBE
  * done". The same jar runs on NeoForge and on us, and ci/corpus_run.py compares the two files.
  *
- * <p>This part looks at a dedicated server, a few ticks after it has started. A client is {@link ProbeClient}'s.
+ * <p>This part looks at a dedicated server, a few ticks after it has started. A client is {@link ProbeClient}'s. With
+ * {@code -Dffml.probe.list=true} it only lists what there is and tries none of it.
  *
  * <p>It also logs which kind of mod container it was given, which is the mod language that loaded it, and the order the
  * mods are in.

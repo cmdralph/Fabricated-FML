@@ -32,6 +32,9 @@ final class ServerProbe {
 			new ServerContent(server, findings).list(commands);
 			return true;
 		});
+		if (Boolean.getBoolean("ffml.probe.list")) {
+			return;
+		}
 		jobs.add(() -> {
 			area = new TestArea(server.overworld());
 			tries(area);
