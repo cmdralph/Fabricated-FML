@@ -115,4 +115,42 @@ class HookCheckTest {
 		assertEquals(1, found.size());
 		assertTrue(found.get(0).startsWith("g/World#tick()V: fabricated-fml, m/WorldMixin"), found.get(0));
 	}
+
+	/** The build judges a mod by the rules a launch would: whether it accepts a Loader below 0.12.0. */
+	@Test
+	void judgesEachModByTheRulesItsLoaderGoesBy() throws Exception {
+		Map<String, byte[]> against = new TreeMap<>(GAME);
+		against.putAll(MIXIN);
+		against.putAll(Compiled.compile(Map.of("org/spongepowered/asm/mixin/injection/At", """
+				package org.spongepowered.asm.mixin.injection;
+				public @interface At {
+					String value();
+					String target() default "";
+					Shift shift() default Shift.NONE;
+					enum Shift { NONE, AFTER }
+				}
+				""", "org/spongepowered/asm/mixin/injection/Inject", """
+				package org.spongepowered.asm.mixin.injection;
+				public @interface Inject { String method(); At at(); }
+				"""), Map.of()));
+		Map<String, byte[]> files = new TreeMap<>(Compiled.compile(Map.of("m/WorldMixin", """
+				package m;
+				import org.spongepowered.asm.mixin.injection.At;
+				import org.spongepowered.asm.mixin.injection.Inject;
+				@org.spongepowered.asm.mixin.Mixin(g.World.class)
+				abstract class WorldMixin {
+					@Inject(method = "tick", at = @At(value = "INVOKE:LAST", target = "Lg/World;step(Ljava/lang/String;)V",
+							shift = At.Shift.AFTER))
+					private void after() { }
+				}
+				"""), against));
+		files.put("api.mixins.json", "{\"package\": \"m\", \"mixins\": [\"WorldMixin\"]}".getBytes(StandardCharsets.UTF_8));
+		String metadata = "{\"id\": \"api\", \"mixins\": [\"api.mixins.json\"], \"depends\": {\"fabricloader\": \"%s\"}}";
+		files.put("fabric.mod.json", metadata.formatted(">=0.15").getBytes(StandardCharsets.UTF_8));
+		assertEquals(List.of(), HookCheck.find(library(), NO_SHAPES, GAME, List.of(files)));
+		files.put("fabric.mod.json", metadata.formatted(">=0.9").getBytes(StandardCharsets.UTF_8));
+		List<String> found = HookCheck.find(library(), NO_SHAPES, GAME, List.of(files));
+		assertEquals(1, found.size(), found.toString());
+		assertTrue(found.get(0).startsWith("g/World#tick()V: api, m/WorldMixin"), found.get(0));
+	}
 }
