@@ -22,6 +22,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
@@ -199,7 +200,7 @@ class HookClashesTest {
 		TranslationCache cache = new TranslationCache(folder, true, true);
 		Installed mod = mod("m", "@Inject(method = \"move\", at = @At(value = \"INVOKE:LAST\", shift = At.Shift.AFTER, "
 				+ STEP + ")) private void at(CallbackInfo info) { }");
-		Installed old = new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), true);
+		Installed old = new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), 14000);
 		assertEquals(Map.of(), FabricEffects.of(cache, "fabric-mods", List.of(mod), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
 		assertEquals(Map.of(WORLD, Set.of("move()V")),
 				FabricEffects.of(cache, "fabric-mods", List.of(old), game(), ClassBytesSource.EMPTY, patches(), true, () -> { }).kept());
@@ -456,7 +457,7 @@ class HookClashesTest {
 
 	/** A mod that Fabric Loader reads as the first and Java gives as the second. */
 	private static Installed newer(Installed read, Installed given) {
-		return new Installed(read.name(), read.mixinConfigs(), read.tweaker(), read.files(), false, given.files());
+		return new Installed(read.name(), read.mixinConfigs(), read.tweaker(), read.files(), MixinLevel.LATEST, given.files());
 	}
 
 	/** Mixin leaves a mixin out whose superclass its target doesn't have. */

@@ -59,8 +59,8 @@ public record FabricEffects(Map<String, List<String>> additions, List<HookClashe
 	public static FabricEffects of(TranslationCache cache, String name, List<Installed> mods, ClassBytesSource game, ClassBytesSource others,
 			GamePatches patches, boolean client, Reads reads) throws IOException {
 		// Loader's dependency overrides change those rules without changing a jar.
-		List<String> old = mods.stream().filter(Installed::oldMixin).map(Installed::name).sorted().toList();
-		String entry = name == null ? null : TranslationCache.entryName(name, Hashing.sha256(Json.write(old, false)));
+		List<String> levels = mods.stream().map(mod -> mod.name() + " " + mod.mixinLevel()).sorted().toList();
+		String entry = name == null ? null : TranslationCache.entryName(name, Hashing.sha256(Json.write(levels, false)));
 		TranslationCache.Entry known = entry == null ? null : cache.lookup(entry).orElse(null);
 		if (known != null && known.metadata().get("additions") instanceof Map<?, ?> additions
 				&& known.metadata().get("clashes") instanceof List<?> clashes && known.metadata().get("brought") instanceof Map<?, ?> brought

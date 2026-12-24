@@ -83,7 +83,7 @@ public final class MixinProbe {
 	private final List<Config> configs = new ArrayList<>();
 	private final Set<String> targets = new TreeSet<>();
 	private final Budget work;
-	private final boolean oldMixin;
+	private final int level;
 
 	/**
 	 * @param game  the game's classes
@@ -91,12 +91,12 @@ public final class MixinProbe {
 	 * @param limit what all looks may take together, as {@link #WORK}
 	 */
 	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit) {
-		this(game, names, files, client, limit, false);
+		this(game, names, files, client, limit, MixinLevel.LATEST);
 	}
 
-	/** @param oldMixin whether Mixin runs the mod by its rules of before 0.10.0 */
-	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit, boolean oldMixin) {
-		this.oldMixin = oldMixin;
+	/** @param level the {@link MixinLevel} by whose rules Mixin runs the mod's mixins */
+	public MixinProbe(ClassBytesSource game, List<String> names, Function<String, byte[]> files, boolean client, long limit, int level) {
+		this.level = level;
 		work = new Budget(limit);
 		checker = new MixinChecker(new ClassIndex(game), name -> files.apply(name + ".class"), name -> false, client);
 		for (String name : names) checker.expect(files.apply(name));
@@ -218,7 +218,7 @@ public final class MixinProbe {
 	public Look look(String target, ClassIndex world) {
 		Set<MixinProblem> problems = new LinkedHashSet<>();
 		Map<Key, Point> points = new LinkedHashMap<>();
-		PointNotes notes = new PointNotes(points, work, world, target, oldMixin);
+		PointNotes notes = new PointNotes(points, work, world, target, level);
 		checker.newLook(work);
 		boolean complete = true;
 		for (Config config : configs) {

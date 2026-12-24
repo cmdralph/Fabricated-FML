@@ -15,6 +15,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinFixture;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
@@ -113,7 +114,7 @@ class HookClashesLocalsTest {
 	/** The same for a mod that Fabric Loader runs by Mixin's rules of before 0.10.0. */
 	private static Map<String, String> clashesByOldRules(String handler) throws IOException {
 		Installed mod = mod("m", handler);
-		return clashes(new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), true));
+		return clashes(new Installed(mod.name(), mod.mixinConfigs(), mod.tweaker(), mod.files(), MixinLevel.OLDEST));
 	}
 
 	private static Map<String, String> clashes(Installed mod) throws IOException {

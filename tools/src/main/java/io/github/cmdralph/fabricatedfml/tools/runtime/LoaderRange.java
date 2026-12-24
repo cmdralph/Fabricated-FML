@@ -6,9 +6,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
+
 /**
- * Whether a Fabric mod accepts a Fabric Loader below 0.12.0, which has Mixin run its mixins by its old rules. A launch asks
- * Loader ({@code LoaderBridge.isOldMixin}); the build has none to ask, so this reads the {@code depends} and {@code breaks}
+ * By which rules Fabric Loader has Mixin run a Fabric mod's mixins: those of the lowest Loader the mod accepts. A launch asks
+ * Loader ({@code LoaderBridge.mixinLevel}); the build has none to ask, so this reads the {@code depends} and {@code breaks}
  * of the mod's {@code fabric.mod.json} as Loader reads version predicates. Loader's dependency overrides are a player's and
  * don't count here.
  */
@@ -52,9 +54,6 @@ final class LoaderRange {
 		}
 	}
 
-	/** Every version of Loader from here on has Mixin go by the current rules. */
-	private static final Version CURRENT = new Version(List.of(0, 12, 0), "", false);
-
 	/**
 	 * Lower than any version, as an interval of Loader's without a lower bound is. To Loader there is room below {@code 0-},
 	 * so that a mod which breaks {@code 0.x} still accepts some old one.
@@ -64,12 +63,17 @@ final class LoaderRange {
 	private LoaderRange() {
 	}
 
-	/** @param metadata a mod's {@code fabric.mod.json} */
-	static boolean takesOld(Map<String, Object> metadata) {
+	/**
+	 * The {@link MixinLevel} of the lowest Loader the mod accepts.
+	 *
+	 * @param metadata a mod's {@code fabric.mod.json}
+	 * @throws IllegalStateException where it accepts none, as Loader does
+	 */
+	static int level(Map<String, Object> metadata) {
 		List<List<List<Term>>> depends = predicates(metadata.get("depends"));
 		List<List<List<Term>>> breaks = predicates(metadata.get("breaks"));
 		// What a version meets changes only at a bound, so one at each and one right behind it stand for all.
-		List<Version> versions = new ArrayList<>(List.of(LOWEST, CURRENT));
+		List<Version> versions = new ArrayList<>(List.of(LOWEST));
 		for (List<List<Term>> entry : concat(depends, breaks)) {
 			for (List<Term> predicate : entry) {
 				for (Term term : predicate) {
@@ -80,14 +84,19 @@ final class LoaderRange {
 				}
 			}
 		}
-		boolean takesAny = false;
+		Version lowest = null;
 		for (Version version : versions) {
 			if (!depends.stream().allMatch(entry -> meets(entry, version)) || breaks.stream().anyMatch(entry -> meets(entry, version))) continue;
-			if (version.compare(CURRENT) < 0) return true;
-			takesAny = true;
+			if (lowest == null || version.compare(lowest) < 0) lowest = version;
 		}
-		// Loader takes a mod that accepts no version at all for an old one.
-		return !takesAny;
+		if (lowest == null) throw new IllegalStateException(metadata.get("id") + " accepts no version of Fabric Loader");
+		if (lowest == LOWEST) return MixinLevel.OLDEST;
+		// Loader compares where the accepted range begins, whether or not the range takes that version in.
+		Version from = new Version(lowest.parts, lowest.pre, false);
+		for (MixinLevel.Since since : MixinLevel.LOADERS) {
+			if (from.compare(term("", since.loader()).get(0).bound) >= 0) return since.level();
+		}
+		return MixinLevel.OLDEST;
 	}
 
 	private static void add(List<Version> versions, Version bound) {

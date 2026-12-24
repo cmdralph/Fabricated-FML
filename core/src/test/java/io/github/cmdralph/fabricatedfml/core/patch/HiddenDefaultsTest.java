@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
@@ -89,7 +90,7 @@ class HiddenDefaultsTest {
 	void theMixinsThatJavaGivesAreTheOnesLookedAt() throws IOException {
 		Installed read = mod("Mob", "@Unique private String self() { return null; }");
 		Installed given = mod("Mob", "@Unique private String self(int times, long more) { return null; }");
-		Installed mod = new Installed(read.name(), read.mixinConfigs(), null, read.files(), false, given.files());
+		Installed mod = new Installed(read.name(), read.mixinConfigs(), null, read.files(), MixinLevel.LATEST, given.files());
 		assertEquals(Map.of(MOB, Map.of("self(IJ)Ljava/lang/String;", "platform/Extension")),
 				HiddenDefaults.find(List.of(mod), GAME::get, PLATFORM::get, patches(), true));
 	}
