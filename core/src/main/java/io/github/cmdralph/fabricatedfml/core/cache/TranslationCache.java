@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.regex.Pattern;
 
 import io.github.cmdralph.fabricatedfml.core.archive.AtomicFiles;
@@ -69,7 +70,8 @@ public final class TranslationCache {
 	private final Path root;
 	private final boolean reuse;
 	private final boolean verify;
-	private final Map<String, Long> lastUsed = new ConcurrentSkipListMap<>();
+	/** By name, whatever its case: a folder found under another case than it has is the one that was used. */
+	private final Map<String, Long> lastUsed = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 	private final Map<String, Memo> hashMemo = new ConcurrentSkipListMap<>();
 	/** {@code <parent jar sha>!/<entry>} → the nested jar extracted from it, so unchanged parents aren't re-read. */
 	private final Map<String, NestedRef> nestedIndex = new ConcurrentSkipListMap<>();
@@ -77,7 +79,7 @@ public final class TranslationCache {
 	 * The unused items cleanup left this launch, as they were in use (Windows) or another launch was running: kept in the
 	 * index, to be tried again next launch.
 	 */
-	private final Set<String> left = ConcurrentHashMap.newKeySet();
+	private final Set<String> left = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
 	private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
 	private final long launch;
 	private final RunningLaunch running;

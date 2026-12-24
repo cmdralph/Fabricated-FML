@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -282,6 +283,27 @@ class CacheRepairTest {
 
 	private static boolean jarThere(Path root) {
 		return Files.exists(root.resolve("nested").resolve(Hashing.sha256(DATA) + ".jar"));
+	}
+
+	/** As a copy of the game folder may leave it: found under its own name, and counted as never used under the other. */
+	@Test
+	void anEntryWhoseFolderGotCapitalsIsNotDeletedWhileUsed() throws IOException {
+		TranslationCache first = cache();
+		Path entries = first.root().resolve("entries");
+		first.store(NAME, FILES, Map.of());
+		first.finish(1);
+		Files.move(entries.resolve(NAME), entries.resolve("renaming"));
+		Files.move(entries.resolve("renaming"), entries.resolve(NAME.toUpperCase(Locale.ROOT)));
+		assumeTrue(Files.isDirectory(entries.resolve(NAME)), "names are told apart by case here, so it isn't found");
+		for (int launch = 0; launch < 4; launch++) {
+			TranslationCache cache = cache();
+			assertTrue(cache.lookup(NAME).isPresent(), "launch " + launch);
+			cache.finish(1);
+			assertTrue(entryThere(first.root()), "launch " + launch + " " + cache.notes());
+		}
+		cache().finish(1);
+		cache().finish(1);
+		assertFalse(entryThere(first.root()), "unused, it goes");
 	}
 
 	private interface Take {
