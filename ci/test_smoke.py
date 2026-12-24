@@ -35,7 +35,9 @@ FORGE_SERVER_CHECKS = FORGE_SHARED_CHECKS + (
     "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket")
 FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "transition", "hud", "clientticks",
                                              "screen", "sound", "input", "digging", "search", "tooltip", "standalone",
-                                             "model", "baking", "tint", "pixel", "particle")
+                                             "model", "baking", "tint", "pixel", "particle", "outline", "overlay",
+                                             "faces", "renderlevel", "fog", "picking", "reach", "itemrenderer",
+                                             "layers", "reload")
 # What the server of the Forge test mod can only check once a client is there.
 FORGE_JOINED_SERVER_CHECKS = ("travel",)
 # What a client shows once it has left the server it joined.

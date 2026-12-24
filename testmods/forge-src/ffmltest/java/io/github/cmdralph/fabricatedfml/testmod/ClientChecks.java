@@ -8,7 +8,10 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -68,6 +71,33 @@ public final class ClientChecks {
 		ModelKindCheck.register(modBus);
 		TintCheck.register(modBus);
 		ParticleCheck.register(modBus);
+		ViewCheck.register();
+		OverlayCheck.register();
+		FacesCheck.register();
+		PickingCheck.register();
+		ReachCheck.register();
+		ItemRendererCheck.register();
+		LayersCheck.register(modBus);
+		ReloadCheck.register(modBus);
+	}
+
+	/** A block put into the client's world alone, until undone. */
+	record Placed(ClientLevel level, BlockPos pos, BlockState before) {
+		static Placed place(ClientLevel level, BlockPos pos, BlockState state) {
+			Placed placed = new Placed(level, pos, level.getBlockState(pos));
+			level.setBlock(pos, state, Block.UPDATE_ALL);
+			return placed;
+		}
+
+		void undo() {
+			level.setBlock(pos, before, Block.UPDATE_ALL);
+		}
+	}
+
+	/** A place a few blocks beside the player's eyes and in their section, which is drawn wherever the player looks. */
+	static BlockPos besideEyes(Minecraft minecraft, int distance) {
+		BlockPos eyes = BlockPos.containing(minecraft.player.getEyePosition());
+		return eyes.offset((eyes.getX() & 15) < 8 ? distance : -distance, 0, 0);
 	}
 
 	static void step(String check, Step step) {

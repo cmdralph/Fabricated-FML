@@ -12,10 +12,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-/**
- * A mob of the mod's own, for what only a mod's mob shows. It is never put into a level, as the mod has no renderer
- * for it.
- */
+/** A mob of the mod's own, for what only a mod's mob shows. */
 public final class Walker extends PathfinderMob {
 	static final double HEALTH = 13;
 

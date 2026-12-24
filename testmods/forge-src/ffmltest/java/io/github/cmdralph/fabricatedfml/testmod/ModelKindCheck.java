@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.testmod;
 
 import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,8 +47,7 @@ final class ModelKindCheck {
 	private static final int WAIT_TICKS = 150;
 	/** What was asked for while chunks were built, by the threads that build them. */
 	private static final Set<String> ASKED = ConcurrentHashMap.newKeySet();
-	private static final BlockPos[] PLACES = new BlockPos[2];
-	private static final BlockState[] BEFORE = new BlockState[2];
+	private static final List<ClientChecks.Placed> PLACED = new ArrayList<>();
 
 	/** Draws what a model of the game's draws. */
 	private static final class Marked implements IUnbakedGeometry<Marked> {
@@ -112,24 +112,18 @@ final class ModelKindCheck {
 				return false;
 			}
 			if (ASKED.size() < 2 && tick < WAIT_TICKS) return false;
-			for (int i = 0; i < PLACES.length; i++) {
-				level.setBlock(PLACES[i], BEFORE[i], Block.UPDATE_ALL);
-			}
+			PLACED.forEach(ClientChecks.Placed::undo);
 			Checks.run("model", level, () -> judge(minecraft));
 			return true;
 		});
 	}
 
-	/** In the section of the camera, which is drawn wherever the player looks. */
 	private static void place(Minecraft minecraft, ClientLevel level) {
-		BlockPos eye = BlockPos.containing(minecraft.player.getEyePosition());
-		int towards = (eye.getX() & 15) < 8 ? 1 : -1;
 		Block[] blocks = {MarkedBlocks.ALONE.get(), MarkedBlocks.WITHIN.get()};
-		for (int i = 0; i < PLACES.length; i++) {
-			PLACES[i] = eye.offset(towards * (2 + i), 0, 0);
-			BEFORE[i] = level.getBlockState(PLACES[i]);
-			level.setBlock(PLACES[i], blocks[i].defaultBlockState(), Block.UPDATE_ALL);
-			BlockEntity entity = level.getBlockEntity(PLACES[i]);
+		for (int i = 0; i < blocks.length; i++) {
+			BlockPos pos = ClientChecks.besideEyes(minecraft, 2 + i);
+			PLACED.add(ClientChecks.Placed.place(level, pos, blocks[i].defaultBlockState()));
+			BlockEntity entity = level.getBlockEntity(pos);
 			if (entity != null) entity.requestModelDataUpdate();
 		}
 	}
