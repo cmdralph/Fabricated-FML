@@ -1,4 +1,45 @@
 {
   "seams": [
+    {
+      "id": "sleeping",
+      "configs": [
+        "fabricated-fml.sleeping.mixins.json"
+      ],
+      "triggers": [
+        "net/minecraftforge/event/entity/player/PlayerSleepInBedEvent",
+        "net/minecraftforge/event/entity/player/SleepingTimeCheckEvent",
+        "isBed(Lnet/minecraft/class_2680;Lnet/minecraft/class_1922;Lnet/minecraft/class_2338;Lnet/minecraft/class_1297;)Z",
+        "setBedOccupied(Lnet/minecraft/class_2680;Lnet/minecraft/class_1937;Lnet/minecraft/class_2338;Lnet/minecraft/class_1309;Z)V",
+        "getBedDirection(Lnet/minecraft/class_2680;Lnet/minecraft/class_4538;Lnet/minecraft/class_2338;)Lnet/minecraft/class_2350;"
+      ],
+      "methods": {
+        "net/minecraft/class_1309": [
+          "method_18406()Z"
+        ],
+        "net/minecraft/class_1657": [
+          "method_26091(Lnet/minecraft/class_3218;Lnet/minecraft/class_2338;FZZ)Ljava/util/Optional;"
+        ]
+      }
+    },
+    {
+      "id": "playertick",
+      "configs": [
+        "fabricated-fml.playertick.mixins.json"
+      ],
+      "triggers": [
+        "net/minecraftforge/event/TickEvent$PlayerTickEvent"
+      ]
+    },
+    {
+      "id": "itemstack",
+      "configs": [
+        "fabricated-fml.itemstack.mixins.json"
+      ],
+      "triggers": [
+        "net/minecraftforge/event/ItemAttributeModifierEvent",
+        "getAttributeModifiers(Lnet/minecraft/class_1304;Lnet/minecraft/class_1799;)Lcom/google/common/collect/Multimap;",
+        "isCorrectToolForDrops(Lnet/minecraft/class_1799;Lnet/minecraft/class_2680;)Z"
+      ]
+    }
   ]
 }

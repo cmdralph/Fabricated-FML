@@ -46,3 +46,8 @@ game net/minecraft/class_775#method_3347(Lnet/minecraft/class_1920;Lnet/minecraf
 game net/minecraft/class_761#method_22710(Lnet/minecraft/class_4587;FJZLnet/minecraft/class_4184;Lnet/minecraft/class_757;Lnet/minecraft/class_765;Lorg/joml/Matrix4f;)V
 game net/minecraft/class_757#method_3192(FJZ)V
 game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
+
+# Gameplay: methods that stay the game's for Fabric API, with mixins of ours for what Forge changes in them.
+# Going to sleep and waking up, as Fabric API's sleep events take their places in the game's code: LivingEntityMixin.
+game net/minecraft/class_1309#method_18400()V
+game net/minecraft/class_1309#method_18403(Lnet/minecraft/class_2338;)V
