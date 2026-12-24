@@ -12,3 +12,15 @@ drop changelog.txt
 drop log4j2.xml
 drop module-info.class
 drop META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat
+
+# Start-up: Fabric Loader has no module layers, the game's members have other names than SRG's, Fabric API serves mods'
+# resources, and a mod that fails to load is named to the report and the world guard.
+redirect java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional; io/github/cmdralph/fabricatedfml/forge/Layers.findModule
+redirect java/lang/Class.forName(Ljava/lang/Module;Ljava/lang/String;)Ljava/lang/Class; io/github/cmdralph/fabricatedfml/forge/Layers.forName
+redirect java/util/ServiceLoader.load(Ljava/lang/ModuleLayer;Ljava/lang/Class;)Ljava/util/ServiceLoader; io/github/cmdralph/fabricatedfml/forge/Layers.load
+redirect java/lang/Module.getPackages()Ljava/util/Set; io/github/cmdralph/fabricatedfml/forge/Layers.getPackages
+redirect java/lang/Class.getDeclaredMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method; io/github/cmdralph/fabricatedfml/forge/SrgReflection.getDeclaredMethod
+redirect java/lang/Class.getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field; io/github/cmdralph/fabricatedfml/forge/SrgReflection.getDeclaredField
+redirect net/minecraftforge/logging/CrashReportExtender.dumpModLoadingCrashReport(Lorg/apache/logging/log4j/Logger;Lnet/minecraftforge/fml/LoadingFailedException;Ljava/io/File;)Ljava/io/File; io/github/cmdralph/fabricatedfml/forge/LoadingFailures.dumpModLoadingCrashReport
+redirect net/minecraft/class_3283.addPackFinder(Lnet/minecraft/class_3285;)V io/github/cmdralph/fabricatedfml/forge/PacksFromFabric.addPackFinder
+redirect net/minecraftforge/resource/ResourcePackLoader.getPackNames()Ljava/util/List; io/github/cmdralph/fabricatedfml/forge/PacksFromFabric.getPackNames

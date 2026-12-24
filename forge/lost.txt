@@ -1,2 +1,17 @@
 # What Forge calls in methods that stay the game's and nothing of ours does, each with the reason why that is well, in the
 # form of neoforge/lost.txt and in Intermediary's names. What a mod or a player can notice of these is in docs/LIMITS.md.
+
+# Start-up.
+# Fabric Loader starts the game, and there is no window of Forge's to keep drawing until it has.
+net/minecraft/client/main/Main#main
+# The window is the game's own, as the window that Forge makes is when its early window is turned off.
+net/minecraft/class_1041#<init>
+net/minecraft/class_1041#method_4483
+# The loading screen is the game's, which is what Forge shows without its early window.
+net/minecraftforge/fml/loading/ImmediateWindowHandler.loadingOverlay
+# The game's name stays as Fabric mods expect it, and no server is told that Forge is what runs here.
+net/minecraft/client/ClientBrandRetriever#getClientModName
+net/minecraft/server/MinecraftServer#getServerModName
+# Data generation and game tests are a developer's tools and run on Forge itself.
+net/minecraft/data/Main#main
+net/minecraft/server/Main#main
