@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,32 @@ class MixinProbeTest {
 		ClassWriter writer = new ClassWriter(0);
 		world.accept(writer);
 		assertEquals(1, missing(writer.toByteArray()).size());
+	}
+
+	/** Whatever it is asked, a probe whose work has run out says what it can't tell, and ends nothing. */
+	@Test
+	void workThatRunsOutEndsNoQuestion() {
+		Map<String, byte[]> files = new HashMap<>();
+		MixinFixture.classes(MixinFixture.source("""
+				@Mixin(World.class)
+				abstract class Writing {
+					public void more() { }
+					private void own() { use(1); }
+					@Shadow public void use(int what) { }
+				}
+				"""), "package game; public class World { public void use(int what) { } }")
+				.forEach((type, data) -> files.put(type + ".class", data));
+		files.put("mod.json", """
+				{"required": true, "package": "mod", "mixins": ["Writing"], "plugin": "mod.Plugin", "overwrites": {"requireAnnotations": true}}
+				""".getBytes(StandardCharsets.UTF_8));
+		MixinProbe enough = new MixinProbe(GAME::get, List.of("mod.json"), files::get, true, MixinProbe.WORK);
+		assertEquals(Set.of("more()V", "own()V"), enough.writes(WORLD).stream().filter(method -> !method.startsWith("use")).collect(Collectors.toSet()));
+		assertEquals(Set.of("own()V"), enough.keeps(WORLD));
+
+		MixinProbe none = new MixinProbe(GAME::get, List.of("mod.json"), files::get, true, 0);
+		assertEquals(Set.of(), none.writes(WORLD));
+		assertEquals(Map.of(), none.skippable(WORLD));
+		assertEquals(Set.of(), none.keeps(WORLD));
 	}
 
 	/** Where the variable is missing that a handler at the end of the method takes by its name. */

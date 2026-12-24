@@ -139,16 +139,27 @@ public final class MixinProbe {
 			if (!settings.overwritesNeedAnnotations() || skippable && !settings.plugin()) continue;
 			for (MixinClass mixin : config.loaded().mixins()) {
 				if (!mixin.targets().contains(target)) continue;
-				List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
 				List<String> methods = new ArrayList<>();
-				for (MethodNode method : mixin.node().methods) {
-					work.spend(1L + soft.size());
-					if (Additions.isWritten(method)) methods.add(Additions.entry(mixin, soft, method, target, work));
-				}
-				if (!methods.isEmpty() && isTaken(config, mixin)) methods.forEach(method -> written.putIfAbsent(method, mixin.name()));
+				boolean told = guard(config, mixin, () -> {
+					List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
+					for (MethodNode method : mixin.node().methods) {
+						work.spend(1L + soft.size());
+						if (Additions.isWritten(method)) methods.add(Additions.entry(mixin, soft, method, target, work));
+					}
+				});
+				if (told && !methods.isEmpty() && isTaken(config, mixin)) methods.forEach(method -> written.putIfAbsent(method, mixin.name()));
 			}
 		}
 		return written;
+	}
+
+	/**
+	 * Runs a look through one mixin.
+	 *
+	 * @return false where there is too much to look through or it can't be read, so that nothing can be told of it
+	 */
+	private static boolean guard(Config config, MixinClass mixin, Runnable look) {
+		return MixinChecker.guard(new Findings(config.name(), false, false), mixin.name(), "", look);
 	}
 
 	/**
@@ -170,12 +181,14 @@ public final class MixinProbe {
 		for (Config config : configs) {
 			for (MixinClass mixin : config.loaded().mixins()) {
 				if (!mixin.targets().contains(target)) continue;
-				List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
-				for (MethodNode method : mixin.node().methods) {
-					work.spend(1L + soft.size());
-					boolean isOpen = (method.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC)) != 0;
-					if (!isOpen && Additions.isAdded(method)) keeps.add(Additions.entry(mixin, soft, method, target, work));
-				}
+				guard(config, mixin, () -> {
+					List<MixinClass.SoftInterface> soft = mixin.softInterfaces();
+					for (MethodNode method : mixin.node().methods) {
+						work.spend(1L + soft.size());
+						boolean isOpen = (method.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC)) != 0;
+						if (!isOpen && Additions.isAdded(method)) keeps.add(Additions.entry(mixin, soft, method, target, work));
+					}
+				});
 			}
 		}
 		return keeps;
