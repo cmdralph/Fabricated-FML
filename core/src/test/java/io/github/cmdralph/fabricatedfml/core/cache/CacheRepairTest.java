@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.core.cache;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -12,8 +13,11 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -159,5 +163,102 @@ class CacheRepairTest {
 		cache.store(name, FILES, Map.of());
 		assertTrue(cache().lookup(name).isPresent());
 		assertFalse(Files.exists(game.resolve("nowhere")));
+	}
+
+	private static final String NAME = TranslationCache.entryName("old_mod", "ef".repeat(32));
+
+	/**
+	 * An entry and a nested jar that the launches since have not used, so that the next cleanup deletes them.
+	 *
+	 * @return the cache's folder: no cache is made only to look, as each counts as running until it has finished
+	 */
+	private Path storeAndLeaveUnused() throws IOException {
+		TranslationCache first = cache();
+		first.store(NAME, FILES, Map.of());
+		first.storeNested(DATA);
+		first.finish(1);
+		cache().finish(1);
+		return first.root();
+	}
+
+	private static boolean entryThere(Path root) {
+		return Files.exists(root.resolve("entries").resolve(NAME));
+	}
+
+	private static boolean jarThere(Path root) {
+		return Files.exists(root.resolve("nested").resolve(Hashing.sha256(DATA) + ".jar"));
+	}
+
+	private interface Take {
+		void from(TranslationCache cache) throws IOException;
+	}
+
+	/** Another launch, which has not saved yet what it used, when this one cleans up. */
+	private void isSpared(Take take) throws IOException {
+		Path root = storeAndLeaveUnused();
+		TranslationCache other = cache();
+		TranslationCache cleaning = cache();
+		take.from(other);
+		cleaning.finish(1);
+		assertTrue(entryThere(root) && jarThere(root), "nothing is deleted while another launch runs");
+		// Once it has saved what it took, the rest goes.
+		other.finish(1);
+		assertFalse(entryThere(root) && jarThere(root), "what wasn't taken goes");
+		assertTrue(entryThere(root) || jarThere(root), "what was stays");
+	}
+
+	@Test
+	void anEntryAnotherLaunchJustFoundIsSpared() throws IOException {
+		isSpared(other -> assertTrue(other.lookup(NAME).isPresent()));
+	}
+
+	@Test
+	void anEntryAnotherLaunchJustFoundStoredIsSpared() throws IOException {
+		isSpared(other -> other.store(NAME, FILES, Map.of()));
+	}
+
+	@Test
+	void aNestedJarAnotherLaunchJustFoundIsSpared() throws IOException {
+		isSpared(other -> assertTrue(other.storedNested(Hashing.sha256(DATA)).isPresent()));
+	}
+
+	@Test
+	void aNestedJarAnotherLaunchJustStoredAgainIsSpared() throws IOException {
+		isSpared(other -> other.storeNested(DATA));
+	}
+
+	/** One that ended before it saved anything holds up the cleanup for an hour, not for good. */
+	@Test
+	void aLaunchThatNeverEndedStopsCountingAfterAnHour() throws IOException {
+		Path root = storeAndLeaveUnused();
+		assertEquals(List.of(), traces(root), "a launch that ended leaves none");
+		cache();
+		cache().finish(1);
+		assertTrue(entryThere(root) && jarThere(root));
+		for (Path trace : traces(root)) Files.setLastModifiedTime(trace, FileTime.fromMillis(System.currentTimeMillis() - 2 * 60 * 60 * 1000L));
+		cache().finish(1);
+		assertFalse(entryThere(root) || jarThere(root));
+		assertEquals(List.of(), traces(root));
+	}
+
+	private static List<Path> traces(Path root) throws IOException {
+		try (Stream<Path> all = Files.list(root)) {
+			return all.filter(file -> file.toString().endsWith(".running")).toList();
+		}
+	}
+
+	/** A launch that finds everything there goes on where it can't write. */
+	@Test
+	void whereNoTraceCanBeLeftTheCacheStillServes() throws IOException {
+		Path root = storeAndLeaveUnused();
+		takeRights(root, "r-x------");
+		try {
+			TranslationCache cache = cache();
+			assertTrue(cache.lookup(NAME).isPresent());
+			assertTrue(cache.storedNested(Hashing.sha256(DATA)).isPresent());
+			cache.finish(1);
+		} finally {
+			Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("rwx------"));
+		}
 	}
 }

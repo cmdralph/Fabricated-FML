@@ -49,7 +49,8 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  *       game directory keep each other's entries: one already there that is the same stays, and the index is
  *       merged under a lock.</li>
  *   <li><b>Self-cleaning:</b> entries and nested jars unused for a configurable number of launches are deleted; an
- *       item that can't be deleted (a jar in use on Windows) is tried again the next launch.</li>
+ *       item that can't be deleted (a jar in use on Windows) is tried again the next launch. Nothing is deleted while
+ *       another launch may have taken it and not saved that yet ({@link RunningLaunch}).</li>
  * </ul>
  */
 public final class TranslationCache {
@@ -72,10 +73,14 @@ public final class TranslationCache {
 	private final Map<String, Memo> hashMemo = new ConcurrentSkipListMap<>();
 	/** {@code <parent jar sha>!/<entry>} → the nested jar extracted from it, so unchanged parents aren't re-read. */
 	private final Map<String, NestedRef> nestedIndex = new ConcurrentSkipListMap<>();
-	/** The items cleanup could not delete this launch (in use on Windows): kept in the index, tried again next launch. */
-	private final Set<String> stuck = ConcurrentHashMap.newKeySet();
+	/**
+	 * The unused items cleanup left this launch, as they were in use (Windows) or another launch was running: kept in the
+	 * index, to be tried again next launch.
+	 */
+	private final Set<String> left = ConcurrentHashMap.newKeySet();
 	private final List<String> notes = Collections.synchronizedList(new ArrayList<>());
 	private final long launch;
+	private final RunningLaunch running;
 	/** How a stored jar gets into its place: another only in the tests, as no file system here refuses as Windows does. */
 	Mover mover = AtomicFiles::move;
 
@@ -106,6 +111,7 @@ public final class TranslationCache {
 		} catch (IOException e) {
 			throw new IOException(CacheException.message(root, e), e);
 		}
+		this.running = new RunningLaunch(root);
 		this.launch = readIndex(false) + 1;
 		cleanTmp();
 	}
@@ -544,20 +550,23 @@ public final class TranslationCache {
 	public void finish(int maxUnusedLaunches) {
 		IndexLock lock = IndexLock.of(root, notes);
 		try {
+			// Asked before the index is read: a launch that has ended by then has saved there what it used.
+			boolean beside = running.beside();
 			// What other launches sharing the game directory recorded since this one read the index.
 			long saved = readIndex(true);
-			cleanAndSave(Math.max(launch, saved), maxUnusedLaunches);
+			cleanAndSave(Math.max(launch, saved), maxUnusedLaunches, beside);
 		} finally {
+			running.end();
 			if (lock != null) lock.close();
 		}
 	}
 
-	private void cleanAndSave(long savedLaunch, int maxUnusedLaunches) {
-		gcDirectory(root.resolve("entries"), "", maxUnusedLaunches);
-		gcDirectory(root.resolve("nested"), "nested/", maxUnusedLaunches);
+	private void cleanAndSave(long savedLaunch, int maxUnusedLaunches, boolean beside) {
+		gcDirectory(root.resolve("entries"), "", maxUnusedLaunches, beside);
+		gcDirectory(root.resolve("nested"), "nested/", maxUnusedLaunches, beside);
 		// What is left that long unused has no file to clean: a name looked up but never stored (a failed translation).
-		// An item cleanup could not delete stays, to be tried again.
-		lastUsed.entrySet().removeIf(e -> launch - e.getValue() > maxUnusedLaunches && !stuck.contains(e.getKey()));
+		// An item cleanup left stays, to be tried again.
+		lastUsed.entrySet().removeIf(e -> launch - e.getValue() > maxUnusedLaunches && !left.contains(e.getKey()));
 		hashMemo.values().removeIf(m -> launch - m.launch() > maxUnusedLaunches);
 		nestedIndex.values().removeIf(n -> launch - n.launch() > maxUnusedLaunches);
 		try {
@@ -576,7 +585,7 @@ public final class TranslationCache {
 		}
 	}
 
-	private void gcDirectory(Path dir, String prefix, int maxUnused) {
+	private void gcDirectory(Path dir, String prefix, int maxUnused, boolean beside) {
 		if (!Files.isDirectory(dir)) return;
 		try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
 			for (Path p : stream) {
@@ -588,10 +597,15 @@ public final class TranslationCache {
 					continue;
 				}
 				if (launch - used > maxUnused) {
+					// Asked again for each: one may have started since.
+					if (beside || running.beside()) {
+						left.add(name);
+						continue;
+					}
 					deleteQuietly(p);
 					if (Files.exists(p, LinkOption.NOFOLLOW_LINKS)) {
 						// In use (a jar FML has open, on Windows): the item stays, as unused as before, for the next launch.
-						stuck.add(name);
+						left.add(name);
 						notes.add("Could not remove unused cache item " + name + "; it is tried again next launch");
 						continue;
 					}
