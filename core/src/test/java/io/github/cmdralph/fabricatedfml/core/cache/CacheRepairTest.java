@@ -10,8 +10,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -102,6 +104,58 @@ class CacheRepairTest {
 		assertThrows(CacheException.class, () -> cache.storeNested(DATA));
 		Files.delete(jar(cache));
 		assertThrows(CacheException.class, () -> cache.storeNested(out -> out.write(DATA), "parent", "a.jar"));
+	}
+
+	/** Two launches find the same folder in the way; the other has moved it off before this one could. */
+	@Test
+	void aFolderThatAnotherLaunchJustSetAsideIsNoFault() throws IOException {
+		TranslationCache cache = cache();
+		Path folder = Files.createDirectory(jar(cache));
+		cache.mover = (source, target, options) -> {
+			if (source.equals(folder) && Files.isDirectory(source)) {
+				Files.delete(source);
+				throw new NoSuchFileException(source.toString());
+			}
+			Files.move(source, target, options);
+		};
+		assertArrayEquals(DATA, Files.readAllBytes(cache.storeNested(DATA)));
+	}
+
+	@Test
+	void aJarThatCantBeMovedForAMomentIsMovedThen() throws IOException {
+		TranslationCache cache = cache();
+		int[] moves = {0};
+		cache.mover = (source, target, options) -> {
+			if (++moves[0] == 1) throw new DirectoryNotEmptyException(target.toString());
+			Files.move(source, target, options);
+		};
+		assertArrayEquals(DATA, Files.readAllBytes(cache.storeNested(DATA)));
+	}
+
+	/** Other launches kept replacing the entry, and the last one's stands when this one has tried as often as it does. */
+	@Test
+	void anEntryAnotherLaunchStoredAtTheLastAttemptIsUsed() throws IOException {
+		TranslationCache cache = cache();
+		int[] moves = {0};
+		cache.mover = (source, target, options) -> {
+			if (++moves[0] == 3) {
+				Files.createDirectory(target);
+				try (Stream<Path> files = Files.list(source)) {
+					for (Path file : files.toList()) Files.copy(file, target.resolve(file.getFileName()));
+				}
+			}
+			throw new DirectoryNotEmptyException(target.toString());
+		};
+		assertArrayEquals(DATA, Files.readAllBytes(cache.store(NAME, FILES, Map.of()).file("overlay.jar")));
+	}
+
+	@Test
+	void anEntryThatNeverGetsIntoItsPlaceEndsTheLaunch() throws IOException {
+		TranslationCache cache = cache();
+		cache.mover = (source, target, options) -> {
+			throw new DirectoryNotEmptyException(target.toString());
+		};
+		assertThrows(CacheException.class, () -> cache.store(NAME, FILES, Map.of()));
 	}
 
 	private void storesAgain(String left, Map<String, Object> record) throws IOException {

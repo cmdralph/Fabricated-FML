@@ -83,7 +83,7 @@ public final class TranslationCache {
 	private final RunningLaunch running;
 	/** What this launch wrote, to be on the disk before the index remembers it. */
 	final Written written = new Written();
-	/** How a stored jar gets into its place: another only in the tests, as no file system here refuses as Windows does. */
+	/** How what is stored or set aside is moved: another only in the tests, as no file system here refuses as Windows does. */
 	Mover mover = AtomicFiles::move;
 
 	/** As {@link AtomicFiles#move}. */
@@ -247,13 +247,13 @@ public final class TranslationCache {
 			for (int attempt = 1; ; attempt++) {
 				if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
 					try {
-						AtomicFiles.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
+						mover.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);
 						lastUsed.put(name, launch);
 						for (Map.Entry<?, ?> h : hashes(draft.metadata()).entrySet()) remember(target.resolve((String) h.getKey()), (String) h.getValue());
 						return new Entry(target, draft.metadata());
 					} catch (IOException e) {
 						// Another launch sharing the game directory moved its copy in first: look at it below.
-						if (attempt == STORE_ATTEMPTS) throw e;
+						if (attempt == STORE_ATTEMPTS) return storedByAnother(name, target, draft, e);
 						continue;
 					}
 				}
@@ -279,12 +279,21 @@ public final class TranslationCache {
 					setAside(target);
 				} catch (NoSuchFileException e) {
 					// Another launch cleaned it up meanwhile, or set it aside to put its own there.
-					if (attempt == STORE_ATTEMPTS) throw e;
+					if (attempt == STORE_ATTEMPTS) return storedByAnother(name, target, draft, e);
 				}
 			}
 		} finally {
 			CacheFiles.deleteQuietly(tmp);
 		}
+	}
+
+	/** The entry that another launch stored while this one was still trying to; where there is none, the trouble is thrown. */
+	private Entry storedByAnother(String name, Path target, Draft draft, IOException trouble) throws IOException {
+		if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || CacheFiles.isLink(target) || !holdsSameFiles(target, hashes(draft.metadata()))) {
+			throw trouble;
+		}
+		lastUsed.put(name, launch);
+		return new Entry(target, draft.metadata());
 	}
 
 	private static Map<?, ?> hashes(Map<String, Object> metadata) {
@@ -331,7 +340,7 @@ public final class TranslationCache {
 	 */
 	private void setAside(Path path) throws IOException {
 		Path aside = root.resolve("tmp").resolve(path.getFileName() + ".old-" + System.nanoTime());
-		AtomicFiles.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
+		mover.move(path, aside, StandardCopyOption.ATOMIC_MOVE);
 		CacheFiles.deleteQuietly(aside);
 	}
 
@@ -462,17 +471,25 @@ public final class TranslationCache {
 
 	/** Moves a jar written to tmp/ to where it is stored. */
 	private void place(Path tmp, Path target, String sha) throws IOException {
-		try {
-			// A folder in the way, which a file can't be moved onto.
-			if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-				CacheFiles.giveRights(target);
-				setAside(target);
+		for (int attempt = 1; ; attempt++) {
+			try {
+				// A folder in the way, which a file can't be moved onto.
+				if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+					CacheFiles.giveRights(target);
+					try {
+						setAside(target);
+					} catch (NoSuchFileException e) {
+						// Another launch sharing the game directory did it first.
+					}
+				}
+				mover.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+				remember(target, sha);
+				return;
+			} catch (IOException e) {
+				// Another launch may have just stored the same jar, and hold it open (Windows).
+				if (intactNested(target, sha)) return;
+				if (attempt == STORE_ATTEMPTS) throw e;
 			}
-			mover.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			remember(target, sha);
-		} catch (IOException e) {
-			// Another launch sharing the game directory may have just stored the same jar, and hold it open (Windows).
-			if (!intactNested(target, sha)) throw e;
 		}
 	}
 
