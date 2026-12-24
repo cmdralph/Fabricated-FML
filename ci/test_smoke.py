@@ -26,6 +26,13 @@ CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "trans
                                  "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
                                  "screen", "pip", "pools", "sound", "input", "digging", "search", "model", "outline", "baking",
                                  "animation", "overlay", "stencil", "faces", "cracks", "sprites", "particle")
+# The same for the Forge test mod on 1.20.1.
+FORGE_SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "loader", "enums", "tags",
+                       "lifecycle", "holder", "subscribers")
+FORGE_SERVER_CHECKS = FORGE_SHARED_CHECKS + (
+    "slide", "push", "loot", "spawning", "blocks", "drown", "worldgen", "anvil", "enchant", "brewing", "remainder",
+    "sleeping", "effects", "swimming", "ticks", "configs", "newregistry", "recipes", "advancement", "commands", "trades",
+    "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket")
 # What a client shows once it has left the server it joined.
 LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
@@ -317,12 +324,16 @@ class HostTest(unittest.TestCase):
 class TestModChecksTest(unittest.TestCase):
     """The rows of ci/checks.tsv for the test mod, on logs made as a good run would write them."""
 
-    def check(self, name, change=lambda files: None, third=lambda files: None):
+    def check(self, name, change=lambda files: None, third=lambda files: None, minecraft="26.3"):
+        forge = minecraft == "1.20.1"
+        server_checks = FORGE_SERVER_CHECKS if forge else SERVER_CHECKS
+        client_checks = FORGE_SHARED_CHECKS if forge else CLIENT_CHECKS
+        joined_checks = () if forge else JOINED_SERVER_CHECKS
         run = next(r for r in check_log.table("runs.tsv") if r["run"] == name)
-        lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in SERVER_CHECKS]
+        lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in server_checks]
         host = []
         if run["host"]:
-            host = lines + ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
+            host = lines + ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in joined_checks]
             host += ["[x] (ffml-harness-net) HARNESS large arrived (server)"]
             lines = ["[x] (ffml-harness-net) HARNESS large arrived (client)", "[x] (ffml-harness-net) HARNESS tag arrived"]
             lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in LEFT_CHECKS]
@@ -331,8 +342,8 @@ class TestModChecksTest(unittest.TestCase):
             lines.append(PLAIN_READ)
         if run["side"] == "client":
             if not run["host"]:
-                lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in JOINED_SERVER_CHECKS]
-            lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in CLIENT_CHECKS]
+                lines += ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in joined_checks]
+            lines += ["[x] (ffmltest) [ffmltest] PASS %s CLIENT" % c for c in client_checks]
             lines += ["[ffmltest] DONE CLIENT", "HARNESS joined a world", "HARNESS done after 240 ticks in the world"]
         lines += ["Loading Minecraft 26.3 with Fabric Loader 0.20.1", 'Done (1.0s)! For help, type "help"', TRUSTED]
         if name == "refused-plain":
@@ -356,7 +367,7 @@ class TestModChecksTest(unittest.TestCase):
                     with open(os.path.join(folder, "%s-%d.txt" % (file, number)), "w") as f:
                         f.write("\n".join(content) + "\n")
             checks = [c for c in check_log.table("checks.tsv") if c["file"] != "shot"]
-            return check_log.check("26.3", run, folder, checks)
+            return check_log.check(minecraft, run, folder, checks)
 
     def test_a_good_run_of_each_kind_passes(self):
         for name in ("testmod", "testmod-client", "every-hook", "every-hook-client", "broken", "testmod-reference",
@@ -420,6 +431,27 @@ class TestModChecksTest(unittest.TestCase):
         def drop(files):
             files["out"] = [line for line in files["out"] if not line.endswith("PASS slide SERVER")]
         self.assertEqual(["ffml-slide-server", "ffml-again-server"], self.check("testmod", drop))
+
+    def test_a_good_run_of_the_forge_test_mod_passes(self):
+        for name in ("testmod", "testmod-client", "testmod-reference", "testmod-reference-client"):
+            self.assertEqual([], self.check(name, minecraft="1.20.1"), name)
+
+    def test_every_check_of_the_forge_test_mod_counts(self):
+        for run, side, checks in (("testmod-reference", "SERVER", FORGE_SERVER_CHECKS),
+                                  ("testmod-reference-client", "CLIENT", FORGE_SHARED_CHECKS)):
+            for check in checks:
+                def drop(files):
+                    files["out"] = [line for line in files["out"] if not line.endswith("PASS %s %s" % (check, side))]
+                self.assertEqual(["ffml-%s-%s" % (check, side.lower())], self.check(run, drop, minecraft="1.20.1"), check)
+
+    def test_a_later_launch_of_the_forge_test_mod_is_counted_by_its_own_number(self):
+        def short(files):
+            files["out"] = [line for line in files["out"] if not line.endswith("PASS ticket SERVER")]
+        self.assertEqual(["ffml-ticket-server", "ffml-again-server-forge"],
+                         self.check("testmod", short, minecraft="1.20.1"))
+        self.assertEqual(["ffml-ticket-server", "ffml-again-server-joined-forge"],
+                         self.check("testmod-client", short, minecraft="1.20.1"))
+        self.assertEqual(["ffml-damage-server-forge"], self.check("testmod", third=short, minecraft="1.20.1"))
 
     def test_a_missing_client_line_fails(self):
         def drop(files):
