@@ -23,6 +23,6 @@ public final class MinecraftFile {
 		mod.set("credits", "Mojang, deobfuscated by MCP");
 		mod.set("authors", "MCP: Searge,ProfMobius,IngisKahn,Fesh0r,ZeuX,R4wk,LexManos,Bspkrs");
 		mod.set("description", "Minecraft, decompiled and deobfuscated with MCP technology");
-		return ClasslessFile.create(state, LaunchState.GAME, "Mojang Studios, All Rights Reserved", List.of(mod));
+		return ClasslessFile.create(state, LaunchState.GAME, "minecraft", "Mojang Studios, All Rights Reserved", List.of(mod));
 	}
 }

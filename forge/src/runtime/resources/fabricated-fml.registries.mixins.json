@@ -25,7 +25,6 @@
     "ModResourcePackUtilMixin",
     "ModifiableBiomeInfoMixin",
     "PoiTypesAccess",
-    "PoiTypesMixin",
     "RegistryManagerMixin",
     "StructuresBecomeConfiguredFixMixin",
     "TagAppenderMixin",

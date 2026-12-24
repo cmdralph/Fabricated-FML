@@ -21,17 +21,17 @@ final class ClasslessFile implements IModProvider {
 	}
 
 	/**
+	 * @param loader  the language whose containers construct nothing: the game's own is for the game's entry alone
 	 * @param license what FML's list says of it, which must not be empty
 	 * @param mods    each with its entries as a {@code mods.toml} has them
 	 */
-	static ModFile create(LaunchState state, String name, String license, List<Config> mods) {
+	static ModFile create(LaunchState state, String name, String loader, String license, List<Config> mods) {
 		Path nothing = state.gameDir().resolve(name + ".jar");
 		SecureJar jar = SecureJar.from(Manifest::new, unused -> new Metadata(name), nothing);
 		return new ModFile(jar, new ClasslessFile(name), file -> {
 			Config config = Config.inMemory();
-			// The loader of the game's own entry makes containers that construct nothing.
-			config.set("modLoader", "minecraft");
-			config.set("loaderVersion", "1");
+			config.set("modLoader", loader);
+			config.set("loaderVersion", "*");
 			config.set("license", license);
 			config.set("mods", mods);
 			NightConfigWrapper wrapper = new NightConfigWrapper(config);

@@ -17,7 +17,7 @@ public final class FabricMods {
 	/** @param versions by id, both as FML accepts them */
 	public static ModFile create(LaunchState state, Map<String, String> versions) {
 		String first = new TreeMap<>(versions).firstKey();
-		return ClasslessFile.create(state, "fabric-mods-" + first, "Each mod's own", new TreeMap<>(versions).entrySet().stream().map(mod -> {
+		return ClasslessFile.create(state, "fabric-mods-" + first, "lowcodefml", "Each mod's own", new TreeMap<>(versions).entrySet().stream().map(mod -> {
 			Config entry = Config.inMemory();
 			entry.set("modId", mod.getKey());
 			entry.set("version", mod.getValue());
