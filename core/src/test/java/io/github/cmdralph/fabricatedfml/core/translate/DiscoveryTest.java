@@ -23,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
 class DiscoveryTest {
@@ -42,8 +43,12 @@ class DiscoveryTest {
 	}
 
 	private static String bundled(String artifact, String path) {
-		return "{\"jars\": [{\"identifier\": {\"group\": \"lib\", \"artifact\": \"" + artifact
-				+ "\"}, \"version\": {\"range\": \"[1,)\", \"artifactVersion\": \"1.0\"}, \"path\": \"" + path + "\"}]}";
+		return "{\"jars\": [" + bundledEntry("lib", artifact, path) + "]}";
+	}
+
+	private static String bundledEntry(String group, String artifact, String path) {
+		return "{\"identifier\": {\"group\": \"" + group + "\", \"artifact\": \"" + artifact
+				+ "\"}, \"version\": {\"range\": \"[1,)\", \"artifactVersion\": \"1.0\"}, \"path\": \"" + path + "\"}";
 	}
 
 	private Path jar(String name, TestJars jar) throws IOException {
@@ -224,5 +229,50 @@ class DiscoveryTest {
 		assertTrue(discovery.refused().get(2).reason().contains("nowhere.jar"), discovery.refused().get(2).reason());
 		assertEquals(List.of(), ids());
 		assertFalse(Files.exists(folder.resolve("evil")));
+	}
+
+	private static List<String> listed(List<JarTree> files) {
+		return files.stream().map(JarTree::id).toList();
+	}
+
+	/** The platform counts a library in the mods folder, with what it bundles, when it orders the mods. */
+	@Test
+	void librariesInTheModsFolderAreKeptForTheOrderEvenWhereTheyCantBeUsed() throws IOException {
+		byte[] inner = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nAutomatic-Module-Name: inner\n\n").toBytes();
+		discovery.add(jar("plain-1.0.jar", TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nFMLModType: GAMELIBRARY\n\n")
+				.text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", inner)));
+		discovery.add(jar("unnamed.jar", TestJars.create().text("META-INF/services/" + TestPlatform.PLATFORM.languageService(), "no.Such\n")));
+		assertEquals(2, discovery.refused().size());
+		// Without a kind the platform reads no jar that describes no mods.
+		assertEquals(List.of("plain"), listed(discovery.files()));
+		assertEquals(List.of("inner"), listed(discovery.files().get(0).bundled().stream().map(JarTree.Bundled::jar).toList()));
+	}
+
+	@Test
+	void whatIsBundledIsListedWhetherItIsUsedOrNot() throws IOException {
+		String two = "{\"jars\": [" + bundledEntry("lib", "supplied", "supplied.jar") + ", " + bundledEntry("g", "broken", "broken.jar") + "]}";
+		byte[] supplied = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nAutomatic-Module-Name: supplied\n\n").toBytes();
+		// A mod that can't be used, and one that it bundles.
+		byte[] broken = mod("broken", "").text("META-INF/services/api.Processor", "a.B").text(BUNDLE, bundled("deep", "deep.jar"))
+				.bytes("deep.jar", mod("deep", "").toBytes()).toBytes();
+		discovery.add(jar("outer.jar", mod("outer", "").text(BUNDLE, two).bytes("supplied.jar", supplied).bytes("broken.jar", broken)));
+		assertEquals(List.of("outer"), ids());
+		assertEquals(List.of(), discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>()));
+		List<JarTree> inside = discovery.mods().get(0).candidate().tree().bundled().stream().map(JarTree.Bundled::jar).toList();
+		assertEquals(List.of("supplied", "broken"), listed(inside));
+		assertEquals(List.of("deep"), listed(inside.get(1).bundled().stream().map(JarTree.Bundled::jar).toList()));
+	}
+
+	@Test
+	void aJarForBothIsListedWithItsModsAndWhatItBundles() throws IOException {
+		discovery.addAlongside(jar("fabric.jar", TestJars.create().fabricModJson(TestJars.modJson("a", "1", ""))));
+		discovery.addAlongside(jar("broken.jar", TestJars.create().text(TestPlatform.METADATA, "no [").fabricModJson("{}")));
+		assertEquals(List.of(), discovery.files());
+		discovery.addAlongside(jar("both.jar", mod("both", "").fabricModJson(TestJars.modJson("both", "1", ""))
+				.text(BUNDLE, bundled("inner", "inner.jar")).bytes("inner.jar", mod("inner", "").toBytes())));
+		assertEquals(List.of("both"), listed(discovery.files()));
+		assertEquals(List.of("inner"), listed(discovery.files().get(0).bundled().stream().map(JarTree.Bundled::jar).toList()));
+		assertEquals(List.of(), discovery.mods());
+		assertEquals(List.of(), discovery.refused());
 	}
 }

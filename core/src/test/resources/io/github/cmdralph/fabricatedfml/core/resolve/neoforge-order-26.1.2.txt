@@ -1,0 +1,118 @@
+sophisticatedstorage-26.1.2-1.5.146.2286.jar	sophisticatedstorage
+sophisticatedcore-26.1.2-1.5.53.2545.jar	sophisticatedcore
+fallingleaves-26.1.2-3.1.0.jar	fallingleaves
+kubejs-neoforge-26.1.2-8.0.9.jar	kubejs >neoforge >rhino >jei >roughlyenoughitems >emi <betteradvancedtooltips
+kubejs-neoforge-26.1.2-8.0.9.jar > animated-gif-lib-for-java-animated-gif-lib-1.7.jar	module com.madgag.gif.fmsware	com.github.rtyley:animated-gif-lib-for-java	animated-gif-lib-1.7	[animated-gif-lib-1.7,)
+kubejs-neoforge-26.1.2-8.0.9.jar > tiny-java-server-1.0.0-build.45.jar	module tiny.java.server.build._45	dev.latvian.apps:tiny-java-server	1.0.0-build.45	[1.0.0-build.45,)
+modernfix-neoforge-5.27.27+mc26.1.2.jar	modernfix
+ffmlprobe-1+26.1.2.jar	ffmlprobe
+lightmanscurrency-26.1-1.0.0.7.jar	lightmanscurrency
+Powah-7.0.4-alpha.jar	powah
+sophisticatedbackpacks-26.1.2-3.26.29.2300.jar	sophisticatedbackpacks
+guardvillagers-3.0.5-26.1.0.jar	guardvillagers
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar	c2me
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-scheduling-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_scheduling	com.ishland.c2me:c2me-opts-scheduling	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-scheduling-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-chunkio-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_chunkio	com.ishland.c2me:c2me-opts-chunkio	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-chunkio-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > mixinsquared-neoforge-0.3.7-beta.1.jar	module mixinsquared.neoforge.beta._1	com.github.bawnorton.mixinsquared:mixinsquared-neoforge	0.3.7-beta.1	[0.3.7-beta.1,)	META-INF/jars/mixinsquared-neoforge-0.3.7-beta.1.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > mixinsquared-neoforge-0.3.7-beta.1.jar > MixinSquared-0.3.7-beta.1.jar	module MixinSquared.beta._1	com.github.Bawnorton:MixinSquared	0.3.7-beta.1	[0.3.7-beta.1,)	META-INF/jars/MixinSquared-0.3.7-beta.1.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-worldgen-general-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_worldgen_general	com.ishland.c2me:c2me-opts-worldgen-general	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-worldgen-general-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > asyncutil-0.1.0.jar	module asyncutil	com.ibm.async:asyncutil	0.1.0	[0.1.0,)	META-INF/jars/asyncutil-0.1.0.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > reactive-streams-1.0.4.jar	module org.reactivestreams	org.reactivestreams:reactive-streams	1.0.4	[1.0.4,)	META-INF/jars/reactive-streams-1.0.4.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-math-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_math	com.ishland.c2me:c2me-opts-math	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-math-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-fixes-general-threading-issues-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_fixes_general_threading_issues	com.ishland.c2me:c2me-fixes-general-threading-issues	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-fixes-general-threading-issues-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-fixes-worldgen-vanilla-bugs-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_fixes_worldgen_vanilla_bugs	com.ishland.c2me:c2me-fixes-worldgen-vanilla-bugs	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-fixes-worldgen-vanilla-bugs-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-threading-lighting-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_threading_lighting	com.ishland.c2me:c2me-threading-lighting	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-threading-lighting-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-rewrites-chunkio-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_rewrites_chunkio	com.ishland.c2me:c2me-rewrites-chunkio	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-rewrites-chunkio-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > exp4j-0.4.8.jar	module exp4j	net.objecthunter:exp4j	0.4.8	[0.4.8,)	META-INF/jars/exp4j-0.4.8.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-worldgen-vanilla-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_worldgen_vanilla	com.ishland.c2me:c2me-opts-worldgen-vanilla	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-worldgen-vanilla-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > jctools-core-4.0.5.jar	module org.jctools.core	org.jctools:jctools-core	4.0.5	[4.0.5,)	META-INF/jars/jctools-core-4.0.5.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-base-mc26.1.2-0.4.0-alpha.0.103-all.jar	c2me_base	com.ishland.c2me:c2me-base	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-base-mc26.1.2-0.4.0-alpha.0.103-all.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-server-utils-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_server_utils	com.ishland.c2me:c2me-server-utils	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-server-utils-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-dfc-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_dfc	com.ishland.c2me:c2me-opts-dfc	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-dfc-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-allocs-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_allocs	com.ishland.c2me:c2me-opts-allocs	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-allocs-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-fixes-worldgen-threading-issues-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_fixes_worldgen_threading_issues	com.ishland.c2me:c2me-fixes-worldgen-threading-issues	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-fixes-worldgen-threading-issues-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > caffeine-3.2.1.jar	module com.github.benmanes.caffeine	com.github.ben-manes.caffeine:caffeine	3.2.1	[3.2.1,)	META-INF/jars/caffeine-3.2.1.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-opts-natives-math-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_opts_natives_math	com.ishland.c2me:c2me-opts-natives-math	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-opts-natives-math-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > rxjava-3.1.12.jar	module io.reactivex.rxjava3	io.reactivex.rxjava3:rxjava	3.1.12	[3.1.12,)	META-INF/jars/rxjava-3.1.12.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-fixes-chunkio-threading-issues-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_fixes_chunkio_threading_issues	com.ishland.c2me:c2me-fixes-chunkio-threading-issues	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-fixes-chunkio-threading-issues-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-rewrites-chunk-serializer-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_rewrites_chunk_serializer	com.ishland.c2me:c2me-rewrites-chunk-serializer	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-rewrites-chunk-serializer-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-notickvd-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_notickvd	com.ishland.c2me:c2me-notickvd	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-notickvd-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-client-uncapvd-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_client_uncapvd	com.ishland.c2me:c2me-client-uncapvd	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-client-uncapvd-mc26.1.2-0.4.0-alpha.0.103.jar
+c2me-neoforge-mc26.1.2-0.4.0-alpha.0.103.jar > c2me-neoforge-rewrites-chunk-system-mc26.1.2-0.4.0-alpha.0.103.jar	c2me_rewrites_chunk_system	com.ishland.c2me:c2me-rewrites-chunk-system	0.4.0-alpha.0.103	[0.4.0-alpha.0.103,)	META-INF/jars/c2me-neoforge-rewrites-chunk-system-mc26.1.2-0.4.0-alpha.0.103.jar
+guideme-26.1.17-beta.jar	guideme
+better_modlist-26.1.8.jar	better_modlist >connector
+better_modlist-26.1.8.jar > TextPlaceholderAPI-neoforge-51d8f4bf77.jar	placeholder_api	com.github.1foxy2:TextPlaceholderAPI-neoforge	51d8f4bf77	[51d8f4bf77,)
+Paraglider-neoforge-26.1.4.jar	paraglider
+cloth-config-26.1.170.jar	cloth_config
+ldlib2-neoforge-26.1-26.1.2.51.jar	ldlib2
+ldlib2-neoforge-26.1-26.1.2.51.jar > taffy-1.1.5.jar	module taffy	dev.vfyjxf:taffy	1.1.5	[1.1.5,)
+ldlib2-neoforge-26.1-26.1.2.51.jar > kotlin-stdlib-2.1.20.jar	module kotlin.stdlib	org.jetbrains.kotlin:kotlin-stdlib	2.1.20	[2.1.20,)
+friendsandfoes-neoforge-5.0.9+mc26.1.2.jar	friendsandfoes
+ironchest-26.1.2-neoforge-16.7.5.jar	ironchest
+structure_gel-26.1.2-2.22.0.jar	structure_gel
+corpse-neoforge-1.1.22+26.1.2.jar	corpse
+Re-Avaritia-neoforge-26.1.2-1.4.5.jar	avaritia >equivox
+Jade-mc26.1-NeoForge-26.1.12.jar	jade
+appliedenergistics2-26.1.16-beta.jar	ae2 >emi >jei >jade
+ae2wtlib-26.1.4-beta.jar	ae2wtlib >ae2 <ae2wtlib_api
+ae2wtlib-26.1.4-beta.jar > de.mari_023.ae2wtlib_api-26.1.4-beta.jar	ae2wtlib_api >ae2	de.mari_023:ae2wtlib_api	26.1.4-beta	[26.1.4-beta,)
+ironfurnaces-neoforge-26.1.2-4.4.2.jar	ironfurnaces
+springlotus-neoforge-1.2.2+26.1.2.jar	springlotus
+springlotus-neoforge-1.2.2+26.1.2.jar > sewlia-config-1.1.1-SNAPSHOT.jar	module sewlia.config.SNAPSHOT	one.pkg:sewlia-config	1.1.1-SNAPSHOT	[1.1.1-SNAPSHOT,)
+springlotus-neoforge-1.2.2+26.1.2.jar > tiny-utils-2.4.0.jar	module tiny.utils	one.pkg:tiny-utils	2.4.0	[2.4.0,)
+springlotus-neoforge-1.2.2+26.1.2.jar > snakeyaml-2.5.jar	module org.yaml.snakeyaml	org.yaml:snakeyaml	2.5	[2.5,)
+kreno-neoforge-26.1.2-26.3.2-26.1.2.jar	kreno >springlotus
+kreno-neoforge-26.1.2-26.3.2-26.1.2.jar > velocity-native-3.4.0-SNAPSHOT.jar	module velocity._native.SNAPSHOT	one.pkg.velocity_rc:velocity-native	3.4.0-SNAPSHOT	[3.4.0-SNAPSHOT,)
+CreativeCore_NEOFORGE_v2.14.16_mc26.1.2.jar	creativecore
+modulargolems-26.1.2.1.jar	modulargolems
+modulargolems-26.1.2.1.jar > mob_weapon_api-26.1.2.0+3.jar	mob_weapon_api	dev.xkmc:mob_weapon_api	26.1.2.0+3	[26.1.2.0+3,)
+curios-neoforge-15.0.1+26.1.2.jar	curios
+gravestone-neoforge-1.0.40+26.1.2.jar	gravestone
+[26.1.2] SecurityCraft v1.10.2.1.jar	securitycraft
+26.1.2_neo-26.1.2-10.0.12.jar	lostcities
+ResourcefulLib-neoforge-4.0.2.jar	resourcefullib
+ResourcefulLib-neoforge-4.0.2.jar > bytecodecs-1.1.3.jar	module bytecodecs	com.teamresourceful:bytecodecs	1.1.3	[1.1.3,)
+ResourcefulLib-neoforge-4.0.2.jar > yabn-1.0.3.jar	module yabn	com.teamresourceful:yabn	1.0.3	[1.0.3,)
+better-advanced-tooltips-2601.1.0-build.11.jar	betteradvancedtooltips
+yuushya-26.1-neoforge-2.3.0.jar	yuushya
+lootjs-neoforge-26.1.2-4.0.0.jar	lootjs
+lostcities-modern-tweaks-v4.0.1.jar	lcmt >lostcities
+AI-Improvements-26.1.1-0.5.4.jar	aiimprovements
+visuality-3.0.0.jar	visuality
+AgeingSpawners-26.1.2-11.0.0.jar	ageingspawners
+The_Undergarden-26.1.2-0.9.9.jar	undergarden
+the_bumblezone-7.19.9+26.1.2-neoforge.jar	the_bumblezone
+the_bumblezone-7.19.9+26.1.2-neoforge.jar > resourcefullib-neoforge-26.1-4.0.2.jar	resourcefullib	com.teamresourceful.resourcefullib:resourcefullib-neoforge-26.1	4.0.2	[4.0.2,)
+the_bumblezone-7.19.9+26.1.2-neoforge.jar > resourcefullib-neoforge-26.1-4.0.2.jar > bytecodecs-1.1.3.jar	module bytecodecs	com.teamresourceful:bytecodecs	1.1.3	[1.1.3,)
+the_bumblezone-7.19.9+26.1.2-neoforge.jar > resourcefullib-neoforge-26.1-4.0.2.jar > yabn-1.0.3.jar	module yabn	com.teamresourceful:yabn	1.0.3	[1.0.3,)
+the_bumblezone-7.19.9+26.1.2-neoforge.jar > athena-neoforge-26.1-4.7.3.jar	athena	earth.terrarium.athena:athena-neoforge-26.1	4.7.3	[4.7.3,)
+JadeAddons-26.1.2-NeoForge-26.0.2.jar	jadeaddons
+l2library-26.1.2.1+2.jar	l2library
+l2library-26.1.2.1+2.jar > Registrate-MC26.1-1.5.7.jar	module Registrate.MC26._1	com.tterrag.registrate:Registrate	MC26.1-1.5.7	[MC26.1-1.5.0,MC26.2)
+l2library-26.1.2.1+2.jar > l2core-26.1.2.0+20.jar	l2core	dev.xkmc:l2core	26.1.2.0+20	[26.1.2.0+20,)
+l2library-26.1.2.1+2.jar > l2damagetracker-26.1.2.0+2.jar	l2damagetracker	dev.xkmc:l2damagetracker	26.1.2.0+2	[26.1.2.0+2,)
+l2library-26.1.2.1+2.jar > l2itemselector-26.1.2.0+5.jar	l2itemselector	dev.xkmc:l2itemselector	26.1.2.0+5	[26.1.2.0+5,)
+l2library-26.1.2.1+2.jar > l2menustacker-26.1.2.1.jar	l2menustacker	dev.xkmc:l2menustacker	26.1.2.1	[26.1.2.1,)
+l2library-26.1.2.1+2.jar > l2modularblock-26.1.0.1.jar	module l2modularblock	dev.xkmc:l2modularblock	26.1.0.1	[26.1.0.1,)
+l2library-26.1.2.1+2.jar > l2serial-26.1.0.9.jar	module l2serial	dev.xkmc:l2serial	26.1.0.9	[26.1.0.9,)
+l2library-26.1.2.1+2.jar > l2tabs-26.1.2.1.jar	l2tabs	dev.xkmc:l2tabs	26.1.2.1	[26.1.2.1,)
+dynamictrees-neoforge-26.1.2-1.8.0-BETA04.jar	dynamictrees
+PlayerRevive_NEOFORGE_v2.1.2_mc26.1.2.jar	playerrevive
+bettermodsbutton-v26.1.2-mc26.1.x+neoforge.jar	bettermodsbutton
+~kotlinforforge-6.6.0-all.jar	module kotlinforforge.all
+~kotlinforforge-6.6.0-all.jar > kotlin-reflect-2.4.21.jar	module kotlin.reflect	org.jetbrains.kotlin:kotlin-reflect	2.4.21	[2.4.21,)
+~kotlinforforge-6.6.0-all.jar > kotlin-stdlib-2.4.21.jar	module kotlin.stdlib	org.jetbrains.kotlin:kotlin-stdlib	2.4.21	[2.4.21,)
+~kotlinforforge-6.6.0-all.jar > kotlin-stdlib-jdk7-2.4.21.jar	module kotlin.stdlib.jdk7	org.jetbrains.kotlin:kotlin-stdlib-jdk7	2.4.21	[2.4.21,)
+~kotlinforforge-6.6.0-all.jar > kotlin-stdlib-jdk8-2.4.21.jar	module kotlin.stdlib.jdk8	org.jetbrains.kotlin:kotlin-stdlib-jdk8	2.4.21	[2.4.21,)
+~kotlinforforge-6.6.0-all.jar > kotlinx-coroutines-core-jvm-1.11.0.jar	module kotlinx.coroutines.core	org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm	1.11.0	[1.11.0,)
+~kotlinforforge-6.6.0-all.jar > kotlinx-coroutines-jdk8-1.11.0.jar	module kotlinx.coroutines.jdk8	org.jetbrains.kotlinx:kotlinx-coroutines-jdk8	1.11.0	[1.11.0,)
+~kotlinforforge-6.6.0-all.jar > thedarkcolour.kfflang-neoforge-6.6.0.jar	module thedarkcolour.kfflang.neoforge	thedarkcolour:kfflang	6.6.0	[6.6.0,)
+~kotlinforforge-6.6.0-all.jar > thedarkcolour.kfflib-neoforge-6.6.0.jar	module thedarkcolour.kfflib.neoforge	thedarkcolour:kfflib	6.6.0	[6.6.0,)
+~kotlinforforge-6.6.0-all.jar > thedarkcolour.kffmod-neoforge-6.6.0.jar	kotlinforforge	thedarkcolour:kffmod	6.6.0	[6.6.0,)
+~kotlinforforge-6.6.0-all.jar > kotlinx-serialization-core-jvm-1.13.0.jar	module kotlinx.serialization.core	:kotlinx.serialization.core	ee12f7d4c62b70fc37ee034f4e175369	[ee12f7d4c62b70fc37ee034f4e175369]
+~kotlinforforge-6.6.0-all.jar > kotlinx-serialization-json-jvm-1.13.0.jar	module kotlinx.serialization.json	:kotlinx.serialization.json	440c506ceaa6ba93598b7d7de3b1431a	[440c506ceaa6ba93598b7d7de3b1431a]
+~rhino-2101.2.8-build.91.jar	rhino
+~neoforge	neoforge
+~neoforge > mixinextras-neoforge-0.5.5.jar	module mixinextras.neoforge	io.github.llamalad7:mixinextras-neoforge	0.5.5	[0.5.5,)
+~neoforge > net.neoforged.neoforge-coremods-26.1.2.130.jar	module neoforge.coremods	net.neoforged:neoforge-coremods	26.1.2.130	[26.1.2.130,)
+order: c2me_fixes_worldgen_threading_issues rhino c2me_threading_lighting l2tabs sophisticatedstorage c2me_rewrites_chunk_serializer placeholder_api c2me_opts_natives_math sophisticatedcore c2me_fixes_general_threading_issues fallingleaves neoforge kubejs modernfix ffmlprobe lightmanscurrency powah sophisticatedbackpacks guardvillagers c2me_opts_math c2me_rewrites_chunk_system c2me guideme better_modlist c2me_base paraglider cloth_config c2me_opts_worldgen_vanilla c2me_fixes_worldgen_vanilla_bugs l2damagetracker c2me_opts_scheduling ldlib2 athena friendsandfoes ironchest structure_gel corpse minecraft avaritia c2me_fixes_chunkio_threading_issues jade ae2 ae2wtlib ae2wtlib_api ironfurnaces c2me_client_uncapvd springlotus kreno creativecore c2me_server_utils modulargolems kotlinforforge c2me_opts_dfc curios gravestone securitycraft c2me_notickvd l2core lostcities mob_weapon_api c2me_opts_worldgen_general c2me_opts_chunkio resourcefullib betteradvancedtooltips yuushya lootjs lcmt aiimprovements visuality ageingspawners l2itemselector undergarden the_bumblezone jadeaddons l2library c2me_rewrites_chunkio l2menustacker dynamictrees playerrevive bettermodsbutton c2me_opts_allocs

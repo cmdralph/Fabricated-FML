@@ -45,6 +45,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.metadata.VersionMemory;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
+import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
 
 /** Finds the platform's mods among jars, and what they bundle. Reads bytes only, each jar behind {@link SafeArchive}. */
 public final class Discovery {
@@ -114,6 +115,8 @@ public final class Discovery {
 	private final Map<Path, Path> overlays = new HashMap<>();
 	private final Fence fence;
 	private final Map<Candidate, List<EnumEntry>> enums = new HashMap<>();
+	/** The jars that no candidate stands for and that the platform's lists hold all the same. */
+	private final List<JarTree> files = new ArrayList<>();
 
 	public Discovery(Platform platform, TranslationCache cache) {
 		this(platform, cache, Fence.Limits.DEFAULT);
@@ -291,6 +294,7 @@ public final class Discovery {
 		}
 		refused.addAll(scan.refused);
 		unsupported.putAll(scan.unsupported);
+		if (scan.library != null) files.add(scan.library);
 		if (scan.problem != null) {
 			refuse(name, scan.problem, scan);
 			return;
@@ -300,6 +304,24 @@ public final class Discovery {
 		bundled.add(scan.bundled);
 		languages.addAll(scan.languages);
 		scan.carriers.forEach(carrier -> carriers.putIfAbsent(carrier, name));
+	}
+
+	/**
+	 * Adds a jar from the mods folder that Fabric Loader loads. One that is for the platform too is in the platform's lists,
+	 * which place the other mods, so it is kept for {@link #files}. Takes from it what a jar of its own may take.
+	 */
+	public void addAlongside(Path jar) throws IOException {
+		if (alsoFor(jar, platform).isEmpty()) return;
+		String name = jar.getFileName().toString();
+		String sha = cache.sha256(jar);
+		JarTree tree = fence.run(List.of(name), () -> null, (nothing, part) -> new JarScan(platform, cache, name).alongside(jar, sha),
+				found -> FOUND).get(0).value();
+		if (tree != null) files.add(tree);
+	}
+
+	/** What the platform's lists hold besides the candidates: libraries in the mods folder, and what Fabric Loader loads. */
+	public List<JarTree> files() {
+		return List.copyOf(files);
 	}
 
 	/** Without all of its parts none of them is used. */

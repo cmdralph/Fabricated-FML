@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +47,16 @@ class LaunchTest {
 		cantBeWritten(next);
 		assertEquals(stored, Launch.runtime(next, ours, "build"));
 		assertEquals(stored, next.nested("build", "META-INF/fabricated-fml/runtime.jar").orElseThrow());
+	}
+
+	/** A mod that loads before the platform doesn't replace what is in the platform's resources; one after it does. */
+	@Test
+	void thePlatformsResourcesLieWhereItStandsAmongTheMods() {
+		Map<String, List<String>> mods = new LinkedHashMap<>();
+		mods.put("early", List.of("early", "early_extra"));
+		mods.put("late", List.of("late"));
+		assertEquals(List.of("early", "early_extra", "runtime", "late"), Launch.packs(mods, Set.of("early", "not loaded"), "runtime"));
+		assertEquals(List.of("runtime", "early", "early_extra", "late"), Launch.packs(mods, Set.of(), "runtime"));
 	}
 
 	/** A file where the cache writes first: nothing can be written there, on every system and as any user. */

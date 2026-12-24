@@ -11,14 +11,17 @@ import java.util.Map;
  *
  * @param runtime    the runtime library's own jar
  * @param mods       the original jars of the mods to load by the ids of their first mods, in the order that FML starts to sort
- *                   them from; {@link #GAME} and the platform are in it without a jar
- * @param fabricMods the installed Fabric mods, id to version, written as the platform does
- * @param packs      the ids of Fabric mods whose resources each replace those of the ones before: the runtime library's, then the mods'
+ *                   them from; {@link #GAME}, the platform and the Fabric mods of {@code standIns} are in it without a jar
+ * @param standIns   by first id, the installed Fabric mods of a jar that is for the platform too, which keeps its place
+ *                   among the mods: id to version
+ * @param fabricMods the other installed Fabric mods, id to version, written as the platform does
+ * @param packs      the ids of Fabric mods whose resources each replace those of the ones before: the mods' and the runtime
+ *                   library's, which stands where the platform does among them
  * @param languages  the mod languages the jars bring, one for each name
  * @param enumPlan   the constants to add to enums, as {@code EnumPlan} writes them
  */
 public record LaunchState(boolean client, Path gameDir, String minecraft, String platformVersion, Path runtime, Map<String, Path> mods,
-		Map<String, String> fabricMods, List<String> packs, List<Language> languages, String enumPlan) {
+		Map<String, Map<String, String>> standIns, Map<String, String> fabricMods, List<String> packs, List<Language> languages, String enumPlan) {
 	public static final String GAME = "minecraft";
 	private static volatile LaunchState current;
 
@@ -28,6 +31,7 @@ public record LaunchState(boolean client, Path gameDir, String minecraft, String
 
 	public LaunchState {
 		mods = Collections.unmodifiableMap(new LinkedHashMap<>(mods));
+		standIns = Map.copyOf(standIns);
 		fabricMods = Map.copyOf(fabricMods);
 		packs = List.copyOf(packs);
 		languages = List.copyOf(languages);

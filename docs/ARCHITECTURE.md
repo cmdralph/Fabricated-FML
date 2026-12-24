@@ -50,7 +50,8 @@ Added only when a NeoForge mod is there. It holds NeoForge's published classes, 
 - **mixins of ours**, for what the generated code can't do beside Fabric API.
 
 Fabric API does what both platforms have: data packs from mods, commands, dynamic registries. It orders the packs of mods by their ids,
-so a mixin of ours puts those of NeoForge's mods in the order the mods load in (`ModPacks`). NeoForge's events are fired from its
+so a mixin of ours puts those of NeoForge's mods, and NeoForge's own (the runtime library's), in the order the mods load in, with
+NeoForge at its place among them (`ModPacks`). The packs of Fabric mods stay where they are. NeoForge's events are fired from its
 callbacks. Where both give a class of the game the same default method, Java refuses to call either, so a mixin of ours names one.
 The build stops at a clash that none settles (`DefaultClashes`).
 
@@ -239,10 +240,18 @@ A jar may only lose itself: it never ends the launch, stalls it without end or t
   a circle, so all versions of a mod are put in one order first (`Releases`): ordinary ones, among which it has none, before odd
   ones, so that an odd version can't turn two others around. Of the copies that can't load, those that need none of the others go
   first (`Needs`), as the rest may do with an older copy of what they need.
-- Mods load in the order NeoForge gives them: after what their `ordering` names, and else by their place in a hash map of all
-  jars, which FML's sorter starts from (`LoadOrder`). Mixins are applied and data packs laid over one another in it, so mods that
-  meet there do so as on NeoForge. FML's sorter in the game starts from that same list, with the game's and NeoForge's own
-  places in it, and the Fabric mods behind it.
+- Mods load in the order NeoForge gives them: after what their `ordering` names, and else by their places in hash maps, which
+  FML's sorter starts from (`LoadOrder`). Mixins are applied and data packs laid over one another in it, so mods that meet there
+  do so as on NeoForge. FML fills such a map three times, by the ids of its files' first mods and the module names of libraries:
+  with the files of the game, NeoForge and the mods folder; with these and the bundled jars that its locator takes; and with the
+  files whose mods it lists. So libraries count, though they have no place among the mods, and so does the order in which the
+  locator takes the bundled jars, which again comes from hash sets of what their lists say (`JarSelection`, ported from JarJar).
+  What each jar is and bundles is read when it is scanned (`JarTree`), and what NeoForge's own jar bundles, at build time
+  (`bundled.json`, from the jar as published). A jar for both platforms, which Fabric Loader loads, is in the maps too and keeps
+  its place, as Fabric mods under the ids of its mods. A mod that the maps don't hold, as one bundled by a jar that isn't loaded,
+  goes last. Where FML takes one of two alike by chance, this takes the one of the first jar by name. FML's sorter in the game
+  starts from that same list, and the other Fabric mods behind it. What a Fabric jar's NeoForge side itself asks to load before
+  or after is not read.
 - A circle of load orders costs the jar without whose wishes there would be none (`LoadOrder`). A jar has one vote on a library's
   version, however many ranges it names (`NestedJars`).
 

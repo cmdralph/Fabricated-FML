@@ -3,13 +3,17 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,6 +26,9 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
+import io.github.cmdralph.fabricatedfml.core.translate.JarTrees;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 class PlatformTablesTest {
@@ -142,5 +149,39 @@ class PlatformTablesTest {
 		assertThrows(JsonException.class, () -> PlatformTables.constructors("{}"));
 		assertThrows(JsonException.class, () -> PlatformTables.constructors("{\"classes\": [{\"target\": \"g/A\"}]}"));
 		assertThrows(JsonException.class, () -> PlatformTables.constructors("{\"classes\": [{\"target\": \"g/A\", \"constructors\": [\"g/B#<init>()V\"]}]}"));
+	}
+
+	@Test
+	void writesWhatThePlatformsJarBundles(@TempDir Path temp) throws IOException, JsonException, MetadataException {
+		String list = "{\"jars\": [{\"identifier\": {\"group\": \"g\", \"artifact\": \"%s\"}, \"version\": "
+				+ "{\"range\": \"[1,)\", \"artifactVersion\": \"1.0\"}, \"path\": \"%s\"}]}";
+		byte[] deep = jar("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\nAutomatic-Module-Name: deep\n\n".getBytes(StandardCharsets.UTF_8));
+		byte[] extras = jar("META-INF/jarjar/metadata.json", String.format(list, "deep", "deep.jar").getBytes(StandardCharsets.UTF_8), "deep.jar", deep);
+		Path platform = Files.write(temp.resolve("universal.jar"), jar("META-INF/jarjar/metadata.json",
+				String.format(list, "extras", "jars/extras-1.0.jar").getBytes(StandardCharsets.UTF_8), "jars/extras-1.0.jar", extras));
+
+		JarTree read = JarTrees.platform("neoforge", PlatformTables.bundled(platform));
+		JarTree one = read.bundled().get(0).jar();
+		assertEquals("extras", one.id());
+		assertEquals("extras-1.0.jar", one.name());
+		assertEquals("extras", read.bundled().get(0).entry().artifact());
+		assertEquals("deep", one.bundled().get(0).jar().id());
+
+		Path broken = Files.write(temp.resolve("broken.jar"), jar("META-INF/jarjar/metadata.json",
+				String.format(list, "gone", "gone.jar").getBytes(StandardCharsets.UTF_8)));
+		assertThrows(IOException.class, () -> PlatformTables.bundled(broken));
+	}
+
+	/** A jar of these entries, given as name and bytes in turn. */
+	private static byte[] jar(Object... entries) throws IOException {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+			for (int i = 0; i < entries.length; i += 2) {
+				zip.putNextEntry(new ZipEntry((String) entries[i]));
+				zip.write((byte[]) entries[i + 1]);
+				zip.closeEntry();
+			}
+		}
+		return bytes.toByteArray();
 	}
 }

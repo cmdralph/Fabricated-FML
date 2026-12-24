@@ -17,6 +17,8 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumInfo;
@@ -24,19 +26,26 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumPatch;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumTable;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.mixin.ChangedCalls;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
+import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
+import io.github.cmdralph.fabricatedfml.core.translate.JarTrees;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.Shapes;
 
 /**
  * Writes what the launcher must know about the platform's changes to the game: {@code data/shapes.json}, the superclasses
  * it changes, the classes it unseals and the classes it nests in the game's; {@code data/enums.json}, the enums it lets mods
- * add to; and {@code data/calls.json}, the calls it gives other arguments.
+ * add to; {@code data/calls.json}, the calls it gives other arguments; and {@code data/bundled.json}, what its own jar, the
+ * first of the platform's, bundles.
  *
  * <p>Arguments: the output folder, the listing of added members, the game's patched jar, the platform's jars separated by
  * commas, the folders of generated classes separated by commas, then the game's jars.
  */
 public final class PlatformTables {
+	private static final String METADATA = "META-INF/neoforge.mods.toml";
 	/** The platform's package for extensible enums. */
 	private static final String ENUMS = "net/neoforged/fml/common/asm/enumextension/";
 
@@ -47,7 +56,7 @@ public final class PlatformTables {
 	private PlatformTables() {
 	}
 
-	public static void main(String[] args) throws IOException, JsonException {
+	public static void main(String[] args) throws IOException, JsonException, MetadataException {
 		Path out = Path.of(args[0]);
 		Map<String, byte[]> patched = Jars.read(List.of(Path.of(args[2])));
 		ClassBytesSource platform = Jars.classes(Jars.read(Stream.of(args[3].split(",")).map(Path::of).toList()));
@@ -61,6 +70,7 @@ public final class PlatformTables {
 		write(out.resolve("data/enums.json"), enums.write().getBytes(StandardCharsets.UTF_8));
 		ChangedCalls calls = PlatformCalls.changed(game, patched);
 		write(out.resolve("data/calls.json"), calls.write().getBytes(StandardCharsets.UTF_8));
+		write(out.resolve("data/bundled.json"), bundled(Path.of(args[3].split(",")[0])).getBytes(StandardCharsets.UTF_8));
 		System.out.println("Calls: other arguments in " + calls.methods().size() + " methods");
 		System.out.println("Shapes: " + found.shapes().superclasses().size() + " superclasses, " + found.shapes().unsealed().size() + " unsealed, "
 				+ found.shapes().nested().size() + " with new nested classes, not possible: "
@@ -74,6 +84,35 @@ public final class PlatformTables {
 	private static void write(Path file, byte[] data) throws IOException {
 		Files.createDirectories(file.toAbsolutePath().getParent());
 		Files.write(file, data);
+	}
+
+	/** What the platform's jar bundles, at any depth: the order in which mods load depends on it. */
+	static String bundled(Path platform) throws IOException, MetadataException {
+		// Only what the jar bundles is written of it.
+		JarTree root = JarTree.library("platform", "platform", true);
+		try (SafeArchive jar = SafeArchive.open(platform, ArchiveLimits.DEFAULTS)) {
+			bundled(jar, root);
+		}
+		return JarTrees.write(root);
+	}
+
+	private static void bundled(SafeArchive jar, JarTree into) throws IOException, MetadataException {
+		String listed = jar.readText(NestedJars.METADATA_PATH);
+		if (listed == null) return;
+		for (NestedJar entry : NestedJars.parse(listed)) {
+			byte[] data = jar.read(entry.path());
+			if (data == null) throw new IOException("The platform lists the bundled jar " + entry.path() + ", which isn't there");
+			Path copy = Files.write(Files.createTempFile("bundled", ".jar"), data);
+			try (SafeArchive inner = SafeArchive.open(copy, ArchiveLimits.DEFAULTS)) {
+				String mods = inner.readText(METADATA);
+				JarTree tree = JarTrees.of(inner, entry.path().substring(entry.path().lastIndexOf('/') + 1),
+						mods == null ? List.of() : JarTrees.mods(mods, null));
+				into.bundle(entry, tree);
+				bundled(inner, tree);
+			} finally {
+				Files.delete(copy);
+			}
+		}
 	}
 
 	/**

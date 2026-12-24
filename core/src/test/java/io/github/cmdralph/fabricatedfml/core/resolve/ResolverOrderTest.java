@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 
 class ResolverOrderTest {
 	@Test
@@ -63,6 +65,7 @@ class ResolverOrderTest {
 				jars.add(jar(parts[0], parts[0].contains(" > "), mods));
 			}
 		}
+		jars = bundledByTheirJars(jars);
 		assertEquals(80, order.size());
 		Set<String> firsts = jars.stream().map(jar -> jar.file().first().id()).collect(Collectors.toSet());
 		assertEquals(order.stream().filter(firsts::contains).toList(), order(resolve(shuffled(jars, 1).toArray(Candidate[]::new))));
@@ -71,10 +74,39 @@ class ResolverOrderTest {
 		Set<String> platform = Set.of("minecraft", "neoforge");
 		Set<String> unmoved = new HashSet<>(platform);
 		jars.stream().filter(jar -> jar.file().mods().stream().allMatch(mod -> mod.dependencies().isEmpty())).forEach(jar -> unmoved.add(jar.file().first().id()));
-		Map<String, Candidate> found = Resolver.found(shuffled(jars, 2), platform);
+		Map<String, Candidate> found = Resolver.found(shuffled(jars, 2), server(), List.of());
 		assertEquals(order.stream().filter(unmoved::contains).toList(), found.keySet().stream().filter(unmoved::contains).toList());
 		assertEquals(jars.size() + platform.size(), found.size());
 		assertNull(found.get("neoforge"));
+	}
+
+	/** The record names no artifacts, so each bundled jar stands for one of its own name. */
+	private static List<Candidate> bundledByTheirJars(List<Candidate> jars) {
+		Map<String, JarTree> trees = new HashMap<>();
+		List<Candidate> with = new ArrayList<>();
+		for (Candidate jar : jars) {
+			JarTree tree = JarTree.of(jar.source(), jar.file().mods(), true);
+			trees.put(jar.source(), tree);
+			with.add(new Candidate(jar.file(), jar.source(), jar.nested(), jar.jar(), null, tree));
+		}
+		trees.forEach((source, tree) -> {
+			if (!source.contains(" > ")) return;
+			String file = source.substring(source.indexOf(" > ") + 3);
+			trees.get(source.substring(0, source.indexOf(" > ")))
+					.bundle(new NestedJar("g", file, "[1,)", "1", "META-INF/jarjar/" + file), tree);
+		});
+		return with;
+	}
+
+	/** What a jar that isn't loaded bundles, or a version that FML would not take, has no place in FML's lists. */
+	@Test
+	void aModThatFmlsListsDontHoldIsLast() {
+		List<Candidate> jars = List.of(jar("a.jar", false, mod("a", "1.0")), jar("gone.jar > b.jar", true, mod("b", "1.0")),
+				jar("c.jar", false, mod("c", "1.0")));
+		List<String> found = List.copyOf(Resolver.found(jars, server(), List.of()).keySet());
+		assertEquals(5, found.size());
+		assertEquals("b", found.get(4));
+		assertEquals(List.of("a", "c", "b"), order(Mods.resolve(jars, Map.of(), server())));
 	}
 
 	/** Both the platform and a Fabric mod are in the list that FML sorts. */

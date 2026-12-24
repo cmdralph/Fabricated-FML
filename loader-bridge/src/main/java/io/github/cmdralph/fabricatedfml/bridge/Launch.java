@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,6 +40,7 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.report.Report;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
 import io.github.cmdralph.fabricatedfml.core.resolve.Environment;
+import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
 import io.github.cmdralph.fabricatedfml.core.resolve.Rejection;
 import io.github.cmdralph.fabricatedfml.core.resolve.Resolver;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
@@ -46,6 +48,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.Discovery.Library;
 import io.github.cmdralph.fabricatedfml.core.translate.FabricMetadata;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods;
+import io.github.cmdralph.fabricatedfml.core.translate.JarTrees;
 import io.github.cmdralph.fabricatedfml.core.translate.KeyParts;
 import io.github.cmdralph.fabricatedfml.core.translate.LibraryCheck;
 import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
@@ -122,8 +125,12 @@ final class Launch {
 
 		discovery = new Discovery(platform, cache);
 		jars.forEach(discovery::add);
+		for (Path jar : loadedByFabric()) discovery.addAlongside(jar);
+		// The platform's lists hold these besides the mods, and the order in which mods load comes from those lists.
+		List<JarTree> files = new ArrayList<>(discovery.files());
+		files.add(JarTrees.platform(platform.id(), text("bundled.json")));
 		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()), others(installed),
-				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList());
+				platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList()).withFiles(files);
 		Outcome outcome;
 		try (Workplace place = new Workplace(loader, runtime, ClassShapes.parse(text("shapes.json")), InstalledMods.tweaks(fabric), this::fabricEffects)) {
 			// Another set of methods that stay the game's, or that Fabric mods bring, is another game to check against.
@@ -195,11 +202,18 @@ final class Launch {
 		Map<String, String> others = new HashMap<>(installed);
 		others.keySet().removeAll(Set.of("minecraft", "java", "fabricloader", MOD_ID));
 		// A jar for both platforms may go by another id on each.
-		Set<Path> loaded = loader.jars();
-		for (Path jar : jars()) {
-			if (loaded.contains(jar.toRealPath())) Discovery.alsoFor(jar, platform).forEach(others::putIfAbsent);
-		}
+		for (Path jar : loadedByFabric()) Discovery.alsoFor(jar, platform).forEach(others::putIfAbsent);
 		return others;
+	}
+
+	/** The jars in the mods folder that are Fabric mods. */
+	private List<Path> loadedByFabric() throws IOException {
+		Set<Path> loaded = loader.jars();
+		List<Path> jars = new ArrayList<>();
+		for (Path jar : jars()) {
+			if (loaded.contains(jar.toRealPath())) jars.add(jar);
+		}
+		return jars;
 	}
 
 	/** The runtime library's and every seam's. */
@@ -253,6 +267,24 @@ final class Launch {
 	}
 
 	/**
+	 * The ids of the packs of the mods and of the platform's own, each of which replaces the resources of those before it. The
+	 * platform's goes where it stands among the mods.
+	 *
+	 * @param mods  the packs of each mod, in load order
+	 * @param below the mods that load before the platform
+	 */
+	static <T> List<String> packs(Map<T, List<String>> mods, Set<T> below, String platform) {
+		List<String> packs = new ArrayList<>();
+		int at = 0;
+		for (Map.Entry<T, List<String>> mod : mods.entrySet()) {
+			packs.addAll(mod.getValue());
+			if (below.contains(mod.getKey())) at = packs.size();
+		}
+		packs.add(at, platform);
+		return packs;
+	}
+
+	/**
 	 * For a record that only saves the work next time, and that the game loads nothing from: where it can't be written, the
 	 * work is done once more without it, and the launch goes on.
 	 */
@@ -293,7 +325,8 @@ final class Launch {
 		LanguageWiring languages = LanguageWiring.of(discovery.languages(outcome.resolution().loaded()), discovery::overlay, outcome.libraries(),
 				loader::definePackages);
 		List<ClassPath.Mod> mods = new ArrayList<>();
-		List<String> packs = new ArrayList<>();
+		Map<Candidate, List<String>> modPacks = new LinkedHashMap<>();
+		Collection<Candidate> replaced = outcome.resolution().replaced().keySet();
 		for (Translated mod : outcome.mods()) {
 			List<String> texts;
 			try {
@@ -302,7 +335,9 @@ final class Launch {
 				throw new IllegalStateException("Metadata that was fine before isn't now", e);
 			}
 			mods.add(new ClassPath.Mod(mod.overlay(), mod.mod().path(), texts));
-			for (String text : texts) packs.add((String) Json.parseObject(text).get("id"));
+			List<String> ids = new ArrayList<>();
+			for (String text : texts) ids.add((String) Json.parseObject(text).get("id"));
+			modPacks.put(mod.mod().candidate(), ids);
 		}
 		OpenJars opened = place.open(ClassPath.jars(mods, languages.classPath()));
 		List<ModJar> loading = outcome.mods().stream().map(Translated::mod).toList();
@@ -318,7 +353,8 @@ final class Launch {
 		List<Object> configs = new ArrayList<>((List<?>) metadata.get("mixins"));
 		configs.addAll(seams.configs(triggers));
 		metadata.put("mixins", configs);
-		packs.add(0, (String) metadata.get("id"));
+		List<String> packs = packs(modPacks, Set.copyOf(Resolver.before(platform.id(), outcome.resolution().loaded(), environment, replaced)),
+				(String) metadata.get("id"));
 
 		List<EnumEntry> constants = outcome.mods().stream().flatMap(mod -> discovery.enumEntries(mod.mod().candidate()).stream()).toList();
 		RuntimeLibrary library = RuntimeLibrary.of(runtime, constants, cache);
@@ -330,9 +366,27 @@ final class Launch {
 		Map<Candidate, Path> originals = new HashMap<>();
 		loading.forEach(mod -> originals.put(mod.candidate(), mod.path()));
 		Map<String, Path> found = new LinkedHashMap<>();
-		Resolver.found(originals.keySet(), environment.provided().keySet()).forEach((id, jar) -> found.put(id, originals.get(jar)));
+		Map<String, Map<String, String>> standIns = new HashMap<>();
+		Map<String, String> others = new TreeMap<>(environment.fabricMods());
+		Map<String, JarTree> files = new HashMap<>();
+		environment.files().forEach(file -> files.putIfAbsent(file.id(), file));
+		Resolver.found(originals.keySet(), environment, replaced).forEach((id, jar) -> {
+			if (jar != null || environment.provided().containsKey(id)) {
+				found.put(id, originals.get(jar));
+				return;
+			}
+			// A Fabric mod that is one of the platform's too: in the list it stands where that one does.
+			Map<String, String> ids = new TreeMap<>();
+			for (ModFile.Mod mod : files.get(id).mods()) {
+				String version = others.remove(mod.id());
+				if (version != null) ids.put(mod.id(), version);
+			}
+			if (ids.isEmpty()) return;
+			found.put(id, null);
+			standIns.put(id, ids);
+		});
 		LaunchState.set(new LaunchState(loader.isClient(), loader.gameDir(), platform.minecraft(), platform.version(), runtime,
-				found, environment.fabricMods(), packs, languages.languages(), library.enumPlan()));
+				found, standIns, others, packs, languages.languages(), library.enumPlan()));
 		loader.add(additions);
 		patchGame(place, triggers);
 	}
