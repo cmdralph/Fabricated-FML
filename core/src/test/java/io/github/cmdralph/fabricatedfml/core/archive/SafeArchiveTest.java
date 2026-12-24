@@ -60,7 +60,7 @@ class SafeArchiveTest {
 			"META-INF/MANIFEST.MF|Multi-Release: false", "META-INF/MANIFEST.MF|Name: x", "META-INF/manifest.mf|Multi-Release: true", "META-INF/other|Multi-Release: true"})
 	void readsTheCopyOfAClassThatJavaLoads(String manifest) throws Exception {
 		String[] parts = manifest.split("\\|");
-		for (String filler : List.of("", repeated(1000, "X-Filler-%d: " + "x".repeat(60) + "\n"))) {
+		for (String filler : List.of("", repeated(900, "X-Filler-%d: " + "x".repeat(70) + "\n"))) {
 			Path jar = Files.createTempFile(tmp, "versions", ".jar");
 			TestJars made = TestJars.create().text(parts[0], "Manifest-Version: 1.0\n" + filler + parts[1] + "\n\n").text("a/B.class", "own").text("a/B.txt", "own")
 					.text("META-INF/versions/x/a/B.class", "x");
@@ -401,30 +401,36 @@ class SafeArchiveTest {
 		}
 	}
 
-	/** Java parses it each time the jar is opened, warns of each repeated name and looks in all places of a class path for each class. */
+	/** Java parses it for each jar that a class is loaded from, without a limit on any of these. */
 	@ParameterizedTest
-	@ValueSource(strings = {"long class path", "much else", "a name again and again", "a section again and again", "many versions"})
+	@ValueSource(strings = {"a long class path", "much beside a class path", "a name again and again", "a section again and again", "two large sections of one name",
+			"names of one hash", "names of one hash in a section"})
 	void refusesAManifestThatCostsJavaTooMuch(String what) throws Exception {
+		String many = repeated(700, "Name-%d: x\n");
 		String manifest = switch (what) {
-			case "long class path" -> "class-path: " + repeated(40_000, "a%d.jar\n  ") + "a.jar\n\n";
-			case "much else" -> "Class-Path: a.jar\n\n" + repeated(300_000, "Name: a/C%d.class\n\n");
-			case "a name again and again" -> "Class-Path: a.jar\n\nName: a\n" + repeated(200, "Same: %d\n") + "\n";
-			case "a section again and again" -> "Class-Path: a.jar\n\n" + repeated(200, "Name: a\nSealed: true\n\n");
-			default -> repeated(200, "Multi-Release: true\n") + "\n";
+			case "a long class path" -> "class-path: " + repeated(101, "a%d/\n  ") + "\n\n";
+			case "much beside a class path" -> "Class-Path: a.jar\n\n" + repeated(300_000, "Name: a/C%d.class\n\n");
+			case "a name again and again" -> "A: \n".repeat(200) + "\n";
+			case "a section again and again" -> "\n" + repeated(200, "Name: a\nSealed: true\n\n");
+			case "two large sections of one name" -> "\nName: a\n" + many + "\nName: a\n" + many + "\n";
+			case "names of one hash" -> ofOneHash() + "\n";
+			default -> "\nName: a\n" + ofOneHash() + "\n";
 		};
 		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + manifest).write(tmp.resolve("costly.jar"));
 		ArchiveException refused = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS));
-		assertTrue(refused.getMessage().startsWith("Its META-INF/MANIFEST.MF "), refused.getMessage());
-		// One that Java doesn't parse costs nothing.
-		String other = manifest.replaceAll("(?i)class-path|multi-release", "Other");
-		Path without = TestJars.create().text("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n" + other).write(tmp.resolve("without.jar"));
-		SafeArchive.open(without, ArchiveLimits.DEFAULTS).close();
+		assertTrue(refused.getMessage().startsWith("Its META-INF/MANIFEST.MF has "), refused.getMessage());
+	}
+
+	/** "Aa" and "BB" have the same hash, and so has all that is made of them. */
+	private static String ofOneHash() {
+		return IntStream.range(0, 2048).mapToObj(i -> IntStream.range(0, 11).mapToObj(bit -> (i >> bit & 1) == 0 ? "Aa" : "BB").collect(Collectors.joining("", "", ": x\n")))
+				.collect(Collectors.joining());
 	}
 
 	/** A name of more than seventy bytes goes on in the next line, and many begin alike. */
 	@Test
 	void opensASignedJarWithAClassPath() throws Exception {
-		String manifest = "Manifest-Version: 1.0\r\nClass-Path: a.jar b.jar\r\n\r\n"
+		String manifest = "Manifest-Version: 1.0\r\nClass-Path:" + repeated(100, " a%d.jar\r\n ") + "\r\n\r\n"
 				+ repeated(5_000, "Name: " + "a/".repeat(32) + "\r\n Type%d.class\r\nSHA-256-Digest: abc\r\n\r\n");
 		Path jar = TestJars.create().text("META-INF/MANIFEST.MF", manifest).write(tmp.resolve("signed.jar"));
 		SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close();

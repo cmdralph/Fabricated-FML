@@ -6,40 +6,43 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Each time a jar is opened, Java parses its manifest: the main section if that speaks of versions, and all of it if it has a
- * class path. It does so however long it is, prints a warning for each name that is there twice, and then looks for every
- * class it doesn't find elsewhere in every place that the class path names.
+ * What a manifest costs Java, which parses it for each jar that a class is loaded from, and each time a jar with a class path
+ * is opened. It has no limits: it prints a warning for each name that is there twice, goes through all names of a section that
+ * have one hash for each of them, and looks for every class of the jars that come later in every place that the class path names.
  */
-final class ManifestCheck {
-	/** What Java looks for, in any case and anywhere. */
+public final class ManifestCheck {
+	/** What Java looks for, in any case and anywhere, to tell whether there is a class path. */
 	private static final byte[] CLASS_PATH = "class-path: ".getBytes(StandardCharsets.ISO_8859_1);
-	private static final byte[] VERSIONS = "multi-release: true".getBytes(StandardCharsets.ISO_8859_1);
-	/** Of the main section. Those of real libraries have up to 24 KB. */
-	private static final int MAX_MAIN = 256 << 10;
-	/** What Java makes of a manifest takes some twenty times its length. */
+	/** Of one with a class path. What Java makes of it takes some twenty times as much. */
 	private static final int MAX_LENGTH = 4 << 20;
+	/** In one section; real ones have up to 35. */
+	private static final int MAX_NAMES = 1000;
 	private static final int MAX_REPEATS = 100;
+	/** How many places a class path may name; those of real mods take less than 500 bytes. */
+	private static final int MAX_PLACES = 100;
 
-	private ManifestCheck() {
+	private final String file;
+	private final byte[] manifest;
+	private final Set<String> sections = new HashSet<>();
+	private final Set<String> names = new HashSet<>();
+	private int repeats;
+
+	private ManifestCheck(String file, byte[] manifest) {
+		this.file = file;
+		this.manifest = manifest;
 	}
 
 	/** Refuses one that costs Java more than any real one does. */
-	static void check(String name, byte[] manifest) throws ArchiveException {
-		boolean isWhole = has(manifest, CLASS_PATH);
-		if (!isWhole && !has(manifest, VERSIONS)) return;
-		int main = mainSection(manifest);
-		int length = isWhole ? manifest.length : main;
-		if (main > MAX_MAIN || length > MAX_LENGTH) throw new ArchiveException("Its " + name + " is too long");
-		if (repeats(new String(manifest, 0, length, StandardCharsets.ISO_8859_1)) > MAX_REPEATS) {
-			throw new ArchiveException("Its " + name + " has more than " + MAX_REPEATS + " names twice");
-		}
+	public static void check(String file, byte[] manifest) throws ArchiveException {
+		if (manifest.length > MAX_LENGTH && hasClassPath(manifest)) throw new ArchiveException("Its " + file + " has a class path and is longer than " + MAX_LENGTH + " bytes");
+		new ManifestCheck(file, manifest).check();
 	}
 
-	private static boolean has(byte[] manifest, byte[] letters) {
-		for (int start = 0; start <= manifest.length - letters.length; start++) {
+	private static boolean hasClassPath(byte[] manifest) {
+		for (int start = 0; start <= manifest.length - CLASS_PATH.length; start++) {
 			int same = 0;
-			while (same < letters.length && lower(manifest[start + same]) == letters[same]) same++;
-			if (same == letters.length) return true;
+			while (same < CLASS_PATH.length && lower(manifest[start + same]) == CLASS_PATH[same]) same++;
+			if (same == CLASS_PATH.length) return true;
 		}
 		return false;
 	}
@@ -48,37 +51,43 @@ final class ManifestCheck {
 		return letter >= 'A' && letter <= 'Z' ? letter + ('a' - 'A') : letter;
 	}
 
-	/** How many bytes come before the first empty line. */
-	private static int mainSection(byte[] manifest) {
-		int line = 0;
-		for (int i = 0; i < manifest.length; i++) {
-			if (manifest[i] != '\n' && manifest[i] != '\r') continue;
-			if (i == line) return i;
-			if (manifest[i] == '\r' && i + 1 < manifest.length && manifest[i + 1] == '\n') i++;
-			line = i + 1;
-		}
-		return manifest.length;
-	}
-
-	/** How often Java would warn of a name. */
-	private static int repeats(String manifest) {
-		Set<String> sections = new HashSet<>();
-		Set<String> names = new HashSet<>();
+	private void check() throws ArchiveException {
+		StringBuilder line = new StringBuilder();
 		boolean isMain = true;
-		int repeats = 0;
-		// A line that begins with a space goes on with the one before.
-		for (String line : manifest.replaceAll("\\r\\n?", "\n").replace("\n ", "").split("\n", -1)) {
-			if (line.isEmpty()) {
+		// Java adds a section to an earlier one of the same name.
+		boolean isAgain = false;
+		boolean isFirst = true;
+		for (int at = 0; at < manifest.length; ) {
+			int end = at;
+			while (end < manifest.length && manifest[end] != '\n' && manifest[end] != '\r') end++;
+			boolean isEmpty = end == at && line.isEmpty();
+			line.append(new String(manifest, at, end - at, StandardCharsets.ISO_8859_1));
+			at = end + (end + 1 < manifest.length && manifest[end] == '\r' && manifest[end + 1] == '\n' ? 2 : 1);
+			if (isEmpty) {
 				isMain = false;
+				isFirst = true;
 				names.clear();
 				continue;
 			}
-			int colon = Math.max(line.indexOf(':'), 0);
-			boolean isRepeated = !names.add(line.substring(0, colon).toLowerCase(Locale.ROOT));
-			// Java adds a section to an earlier one of the same name.
-			if (!isMain && names.size() == 1 && !isRepeated) isRepeated = !sections.add(line.substring(colon));
-			if (isRepeated) repeats++;
+			if (at < manifest.length && manifest[at] == ' ') {
+				// The next line goes on with this one.
+				at++;
+				continue;
+			}
+			if (isFirst && !isMain) isAgain = !sections.add(line.toString());
+			else name(line, isMain, isAgain);
+			isFirst = false;
+			line.setLength(0);
 		}
-		return repeats;
+	}
+
+	private void name(StringBuilder line, boolean isMain, boolean isAgain) throws ArchiveException {
+		int colon = line.indexOf(":");
+		String name = line.substring(0, Math.max(colon, 0)).toLowerCase(Locale.ROOT);
+		if ((!names.add(name) || isAgain) && ++repeats > MAX_REPEATS) throw new ArchiveException("Its " + file + " has more than " + MAX_REPEATS + " names twice");
+		if (names.size() > MAX_NAMES) throw new ArchiveException("Its " + file + " has a section with more than " + MAX_NAMES + " names");
+		if (isMain && name.equals("class-path") && line.substring(colon + 1).trim().split("\\s+", MAX_PLACES + 1).length > MAX_PLACES) {
+			throw new ArchiveException("Its " + file + " has a class path with more than " + MAX_PLACES + " places");
+		}
 	}
 }

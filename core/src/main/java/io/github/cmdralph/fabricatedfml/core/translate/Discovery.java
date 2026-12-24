@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -33,6 +34,7 @@ import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.Lines;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.ManifestCheck;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.cache.TranslationCache;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
@@ -148,6 +150,8 @@ public final class Discovery {
 		try (InputStream in = zip.getInputStream(entry)) {
 			Attributes attributes = attributes(in.readNBytes(MAX_MANIFEST + 1));
 			return attributes != null && attributes.getValue("FMLModType") != null;
+		} catch (ArchiveException e) {
+			return true; // to be refused with the reason
 		}
 	}
 
@@ -234,7 +238,9 @@ public final class Discovery {
 	/** Those of a manifest's first section: a large one's others, one for each entry, take long to parse. Null when even that is too long. */
 	private static Attributes attributes(byte[] manifest) throws IOException {
 		int length = firstSection(manifest);
-		return length > MAX_MANIFEST ? null : new Manifest(new ByteArrayInputStream(manifest, 0, length)).getMainAttributes();
+		if (length > MAX_MANIFEST) return null;
+		ManifestCheck.check(MANIFEST, Arrays.copyOf(manifest, length));
+		return new Manifest(new ByteArrayInputStream(manifest, 0, length)).getMainAttributes();
 	}
 
 	/** How many bytes the manifest's main section takes, with the empty line that ends it. */
