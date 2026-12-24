@@ -20,6 +20,7 @@
     "ServerPayloadMixin",
     "ServerSendMixin",
     "SlotDisplayMixin",
+    "StatusAnswerMixin",
     "TagPayloadAccess",
     "TagsPacketAccess",
     "VanillaFilterMixin"
