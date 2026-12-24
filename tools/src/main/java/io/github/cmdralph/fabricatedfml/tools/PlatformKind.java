@@ -20,6 +20,8 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
  */
 public record PlatformKind(String code, String namespace, String metadata, String transformer, String interfaces, SourceNames sources,
 		boolean namedVariables, boolean pairedLambdas, boolean changedAhead) {
+	/** The package of Forge's own classes. */
+	public static final String FORGE_CODE = "net/minecraftforge/";
 	/** NeoForge, whose patches and game have the names that Minecraft 26 ships. */
 	public static final PlatformKind NEOFORGE = new PlatformKind("net/neoforged/", "official", ModsTomlParser.NEOFORGE_PATH, null,
 			PlatformTweaks.INTERFACES, SourceNames.SAME, true, false, false);
@@ -30,6 +32,6 @@ public record PlatformKind(String code, String namespace, String metadata, Strin
 	 * @param sources the table of names, read backwards
 	 */
 	public static PlatformKind forge(SourceNames sources) {
-		return new PlatformKind("net/minecraftforge/", "intermediary", null, "META-INF/accesstransformer.cfg", null, sources, false, true, true);
+		return new PlatformKind(FORGE_CODE, "intermediary", null, "META-INF/accesstransformer.cfg", null, sources, false, true, true);
 	}
 }

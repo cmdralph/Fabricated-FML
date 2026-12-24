@@ -29,6 +29,7 @@ import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.core.patch.GamePatches;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
 import io.github.cmdralph.fabricatedfml.tools.NestedClasses;
+import io.github.cmdralph.fabricatedfml.tools.PlatformKind;
 import io.github.cmdralph.fabricatedfml.tools.VersionRange;
 import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
 
@@ -48,10 +49,10 @@ import io.github.cmdralph.fabricatedfml.tools.patches.HookRules;
  * no loss.
  *
  * <p>Arguments: the file to write when all is well, the file of reasons, the rules of the hooks, the game's version, the
- * runtime library, the game as the platform has it, then the game's jars.
+ * runtime library, the game as the platform has it, then the game's jars. {@code --platform forge} goes before them for a
+ * Forge version.
  */
 public final class LostCalls {
-	private static final String PLATFORM = "net/neoforged/";
 	private static final String OURS = "io/github/cmdralph/";
 	/** What an older compiler makes for nested classes to reach their outer one's private members. */
 	private static final String ACCESSOR = "#access$";
@@ -60,21 +61,38 @@ public final class LostCalls {
 	private LostCalls() {
 	}
 
-	public static void main(String[] args) throws IOException {
+	public static void main(String[] given) throws IOException {
+		LeadingOptions options = LeadingOptions.of(given, Set.of("platform"));
+		String platform = options.named().getOrDefault("platform", "neoforge");
+		String[] args = options.rest();
 		Map<String, Set<String>> lost = find(Jars.read(List.of(Path.of(args[4]))), Jars.read(List.of(Path.of(args[5]))),
-				Jars.read(Stream.of(args).skip(6).map(Path::of).toList()), HookRules.parse(Files.readString(Path.of(args[2])), args[3]));
+				Jars.read(Stream.of(args).skip(6).map(Path::of).toList()), HookRules.parse(Files.readString(Path.of(args[2])), args[3]),
+				code(platform));
 		List<String> wrong = unexplained(lost, Files.readAllLines(Path.of(args[1])), args[3]);
 		if (!wrong.isEmpty()) {
-			System.err.println("What NeoForge calls in these methods of the game, nothing of ours does (see neoforge/lost.txt):\n  "
-					+ String.join("\n  ", wrong));
+			System.err.println("What " + (platform.equals("forge") ? "Forge" : "NeoForge") + " calls in these methods of the game, nothing of "
+					+ "ours does (see " + args[1] + "):\n  " + String.join("\n  ", wrong));
 			System.exit(1);
 		}
 		Files.writeString(Path.of(args[0]), "");
 	}
 
-	/** By the game's method, as {@code class#name(args)ret}, the platform's members that are called there no more. */
+	/** The package of a platform's own classes. */
+	static String code(String platform) {
+		return switch (platform) {
+			case "neoforge" -> PlatformKind.NEOFORGE.code();
+			case "forge" -> PlatformKind.FORGE_CODE;
+			default -> throw new IllegalArgumentException("--platform is neoforge or forge, not " + platform);
+		};
+	}
+
+	/**
+	 * By the game's method, as {@code class#name(args)ret}, the platform's members that are called there no more.
+	 *
+	 * @param code the package of the platform's own classes
+	 */
 	static Map<String, Set<String>> find(Map<String, byte[]> library, Map<String, byte[]> patched, Map<String, byte[]> game,
-			HookRules rules) throws IOException {
+			HookRules rules, String code) throws IOException {
 		Set<String> ours = new HashSet<>();
 		for (Map.Entry<String, byte[]> file : library.entrySet()) {
 			if (!file.getKey().startsWith(OURS) || !file.getKey().endsWith(".class")) continue;
@@ -99,7 +117,7 @@ public final class LostCalls {
 				for (String call : MovedCalls.calls(theirs, key).keySet()) {
 					// The constructor of a superclass is no call: whether the class has it is a matter of the added members.
 					if (call.startsWith(theirs.superName + "#<init>(") || call.contains(ACCESSOR)) continue;
-					if ((call.startsWith(PLATFORM) || added(call, nodes)) && !ours.contains(call) && !redirected(rules, call)) calls.add(call);
+					if ((call.startsWith(code) || added(call, nodes)) && !ours.contains(call) && !redirected(rules, call)) calls.add(call);
 				}
 				if (calls.isEmpty()) continue;
 				Map<String, Integer> left = MovedCalls.calls(ready.apply(theirs.name), key);

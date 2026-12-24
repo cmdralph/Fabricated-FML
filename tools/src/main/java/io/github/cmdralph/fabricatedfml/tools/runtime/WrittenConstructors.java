@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -22,14 +23,15 @@ import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
  * where the game's class gets the same default method from two interfaces.
  */
 final class WrittenConstructors {
-	static final String PACKAGE = "io/github/cmdralph/fabricatedfml/neoforge/written/";
+	/** Ours are in the {@code written} package of a platform's. */
+	private static final Pattern WRITTEN = Pattern.compile("io/github/cmdralph/fabricatedfml/[^/]+/written/.*\\.class");
 
 	private WrittenConstructors() {
 	}
 
 	static void convert(Map<String, byte[]> ours) {
 		for (String path : List.copyOf(ours.keySet())) {
-			if (!path.startsWith(PACKAGE) || !path.endsWith(".class")) continue;
+			if (!WRITTEN.matcher(path).matches()) continue;
 			ClassNode written = read(ours.remove(path));
 			String target = written.superName;
 			if (!written.fields.isEmpty()) throw new IllegalStateException(written.name + " has fields; only constructors are carried");

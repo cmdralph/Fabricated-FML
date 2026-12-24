@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.mixin.Additions;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 import io.github.cmdralph.fabricatedfml.tools.Jars;
@@ -25,7 +27,8 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
  * Finds the classes of the game that get a default method of the same name and descriptor from two interfaces, the platform's
  * and Fabric API's. Java throws an IncompatibleClassChangeError at the first call of such a method, so a mixin of ours has to
  * say which one it is. Whatever it chooses, a mod's class that overrides the method overrides both. What the recipes in the
- * runtime library give the game's classes counts as theirs.
+ * runtime library give the game's classes counts as theirs, and so do the interfaces its class tweaker adds to them, which
+ * the game on the class path may not have yet.
  *
  * <p>Arguments: the file to write when there is none, the runtime library, then the class path with the game and Fabric API.
  */
@@ -49,12 +52,19 @@ public final class DefaultClashes {
 			classes.put(node.name, node);
 			if (OurMixins.isMixin(node)) mixins.add(node);
 		});
+		if (files.containsKey(RuntimeJar.TWEAKS)) injected(new String(files.get(RuntimeJar.TWEAKS), StandardCharsets.UTF_8));
 		for (ClassNode mixin : mixins) {
 			Additions.of(mixin.name, files.get(mixin.name + ".class")).forEach((target, added) -> added.forEach(member -> {
 				if (member.contains("(")) methods.computeIfAbsent(target, key -> new TreeSet<>()).add(member);
 				else if (!member.contains(":")) interfaces.computeIfAbsent(target, key -> new TreeSet<>()).add(member);
 			}));
 		}
+	}
+
+	private void injected(String tweaker) {
+		ClassTweaks tweaks = ClassTweaks.read(tweaker);
+		tweaker.lines().map(line -> line.split("\t")).filter(words -> words[0].equals("inject-interface")).forEach(words ->
+				interfaces.computeIfAbsent(words[1], key -> new TreeSet<>()).addAll(tweaks.interfacesOf(words[1])));
 	}
 
 	private void recipes(byte[] file) {

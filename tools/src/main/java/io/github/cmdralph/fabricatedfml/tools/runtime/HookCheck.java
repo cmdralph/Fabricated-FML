@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
@@ -20,11 +21,11 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
 
 /**
  * Finds the generated hooks that Fabric API's mixins or our own no longer fit. The launch would leave such a hook out, for
- * every player: so each has to be looked at, and be in {@code neoforge/hooks.rules} or be settled by a mixin of ours. So has
+ * every player: so each has to be looked at, and be in the platform's {@code hooks.rules} or be settled by a mixin of ours. So has
  * each hook that relies on one of those ({@code needs.json}), which the launch would leave out with it.
  *
  * <p>Arguments: the file to write when there is none, the runtime library, the table of class shapes, then the class path
- * with the game and Fabric API.
+ * with the game and Fabric API. {@code --rules <file>} goes before them to name other rules than NeoForge's.
  */
 public final class HookCheck {
 	private static final String METADATA = "fabric.mod.json";
@@ -33,7 +34,9 @@ public final class HookCheck {
 	private HookCheck() {
 	}
 
-	public static void main(String[] args) throws IOException, JsonException {
+	public static void main(String[] given) throws IOException, JsonException {
+		LeadingOptions options = LeadingOptions.of(given, Set.of("rules"));
+		String[] args = options.rest();
 		List<Path> jars = new ArrayList<>();
 		for (int i = 3; i < args.length; i++) {
 			if (Files.isRegularFile(Path.of(args[i]))) jars.add(Path.of(args[i]));
@@ -45,7 +48,8 @@ public final class HookCheck {
 		}
 		List<String> found = find(Jars.read(List.of(Path.of(args[1]))), ClassShapes.parse(Files.readString(Path.of(args[2]))), Jars.read(jars), mods);
 		if (!found.isEmpty()) {
-			System.err.println("Mixins that fit the game don't fit these hooks (see neoforge/hooks.rules):\n  " + String.join("\n  ", found));
+			System.err.println("Mixins that fit the game don't fit these hooks (see "
+					+ options.named().getOrDefault("rules", "neoforge/hooks.rules") + "):\n  " + String.join("\n  ", found));
 			System.exit(1);
 		}
 		Files.writeString(Path.of(args[0]), "");

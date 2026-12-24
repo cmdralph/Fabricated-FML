@@ -20,6 +20,8 @@ import io.github.cmdralph.fabricatedfml.core.patch.ClassPatcher;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
 
 class WrittenConstructorsTest {
+	private static final String NEOFORGE = "io/github/cmdralph/fabricatedfml/neoforge/written/";
+
 	/** The game's class; it has a lambda numbered like the one below. */
 	public static class Pot {
 		public int size;
@@ -66,7 +68,7 @@ class WrittenConstructorsTest {
 
 	@Test
 	void theSubclassBecomesAConstructorOfTheGamesClass() throws Exception {
-		Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(PotConstructor.class), "other/B.class", new byte[0]));
+		Map<String, byte[]> ours = new HashMap<>(Map.of(NEOFORGE + "A.class", bytes(PotConstructor.class), "other/B.class", new byte[0]));
 		WrittenConstructors.convert(ours);
 		String pot = Pot.class.getName().replace('.', '/');
 		assertEquals(java.util.Set.of(ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX, "other/B.class"), ours.keySet());
@@ -93,10 +95,20 @@ class WrittenConstructorsTest {
 	}
 
 	@Test
+	void thoseWrittenForForgeAreCarriedToo() throws IOException {
+		String pot = Pot.class.getName().replace('.', '/');
+		Map<String, byte[]> ours = new HashMap<>(Map.of("io/github/cmdralph/fabricatedfml/forge/written/A.class", bytes(PotConstructor.class),
+				"io/github/cmdralph/fabricatedfml/forge/B.class", new byte[0]));
+		WrittenConstructors.convert(ours);
+		assertEquals(java.util.Set.of(ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX, "io/github/cmdralph/fabricatedfml/forge/B.class"),
+				ours.keySet());
+	}
+
+	@Test
 	void theConstructorsJoinTheOtherMembersOfTheClass() throws IOException {
 		String pot = Pot.class.getName().replace('.', '/');
 		String file = ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX;
-		Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(PotConstructor.class), file,
+		Map<String, byte[]> ours = new HashMap<>(Map.of(NEOFORGE + "A.class", bytes(PotConstructor.class), file,
 				CompileStubsTest.type(pot, null, List.of("added"), Map.of("more()V", 0))));
 		WrittenConstructors.convert(ours);
 		ClassNode node = new ClassNode();
@@ -108,7 +120,7 @@ class WrittenConstructorsTest {
 	@Test
 	void aConstructorThatIsGeneratedTooFails() throws IOException {
 		String pot = Pot.class.getName().replace('.', '/');
-		Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(PotConstructor.class),
+		Map<String, byte[]> ours = new HashMap<>(Map.of(NEOFORGE + "A.class", bytes(PotConstructor.class),
 				ClassRecipes.MEMBERS + pot + ClassRecipes.SUFFIX, CompileStubsTest.type(pot, null, List.of(), Map.of("<init>(Ljava/lang/String;I)V", 0))));
 		String message = assertThrows(IllegalStateException.class, () -> WrittenConstructors.convert(ours)).getMessage();
 		assertTrue(message.contains("<init>(Ljava/lang/String;I)V is both generated and written"), message);
@@ -117,7 +129,7 @@ class WrittenConstructorsTest {
 	@Test
 	void anythingElseInTheSubclassFails() throws IOException {
 		for (Class<?> wrong : List.of(WithField.class, WithMethod.class)) {
-			Map<String, byte[]> ours = new HashMap<>(Map.of(WrittenConstructors.PACKAGE + "A.class", bytes(wrong)));
+			Map<String, byte[]> ours = new HashMap<>(Map.of(NEOFORGE + "A.class", bytes(wrong)));
 			assertThrows(IllegalStateException.class, () -> WrittenConstructors.convert(ours));
 		}
 	}

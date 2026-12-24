@@ -18,6 +18,7 @@ import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.InnerClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
 import io.github.cmdralph.fabricatedfml.core.patch.ClassRecipes;
@@ -30,23 +31,36 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
  * class tweaker when the runtime library is put together.
  *
  * <p>Arguments: the output folder, the listing of the generated members, the folder of their recipes, the folder of
- * generated classes, then the class path the game's classes are on.
+ * generated classes, then the class path the game's classes are on. Where the compiler's game is as the game ships, as on
+ * Forge, these go before them: {@code --tweaks <class tweaker> --shapes <shapes.json> --patched <jar> --forge <jar,...>};
+ * the stubs then carry what the first two change (see {@link Reshaped}).
  */
 public final class CompileStubs {
 	private CompileStubs() {
 	}
 
-	public static void main(String[] args) throws IOException, JsonException {
+	public static void main(String[] given) throws IOException, JsonException {
+		LeadingOptions options = LeadingOptions.of(given, Set.of("tweaks", "shapes", "patched", "forge"));
+		String[] args = options.rest();
 		Path out = Path.of(args[0]);
 		Map<String, byte[]> recipes = files(Path.of(args[2]), ClassRecipes.SUFFIX);
 		Map<String, byte[]> generated = files(Path.of(args[3]), ".class");
 		Map<String, byte[]> game = Jars.read(Stream.of(args).skip(4).map(Path::of).filter(Files::isRegularFile).toList());
 		Map<String, List<String>> byHand = ByHand.of(Json.parseObject(Files.readString(Path.of(args[1])), Integer.MAX_VALUE));
-		for (Map.Entry<String, byte[]> stub : stubs(recipes, generated, byHand, game).entrySet()) {
+		Reshaped reshaped = options.named().isEmpty() ? null : reshaped(options.named());
+		for (Map.Entry<String, byte[]> stub : stubs(recipes, generated, byHand, game, reshaped).entrySet()) {
 			Path file = out.resolve(stub.getKey());
 			Files.createDirectories(file.getParent());
 			Files.write(file, stub.getValue());
 		}
+	}
+
+	private static Reshaped reshaped(Map<String, String> options) throws IOException, JsonException {
+		for (String needed : List.of("tweaks", "shapes", "patched", "forge")) {
+			if (!options.containsKey(needed)) throw new IllegalArgumentException("Missing option --" + needed);
+		}
+		return new Reshaped(Files.readString(Path.of(options.get("tweaks"))), ClassShapes.parse(Files.readString(Path.of(options.get("shapes")))),
+				Jars.read(List.of(Path.of(options.get("patched")))), Jars.read(Stream.of(options.get("forge").split(",")).map(Path::of).toList()));
 	}
 
 	private static Map<String, byte[]> files(Path root, String suffix) throws IOException {
@@ -65,6 +79,12 @@ public final class CompileStubs {
 	 */
 	static Map<String, byte[]> stubs(Map<String, byte[]> recipes, Map<String, byte[]> generated, Map<String, List<String>> byHand,
 			Map<String, byte[]> game) {
+		return stubs(recipes, generated, byHand, game, null);
+	}
+
+	/** @param reshaped what else the stubs carry, or null where the compiler's game has it */
+	static Map<String, byte[]> stubs(Map<String, byte[]> recipes, Map<String, byte[]> generated, Map<String, List<String>> byHand,
+			Map<String, byte[]> game, Reshaped reshaped) {
 		Map<String, ClassNode> targets = new TreeMap<>();
 		recipes.values().forEach(data -> {
 			ClassNode members = read(data);
@@ -79,6 +99,10 @@ public final class CompileStubs {
 			outer.innerClasses.add(new InnerClassNode(name, outer.name, name.substring(inner + 1), read(data).access & ~Opcodes.ACC_SUPER | Opcodes.ACC_STATIC));
 		});
 		byHand.forEach((target, members) -> declare(targets.computeIfAbsent(target, name -> declared(game, name)), members));
+		if (reshaped != null) {
+			reshaped.targets(game, generated).forEach(target -> targets.computeIfAbsent(target, name -> declared(game, name)));
+			targets.values().forEach(reshaped::apply);
+		}
 		Map<String, byte[]> stubs = new TreeMap<>();
 		targets.forEach((name, node) -> {
 			ClassWriter writer = new ClassWriter(0);
@@ -87,6 +111,7 @@ public final class CompileStubs {
 		});
 		// Classes that are new as a whole.
 		stubs.putAll(generated);
+		if (reshaped != null) reshaped.addPlatform(game, stubs);
 		return stubs;
 	}
 

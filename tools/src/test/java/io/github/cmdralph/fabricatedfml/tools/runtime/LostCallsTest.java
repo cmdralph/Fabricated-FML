@@ -61,7 +61,7 @@ class LostCallsTest {
 	}
 
 	private static Map<String, Set<String>> lost(Map<String, byte[]> library, String rules) throws Exception {
-		return LostCalls.find(library, PATCHED, GAME, HookRules.parse(rules, "26.3"));
+		return LostCalls.find(library, PATCHED, GAME, HookRules.parse(rules, "26.3"), "net/neoforged/");
 	}
 
 	@Test
@@ -75,7 +75,7 @@ class LostCallsTest {
 	private static Map<String, Set<String>> lost(String before, String after) throws Exception {
 		String type = "package net.minecraft; public class Sword { %s }";
 		return LostCalls.find(Map.of(), Compiled.compile(Map.of("net/minecraft/Sword", type.formatted(after)), Map.of()),
-				Compiled.compile(Map.of("net/minecraft/Sword", type.formatted(before)), Map.of()), HookRules.parse("", "26.3"));
+				Compiled.compile(Map.of("net/minecraft/Sword", type.formatted(before)), Map.of()), HookRules.parse("", "26.3"), "net/neoforged/");
 	}
 
 	@Test
@@ -133,6 +133,24 @@ class LostCallsTest {
 		library.put(ClassRecipes.MEMBERS + ANVIL + ClassRecipes.SUFFIX, ClassRecipes.write(MovedCalls.node(GAME.get(ANVIL + ".class")),
 				List.of(method(compiled, "forge"), method(compiled, "strike")), List.of()));
 		assertEquals(Set.of(ANVIL + "#take(I)I"), lost(library, "").keySet());
+	}
+
+	@Test
+	void theCallsOfForgeAreThoseOfItsPackage() throws Exception {
+		Map<String, String> sources = new TreeMap<>(Map.of("net/minecraftforge/Events", """
+				package net.minecraftforge;
+				public class Events { public static int before(int x) { return x; } }
+				"""));
+		String sword = "package net.minecraft; public class Sword { public int swing(int x) { return %s; } }";
+		sources.put("net/minecraft/Sword", sword.formatted("net.minecraftforge.Events.before(x)"));
+		Map<String, byte[]> patched = Compiled.compile(sources, Map.of());
+		sources.put("net/minecraft/Sword", sword.formatted("x"));
+		Map<String, byte[]> game = Compiled.compile(sources, Map.of());
+
+		assertEquals(Map.of("net/minecraft/Sword#swing(I)I", Set.of("net/minecraftforge/Events#before(I)I")),
+				LostCalls.find(Map.of(), patched, game, HookRules.parse("", "1.20.1"), LostCalls.code("forge")));
+		assertEquals(Map.of(), LostCalls.find(Map.of(), patched, game, HookRules.parse("", "1.20.1"), LostCalls.code("neoforge")));
+		assertThrows(IllegalArgumentException.class, () -> LostCalls.code("fabric"));
 	}
 
 	@Test

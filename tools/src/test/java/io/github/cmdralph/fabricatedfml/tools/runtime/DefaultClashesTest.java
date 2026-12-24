@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,6 +90,17 @@ class DefaultClashesTest {
 		game();
 		add("b/Api", INTERFACE, "java/lang/Object", List.of(), null, CLASS, "icon");
 		assertEquals(List.of(), new DefaultClashes(files).find());
+	}
+
+	/** The game on the class path may lack what the tweaker adds, as it does where only the launch adds it. */
+	@Test
+	void anInterfaceThatTheTweakerAddsCounts() {
+		game();
+		files.remove("b/Mixin.class");
+		assertEquals(List.of(), new DefaultClashes(files).find());
+		files.put("fabricated-fml/runtime.classtweaker",
+				"classTweaker\tv1\tintermediary\ninject-interface\tg/Model\tb/Api<Lg/Model;>\n".getBytes(StandardCharsets.UTF_8));
+		assertEquals(List.of("g/Model#icon()V: a/Api, b/Api"), new DefaultClashes(files).find());
 	}
 
 	/** A class of the game that two mixins each give an interface with the same default method. */

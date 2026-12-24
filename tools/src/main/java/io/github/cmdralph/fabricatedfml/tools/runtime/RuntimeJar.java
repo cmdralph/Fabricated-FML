@@ -41,7 +41,7 @@ public final class RuntimeJar {
 	private static final String SERVICES = "META-INF/services/";
 	private static final String EXTENSIONS = "fabricated-fml.extensions.mixins.json";
 	static final String ADDITIONS = "fabricated-fml/additions.json";
-	private static final String TWEAKS = "fabricated-fml/runtime.classtweaker";
+	static final String TWEAKS = "fabricated-fml/runtime.classtweaker";
 
 	private RuntimeJar() {
 	}
