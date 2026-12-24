@@ -406,7 +406,7 @@ class TestModChecksTest(unittest.TestCase):
     def test_a_refusal_over_neoforges_own_entries_fails(self):
         def today(files):
             files["out"].append(MISSING % "neoforge:swim_speed")
-        self.assertEqual(["refused-not-neoforge"], self.check("refused-plain", today))
+        self.assertEqual(["refused-not-platform"], self.check("refused-plain", today))
 
     def test_a_client_that_gets_in_without_the_content_fails(self):
         def joined(files):
