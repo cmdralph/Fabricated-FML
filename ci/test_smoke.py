@@ -21,7 +21,8 @@ STAYS = "import time; print('all done', flush=True); time.sleep(60)"
 SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "added", "members", "loader", "enums", "builders", "tags")
 SERVER_CHECKS = SHARED_CHECKS + ("slide", "underfoot", "push", "loot", "spawning", "blocks", "drown", "bows", "owner",
                                  "worldgen", "anvil", "enchant", "brewing", "remainder", "containers", "chunk", "structure",
-                                 "wrapped", "sleeping", "effects", "swimming", "gliding", "boat", "fishing", "picking")
+                                 "wrapped", "sleeping", "effects", "swimming", "gliding", "boat", "fishing", "picking",
+                                 "states", "rails")
 CLIENT_CHECKS = SHARED_CHECKS + ("pixel", "keys", "command", "tagupdate", "transition", "button", "payload", "channel", "config",
                                  "large", "bundle", "menu", "spawn", "attachment", "section", "hud", "standalone", "tint",
                                  "screen", "pip", "pools", "sound", "input", "digging", "search", "model", "outline", "baking",
@@ -32,7 +33,7 @@ FORGE_SHARED_CHECKS = ("registry", "mixin", "access", "event", "friction", "adde
 FORGE_SERVER_CHECKS = FORGE_SHARED_CHECKS + (
     "slide", "push", "loot", "spawning", "blocks", "drown", "worldgen", "anvil", "enchant", "brewing", "remainder",
     "sleeping", "effects", "swimming", "ticks", "configs", "newregistry", "recipes", "advancement", "commands", "trades",
-    "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket")
+    "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket", "states", "rails")
 FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "transition", "hud", "clientticks",
                                              "screen", "sound", "input", "digging", "search", "tooltip", "standalone",
                                              "model", "baking", "tint", "pixel", "particle", "outline", "overlay",
@@ -387,6 +388,12 @@ class TestModChecksTest(unittest.TestCase):
         for name in ("testmod", "testmod-client", "every-hook", "every-hook-client", "broken", "testmod-reference",
                      "testmod-reference-client", "joined", "joined-plain", "joined-vanilla", "refused-plain"):
             self.assertEqual([], self.check(name), name)
+
+    def test_a_class_that_does_not_load_fails(self):
+        """The game may only drop what it was doing, and play on."""
+        for line in ("java.lang.RuntimeException: Mixin transformation of net.minecraft.class_727 failed",
+                     "[17:03:48] [Render thread/ERROR]: Error executing task on Client"):
+            self.assertEqual(["no-exception"], self.check("every-hook-client", lambda files: files["out"].append(line)), line)
 
     def test_a_plain_client_that_did_not_get_what_it_was_sent_fails(self):
         for name in ("joined-plain", "joined-vanilla"):
