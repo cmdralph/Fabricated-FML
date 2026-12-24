@@ -64,9 +64,7 @@ final class Workplace implements Closeable {
 			SafeArchive jar = platform.get(runtime);
 			if (jar == null) throw new IOException("Can't open " + runtime);
 			fabricMods = loader.modClasses();
-			Map<String, byte[]> patchedByLoader = loader.patchedByLoader();
-			ClassBytesSource patchedBefore = name -> patchedByLoader.get(name.replace('/', '.'));
-			unpatched = patchedBefore.or(loader.gameClasses());
+			unpatched = unpatched(loader);
 			GamePatches all = new GamePatches(jar.entryNames(), jar::read, shapes);
 			effects = fabric.of(all, unpatched, platform.or(classPath).or(fabricMods));
 			patches = all.without(effects.brought()).covering(effects.hidden());
@@ -81,6 +79,13 @@ final class Workplace implements Closeable {
 			close();
 			throw e;
 		}
+	}
+
+	/** The game's classes as Loader would load them without us. */
+	static ClassBytesSource unpatched(LoaderBridge loader) throws ReflectiveOperationException {
+		Map<String, byte[]> patchedByLoader = loader.patchedByLoader();
+		ClassBytesSource patchedBefore = name -> patchedByLoader.get(name.replace('/', '.'));
+		return patchedBefore.or(loader.gameClasses());
 	}
 
 	/** The methods of the game's that stay as they are for Fabric mods. */

@@ -57,6 +57,7 @@ import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.ModJar;
 import io.github.cmdralph.fabricatedfml.core.translate.OpenJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Platform;
+import io.github.cmdralph.fabricatedfml.core.translate.Renaming;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 import io.github.cmdralph.fabricatedfml.core.translate.Settling;
 import io.github.cmdralph.fabricatedfml.core.translate.Settling.Outcome;
@@ -191,10 +192,15 @@ final class Launch {
 		return file + " " + System.nanoTime();
 	}
 
-	private void discover(List<Path> jars) throws IOException, JsonException {
+	private void discover(List<Path> jars) throws IOException, JsonException, ReflectiveOperationException {
 		discovery = new Discovery(platform, cache, loader.isClient());
 		jars.forEach(discovery::add);
 		for (Path jar : loadedByFabric()) discovery.addAlongside(jar);
+		// Mods that don't have the game's names are written again, and all that follows works on those copies.
+		if (!platform.names().isEmpty()) {
+			discovery.rename(new Renaming(cache, text(platform.names()), build, loader.isClient(), Workplace.unpatched(loader), List.of(runtime)));
+			platform = discovery.platform();
+		}
 		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()),
 				others(loader.installed()), platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList())
 				.withFiles(discovery.files(), JarTrees.platform(platform.id(), text("bundled.json")))

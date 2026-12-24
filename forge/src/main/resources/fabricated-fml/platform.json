@@ -5,6 +5,7 @@
   "minecraft": "${minecraft}",
   "dialect": "forge",
   "namespace": "intermediary",
+  "names": "names.txt",
   "metadata": "META-INF/mods.toml",
   "versionOverrides": {"mod.forge": ["47.1.79"]},
   "loaders": {"javafml": "47", "lowcodefml": "47", "minecraft": "1.0"},

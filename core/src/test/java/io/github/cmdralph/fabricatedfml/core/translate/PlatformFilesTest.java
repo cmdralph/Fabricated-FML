@@ -172,6 +172,8 @@ class PlatformFilesTest {
 		assertEquals(Dialect.FORGE, forge.dialect());
 		assertEquals("forge", forge.id());
 		assertEquals("intermediary", forge.namespace());
+		// Its mods name the game otherwise, so there is a table by which their jars are written again.
+		assertEquals("names.txt", forge.names());
 		assertEquals("META-INF/mods.toml", forge.metadataPath());
 		assertEquals(Map.of("javafml", "47", "lowcodefml", "47", "minecraft", "1.0"), forge.loaders());
 		// A range that only the version Forge also counts as is in.
