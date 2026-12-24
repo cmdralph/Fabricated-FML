@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.AnnotationVisitor;
@@ -53,6 +54,18 @@ class ForgePassesTest {
 		method.visitMaxs(0, 0);
 		RefusedClassException refused = assertThrows(RefusedClassException.class, () -> PASSES.apply(writer.toByteArray()));
 		assertEquals("Illegal private member with @SubscribeEvent annotation: mod.Both.on", refused.getMessage());
+	}
+
+	/** What a jar was made into depends on the classes above its own, the missing ones too. */
+	@Test
+	void theClassesWhoseSuperclassesWereAskedForAreTold() throws Exception {
+		ForgePasses passes = new ForgePasses(Side.SERVER, name -> name.equals("lib/Base") ? List.of("lib/Gone") : List.of());
+		assertEquals(Set.of(), passes.asked());
+		ClassWriter writer = Classes.type("mod/Listener", "lib/Base");
+		Classes.constructor(writer, "lib/Base");
+		byte[] data = writer.toByteArray();
+		assertSame(data, passes.apply(data));
+		assertEquals(List.of("lib/Base", "lib/Gone"), List.copyOf(passes.asked()));
 	}
 
 	@Test
