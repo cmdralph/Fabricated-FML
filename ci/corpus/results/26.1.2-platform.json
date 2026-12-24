@@ -362,6 +362,9 @@
   "version": "26.1.2-8.0.9+neoforge"
  },
  "l2library": {
+  "client": {
+   "result": "unchecked"
+  },
   "server": {
    "checks": [
     "l2library-attribute"
@@ -413,8 +416,10 @@
  },
  "lost-cities-modern-tweaks": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -615,8 +620,10 @@
  },
  "the-bumblezone": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -628,8 +635,10 @@
  },
  "the-lost-cities": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -641,8 +650,10 @@
  },
  "the-undergarden": {
   "client": {
-   "result": "failed",
-   "why": "client-exit"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [

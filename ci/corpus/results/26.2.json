@@ -153,23 +153,21 @@
  },
  "connector": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpus/connector-server has left no world: make it first"
+   "result": "disabled",
+   "why": "it finds mods for NeoForge's launcher, which isn't there"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "disabled",
+   "why": "it finds mods for NeoForge's launcher, which isn't there"
   },
   "version": "3.1.0-beta.4+26.2"
  },
  "connector-extras": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpus/connector-extras-server has left no world: make it first"
+   "result": "unchecked"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "unchecked"
   },
   "version": "2.1.1+26.2"
  },
@@ -290,12 +288,12 @@
  },
  "forgified-fabric-api": {
   "client": {
-   "result": "failed",
-   "why": "setup: The run corpus/forgified-fabric-api-server has left no world: make it first"
+   "result": "disabled",
+   "why": "its bundled jar forgified-fabric-loader-2.5.83+0.19.3+26.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
   },
   "server": {
-   "result": "failed",
-   "why": "started"
+   "result": "disabled",
+   "why": "its bundled jar forgified-fabric-loader-2.5.83+0.19.3+26.1.2.jar can't be used: it changes classes with NeoForge's class processors, which isn't supported"
   },
   "version": "0.161.0+26.2+4.0.2"
  },

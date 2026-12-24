@@ -421,8 +421,10 @@
  },
  "lost-cities-modern-tweaks": {
   "client": {
-   "result": "unchecked",
-   "why": "probe: no run of the platform to compare with"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -617,8 +619,10 @@
  },
  "the-bumblezone": {
   "client": {
-   "result": "unchecked",
-   "why": "probe: no run of the platform to compare with"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -630,9 +634,10 @@
  },
  "the-lost-cities": {
   "client": {
-   "nothing_to_see": "Modrinth lists the mod as unsupported on the client",
-   "result": "passed",
-   "why": "probe: no run of the platform to compare with"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
@@ -644,8 +649,10 @@
  },
  "the-undergarden": {
   "client": {
-   "result": "unchecked",
-   "why": "probe: no run of the platform to compare with"
+   "checks": [
+    "probe"
+   ],
+   "result": "passed"
   },
   "server": {
    "checks": [
