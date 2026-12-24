@@ -7,7 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.github.cmdralph.fabricatedfml.forge.ForgeBlockDrawing;
-import it.unimi.dsi.fastutil.objects.ReferenceArraySet;
+import java.util.Set;
 import net.fabricmc.fabric.api.renderer.v1.model.FabricBakedModel;
 import net.minecraft.client.renderer.ChunkBufferBuilderPack;
 import net.minecraft.client.renderer.RenderType;
@@ -33,7 +33,7 @@ abstract class RebuildTaskMixin {
 			target = "Lnet/minecraft/world/level/block/state/BlockState;getRenderShape()Lnet/minecraft/world/level/block/RenderShape;"))
 	private RenderShape ffml$layers(RenderShape shape, @Local(ordinal = 0) BlockState state, @Local(ordinal = 2) BlockPos pos,
 			@Local RenderChunkRegion region, @Local PoseStack pose, @Local RandomSource random,
-			@Local BlockRenderDispatcher dispatcher, @Local ReferenceArraySet<RenderType> started,
+			@Local BlockRenderDispatcher dispatcher, @Local Set<RenderType> started,
 			@Local(argsOnly = true) ChunkBufferBuilderPack builders) {
 		if (shape != RenderShape.MODEL) return shape;
 		BakedModel model = dispatcher.getBlockModel(state);

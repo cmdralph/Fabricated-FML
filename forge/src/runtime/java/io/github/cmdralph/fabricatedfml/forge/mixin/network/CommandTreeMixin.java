@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.forge.mixin.network;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.brigadier.tree.RootCommandNode;
 import io.github.cmdralph.fabricatedfml.forge.network.OtherClients;
 import net.minecraft.commands.Commands;
@@ -15,7 +16,8 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 abstract class CommandTreeMixin {
 	@ModifyArg(method = "sendCommands", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/network/protocol/game/ClientboundCommandsPacket;<init>(Lcom/mojang/brigadier/tree/RootCommandNode;)V"))
-	private RootCommandNode<SharedSuggestionProvider> ffml$forOthers(RootCommandNode<SharedSuggestionProvider> root, ServerPlayer player) {
+	private RootCommandNode<SharedSuggestionProvider> ffml$forOthers(RootCommandNode<SharedSuggestionProvider> root,
+			@Local(argsOnly = true) ServerPlayer player) {
 		return NetworkHooks.isVanillaConnection(player.connection.connection) ? OtherClients.commands(root) : root;
 	}
 }

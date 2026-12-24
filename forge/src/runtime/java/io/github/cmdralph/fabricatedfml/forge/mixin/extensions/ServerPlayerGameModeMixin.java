@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
@@ -50,7 +51,8 @@ abstract class ServerPlayerGameModeMixin {
 	/** Forge asks whether the item may attack the block on the way to its event, and tells the listeners either way. */
 	@WrapOperation(method = "destroyBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/Item;canAttackBlock(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;)Z"))
 	private boolean ffml$breakEvent(Item item, BlockState state, Level at, BlockPos pos, Player who, Operation<Boolean> original,
-			@Share("experience") LocalIntRef experience) {
+			@Share("experience") LocalIntRef experience, @Share("state") LocalRef<BlockState> broken) {
+		broken.set(state);
 		experience.set(ForgeHooks.onBlockBreakEvent(level, gameModeForPlayer, player, pos));
 		return experience.get() != -1;
 	}
@@ -90,12 +92,12 @@ abstract class ServerPlayerGameModeMixin {
 		}
 	}
 
-	/** The last return, which a creative player doesn't reach. */
+	/** The last return, which a creative player doesn't reach. The game's jar has no variables left there to take. */
 	@Inject(method = "destroyBlock", at = @At("TAIL"))
-	private void ffml$experience(BlockPos pos, CallbackInfoReturnable<Boolean> info, @Local BlockState state,
+	private void ffml$experience(BlockPos pos, CallbackInfoReturnable<Boolean> info, @Share("state") LocalRef<BlockState> broken,
 			@Share("experience") LocalIntRef experience, @Share("removed") LocalBooleanRef removed) {
 		if (removed.get() && experience.get() > 0) {
-			state.getBlock().popExperience(level, pos, experience.get());
+			broken.get().getBlock().popExperience(level, pos, experience.get());
 		}
 	}
 
