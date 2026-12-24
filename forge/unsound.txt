@@ -1,0 +1,7 @@
+# What the check of the hooks' soundness finds and is right as it is, each with its reason, in the form of
+# neoforge/unsound.txt and in Intermediary's names. A line that nothing is found for fails the check.
+
+# Forge declares it false and nothing of Forge's ever makes it true either, so what reads it does the same there.
+net/minecraft/class_1366.canPenalize
+# What it returns is a class of the client's, which a server of Forge's has no more than this one: only a client asks.
+net/minecraft/class_1729#getRecipeBookCategories
