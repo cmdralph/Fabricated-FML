@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -16,6 +17,8 @@ import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+
+import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
 /**
  * What the platform asks of the hooks by itself, as a mod does: it is there whenever a mod is. The code that runs then
@@ -34,7 +37,7 @@ final class PlatformsOwn {
 
 	/**
 	 * The triggers the platform's code hits when these methods of the game run: the methods, as {@code name(args)ret}, of
-	 * what it makes, and the constructors it adds to the game and calls.
+	 * what it makes, with the interfaces of its own that declare them, and the constructors it adds to the game and calls.
 	 */
 	Set<String> triggers(Collection<Listing.Method> running) {
 		for (Listing.Method part : running) {
@@ -60,6 +63,8 @@ final class PlatformsOwn {
 		} else if (insn instanceof InvokeDynamicInsnNode dynamic) {
 			if (dynamic.bsmArgs.length > 1 && dynamic.bsmArgs[0] instanceof Type type && type.getSort() == Type.METHOD) {
 				triggers.add(dynamic.name + type.getDescriptor());
+				Type made = Type.getReturnType(dynamic.desc);
+				if (made.getSort() == Type.OBJECT) declared(made.getInternalName(), Set.of(dynamic.name + type.getDescriptor()));
 			}
 			for (Object argument : dynamic.bsmArgs) {
 				if (!(argument instanceof Handle handle) || !handle.getDesc().startsWith("(")) continue;
@@ -88,10 +93,31 @@ final class PlatformsOwn {
 
 	private void made(String type) {
 		if (!seen.add(type)) return;
+		Set<String> methods = new HashSet<>();
 		for (MethodNode method : game.node(type).methods) {
 			if ((method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0 || method.name.startsWith("<")) continue;
-			triggers.add(method.name + method.desc);
+			methods.add(method.name + method.desc);
 			enter(type, method.name, method.desc);
+		}
+		triggers.addAll(methods);
+		declared(type, methods);
+	}
+
+	/**
+	 * Notes, for an object of the platform's, which of its methods an interface of the platform's declares. The signature
+	 * alone tells of no hook where it has plain Java types only, and what a hook calls is marked with its interface.
+	 */
+	private void declared(String type, Set<String> methods) {
+		Set<String> above = new HashSet<>();
+		Deque<String> queue = new ArrayDeque<>(List.of(type));
+		while (!queue.isEmpty()) {
+			ClassNode node = game.node(queue.poll());
+			if (node == null || !above.add(node.name)) continue;
+			queue.addAll(node.interfaces);
+			if ((node.access & Opcodes.ACC_INTERFACE) == 0 || !isPlatforms(node.name)) continue;
+			for (MethodNode method : node.methods) {
+				if (methods.contains(method.name + method.desc)) triggers.add(Seams.MIXED + node.name + "." + method.name);
+			}
 		}
 	}
 
