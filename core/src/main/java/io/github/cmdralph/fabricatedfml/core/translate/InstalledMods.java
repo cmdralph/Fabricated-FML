@@ -20,11 +20,19 @@ public final class InstalledMods {
 	 * @param name         its id
 	 * @param mixinConfigs those for this side
 	 * @param tweaker      the path of its class tweaker or access widener, or null
-	 * @param files        a file of the mod by its path, or null where it has none
+	 * @param files        a file of the mod by its path as Fabric Loader reads it, or null where it has none
 	 * @param oldMixin     whether Fabric Loader has Mixin run its mixins by the rules of before 0.10.0
+	 * @param onClassPath  a file as Java's class loader gives it from the mod, which is how Mixin reads one: a jar may hold
+	 *                     other copies for newer versions of Java; null where it has none
 	 */
-	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin) {
-		/** A mod whose mixins go by the current rules. */
+	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin,
+			Function<String, byte[]> onClassPath) {
+		/** A mod whose files are the same however they are read. */
+		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin) {
+			this(name, mixinConfigs, tweaker, files, oldMixin, files);
+		}
+
+		/** And whose mixins go by the current rules. */
 		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
 			this(name, mixinConfigs, tweaker, files, false);
 		}

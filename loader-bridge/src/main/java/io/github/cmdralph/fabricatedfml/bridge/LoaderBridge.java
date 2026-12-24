@@ -22,6 +22,8 @@ import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
+import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import net.fabricmc.api.EnvType;
@@ -147,21 +149,44 @@ public final class LoaderBridge {
 	public List<Installed> mods() {
 		List<Installed> mods = new ArrayList<>();
 		for (ModContainerImpl mod : loader.getModsInternal()) {
-			if (mod.getMetadata().getType().equals("builtin")) continue;
-			Function<String, byte[]> files = path -> {
-				try {
-					Path file = mod.findPath(path).orElse(null);
-					return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
-				} catch (IOException e) {
-					unreadable = e;
-					return null;
-				}
-			};
-			LoaderModMetadata metadata = mod.getMetadata();
-			mods.add(new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(loader.getEnvironmentType())), metadata.getClassTweaker(), files,
-					isOldMixin(metadata)));
+			if (!mod.getMetadata().getType().equals("builtin")) mods.add(installed(mod, loader.getEnvironmentType()));
 		}
 		return mods;
+	}
+
+	Installed installed(ModContainerImpl mod, EnvType side) {
+		Function<String, byte[]> files = path -> {
+			try {
+				Path file = mod.findPath(path).orElse(null);
+				return file == null || !Files.isRegularFile(file) ? null : Files.readAllBytes(file);
+			} catch (IOException e) {
+				unreadable = e;
+				return null;
+			}
+		};
+		LoaderModMetadata metadata = mod.getMetadata();
+		return new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(side)), metadata.getClassTweaker(), files, isOldMixin(metadata),
+				name -> onClassPath(mod, name, files));
+	}
+
+	/**
+	 * A file of a mod as Java's class loader gives it: from a multi-release jar, the copy for this version of Java.
+	 *
+	 * @param plain the file as Fabric Loader reads it, which is the same from any other jar
+	 */
+	private static byte[] onClassPath(ModContainerImpl mod, String name, Function<String, byte[]> plain) {
+		// Only a jar with such copies is opened, which takes a while.
+		if (mod.findPath("META-INF/versions").isPresent()) {
+			for (Path path : mod.getCodeSourcePaths()) {
+				if (!Files.isRegularFile(path)) continue;
+				try (SafeArchive jar = SafeArchive.open(path, ArchiveLimits.DEFAULTS)) {
+					if (jar.isOnClassPath(name)) return jar.readFromClassPath(name);
+				} catch (IOException e) {
+					// A jar that Loader takes and we don't: it goes by what Loader reads.
+				}
+			}
+		}
+		return plain.apply(name);
 	}
 
 	/**

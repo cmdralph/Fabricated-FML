@@ -86,7 +86,7 @@ final class Launch {
 	private KeyParts keyParts;
 	/** What tells this game from another: its jars and what Fabric Loader patched in it. */
 	private List<String> gameKey;
-	private List<Installed> fabric;
+	List<Installed> fabric;
 	/** The mixin configs of the runtime library and of every seam. */
 	private List<String> ourConfigs;
 	private Translator translator;
@@ -404,9 +404,9 @@ final class Launch {
 	}
 
 	/** The file of a name that a mod has, which the class path finds before any library's; null when no mod has one. */
-	private byte[] modFile(String name, List<ModJar> mods, OpenJars jars) {
+	byte[] modFile(String name, List<ModJar> mods, OpenJars jars) {
 		for (Installed mod : fabric) {
-			byte[] data = mod.files().apply(name);
+			byte[] data = mod.onClassPath().apply(name);
 			if (data != null) return data;
 		}
 		return jars.file(name, mods.stream().map(ModJar::path).toList());
