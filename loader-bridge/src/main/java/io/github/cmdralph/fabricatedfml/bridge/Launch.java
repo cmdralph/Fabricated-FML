@@ -20,7 +20,6 @@ import java.util.stream.Stream;
 import io.github.cmdralph.fabricatedfml.bridge.LoaderBridge.Addition;
 import io.github.cmdralph.fabricatedfml.core.archive.Hashing;
 import io.github.cmdralph.fabricatedfml.core.Lines;
-import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassShapes;
 import io.github.cmdralph.fabricatedfml.core.cache.CacheException;
@@ -355,16 +354,7 @@ final class Launch {
 			byte[] data = mod.files().apply(name);
 			if (data != null) return data;
 		}
-		for (ModJar mod : mods) {
-			SafeArchive jar = jars.get(mod.path());
-			if (jar == null || !jar.contains(name)) continue;
-			try {
-				return jar.read(name);
-			} catch (IOException e) {
-				return new byte[0]; // there, and like no file that can be read
-			}
-		}
-		return null;
+		return jars.file(name, mods.stream().map(ModJar::path).toList());
 	}
 
 	private void tell(LibraryCheck.Checked library, List<Candidate> loaded) {

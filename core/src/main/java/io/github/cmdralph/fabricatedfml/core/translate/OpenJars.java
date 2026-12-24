@@ -35,6 +35,24 @@ public final class OpenJars implements ClassBytesSource {
 		return byPath.get(jar);
 	}
 
+	/**
+	 * A file as Java's class loader gives it when these jars are on the class path in this order.
+	 *
+	 * @return empty where the first that has the name can't be read, null when none has it
+	 */
+	public byte[] file(String name, List<Path> jars) {
+		for (Path path : jars) {
+			SafeArchive jar = byPath.get(path);
+			if (jar == null || !jar.isOnClassPath(name)) continue;
+			try {
+				return jar.readFromClassPath(name);
+			} catch (IOException e) {
+				return new byte[0];
+			}
+		}
+		return null;
+	}
+
 	/** The one of the jars a class is taken from, or null. */
 	SafeArchive from(String internalName) {
 		return classes.get(internalName);

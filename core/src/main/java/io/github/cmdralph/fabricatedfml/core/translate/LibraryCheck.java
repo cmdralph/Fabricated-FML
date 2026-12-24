@@ -384,6 +384,7 @@ public final class LibraryCheck {
 	 * @param mods      the file of a name that the class path has in a mod, so before all libraries; null when no mod has one
 	 */
 	public static List<Library> shadowing(List<Library> libraries, OpenJars jars, Set<String> taken, Function<String, byte[]> mods) {
+		List<Path> paths = libraries.stream().map(Library::path).toList();
 		List<Library> all = new ArrayList<>();
 		for (Library library : libraries) {
 			SafeArchive jar = jars.get(library.path());
@@ -392,7 +393,7 @@ public final class LibraryCheck {
 				String name = config.config();
 				byte[] first = mods.apply(name);
 				// A taken name that no mod has a file of is one of the runtime library's.
-				if (first == null && !taken.contains(name)) first = firstOf(libraries, jars, name);
+				if (first == null && !taken.contains(name)) first = jars.file(name, paths);
 				if (first == null || !Arrays.equals(first, read(jar, name))) shadowed.add(name);
 			}
 			all.add(new Library(library.path(), library.parent(), shadowed));
@@ -430,14 +431,6 @@ public final class LibraryCheck {
 			}
 		}
 		return new Registration(configs, shadowed);
-	}
-
-	private static byte[] firstOf(List<Library> libraries, OpenJars jars, String name) {
-		for (Library library : libraries) {
-			SafeArchive jar = jars.get(library.path());
-			if (jar != null && jar.isOnClassPath(name)) return read(jar, name);
-		}
-		return null;
 	}
 
 	/** As the class loader gives it; null for what can't be read. */
