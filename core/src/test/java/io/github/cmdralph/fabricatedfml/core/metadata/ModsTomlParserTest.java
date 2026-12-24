@@ -110,4 +110,14 @@ class ModsTomlParserTest {
 	void aBrokenRangeIsRefused() {
 		assertThrows(MetadataException.class, () -> Versions.matches("[1,2", "1"));
 	}
+
+	/** NeoForge only shows these in its list of mods, and passes over the empty parts of a path. */
+	@Test
+	void whatNeoForgeTakesIsTaken() throws MetadataException {
+		ModFile file = ModsTomlParser.parse("accessTransformers=[{file='/META-INF\\\\a.cfg'}, {file='META-INF//b.cfg'}]\n" + SMALL
+				+ "authors=['Ann', 'Bo']\ndisplayURL=1", null);
+		assertEquals("Ann, Bo", file.first().authors());
+		assertEquals("1", file.first().url());
+		assertEquals(List.of("META-INF/a.cfg", "META-INF/b.cfg"), file.accessTransformers());
+	}
 }

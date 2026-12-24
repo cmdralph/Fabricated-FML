@@ -3,10 +3,12 @@ package io.github.cmdralph.fabricatedfml.core.metadata;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.constant;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.orElse;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.required;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.shown;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.string;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,7 +16,6 @@ import java.util.function.Predicate;
 import java.util.jar.Attributes;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 
@@ -61,6 +62,11 @@ final class ForgeModsTomlParser {
 		String license = string(file, "license");
 		if (license == null || license.isEmpty()) throw new MetadataException("its mods.toml names no license, which the platform requires");
 		boolean clientSideOnly = flag(file, "clientSideOnly", false);
+		// Forge reads these as what they are, and stops the game over one that isn't.
+		flag(file, "showAsResourcePack", false);
+		flag(file, "logoBlur", false);
+		string(file, "issueTrackerURL");
+		services();
 		Object declared = file.get(List.of("properties"));
 		if (declared != null && !(declared instanceof UnmodifiableConfig)) throw new MetadataException("'properties' in its mods.toml is no table");
 		properties = (UnmodifiableConfig) declared;
@@ -103,9 +109,12 @@ final class ForgeModsTomlParser {
 			for (UnmodifiableConfig one : array(all, id, "dependencies." + id)) dependencies.add(dependency(id, one));
 		}
 		features(id);
+		table("modproperties", id);
+		flag(entry, "logoBlur", false);
+		string(entry, "updateJSONURL");
 		String logo = string(entry, "logoFile");
 		return new Mod(id, version, orElse(string(entry, "displayName"), id), orElse(string(entry, "description"), ""),
-				orElse(string(entry, "authors"), ""), orElse(string(entry, "displayURL"), orElse(string(entry, "modUrl"), "")),
+				orElse(shown(entry, "authors"), ""), orElse(shown(entry, "displayURL"), orElse(string(entry, "modUrl"), "")),
 				logo == null ? string(file, "logoFile") : logo, null, dependencies);
 	}
 
@@ -122,12 +131,28 @@ final class ForgeModsTomlParser {
 				constant(Side.class, side, side, "side of " + owner + "'s dependency " + shorten(id)));
 	}
 
+	private void services() throws MetadataException {
+		Object value = file.get(List.of("services"));
+		if (value == null) return;
+		if (!(value instanceof List<?> list) || !list.isEmpty() && list.get(0) instanceof UnmodifiableConfig) {
+			throw new MetadataException("'services' in its mods.toml is no list of names");
+		}
+	}
+
+	/** The table {@code [<key>.<mod>]}, or null where the file has none. */
+	private UnmodifiableConfig table(String key, String id) throws MetadataException {
+		Object value = file.get(List.of(key, id));
+		if (value == null || value instanceof UnmodifiableConfig) return (UnmodifiableConfig) value;
+		throw new MetadataException("the " + key + " of " + id + " in its mods.toml are no table");
+	}
+
 	/**
 	 * What {@code [features.<mod>]} asks of the game. Forge knows the Java and the OpenGL version; the latter is its own to
 	 * check, on a client, when the game runs.
 	 */
 	private void features(String id) throws MetadataException {
-		if (!(file.get(List.of("features", id)) instanceof UnmodifiableConfig features)) return;
+		UnmodifiableConfig features = table("features", id);
+		if (features == null) return;
 		for (UnmodifiableConfig.Entry feature : features.entrySet()) {
 			String name = feature.getKey();
 			if (!(feature.getRawValue() instanceof String bound)) {
@@ -139,10 +164,18 @@ final class ForgeModsTomlParser {
 				missing = id + " needs the feature " + shorten(name) + ", which Forge doesn't have";
 			} else if (bound.length() > ModsTomlParser.MAX_VERSION) {
 				throw new MetadataException("the javaVersion that " + id + " needs is too long");
-			} else if (!Versions.matches(bound, game.java())) {
+			} else if (!isJavaIn(bound, id)) {
 				missing = id + " needs Java " + Versions.describe(bound) + ", but the game runs on Java " + game.java();
 			}
 			if (lacking == null) lacking = missing;
+		}
+	}
+
+	private boolean isJavaIn(String range, String id) throws MetadataException {
+		try {
+			return Versions.matches(range, game.java());
+		} catch (MetadataException e) {
+			throw new MetadataException("the javaVersion that " + id + " needs is no version range", e);
 		}
 	}
 
@@ -162,10 +195,20 @@ final class ForgeModsTomlParser {
 		List<String> paths = new ArrayList<>();
 		for (Object one : list) {
 			if (!(one instanceof String path)) throw new MetadataException("an entry of accessTransformers in its mods.toml is no text");
-			// The platform looks a path up in the jar's file system, which passes over the empty parts of it.
-			paths.add(Arrays.stream(path.replace('\\', '/').split("/")).filter(part -> !part.isEmpty()).collect(Collectors.joining("/")));
+			paths.add(resolved(path));
 		}
 		return paths;
+	}
+
+	/** Forge looks a path up in the jar's file system, which also resolves {@code .} and {@code ..} in it. */
+	private static String resolved(String path) throws MetadataException {
+		Deque<String> parts = new ArrayDeque<>();
+		for (String part : TomlEntries.path(path).split("/")) {
+			if (part.equals(".")) continue;
+			if (!part.equals("..")) parts.addLast(part);
+			else if (parts.pollLast() == null) throw new MetadataException("an entry of accessTransformers in its mods.toml leads out of the jar");
+		}
+		return String.join("/", parts);
 	}
 
 	private static boolean flag(UnmodifiableConfig config, String key, boolean other) throws MetadataException {

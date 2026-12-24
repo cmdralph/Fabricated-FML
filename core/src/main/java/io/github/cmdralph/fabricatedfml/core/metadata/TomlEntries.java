@@ -1,7 +1,9 @@
 package io.github.cmdralph.fabricatedfml.core.metadata;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
@@ -60,6 +62,21 @@ final class TomlEntries {
 		Object value = config.get(List.of(key));
 		if (value == null || value instanceof String) return (String) value;
 		throw new MetadataException("'" + key + "' in its mods.toml is no text");
+	}
+
+	/**
+	 * A value that both platforms only show in their list of mods and so take of any type, as text, or null where there is
+	 * none. A list is shown with commas.
+	 */
+	static String shown(UnmodifiableConfig config, String key) {
+		Object value = config.get(List.of(key));
+		if (value == null) return null;
+		return value instanceof List<?> list ? list.stream().map(String::valueOf).collect(Collectors.joining(", ")) : value.toString();
+	}
+
+	/** A path as both platforms look it up in a jar: with slashes, and without the parts that are empty. */
+	static String path(String written) {
+		return Arrays.stream(written.replace('\\', '/').split("/")).filter(part -> !part.isEmpty()).collect(Collectors.joining("/"));
 	}
 
 	static String orElse(String value, String other) {

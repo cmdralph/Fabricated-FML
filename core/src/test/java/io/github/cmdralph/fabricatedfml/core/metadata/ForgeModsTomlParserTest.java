@@ -102,6 +102,43 @@ class ForgeModsTomlParserTest {
 		assertEquals(List.of(), parse("accessTransformers=[]\n" + SMALL, null, DEFAULT_AT).accessTransformers());
 	}
 
+	/** Forge only shows these in its list of mods, whatever their type is. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {"authors=['Ann', 'Bo']|Ann, Bo", "authors=3|3", "authors=[]|''", "authors='Ann'|Ann"})
+	void authorsOfAnyTypeAreShownAsText(String line, String shown) throws MetadataException {
+		assertEquals(shown, parse(SMALL + line).first().authors());
+	}
+
+	@Test
+	void anAddressToShowMayBeOfAnyType() throws MetadataException {
+		assertEquals("a, b", parse(SMALL + "displayURL=['a', 'b']").first().url());
+		assertEquals("1", parse(SMALL + "displayURL=1").first().url());
+	}
+
+	/** The jar's file system resolves them. */
+	@Test
+	void anAccessTransformersPathMayGoThroughOtherFolders() throws MetadataException {
+		assertEquals(List.of("META-INF/a.cfg", "META-INF/b.cfg", "c.cfg"),
+				parse("accessTransformers=['META-INF/./a.cfg', 'META-INF/x/../b.cfg', 'x\\..\\c.cfg']\n" + SMALL).accessTransformers());
+		assertTrue(refusal("accessTransformers=['../a.cfg']\n" + SMALL).contains("leads out of the jar"));
+		assertTrue(refusal("accessTransformers=['a/../../b.cfg']\n" + SMALL).contains("leads out of the jar"));
+	}
+
+	/** Forge stops the game for each of these. */
+	@ParameterizedTest
+	@ValueSource(strings = {"%s[[features.small]]\njavaVersion='[99,)'", "%s[features]\nsmall='x'", "%s[modproperties]\nsmall=1",
+			"%s[[modproperties.small]]\na=1", "showAsResourcePack='yes'\n%s", "services='a.B'\n%s", "services={a=1}\n%s",
+			"%s[[services]]\na=1", "%slogoBlur=1", "logoBlur='no'\n%s", "%supdateJSONURL=1", "issueTrackerURL=['a']\n%s"})
+	void whatForgeCannotTakeForWhatItIsIsRefused(String text) {
+		refusal(text.formatted(SMALL));
+	}
+
+	@Test
+	void whatForgeCanTakeForWhatItIsIsNot() throws MetadataException {
+		assertNull(parse("showAsResourcePack=true\nservices=['a.B']\nlogoBlur=false\nissueTrackerURL='u'\n" + SMALL
+				+ "logoBlur=true\nupdateJSONURL='u'\n[modproperties.small]\na=1").refusal());
+	}
+
 	/** Forge logs a warning for these and takes the default. */
 	@ParameterizedTest
 	@ValueSource(strings = {"accessTransformers='x.cfg'\n%s", "%s[[accessTransformers]]\nfile='x.cfg'", "%s[accessTransformers]\nfile='x.cfg'"})
@@ -207,7 +244,7 @@ class ForgeModsTomlParserTest {
 	@Test
 	void aFeatureBoundThatForgeCannotReadIsRefused() {
 		assertTrue(refusal(SMALL + "[features.small]\njavaVersion=17").contains("no text"));
-		assertTrue(refusal(SMALL + "[features.small]\njavaVersion='[2,1]'").contains("no version range"));
+		assertEquals("the javaVersion that small needs is no version range", refusal(SMALL + "[features.small]\njavaVersion='[2,1]'"));
 		assertTrue(refusal(SMALL + "[features.small]\njavaVersion='" + "[1,2]".repeat(100) + "'").contains("too long"));
 	}
 

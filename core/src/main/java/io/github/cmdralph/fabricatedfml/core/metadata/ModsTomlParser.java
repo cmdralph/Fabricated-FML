@@ -4,6 +4,7 @@ import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.constan
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.listed;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.orElse;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.required;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.shown;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.string;
 import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.tables;
 
@@ -66,7 +67,9 @@ public final class ModsTomlParser {
 		}
 		if (mods.isEmpty()) throw new MetadataException("its mods.toml declares no mod");
 		List<String> transformers = new ArrayList<>();
-		for (UnmodifiableConfig entry : listed(file, "accessTransformers")) transformers.add(required(entry, "file", "an access transformer"));
+		for (UnmodifiableConfig entry : listed(file, "accessTransformers")) {
+			transformers.add(TomlEntries.path(required(entry, "file", "an access transformer")));
+		}
 		return new ModFile(loader == null || loader.equals("lowcodefml") ? "javafml" : loader, loaderVersion, license, mods,
 				mixins(file), transformers.isEmpty() ? List.of(DEFAULT_ACCESS_TRANSFORMER) : transformers);
 	}
@@ -85,7 +88,7 @@ public final class ModsTomlParser {
 			for (UnmodifiableConfig one : tables(all, id)) dependencies.add(dependency(id, one));
 		}
 		return new Mod(id, version, orElse(string(entry, "displayName"), id), orElse(string(entry, "description"), ""),
-				orElse(string(entry, "authors"), ""), orElse(string(entry, "displayURL"), orElse(string(entry, "modUrl"), "")),
+				orElse(shown(entry, "authors"), ""), orElse(shown(entry, "displayURL"), orElse(string(entry, "modUrl"), "")),
 				string(entry, "logoFile"), string(entry, "enumExtensions"), dependencies);
 	}
 
