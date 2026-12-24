@@ -295,6 +295,55 @@ class CacheRepairTest {
 		assertEquals(List.of(), traces(root));
 	}
 
+	/** A trace left in the cache's folder, {@code minutes} from now by its time; a folder, which may hold something. */
+	private static Path trace(Path root, long minutes, boolean folder) throws IOException {
+		Path trace = root.resolve("launch-1.running");
+		if (folder) Files.createDirectories(trace.resolve("kept"));
+		if (folder) Files.write(trace.resolve("kept").resolve("inside"), DATA);
+		else Files.createFile(trace);
+		Files.setLastModifiedTime(trace, FileTime.fromMillis(System.currentTimeMillis() + minutes * 60 * 1000L));
+		return trace;
+	}
+
+	/** As one that crashed while the computer's clock was a year ahead: nothing was cleaned for that year. */
+	@Test
+	void aTraceFromFarInTheFutureDoesntCount() throws IOException {
+		Path root = storeAndLeaveUnused();
+		Path trace = trace(root, 365 * 24 * 60, false);
+		cache().finish(1);
+		assertFalse(entryThere(root) || jarThere(root));
+		assertFalse(Files.exists(trace));
+	}
+
+	@Test
+	void aTraceALittleInTheFutureStillCounts() throws IOException {
+		Path root = storeAndLeaveUnused();
+		trace(root, 10, false);
+		cache().finish(1);
+		assertTrue(entryThere(root) && jarThere(root));
+	}
+
+	@Test
+	void anOldFolderInThePlaceOfATraceDoesntCount() throws IOException {
+		Path root = storeAndLeaveUnused();
+		trace(root, -120, true);
+		cache().finish(1);
+		assertFalse(entryThere(root) || jarThere(root));
+	}
+
+	@Test
+	void anOldTraceThatCantBeDeletedDoesntCount() throws IOException {
+		Path root = storeAndLeaveUnused();
+		Path kept = trace(root, -120, true).resolve("kept");
+		takeRights(kept, "r-x------");
+		try {
+			cache().finish(1);
+			assertFalse(entryThere(root) || jarThere(root));
+		} finally {
+			Files.setPosixFilePermissions(kept, PosixFilePermissions.fromString("rwx------"));
+		}
+	}
+
 	private static List<Path> traces(Path root) throws IOException {
 		try (Stream<Path> all = Files.list(root)) {
 			return all.filter(file -> file.toString().endsWith(".running")).toList();

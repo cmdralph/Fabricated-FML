@@ -14,7 +14,7 @@ import java.nio.file.Path;
  */
 final class RunningLaunch {
 	private static final String SUFFIX = ".running";
-	/** After this a launch is taken to have ended without saving. */
+	/** After this a launch is taken to have ended without saving; a trace as far ahead is from a clock that was wrong. */
 	private static final long LIMIT_MS = 60 * 60 * 1000L;
 
 	private final Path root;
@@ -38,9 +38,9 @@ final class RunningLaunch {
 			for (Path other : traces) {
 				if (other.equals(trace)) continue;
 				try {
-					if (Files.getLastModifiedTime(other, LinkOption.NOFOLLOW_LINKS).toMillis() >= System.currentTimeMillis() - LIMIT_MS) return true;
-					// Left by one that never got to its end.
-					Files.delete(other);
+					if (Math.abs(System.currentTimeMillis() - Files.getLastModifiedTime(other, LinkOption.NOFOLLOW_LINKS).toMillis()) <= LIMIT_MS) return true;
+					// Left by one that never got to its end. One that can't be deleted counts no more either.
+					CacheFiles.deleteQuietly(other);
 				} catch (NoSuchFileException e) {
 					// It has ended meanwhile.
 				}
