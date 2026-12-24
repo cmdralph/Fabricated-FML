@@ -5,11 +5,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -28,6 +31,7 @@ import io.github.cmdralph.fabricatedfml.tools.Jars;
 /**
  * Forge's own jars as they are to run: renamed, and with the changes that Forge's launch plugins and EventBus make to
  * classes while they load, for each side. A jar that neither changes is used as Forge publishes it, and isn't written.
+ * The sides have to come out the same, as the mod is one jar for both.
  */
 final class ForgeJars {
 	private static final String TRANSFORMER = "META-INF/accesstransformer.cfg";
@@ -40,7 +44,7 @@ final class ForgeJars {
 	}
 
 	/**
-	 * Writes {@code out/<side>/<jar>} for each jar that changes.
+	 * Writes {@code out/<side>/<jar>} for each jar that changes, and fails when the two sides of one differ.
 	 *
 	 * @param jars     Forge's universal jar and the others of its installation
 	 * @param original what is above the classes of the game and of these jars, by the names that Forge's code uses
@@ -66,6 +70,7 @@ final class ForgeJars {
 		}
 
 		Map<Side, Map<String, byte[]>> written = new LinkedHashMap<>();
+		Map<Side, Map<String, Path>> jarsWritten = new LinkedHashMap<>();
 		for (Side side : Side.values()) {
 			ForgePasses passes = new ForgePasses(side, hierarchy);
 			Path folder = Files.createDirectories(out.resolve(side.name().toLowerCase(Locale.ROOT)));
@@ -75,13 +80,25 @@ final class ForgeJars {
 				boolean changed = pass(passes, files);
 				if (!jar.isRenamed() && !changed) continue;
 				DeterministicJarWriter.write(folder.resolve(jar.name()), files);
+				jarsWritten.computeIfAbsent(side, one -> new TreeMap<>()).put(jar.name(), folder.resolve(jar.name()));
 				files.forEach((entry, data) -> {
 					if (entry.endsWith(".class")) classes.put(entry, data);
 				});
 			}
 			written.put(side, classes);
 		}
+		same(jarsWritten.getOrDefault(Side.CLIENT, Map.of()), jarsWritten.getOrDefault(Side.SERVER, Map.of()));
 		return written;
+	}
+
+	private static void same(Map<String, Path> client, Map<String, Path> server) throws IOException {
+		Set<String> differ = new TreeSet<>(client.keySet());
+		differ.addAll(server.keySet());
+		for (Iterator<String> names = differ.iterator(); names.hasNext();) {
+			String name = names.next();
+			if (client.containsKey(name) && server.containsKey(name) && Files.mismatch(client.get(name), server.get(name)) == -1) names.remove();
+		}
+		if (!differ.isEmpty()) throw new GameException("Forge's jars " + differ + " are not the same for the client and the server");
 	}
 
 	/** Whether renaming changed a class: that is, whether the jar names the game. */

@@ -76,6 +76,24 @@ class ForgeJarsTest {
 		}
 	}
 
+	/** The mod is one jar for both sides, so it can carry one of each of Forge's jars. */
+	@Test
+	void aJarThatComesOutOtherwiseForTheTwoSidesStopsTheBuild() throws IOException {
+		byte[] marked = Built.type("cpw/Marked", "java/lang/Object", writer -> {
+			var method = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "draw", "()V", null, null);
+			var mark = method.visitAnnotation("Lnet/minecraftforge/api/distmarker/OnlyIn;", true);
+			mark.visitEnum("value", "Lnet/minecraftforge/api/distmarker/Dist;", "CLIENT");
+			mark.visitEnd();
+			method.visitEnd();
+		});
+		List<Path> jars = List.of(Built.jar(folder.resolve("spi.jar"), Built.files("cpw/Marked.class", marked)));
+
+		GameException failure = assertThrows(GameException.class,
+				() -> ForgeJars.write(jars, NAMES, new Hierarchy(), Map.of(), folder.resolve("out")));
+
+		assertTrue(failure.getMessage().contains("spi.jar"), failure.getMessage());
+	}
+
 	@Test
 	void aClassOfForgesThatItsOwnPassesRefuseStopsTheBuild() throws IOException {
 		List<Path> jars = List.of(Built.jar(folder.resolve("bus.jar"),
