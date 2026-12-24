@@ -250,7 +250,7 @@ final class LoadOrder {
 	 * What FML's sorter starts from: see {@link Resolver#found}. FML puts its files into a hash map by their ids three
 	 * times, keeps the newest of each id, and takes each time the order the map gives. First those of the game, the platform
 	 * and the mods folder, which Forge's locators find last; then these and what its locator takes of the bundled jars; then
-	 * those of them whose mods it lists, where Forge has the game's libraries last.
+	 * those of them whose mods it lists, where Forge has the game's libraries last, twice.
 	 *
 	 * @param replaced the jars that another with the same mod takes the place of
 	 * @return with the jars last that FML's lists don't hold
@@ -284,15 +284,17 @@ final class LoadOrder {
 				: Stream.concat(platform.stream(), folder.stream()).toList();
 		List<JarTree> first = hashed(listed, staying);
 		// FML looks only at what the files bundle that it keeps.
-		List<JarTree> bundled = JarSelection.select(listed.stream().filter(new HashSet<>(first)::contains).toList());
+		List<JarTree> bundled = JarSelection.select(listed.stream().filter(new HashSet<>(first)::contains).toList(),
+				environment.rules().dialect());
 		List<JarTree> second = hashed(Stream.concat(first.stream(), bundled.stream()).toList(), staying);
 
 		List<Resolver.Place> places = new ArrayList<>();
 		Set<String> placed = new HashSet<>();
-		// Stable, so each half keeps the order the map gave.
-		List<JarTree> third = second.stream().filter(file -> file.game() || byFirst.containsKey(file.id()))
-				.sorted(Comparator.comparing(JarTree::isListedLast)).toList();
-		for (JarTree file : hashed(third, staying)) {
+		List<JarTree> third = second.stream().filter(file -> file.game() || byFirst.containsKey(file.id())).toList();
+		// Forge adds those it lists last twice over. They are one file each all the same, but the map may grow only with the second.
+		List<JarTree> last = third.stream().filter(JarTree::isListedLast).toList();
+		List<JarTree> added = Stream.of(third.stream().filter(file -> !file.isListedLast()).toList(), last, last).flatMap(List::stream).toList();
+		for (JarTree file : hashed(added, staying)) {
 			Candidate jar = byFirst.get(file.id());
 			// Of the others only Fabric mods are there.
 			if (jar == null && !platform.contains(file) && (file.mods().isEmpty() || !environment.files().contains(file))) continue;

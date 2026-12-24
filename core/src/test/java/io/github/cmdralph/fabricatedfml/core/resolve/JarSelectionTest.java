@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 
 class JarSelectionTest {
@@ -24,7 +25,7 @@ class JarSelectionTest {
 	}
 
 	private static List<String> selected(JarTree... files) {
-		return JarSelection.select(List.of(files)).stream().map(JarTree::id).sorted().toList();
+		return JarSelection.select(List.of(files), Dialect.NEOFORGE).stream().map(JarTree::id).sorted().toList();
 	}
 
 	@Test
@@ -72,7 +73,7 @@ class JarSelectionTest {
 		List<JarTree> files = List.of(many, copies);
 		assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
 			// The ranges leave out more and more, until they have more parts than any library's: then none is taken.
-			for (int i = 0; i < 20; i++) assertEquals(alike.size(), JarSelection.select(files).size());
+			for (int i = 0; i < 20; i++) assertEquals(alike.size(), JarSelection.select(files, Dialect.NEOFORGE).size());
 		});
 	}
 }

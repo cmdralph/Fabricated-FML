@@ -97,6 +97,14 @@ public enum Dialect {
 		return this == FORGE;
 	}
 
+	/**
+	 * The room that the guava of the platform gives the map of a {@code HashMultimap}, by whose order JarJar's selector goes
+	 * through what it found: 32 places with the guava of Minecraft 1.20.1, 16 with that of 26.x.
+	 */
+	public int multimapCapacity() {
+		return this == FORGE ? 17 : 16;
+	}
+
 	/** Whether a dedicated server does without the jars in the mods folder that say they are for the client only. */
 	public boolean leavesOutClientOnly() {
 		return this == FORGE;

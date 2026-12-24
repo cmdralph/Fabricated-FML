@@ -12,12 +12,14 @@ import static io.github.cmdralph.fabricatedfml.core.resolve.Mods.withLoader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
+import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 
 /** Where Forge checks and orders mods otherwise than NeoForge does. */
 class ForgeOrderTest {
@@ -108,5 +110,35 @@ class ForgeOrderTest {
 		Resolution both = resolve(environment, jar("fabric_api_base"));
 		assertEquals(List.of(), both.loaded());
 		assertTrue(reason(both, "fabric_api_base").contains("Fabric"), both::toString);
+	}
+
+	/**
+	 * A hash map of 64 buckets holds 49 ids until the next thing is put into it. That Forge lists the game's libraries twice
+	 * is what makes it grow then, and every mod's place in it changes.
+	 */
+	@Test
+	void theLibrariesOfTheGameThatForgeListsTwiceCountForTheSizeOfItsMap() {
+		List<Candidate> jars = new ArrayList<>();
+		for (int i = 0; i < 46; i++) jars.add(jar("mod" + i));
+		Environment environment = forge(Map.of()).withFiles(List.of(JarTree.library("lib.jar", "lib", null, true).listedLast()), null);
+		List<Integer> buckets = Resolver.found(jars, environment, List.of()).stream()
+				.map(place -> (place.id().hashCode() ^ place.id().hashCode() >>> 16) & 127).toList();
+		assertEquals(48, buckets.size());
+		assertEquals(buckets.stream().sorted().toList(), buckets);
+	}
+
+	/**
+	 * Forge's guava gives the maps of JarJar's selector 32 places where NeoForge's gives them 16, and of two copies of a
+	 * library the selector takes the one it meets first.
+	 */
+	@Test
+	void ofTwoCopiesTheOneIsTakenThatTheSelectorOfForgeMeetsFirst() {
+		JarTree first = JarTree.of("first.jar", List.of(mod("first", "1")), true);
+		JarTree second = JarTree.of("second.jar", List.of(mod("second", "1")), true);
+		JarTree parent = JarTree.of("parent.jar", List.of(mod("parent", "1")), true);
+		parent.bundle(new NestedJar("g", "lib", "[1.0,)", "1.0", "META-INF/jarjar/lib-1.0.jar", false), first);
+		parent.bundle(new NestedJar("g", "lib", "[1.0,)", "2.0", "META-INF/jarjar/lib-2.0-5.jar", false), second);
+		assertEquals(List.of(first), JarSelection.select(List.of(parent), Dialect.FORGE));
+		assertEquals(List.of(second), JarSelection.select(List.of(parent), Dialect.NEOFORGE));
 	}
 }

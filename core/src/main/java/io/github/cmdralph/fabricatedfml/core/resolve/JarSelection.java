@@ -16,6 +16,7 @@ import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException
 import org.apache.maven.artifact.versioning.Restriction;
 import org.apache.maven.artifact.versioning.VersionRange;
 
+import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 
 /**
@@ -133,8 +134,8 @@ final class JarSelection {
 	 *
 	 * @param files the jars in its list so far, in a fixed order
 	 */
-	static List<JarTree> select(List<JarTree> files) {
-		Map<Key, JarTree> found = new HashMap<>(16);
+	static List<JarTree> select(List<JarTree> files, Dialect dialect) {
+		Map<Key, JarTree> found = new HashMap<>(dialect.multimapCapacity());
 		Deque<JarTree> open = new ArrayDeque<>(files);
 		while (!open.isEmpty()) {
 			for (JarTree.Bundled one : open.remove().bundled()) {
@@ -143,7 +144,7 @@ final class JarSelection {
 			}
 		}
 		// Sizes and ways of adding are those of guava's HashMultimap.
-		Map<Library, Set<Key>> libraries = new HashMap<>(16);
+		Map<Library, Set<Key>> libraries = new HashMap<>(dialect.multimapCapacity());
 		for (Key key : found.keySet()) {
 			Set<Key> entries = libraries.get(key.library);
 			if (entries == null) libraries.put(key.library, entries = new HashSet<>(3));
