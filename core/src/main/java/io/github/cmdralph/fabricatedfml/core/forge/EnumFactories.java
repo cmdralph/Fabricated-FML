@@ -40,7 +40,9 @@ final class EnumFactories implements ClassPass {
 		List<MethodNode> factories = type.methods.stream()
 				.filter(method -> (method.access & Opcodes.ACC_STATIC) != 0 && method.name.equals("create"))
 				.toList();
-		if (factories.isEmpty()) throw refused(type, "IExtensibleEnum has no candidate factory methods");
+		if (factories.isEmpty()) {
+			throw new RefusedClassException("IExtensibleEnum has no candidate factory methods: " + type.name.replace('/', '.'));
+		}
 		Type self = Type.getObjectType(type.name);
 		String array = "[" + self.getDescriptor();
 		FieldNode values = type.fields.stream().filter(field -> field.desc.equals(array) && (field.access & VALUES) == VALUES).findFirst().orElse(null);

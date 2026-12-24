@@ -132,7 +132,7 @@ class EnumFactoriesTest {
 	@Test
 	void enumsThatForgeRefusesAreRefusedWithItsReason() {
 		String where = " (enum mod.Tool)";
-		assertEquals("IExtensibleEnum has no candidate factory methods" + where, refusal(tools(null, true, true)));
+		assertEquals("IExtensibleEnum has no candidate factory methods: mod.Tool", refusal(tools(null, true, true)));
 		assertEquals("Enum has create method without String as first parameter: create(I)" + SELF + where,
 				refusal(tools("(I)" + SELF, true, true)));
 		assertEquals("Enum has create method without String as first parameter: create()" + SELF + where, refusal(tools("()" + SELF, true, true)));

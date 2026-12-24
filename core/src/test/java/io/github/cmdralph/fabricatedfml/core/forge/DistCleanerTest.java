@@ -122,15 +122,22 @@ class DistCleanerTest {
 		assertNotSame(data, CLIENT.apply(data));
 	}
 
+	private static byte[] marked(String name, String side) {
+		ClassWriter writer = Classes.type(name, "java/lang/Object");
+		onlyIn(writer.visitField(Opcodes.ACC_PUBLIC, "screen", "I", null, null).visitAnnotation(ONLY_IN, true), side);
+		return writer.toByteArray();
+	}
+
 	@Test
 	void forgesClassesAndOnAClientTheGamesAreNotLookedAt() throws Exception {
 		for (String name : List.of("net/minecraftforge/Thing", "net/minecraft/Thing", "com/mojang/Thing")) {
-			ClassWriter writer = Classes.type(name, "java/lang/Object");
-			onlyIn(writer.visitField(Opcodes.ACC_PUBLIC, "screen", "I", null, null).visitAnnotation(ONLY_IN, true), "DEDICATED_SERVER");
-			byte[] data = writer.toByteArray();
-			assertSame(data, CLIENT.apply(data));
-			if (name.startsWith("net/minecraftforge/")) assertSame(data, SERVER.apply(data));
+			byte[] servers = marked(name, "DEDICATED_SERVER");
+			assertSame(servers, CLIENT.apply(servers));
 		}
+		byte[] forges = marked("net/minecraftforge/Thing", "CLIENT");
+		assertSame(forges, SERVER.apply(forges));
+		// The game's own classes are cleaned on a server.
+		assertEquals(List.of(), node(SERVER.apply(marked("net/minecraft/Thing", "CLIENT"))).fields);
 	}
 
 	@Test
