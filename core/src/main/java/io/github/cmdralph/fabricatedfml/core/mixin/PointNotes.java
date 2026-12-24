@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
@@ -28,6 +29,7 @@ import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Variable;
  */
 final class PointNotes {
 	private final Map<Key, Point> points;
+	private final Set<Key> idle;
 	private final Budget budget;
 	private final ClassIndex world;
 	private final String target;
@@ -42,9 +44,10 @@ final class PointNotes {
 	 * @param world has the class in the form that is looked at
 	 * @param level the {@link MixinLevel} by whose rules Mixin runs the mixins
 	 */
-	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target, int level) {
+	PointNotes(Map<Key, Point> points, Set<Key> idle, Budget budget, ClassIndex world, String target, int level) {
 		this.level = level;
 		this.points = points;
+		this.idle = idle;
 		this.budget = budget;
 		this.world = world;
 		this.target = target;
@@ -53,6 +56,11 @@ final class PointNotes {
 	/** That a handler goes into a method. */
 	void injector(String mixin, MethodNode handler, MethodNode method) {
 		put(new Key(mixin, handler.name + handler.desc, method.name + method.desc, -1), Kind.PICKED, List.of());
+	}
+
+	/** That a handler finds nothing to inject at in a method it goes into. */
+	void idle(String mixin, MethodNode handler, MethodNode method) {
+		idle.add(new Key(mixin, handler.name + handler.desc, method.name + method.desc, -1));
 	}
 
 	/** That which methods a handler goes into can't be told, so it may be any of them. */

@@ -234,7 +234,7 @@ public final class HookClashes {
 	 */
 	private List<Clash> without(String mod, Map<String, List<String>> methods, MixinProbe.Look look, Set<String> mine, UnaryOperator<String> reason) {
 		Map<String, String> mixins = new TreeMap<>();
-		look.points().keySet().forEach(key -> mixins.putIfAbsent(key.method(), key.mixin()));
+		look.points().keySet().stream().filter(look::changes).forEach(key -> mixins.putIfAbsent(key.method(), key.mixin()));
 		List<Clash> clashes = new ArrayList<>();
 		methods.forEach((method, hooks) -> {
 			if (!method.startsWith(type + "#")) return;

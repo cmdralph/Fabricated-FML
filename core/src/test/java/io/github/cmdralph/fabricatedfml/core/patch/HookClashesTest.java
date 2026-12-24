@@ -251,6 +251,12 @@ class HookClashesTest {
 		assertEquals("it would no longer call game.World#rest, which the mixin changes", found.get(0).reason());
 		assertEquals(2, HookClashes.find(List.of(mod("m", "@Overwrite public void rest() { }")), game(), patches, true).size());
 		assertEquals(List.of(), HookClashes.find(List.of(mod("m", inject("\"tick\"", "@At(\"HEAD\")"))), game(), patches, true));
+		// A handler that finds nothing in the game's version changes nothing there, and may.
+		String use = "target = \"Lgame/World;use(I)V\"";
+		assertEquals(List.of(), HookClashes.find(List.of(mod("m", "@Inject(method = \"rest\", require = 0, at = @At(value = \"INVOKE\", " + use
+				+ ")) private void at(CallbackInfo info) { }")), game(), patches, true));
+		assertEquals(2, HookClashes.find(List.of(mod("m", "@Inject(method = \"rest\", require = 0, at = {@At(\"HEAD\"), @At(value = \"INVOKE\", " + use
+				+ ")}) private void at(CallbackInfo info) { }")), game(), patches, true).size());
 	}
 
 	@Test

@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.mixin;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -72,8 +73,15 @@ public final class MixinProbe {
 	public record Point(Kind kind, List<Integer> positions, List<List<Variable>> seen, boolean guessed, boolean missing) {
 	}
 
-	/** @param complete false where there was too much to look through */
-	public record Look(Set<MixinProblem> problems, Map<Key, Point> points, boolean complete) {
+	/**
+	 * @param idle     which handlers find nothing to inject at in a method they go into, by their points of index -1
+	 * @param complete false where there was too much to look through
+	 */
+	public record Look(Set<MixinProblem> problems, Map<Key, Point> points, Set<Key> idle, boolean complete) {
+		/** Whether the handler, or the mixin itself, changes the method of the point. */
+		public boolean changes(Key point) {
+			return !idle.contains(new Key(point.mixin(), point.handler(), point.method(), -1));
+		}
 	}
 
 	private record Config(String name, MixinChecker.Loaded loaded) {
@@ -241,7 +249,8 @@ public final class MixinProbe {
 	public Look look(String target, ClassIndex world) {
 		Set<MixinProblem> problems = new LinkedHashSet<>();
 		Map<Key, Point> points = new LinkedHashMap<>();
-		PointNotes notes = new PointNotes(points, work, world, target, level);
+		Set<Key> idle = new HashSet<>();
+		PointNotes notes = new PointNotes(points, idle, work, world, target, level);
 		checker.newLook(work);
 		boolean complete = true;
 		for (Config config : configs) {
@@ -268,6 +277,6 @@ public final class MixinProbe {
 			groups.validate(findings);
 			problems.addAll(findings.problems());
 		}
-		return new Look(problems, points, complete && !work.isSpent() && !checker.isPartial());
+		return new Look(problems, points, idle, complete && !work.isSpent() && !checker.isPartial());
 	}
 }

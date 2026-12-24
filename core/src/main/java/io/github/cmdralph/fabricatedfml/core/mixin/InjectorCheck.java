@@ -171,6 +171,7 @@ final class InjectorCheck {
 		boolean isLate = context.level() < MixinLevel.V0_17_1 && method.name.startsWith("<");
 		List<MethodNode> brought = isLate ? context.initialisers(target.name(), method) : List.of();
 		if (notes != null) notes.injector(mixin.name(), handler, method);
+		boolean isAnyUntold = false;
 		// Mixin injects once at an instruction, however many points pick it.
 		Set<AbstractInsnNode> found = new LinkedHashSet<>();
 		if (type == InjectorType.WRAP_METHOD) {
@@ -182,6 +183,7 @@ final class InjectorCheck {
 				List<AbstractInsnNode> picked = points.constant(constants.get(i), slices());
 				if (notes != null) {
 					boolean isUntold = isLate && points.countsInitialisersFor(constants.get(i), slices(), brought);
+					isAnyUntold |= isUntold;
 					notes.point(mixin.name(), handler, method, i, constants.get(i), picked, isUntold);
 				}
 				add(found, picked, count);
@@ -193,13 +195,17 @@ final class InjectorCheck {
 				List<AbstractInsnNode> picked = type.hasSliceIds() ? points.at(ats.get(i), slices()) : points.atInOnlySlice(ats.get(i), slices());
 				if (notes != null) {
 					boolean isUntold = isLate && points.countsInitialisers(ats.get(i), slices(), brought);
+					isAnyUntold |= isUntold;
 					notes.point(mixin.name(), handler, method, i, ats.get(i), picked, isUntold);
 				}
 				add(found, picked, count);
 			}
 		}
 		if (points.refusal() != null) report(Failure.APPLYING, name() + " can't go into " + method.name + method.desc + ": " + points.refusal(), null);
-		if (found.isEmpty()) return;
+		if (found.isEmpty()) {
+			if (notes != null && !count.unknown && !isAnyUntold) notes.idle(mixin.name(), handler, method);
+			return;
+		}
 		if (type == InjectorType.INJECT && Annotations.flag(injector, "cancellable") && method.name.equals("<init>")) {
 			report(Failure.APPLYING, name() + " is cancellable, which Mixin refuses in a constructor", null);
 		}
