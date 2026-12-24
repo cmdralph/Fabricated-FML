@@ -15,6 +15,8 @@ import org.objectweb.asm.signature.SignatureReader;
 import org.objectweb.asm.signature.SignatureVisitor;
 import org.objectweb.asm.signature.SignatureWriter;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import io.github.cmdralph.fabricatedfml.core.access.AccessTransformer;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
@@ -79,6 +81,7 @@ public final class PlatformTweaks {
 		for (String path : transformers(kind, platform)) {
 			AccessTransformer.parse(text(platform, path)).convert(game, TWEAKABLE, tweaks, notes);
 		}
+		widen(vanilla, patched, tweaks);
 		if (kind.interfaces() == null) add(vanilla, patched, tweaks, notes);
 		else if (platform.containsKey(kind.interfaces())) inject(vanilla, platform, tweaks, notes);
 		return new Result(tweaks, notes);
@@ -149,6 +152,43 @@ public final class PlatformTweaks {
 			gone.removeAll(NestedClasses.node(after, ClassReader.SKIP_CODE).interfaces);
 			gone.forEach(type -> notes.add("interface: the platform takes " + type + " from " + name + ", which stays"));
 		});
+	}
+
+	/**
+	 * What the patches themselves make public or protected, beside the access transformers. Mods use it, and so do classes of
+	 * the platform's. What they only open to its package is for the patched code there, which is brought over as a hook or not
+	 * at all.
+	 */
+	private static void widen(Map<String, byte[]> vanilla, Map<String, byte[]> patched, ClassTweaks tweaks) {
+		vanilla.forEach((path, bytes) -> {
+			byte[] after = patched.get(path);
+			String name = path.endsWith(".class") ? path.substring(0, path.length() - 6) : null;
+			if (name == null || after == null || !TWEAKABLE.test(name) || NestedClasses.isNumbered(name)) return;
+			ClassNode game = NestedClasses.node(bytes, ClassReader.SKIP_CODE);
+			ClassNode node = NestedClasses.node(after, ClassReader.SKIP_CODE);
+			if (isWider(access(node), access(game))) tweaks.accessibleClass(name);
+			Map<String, Integer> before = new TreeMap<>();
+			game.methods.forEach(method -> before.put(method.name + method.desc, method.access));
+			game.fields.forEach(field -> before.put(field.name + ":" + field.desc, field.access));
+			for (MethodNode method : node.methods) {
+				Integer access = before.get(method.name + method.desc);
+				if (access != null && isWider(method.access, access)) tweaks.accessibleMethod(name, method.name, method.desc);
+			}
+			for (FieldNode field : node.fields) {
+				Integer access = before.get(field.name + ":" + field.desc);
+				if (access != null && isWider(field.access, access)) tweaks.accessibleField(name, field.name, field.desc);
+			}
+		});
+	}
+
+	/** A nested class has its access as the source gives it in its own entry among the nested classes. */
+	private static int access(ClassNode node) {
+		return node.innerClasses.stream().filter(inner -> inner.name.equals(node.name)).findFirst().map(inner -> inner.access).orElse(node.access);
+	}
+
+	private static boolean isWider(int after, int before) {
+		if ((after & Opcodes.ACC_PUBLIC) != 0) return (before & Opcodes.ACC_PUBLIC) == 0;
+		return (after & Opcodes.ACC_PROTECTED) != 0 && (before & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) == 0;
 	}
 
 	private static String text(Map<String, byte[]> files, String path) throws MetadataException {
