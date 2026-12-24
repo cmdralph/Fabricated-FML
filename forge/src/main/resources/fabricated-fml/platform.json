@@ -28,6 +28,13 @@
   "languageService": "net.minecraftforge.forgespi.language.IModLanguageProvider",
   "languageBase": "",
   "versionLookup": "net/minecraftforge/fml/loading/JarVersionLookupHandler.getImplementationVersion(Ljava/lang/Class;)Ljava/util/Optional;",
+  "requiredHooks": [
+    "net/minecraft/class_1132#method_3823()Z",
+    "net/minecraft/class_3176#method_3823()Z",
+    "net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V",
+    "net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V",
+    "net/minecraft/server/MinecraftServer#method_29741()V"
+  ],
   "redirects": {},
   "typeChecks": {}
 }

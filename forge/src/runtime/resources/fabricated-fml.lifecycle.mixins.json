@@ -3,6 +3,18 @@
   "minVersion": "0.8.7",
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.lifecycle",
   "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "BootstrapMixin",
+    "LanguageHookMixin"
+  ],
+  "client": [
+    "ClientModLoaderMixin",
+    "MinecraftMixin",
+    "MinecraftRunMixin"
+  ],
+  "server": [
+    "MainMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

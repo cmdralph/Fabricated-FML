@@ -46,3 +46,21 @@ game net/minecraft/class_775#method_3347(Lnet/minecraft/class_1920;Lnet/minecraf
 game net/minecraft/class_761#method_22710(Lnet/minecraft/class_4587;FJZLnet/minecraft/class_4184;Lnet/minecraft/class_757;Lnet/minecraft/class_765;Lorg/joml/Matrix4f;)V
 game net/minecraft/class_757#method_3192(FJZ)V
 game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
+
+# Start-up. Forge changes these to start itself and its mods: they stay the game's, as Fabric API's and Fabric mods' mixins
+# go there, and our lifecycle mixins do what Forge does in them (see forge/src/runtime, mixin/lifecycle).
+game net/minecraft/class_310#<init>(Lnet/minecraft/class_542;)V
+game net/minecraft/server/Main#main([Ljava/lang/String;)V
+game net/minecraft/class_2966#method_12851()V
+# Forge hands the window over from the one it draws while loading, which there is none of here.
+game net/minecraft/class_1041#<init>(Lnet/minecraft/class_3678;Lnet/minecraft/class_323;Lnet/minecraft/class_543;Ljava/lang/String;Ljava/lang/String;)V
+game net/minecraft/class_1041#method_4483()V
+# What every launch with a mod needs, whatever the mods call: the server's start and stop events, which open it to logins
+# among other things, and the translations of mods' own language files.
+always net/minecraft/class_1132#method_3823()Z
+always net/minecraft/class_2477#method_29429()Lnet/minecraft/class_2477;
+always net/minecraft/class_3176#method_3823()Z
+always net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V
+always net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V
+always net/minecraft/class_6306#method_3823()Z
+always net/minecraft/server/MinecraftServer#method_29741()V
