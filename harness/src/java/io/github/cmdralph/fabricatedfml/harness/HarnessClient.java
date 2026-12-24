@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.worldselection.EditWorldScreen;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,7 +54,7 @@ public final class HarnessClient {
 			// Fabric API's own warning, from 26.3 on: it names the blocks and items that are gone.
 			opened = false;
 			press(shown, Component.translatable("selectWorld.backupJoinSkipButton"));
-		} else if (cancelled && name.endsWith("TitleScreen") && !edited) {
+		} else if (cancelled && shown instanceof TitleScreen && !edited) {
 			LOGGER.info("HARNESS back at the title screen");
 			edited = true;
 			try {
@@ -61,7 +63,7 @@ public final class HarnessClient {
 				throw new UncheckedIOException(e);
 			}
 			press(ClientAccess.screen(minecraft), Component.translatable("selectWorld.edit.optimize"));
-		} else if (changed && edited && name.endsWith("EditWorldScreen")) {
+		} else if (changed && edited && shown instanceof EditWorldScreen) {
 			LOGGER.info("HARNESS back at the edit screen");
 			minecraft.stop();
 		}
