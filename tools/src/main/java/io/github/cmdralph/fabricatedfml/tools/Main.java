@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
+import io.github.cmdralph.fabricatedfml.tools.games.GamesCommand;
 import io.github.cmdralph.fabricatedfml.tools.names.NamesCommand;
 import io.github.cmdralph.fabricatedfml.tools.patches.Hooks;
 import io.github.cmdralph.fabricatedfml.tools.patches.Members;
@@ -50,6 +51,7 @@ public final class Main {
 			case "seams" -> SeamsCommand.run(Options.parse(rest,
 					Set.of("vanilla", "patched", "platform", "ours", "listing", "mods", "dependencies", "config", "out", "markdown")));
 			case "names" -> NamesCommand.run(Options.parse(rest, Set.of("tsrg", "mojang", "intermediary", "obf", "renamed", "out")));
+			case "games" -> GamesCommand.run(Options.parse(rest, Set.of("loader", "intermediary", "client", "server", "names", "srg", "patched", "forge", "patches", "libraries", "out")));
 			default -> throw new IllegalArgumentException("Unknown program " + args[0] + ":\n" + USAGE);
 		}
 	}
