@@ -9,6 +9,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,17 +46,24 @@ public final class WrappedModels {
 		RandomSource random = RandomSource.create();
 		for (Block block : BuiltInRegistries.BLOCK) {
 			if (table.containsKey(block)) continue;
-			BlockState state = block.defaultBlockState();
-			BakedModel model = models.getBlockModel(state);
-			if (((FabricBakedModel) model).isVanillaAdapter()) continue;
 			try {
-				List<RenderType> layers = model.getRenderTypes(state, random, ModelData.EMPTY).asList();
-				RenderType last = layers.isEmpty() ? RenderType.solid() : layers.get(layers.size() - 1);
-				if (last != RenderType.solid()) ADDED.put(block, last);
+				RenderType layer = wrappedLayer(models, block, random);
+				if (layer != null) ADDED.put(block, layer);
 			} catch (RuntimeException e) {
 				LOGGER.error("The model of {} did not say what layers it draws in", BuiltInRegistries.BLOCK.getKey(block), e);
 			}
 		}
 		table.putAll(ADDED);
+	}
+
+	/** A wrapper is around a model, not a block: the model of any state may be the one that is wrapped. */
+	private static @Nullable RenderType wrappedLayer(BlockModelShaper models, Block block, RandomSource random) {
+		for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+			BakedModel model = models.getBlockModel(state);
+			if (((FabricBakedModel) model).isVanillaAdapter()) continue;
+			List<RenderType> layers = model.getRenderTypes(state, random, ModelData.EMPTY).asList();
+			if (!layers.isEmpty() && layers.get(layers.size() - 1) != RenderType.solid()) return layers.get(layers.size() - 1);
+		}
+		return null;
 	}
 }

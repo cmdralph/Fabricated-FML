@@ -42,7 +42,7 @@ FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "tr
                                              "login", "eventchannel", "serverconfig", "posted", "nolayer", "hudbars",
                                              "overlayfail", "overlaystate", "skyfog")
 # What only a client shows of the Forge test mod that runs beside Fabric mods.
-FORGE_ON_FABRIC_CLIENT_CHECKS = ("unallocated", "keys", "wrapped", "wrapped-layer")
+FORGE_ON_FABRIC_CLIENT_CHECKS = ("unallocated", "keys", "wrapped", "wrapped-layer", "wrapped-item", "wrapped-unallocated")
 # What the server of the Forge test mod can only check once a client is there.
 FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventchannel")
 # What a client shows once it has left the server it joined.

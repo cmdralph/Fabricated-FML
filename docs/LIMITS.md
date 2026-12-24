@@ -140,8 +140,10 @@ On the screen:
 - Fabric API places the creative tabs on their pages. A tab's wish to stand before or after another isn't followed.
 - With Sodium, a Forge mod's model in the world is drawn in one layer and without its model data, stages of drawing the level
   may be missing, and neither a fluid's opacity nor a block's own choice of the fluid's overlay counts.
-- A Forge model in a Fabric mod's wrapper that draws through Fabric's renderer gets no model data there, and is drawn in one
-  layer, the last of those it names.
+- A Forge model in a Fabric mod's wrapper that draws through Fabric's renderer gets no model data there, and its block is
+  drawn in one layer in all its states: the last that the first such model names, if that isn't solid.
+- Where a Forge model in a Fabric mod's wrapper picks another model for a view or a pass of an item, that one is drawn
+  without what the wrapper adds.
 - A block that a mod gives no render layer is still drawn by Sodium, and where its model draws through Fabric's renderer.
 - A fluid tagged as lava shows no overlay, as the game skips it there.
 - What mods add to the debug text shows only while the debug screen is open.
