@@ -40,6 +40,9 @@
     "StructuresBecomeConfiguredFixMixin",
     "TagAppenderMixin",
     "TagFileMixin",
+    "TagLoaderMixin",
+    "TagManagerMixin",
+    "TagRemovalInternalsMixin",
     "TagsProviderAccess",
     "TagsProviderMixin"
   ]

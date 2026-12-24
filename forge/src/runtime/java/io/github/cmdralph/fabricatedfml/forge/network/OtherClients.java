@@ -52,7 +52,7 @@ public final class OtherClients {
 	}
 
 	/** By the namespace: Forge and the mods it has loaded. The game and Fabric's mods are in Forge's list of mods too. */
-	private static boolean isForgesOrItsMods(ResourceLocation id) {
+	public static boolean isForgesOrItsMods(ResourceLocation id) {
 		return ModList.get().isLoaded(id.getNamespace()) && !OTHERS.contains(id.getNamespace());
 	}
 

@@ -179,6 +179,7 @@ on-fabric-fluid-sound	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS flui
 on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS shared-answer	a fluid's answer from an interface of its mod's goes before ours
 on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
 on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier have their content in the game's own fields, where Fabric mods look
+on-fabric-tagfolder	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS tagfolder	the tags of a registry of Fabric API's are read from the folder the game gives them
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API
