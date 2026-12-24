@@ -29,7 +29,7 @@ testmod-client	*	client	fabric	2	file:{platform}/{mc}/build/libs/*.jar fabric-ap
 every-hook-client	*	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar harness	every-hook		no		{"allHooks": true}
 broken	*	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmltest-*.jar file:testmods/{mc}/build/libs/ffmlbroken_*.jar		wait \[ffmltest\] DONE SERVER	no
 on-fabric	*	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar		wait \[ffmlon_fabric\] DONE	no
-on-fabric-client	1.20.1	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar harness	on-fabric		no
+on-fabric-client	*	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlon_fabric-*.jar harness	on-fabric		no
 every-class	*	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar			no		{"allHooks": true}
 every-class-client	*	client	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmlevery-*.jar harness	every-class		no		{"allHooks": true}
 language	*	server	fabric	1	file:{platform}/{mc}/build/libs/*.jar fabric-api file:testmods/{mc}/build/libs/ffmllang-*.jar file:testmods/{mc}/build/libs/ffmlin_lang-*.jar file:testmods/{mc}/build/libs/ffmlplain-*.jar		wait \[ffmlin_lang\] DONE	no

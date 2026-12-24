@@ -505,6 +505,15 @@ class TestModChecksTest(unittest.TestCase):
                                  {"out": [line for line in files["out"] if not line.endswith("PASS %s" % check)]}),
                                  minecraft="1.20.1"), check)
 
+    def test_no_check_beside_a_fabric_mod_counts_the_line_of_another(self):
+        for minecraft in ("26.1.2", "26.2", "26.3", "26.4.1", "1.20.1"):
+            for run, end in (("on-fabric", ""), ("on-fabric-client", "-client")):
+                rows = [row["id"] for row in check_log.table("checks.tsv") if row["runs"] == run
+                        and check_log.names(row["versions"], minecraft) and not row["id"].endswith("-no-fail")]
+                lines = ["[ffmlon_fabric] PASS " + row[len("on-fabric-"):len(row) - len(end)] for row in rows]
+                failed = self.check(run, lambda files: files.update({"out": lines}), minecraft=minecraft)
+                self.assertEqual([], [row for row in rows if row in failed], minecraft)
+
     def test_a_wrong_result_beside_a_fabric_mod_fails(self):
         def wrong(files):
             files["out"].append("[x] (ffmlon_fabric) [ffmlon_fabric] FAIL keys: read as up")
