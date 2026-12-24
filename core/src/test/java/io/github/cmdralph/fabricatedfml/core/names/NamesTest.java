@@ -86,15 +86,46 @@ class NamesTest {
 	}
 
 	@Test
-	void rowsOfOneOwnerThatDisagreeDecideNothing() {
+	void ofTwoMethodsOfOneNameInAClassTheFirstIsMeant() {
 		Names names = Names.parse("""
 				names 1
 				m m_1_ method_1
 				o game/Box m_1_ (I)V method_10
 				o game/Box m_1_ (J)V method_11
 				""");
-		assertEquals("method_1", names.methodStarting("game/Box", "m_1_", "", type -> List.of()));
+		assertEquals("method_10", names.methodStarting("game/Box", "m_1_", "", type -> List.of()));
 		assertEquals("method_11", names.methodStarting("game/Box", "m_1_", "(J)", type -> List.of()));
+	}
+
+	/** As the table lists a name that stands for several: every declaration of it, with the bridges marked. */
+	private static final Names SEVERAL = Names.parse("""
+			names 1
+			m m_1_ method_1
+			b game/Renderer m_1_ (Lgame/Entity;)V method_1
+			o game/Renderer m_1_ (Lgame/Player;)V method_9
+			o game/Cow m_1_ (Lgame/Cow;)Lgame/Entity; method_20
+			b game/Cow m_1_ (Lgame/Cow;)Lgame/Object; method_1
+			o game/Plain m_1_ (Lgame/Entity;)V method_1
+			b game/Bridged m_1_ (Lgame/Entity;)V method_1
+			""");
+	private static final Names.Supertypes DECLARING = type -> switch (type) {
+		case "game/Plain", "game/Bridged" -> List.of("game/Renderer");
+		case "mod/Below" -> List.of("game/Cow");
+		default -> List.<String>of();
+	};
+
+	@Test
+	void ofTheMethodsThatAClassDeclaresTheOneThatIsNoBridgeIsMeant() {
+		assertEquals("method_9", SEVERAL.methodStarting("game/Renderer", "m_1_", "", DECLARING));
+		assertEquals("method_20", SEVERAL.methodStarting("mod/Below", "m_1_", "(Lgame/Cow;)", DECLARING));
+		assertEquals("method_1", SEVERAL.method("game/Renderer", "m_1_", "(Lgame/Entity;)V", DECLARING));
+	}
+
+	@Test
+	void theNearestClassThatDeclaresTheNameDecidesEvenWhereItKeepsTheUsualOne() {
+		assertEquals("method_1", SEVERAL.methodStarting("game/Plain", "m_1_", "", DECLARING));
+		assertEquals("method_1", SEVERAL.methodStarting("game/Bridged", "m_1_", "", DECLARING));
+		assertEquals(Set.of("method_1"), SEVERAL.candidates("m_1_", "(Lgame/Entity;)V"));
 	}
 
 	@Test

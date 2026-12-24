@@ -14,12 +14,13 @@ import java.util.TreeSet;
  * What the classes and members that a Forge jar names are called in the game that Fabric Loader runs. Classes are given by
  * Mojang's names, as internal names, and members by SRG names.
  *
- * <p>Most members have one name wherever they are declared. Where that isn't so, the table says it by owner too: {@code by owner}
- * below. Such a member's owner is looked for among the supertypes, and one that has a descriptor of its own in a mod, which only
+ * <p>Most members have one name wherever they are declared. Where that isn't so, the table says it by owner too, for every
+ * class that declares a member of that name: {@code by owner} below. Such a member's owner is looked for among the supertypes, and one that has a descriptor of its own in a mod, which only
  * the game's generic declaration leads to, is called as that declaration is.
  *
  * <p>The text has a line for each: {@code c class name}, {@code m member name}, {@code o owner member name} for a field and
- * {@code o owner member descriptor name} for a method.
+ * {@code o owner member descriptor name} for a method, with {@code b} in place of {@code o} for a bridge. The lines of one
+ * class are in the order of its members.
  */
 public final class Names {
 	/** The names that this table is for. */
@@ -32,8 +33,15 @@ public final class Names {
 		List<String> of(String type);
 	}
 
-	/** A method that has a name of its own in one owner. */
-	private record Overload(String owner, String descriptor, String target) {
+	/** A method as one owner declares it, under a name that the table gives by owner. */
+	record Overload(String owner, String descriptor, String target, boolean isBridge) {
+		/**
+		 * Which of two that a class has under one name a mixin means that gives no descriptor: the first of them in the class,
+		 * as Mixin takes it, but not a bridge that stands before a method that is none.
+		 */
+		private Overload preferred(Overload later) {
+			return isBridge && !later.isBridge ? later : this;
+		}
 	}
 
 	private final Map<String, String> classes = new HashMap<>();
@@ -55,11 +63,13 @@ public final class Names {
 				case "c3" -> names.classes.put(words[1], words[2]) == null;
 				case "m3" -> names.members.put(words[1], words[2]) == null;
 				case "o4" -> names.byOwner.computeIfAbsent(words[2], member -> new HashMap<>()).put(words[1], words[3]) == null;
-				case "o5" -> names.byOwner.computeIfAbsent(words[2] + words[3], member -> new HashMap<>()).put(words[1], words[4]) == null;
+				case "o5", "b5" -> names.byOwner.computeIfAbsent(words[2] + words[3], member -> new HashMap<>()).put(words[1], words[4]) == null;
 				default -> throw new IllegalArgumentException("no line of a table of names: " + line);
 			};
 			if (!isNew) throw new IllegalArgumentException("named twice: " + line);
-			if (words.length == 5) names.methods.computeIfAbsent(words[2], name -> new ArrayList<>()).add(new Overload(words[1], words[3], words[4]));
+			if (words.length == 5) {
+				names.methods.computeIfAbsent(words[2], name -> new ArrayList<>()).add(new Overload(words[1], words[3], words[4], words[0].equals("b")));
+			}
 		}
 		return names;
 	}
@@ -94,21 +104,31 @@ public final class Names {
 
 	/**
 	 * What a method is called that is named without its whole descriptor, as a mixin's selector may. The nearest class
-	 * above that has a row for the name decides, where all its rows that fit agree.
+	 * above that declares the name decides, by its first method of it that is no bridge.
 	 *
 	 * @param parameters as much of the descriptor as is written, from its start; empty where none is
 	 */
 	public String methodStarting(String owner, String name, String parameters, Supertypes supertypes) {
-		Map<String, String> owners = new HashMap<>();
+		Overload found = declared(owner, name, parameters, supertypes);
+		return found == null ? member(name) : found.target();
+	}
+
+	/** The method that {@link #methodStarting} takes its name from; null where the table lists none above the owner. */
+	Overload declared(String owner, String name, String parameters, Supertypes supertypes) {
+		Map<String, Overload> owners = new HashMap<>();
 		for (Overload overload : methods.getOrDefault(name, List.of())) {
-			if (overload.descriptor().startsWith(parameters)) owners.merge(overload.owner(), overload.target(), (one, other) -> one.equals(other) ? one : "");
+			if (overload.descriptor().startsWith(parameters)) owners.merge(overload.owner(), overload, Overload::preferred);
 		}
-		String found = owners.isEmpty() ? null : find(owner, owners, supertypes);
-		return found == null || found.isEmpty() ? member(name) : found;
+		return owners.isEmpty() ? null : find(owner, owners, supertypes);
 	}
 
 	public String field(String owner, String name, Supertypes supertypes) {
 		return member(owner, name, name, supertypes);
+	}
+
+	/** Whether the game calls methods of this name differently from class to class. */
+	public boolean hasSeveralNames(String name) {
+		return methods.getOrDefault(name, List.of()).stream().anyMatch(overload -> !overload.target().equals(member(name)));
 	}
 
 	/** Whether this is the SRG name of a member. */
@@ -138,13 +158,13 @@ public final class Names {
 	}
 
 	/** Where the JVM would find the member: in the class, its superclasses, and only then in interfaces. */
-	private static String find(String owner, Map<String, String> owners, Supertypes supertypes) {
+	private static <T> T find(String owner, Map<String, T> owners, Supertypes supertypes) {
 		Set<String> seen = new HashSet<>();
 		Deque<String> left = new ArrayDeque<>(List.of(owner));
 		while (!left.isEmpty()) {
 			String type = left.pop();
 			if (!seen.add(type)) continue;
-			String found = owners.get(type);
+			T found = owners.get(type);
 			if (found != null) return found;
 			List<String> above = supertypes.of(type);
 			for (int i = above.size() - 1; i >= 0; i--) left.push(above.get(i));

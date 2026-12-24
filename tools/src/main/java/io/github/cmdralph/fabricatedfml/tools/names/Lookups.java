@@ -30,7 +30,10 @@ final class Lookups {
 	/** @throws TableException naming the lookups that don't give the name in the game */
 	static void check(Game game, Names names, Set<String> severalNames) throws TableException {
 		Lookups lookups = new Lookups(game, names);
-		for (Game.Type type : game.types().values()) lookups.check(type, severalNames);
+		for (Game.Type type : game.types().values()) {
+			lookups.check(type, severalNames);
+			lookups.checkByName(type);
+		}
 		report("Looking up the table's names is wrong", lookups.wrong);
 	}
 
@@ -58,6 +61,27 @@ final class Lookups {
 		for (Game.Declaration method : methods.values()) {
 			if (severalNames.contains(method.name())) expect(mod, method, supertypes);
 		}
+	}
+
+	/**
+	 * Asks for each method by its name alone and with its parameters, as a mixin's selector does. It means the first one
+	 * in the class that is no bridge, and a bridge only where the class has nothing else of the name.
+	 */
+	private void checkByName(Game.Type type) {
+		Map<String, Game.Declaration> meant = new LinkedHashMap<>();
+		for (boolean isBridge : new boolean[] {false, true}) {
+			for (Game.Declaration method : type.methods()) {
+				if (method.isInitializer() || method.isBridge() != isBridge) continue;
+				meant.putIfAbsent(method.name(), method);
+				meant.putIfAbsent(method.name() + method.descriptor().substring(0, method.descriptor().indexOf(')') + 1), method);
+			}
+		}
+		meant.forEach((key, method) -> {
+			String found = names.methodStarting(type.name(), method.name(), key.substring(method.name().length()), game::supertypes);
+			if (!found.equals(method.runtimeName())) {
+				wrong.add(type.name() + "." + key + " is " + method.runtimeName() + " and looked up by name as " + found);
+			}
+		});
 	}
 
 	private void expect(String owner, Game.Declaration member, Names.Supertypes supertypes) {

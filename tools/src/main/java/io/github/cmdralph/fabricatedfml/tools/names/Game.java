@@ -40,6 +40,11 @@ record Game(Map<String, Type> types) {
 			return (access & flags) != 0;
 		}
 
+		/** A method that the compiler made to lead to another. The obfuscated game marks some of them as synthetic only. */
+		boolean isBridge() {
+			return isMethod() && is(Opcodes.ACC_BRIDGE | Opcodes.ACC_SYNTHETIC);
+		}
+
 		/** What a table of names looks it up by, besides its owner. */
 		String key() {
 			return isMethod() ? name + descriptor : name;

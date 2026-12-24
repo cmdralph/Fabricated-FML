@@ -47,9 +47,13 @@ class NamesCommandTest {
 			m m_8_ method_8
 			m m_9_ p
 			o game/Generic UP field_3
+			o game/Generic m_4_ (Ljava/lang/Object;)V method_4
 			o game/Left m_6_ ()Lgame/Generic; method_20
-			o game/Special compareTo (Lgame/Special;)I method_10
+			o game/Right m_6_ ()Lgame/Special; method_21
 			o game/Special m_4_ (Ljava/lang/String;)V method_5
+			b game/Special m_4_ (Ljava/lang/Object;)V method_4
+			o game/Special compareTo (Lgame/Special;)I method_10
+			b game/Special compareTo (Ljava/lang/Object;)I compareTo
 			""";
 
 	@TempDir
@@ -240,11 +244,24 @@ class NamesCommandTest {
 		assertContains(fails(), "No one method of f_1_");
 	}
 
+	/** A search for the name has to stop at the class that keeps it, and not go on to one that renames it. */
 	@Test
-	void aMemberThatTheRowOfASuperclassWouldRenameFails() {
+	void aPlainNameIsListedWhereItStaysAsWellAsWhereItDoesNot() throws Exception {
 		game.obfuscated(type("e", "b", "d").member(PRIVATE, "compareTo", "(Lb;)I"));
 		game.tsrg.append("\tcompareTo (Lb;)I compareTo 10\n");
-		assertContains(fails(), "game/RightOne.compareTo(Lgame/Special;)I is compareTo and looked up as method_10");
+		assertContains(game.make(), "o game/RightOne compareTo (Lgame/Special;)I compareTo\n");
+	}
+
+	/** A field of an interface comes before one of a superclass, which core's lookup asks first. */
+	@Test
+	void aFieldThatIsLookedUpInTheSuperclassFirstFails() {
+		game.obfuscated(type("e", "a", "d"));
+		game.obfuscated.get("a").member(STATIC, "z", "I");
+		game.obfuscated.get("d").member(STATIC, "z", "I");
+		game.tsrg.replace(game.tsrg.indexOf("\ta f_1_ 1"), game.tsrg.indexOf("\ta f_1_ 1"), "\tz SAME 20\n");
+		game.tsrg.replace(game.tsrg.indexOf("e net/"), game.tsrg.indexOf("e net/"), "\tz SAME 20\n");
+		game.tiny.append("FIELD\ta\tI\tz\tfield_30\nFIELD\td\tI\tz\tfield_31\n");
+		assertContains(fails(), "game/RightOne.SAME is field_31 and looked up as field_30");
 	}
 
 	@Test
@@ -259,6 +276,24 @@ class NamesCommandTest {
 				""");
 		game.tiny.append("METHOD\tc\t()V\tr\tmethod_30\nMETHOD\td\t()V\tr\tmethod_31\n");
 		assertContains(fails(), "game/RightOne.run()V is inherited under more than one name");
+	}
+
+	/** A mixin names a method without its descriptor, and the first one of that name in the class is what it means. */
+	@Test
+	void theMethodsOfAClassAreListedInItsOrder() throws Exception {
+		game.obfuscated(type("b", "a", "java/lang/Comparable")
+				.member(PUBLIC, "a", "(Ljava/lang/String;)V")
+				.member(PUBLIC, "a", "(I)V")
+				.member(BRIDGE, "a", "(Ljava/lang/Object;)V")
+				.member(PUBLIC, "p", "()V")
+				.member(PUBLIC, "compareTo", "(Lb;)I")
+				.member(BRIDGE, "compareTo", "(Ljava/lang/Object;)I"));
+		game.tsrg.replace(game.tsrg.indexOf("\tp ()V m_9_"), game.tsrg.indexOf("\tcompareTo (Lb;)I"), "\ta (I)V m_4_ 4\n\tp ()V m_9_ 9\n");
+		game.tiny.append("METHOD\tb\t(I)V\ta\tmethod_6\n");
+		assertContains(game.make(), """
+				o game/Special m_4_ (Ljava/lang/String;)V method_5
+				o game/Special m_4_ (I)V method_6
+				""");
 	}
 
 	@Test

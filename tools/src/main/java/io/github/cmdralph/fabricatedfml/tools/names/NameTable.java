@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.tools.names;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,12 +42,21 @@ record NameTable(String text, int classes, int members, int byOwner, Set<String>
 			members.put(each.getKey(), each.getValue().size() == 1 ? each.getValue().iterator().next() : firstDeclared(game, each.getKey()));
 		}
 		members.forEach((name, runtime) -> text.append("m ").append(name).append(' ').append(runtime).append('\n'));
-		Set<String> byOwner = new TreeSet<>();
+		// A name that stands for several, the plain ones among them, is listed wherever it is declared, so that a search
+		// for it stops at the class that it is asked of.
+		Map<String, Set<String>> spread = game.types().values().stream().flatMap(NameTable::declarations)
+				.filter(declaration -> !declaration.isInitializer())
+				.collect(Collectors.groupingBy(Game.Declaration::name, Collectors.mapping(Game.Declaration::runtimeName, Collectors.toSet())));
+		// In the order of a class's members, in which core finds the first one of a name.
+		Set<String> byOwner = new LinkedHashSet<>();
 		for (Game.Type type : game.types().values()) {
 			declarations(type).filter(declaration -> !declaration.isInitializer()).forEach(declaration -> {
-				if (declaration.runtimeName().equals(members.getOrDefault(declaration.name(), declaration.name()))) return;
-				byOwner.add("o " + type.name() + ' ' + declaration.name() + (declaration.isMethod() ? " " + declaration.descriptor() : "")
-						+ ' ' + declaration.runtimeName());
+				if (spread.get(declaration.name()).size() == 1
+						&& declaration.runtimeName().equals(members.getOrDefault(declaration.name(), declaration.name()))) {
+					return;
+				}
+				byOwner.add((declaration.isBridge() ? "b " : "o ") + type.name() + ' ' + declaration.name()
+						+ (declaration.isMethod() ? " " + declaration.descriptor() : "") + ' ' + declaration.runtimeName());
 			});
 		}
 		byOwner.forEach(line -> text.append(line).append('\n'));
