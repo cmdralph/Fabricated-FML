@@ -1,3 +1,12 @@
 // What Forge 47 adds to the classes of 1.20.1 and our own code gives them, because it can't be generated or has to go
 // by the game's own code: one class#member a line, in Intermediary names, in the form of neoforge/by-hand.txt. Nothing
 // of the runtime for 1.20.1 gives any member yet.
+
+// Registries and data: the game's constructor of a tag appender cannot be told the mod (TagAppenderMixin).
+net/minecraft/class_2474$class_5124#modId:Ljava/lang/String;
+net/minecraft/class_2474$class_5124#getModID()Ljava/lang/String;
+// The game's methods of brewing stay (hooks.rules), so our mixin fills Forge's fields, and the constructor is written
+// (written/PotionBrewingMixConstructor).
+net/minecraft/class_1845$class_1846#field_8961:Lnet/minecraft/class_6880$class_6883;
+net/minecraft/class_1845$class_1846#field_8962:Lnet/minecraft/class_6880$class_6883;
+net/minecraft/class_1845$class_1846#<init>(Lnet/minecraftforge/registries/IForgeRegistry;Ljava/lang/Object;Lnet/minecraft/class_1856;Ljava/lang/Object;)V

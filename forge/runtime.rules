@@ -24,3 +24,8 @@ redirect java/lang/Class.getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/
 redirect net/minecraftforge/logging/CrashReportExtender.dumpModLoadingCrashReport(Lorg/apache/logging/log4j/Logger;Lnet/minecraftforge/fml/LoadingFailedException;Ljava/io/File;)Ljava/io/File; io/github/cmdralph/fabricatedfml/forge/LoadingFailures.dumpModLoadingCrashReport
 redirect net/minecraft/class_3283.addPackFinder(Lnet/minecraft/class_3285;)V io/github/cmdralph/fabricatedfml/forge/PacksFromFabric.addPackFinder
 redirect net/minecraftforge/resource/ResourcePackLoader.getPackNames()Ljava/util/List; io/github/cmdralph/fabricatedfml/forge/PacksFromFabric.getPackNames
+
+# Registries and data: Fabric freezes the registries, after Forge's mods have registered (Registration). Forge's mod
+# loading registers through our method, which also covers a mod that fails while doing so.
+redirect net/minecraft/class_2370.method_40276()Lnet/minecraft/class_2378; io/github/cmdralph/fabricatedfml/forge/Registration.keepOpen
+redirect net/minecraftforge/registries/GameData.postRegisterEvents()V io/github/cmdralph/fabricatedfml/forge/Registration.register

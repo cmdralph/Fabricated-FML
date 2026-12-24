@@ -64,3 +64,47 @@ always net/minecraft/class_3240#method_12576(Lnet/minecraft/class_2889;)V
 always net/minecraft/class_3246#method_12576(Lnet/minecraft/class_2889;)V
 always net/minecraft/class_6306#method_3823()Z
 always net/minecraft/server/MinecraftServer#method_29741()V
+
+# Registries and data.
+# Forge's versions make the game's registries its own wrappers, which would hand every entry back to the game's registry
+# through VanillaForgeRegistry, and freeze them by its own rules. Fabric API binds values as they are registered, and
+# MappedRegistryMixin marks the registries with entries.
+game net/minecraft/class_7923#<clinit>()V
+game net/minecraft/class_7923#method_47483(Lnet/minecraft/class_2378;)V
+game net/minecraft/class_2370#method_40276()Lnet/minecraft/class_2378;
+game net/minecraft/class_2370#method_46744(ILnet/minecraft/class_5321;Ljava/lang/Object;Lcom/mojang/serialization/Lifecycle;)Lnet/minecraft/class_6880$class_6883;
+# The maps of block states, items by block and points of interest are the game's, which VanillaForgeRegistry gives to Forge:
+# Forge's versions would ask it for each while the game is still making it. Forge's delegates differ from the items only
+# where an entry is replaced, which isn't supported, and both getters are called all the time.
+game net/minecraft/class_2248#<clinit>()V
+game net/minecraft/class_2248#method_8389()Lnet/minecraft/class_1792;
+game net/minecraft/class_1792#<clinit>()V
+game net/minecraft/class_7477#<clinit>()V
+game net/minecraft/class_7477#method_43989(Lnet/minecraft/class_2680;)Ljava/util/Optional;
+game net/minecraft/class_7477#method_43990(Lnet/minecraft/class_6880;Ljava/util/Set;)V
+game net/minecraft/class_1799#method_7909()Lnet/minecraft/class_1792;
+game net/minecraft/class_1799#method_7960()Z
+# Fabric API's DynamicRegistries, which gets those of Forge's mods too (DataPackRegistriesHooksMixin), has the list of the
+# registries read from data packs and sent to clients, and puts the mod's namespace in their folders.
+game net/minecraft/class_7655#method_45119(Lnet/minecraft/class_2960;)Ljava/lang/String;
+game net/minecraft/class_7237#method_42098(Lnet/minecraft/class_7237$class_6906;Lnet/minecraft/class_7237$class_6907;Lnet/minecraft/class_7237$class_7239;Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;
+game net/minecraft/class_7782#<clinit>()V
+# Fabric API removes entries from tags itself, with fields and methods of the same names (TagFileMixin of both).
+game net/minecraft/class_7475#<clinit>()V
+game net/minecraft/class_7475#<init>(Ljava/util/List;Z)V
+game net/minecraft/class_7475#equals(Ljava/lang/Object;)Z
+game net/minecraft/class_7475#hashCode()I
+game net/minecraft/class_7475#toString()Ljava/lang/String;
+game net/minecraft/class_3503#method_18242(Ljava/util/Map;)Ljava/util/Map;
+game net/minecraft/class_3503#method_33174(Lnet/minecraft/class_3300;)Ljava/util/Map;
+game net/minecraft/class_3503#method_43952(Lnet/minecraft/class_3497$class_7474;Ljava/util/List;)Lcom/mojang/datafixers/util/Either;
+# Fabric API's load conditions: LootManagerMixin of fabric-resource-conditions-api-v1.
+game net/minecraft/class_60#method_51194(Lnet/minecraft/class_8490;Lnet/minecraft/class_3300;Ljava/util/concurrent/Executor;Ljava/util/Map;)Ljava/util/concurrent/CompletableFuture;
+# Forge holds the entries of a brewing recipe by delegate, which tells only where an entry is replaced. Fabric API adds its
+# recipes with the game's constructor, after which Forge's fields would be empty for Forge's versions.
+game net/minecraft/class_1845#method_20361(Lnet/minecraft/class_1842;)Z
+game net/minecraft/class_1845#method_8070(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_1845#method_8071(Lnet/minecraft/class_1792;Lnet/minecraft/class_1792;Lnet/minecraft/class_1792;)V
+game net/minecraft/class_1845#method_8074(Lnet/minecraft/class_1842;Lnet/minecraft/class_1792;Lnet/minecraft/class_1842;)V
+game net/minecraft/class_1845#method_8075(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Z
+game net/minecraft/class_1845#method_8078(Lnet/minecraft/class_1799;Lnet/minecraft/class_1799;)Lnet/minecraft/class_1799;
