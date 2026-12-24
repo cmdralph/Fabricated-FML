@@ -11,10 +11,11 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 /**
- * Numbers NeoForge's own entries after those of all mods, in the registries that Fabric API syncs. Then a client without
- * NeoForge numbers what it has as the server does ({@link OtherClients#registries}).
+ * Numbers what a client without NeoForge isn't sent after all else, in the registries that Fabric API syncs. Then such a
+ * client numbers what it has as the server does ({@link OtherClients#registries}).
  */
 public final class RegistryOrder {
 	private RegistryOrder() {
@@ -36,8 +37,9 @@ public final class RegistryOrder {
 		ObjectList<Holder.Reference<T>> byNumber = access.ffml$byId();
 		List<Holder.Reference<T>> ordered = new ArrayList<>(byNumber.size());
 		List<Holder.Reference<T>> neoForges = new ArrayList<>();
+		Identifier name = registry.key().identifier();
 		for (Holder.Reference<T> entry : byNumber) {
-			(OtherClients.isNeoForges(entry.key().identifier()) ? neoForges : ordered).add(entry);
+			(OtherClients.isLeftOut(name, entry.key().identifier()) ? neoForges : ordered).add(entry);
 		}
 		if (neoForges.isEmpty()) return;
 		ordered.addAll(neoForges);

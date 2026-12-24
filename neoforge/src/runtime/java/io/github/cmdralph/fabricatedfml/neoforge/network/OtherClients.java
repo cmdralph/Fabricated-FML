@@ -1,12 +1,14 @@
 package io.github.cmdralph.fabricatedfml.neoforge.network;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import io.github.cmdralph.fabricatedfml.bridge.LaunchState;
 import io.github.cmdralph.fabricatedfml.neoforge.mixin.network.TagPayloadAccess;
 import io.github.cmdralph.fabricatedfml.neoforge.mixin.network.TagsPacketAccess;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -15,6 +17,7 @@ import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -25,6 +28,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagNetworkSerialization;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.connection.ConnectionType;
 
 /**
@@ -35,8 +39,16 @@ import net.neoforged.neoforge.network.connection.ConnectionType;
 public final class OtherClients {
 	/** The registries that NeoForge and its mods made, which such a client can't have. */
 	private static final Set<ResourceKey<?>> OWN_REGISTRIES = ConcurrentHashMap.newKeySet();
+	private static final Set<String> OTHERS = others(LaunchState.get());
 
 	private OtherClients() {
+	}
+
+	private static Set<String> others(LaunchState state) {
+		Set<String> result = new HashSet<>(state.fabricMods().keySet());
+		state.standIns().values().forEach(mods -> result.addAll(mods.keySet()));
+		result.add(LaunchState.GAME);
+		return result;
 	}
 
 	public static void ownRegistry(ResourceKey<?> registry) {
@@ -49,8 +61,18 @@ public final class OtherClients {
 	}
 
 	/**
-	 * Fabric's map of the registries without NeoForge's own entries, and without a registry where only the game's are
-	 * left then. A client gives the entries it is sent their numbers and counts its own on from the highest, so entries
+	 * Whether a client without NeoForge isn't sent an entry of a registry: NeoForge's own, and the argument types of
+	 * NeoForge's mods as well, since it is sent none of their arguments. The game and Fabric's mods are in NeoForge's list
+	 * of mods too.
+	 */
+	public static boolean isLeftOut(Identifier registry, Identifier id) {
+		if (!registry.equals(Registries.COMMAND_ARGUMENT_TYPE.identifier())) return isNeoForges(id);
+		return ModList.get().isLoaded(id.getNamespace()) && !OTHERS.contains(id.getNamespace());
+	}
+
+	/**
+	 * Fabric's map of the registries without the entries that are left out, and without a registry where only the game's
+	 * are left then. A client gives the entries it is sent their numbers and counts its own on from the highest, so entries
 	 * can only be left out at the end, where {@link RegistryOrder} has put them: a registry that would be left with a gap
 	 * stays whole, and Fabric API refuses the client for it.
 	 */
@@ -62,7 +84,7 @@ public final class OtherClients {
 			boolean gap = false;
 			for (Object2IntMap.Entry<Identifier> entry : entries.object2IntEntrySet()) {
 				Identifier id = entry.getKey();
-				if (isNeoForges(id)) continue;
+				if (isLeftOut(registry, id)) continue;
 				others.put(id, entry.getIntValue());
 				modded |= !id.getNamespace().equals("minecraft") && !id.getNamespace().equals("brigadier");
 			}
