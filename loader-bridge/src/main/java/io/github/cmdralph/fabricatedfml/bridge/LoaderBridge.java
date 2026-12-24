@@ -26,6 +26,7 @@ import java.util.zip.ZipFile;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveLimits;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
@@ -43,6 +44,7 @@ import net.fabricmc.loader.impl.game.GameProvider;
 import net.fabricmc.loader.impl.ModContainerImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
+import net.fabricmc.loader.impl.launch.FabricMixinVersions;
 import net.fabricmc.loader.impl.metadata.DependencyOverrides;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
 import net.fabricmc.loader.impl.metadata.ModMetadataParser;
@@ -173,7 +175,7 @@ public final class LoaderBridge {
 			}
 		};
 		LoaderModMetadata metadata = mod.getMetadata();
-		return new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(side)), metadata.getClassTweaker(), files, isOldMixin(metadata),
+		return new Installed(metadata.getId(), List.copyOf(metadata.getMixinConfigs(side)), metadata.getClassTweaker(), files, mixinLevel(metadata),
 				onClassPath(mod, files));
 	}
 
@@ -219,10 +221,11 @@ public final class LoaderBridge {
 	}
 
 	/**
-	 * Whether Loader has Mixin run a mod's mixins by its rules of before 0.10.0: it does where the mod, as Loader's
-	 * overrides have it, doesn't ask for a Loader from 0.12 on ({@code FabricMixinBootstrap.getMixinCompat}).
+	 * The {@link MixinLevel} by whose rules Loader has Mixin run a mod's mixins: that of the lowest Loader the mod, as
+	 * Loader's overrides have it, holds out for, as {@code FabricMixinBootstrap.getMixinCompat} works it out. Which Loader
+	 * each level takes is asked of the running one, which may be older than ours and not know the newest.
 	 */
-	static boolean isOldMixin(ModMetadata mod) {
+	static int mixinLevel(ModMetadata mod) {
 		List<VersionInterval> accepted = List.of(VersionInterval.INFINITE);
 		for (ModDependency dependency : mod.getDependencies()) {
 			if (!dependency.getModId().equals("fabricloader") && !dependency.getModId().equals("fabric-loader")) continue;
@@ -232,13 +235,19 @@ public final class LoaderBridge {
 				accepted = VersionInterval.and(accepted, VersionInterval.not(dependency.getVersionIntervals()));
 			}
 		}
-		// In order, so the first begins lowest.
+		// In order, so the first begins lowest. A mod that accepts none never gets this far: Loader stops the launch.
 		Version lowest = accepted.isEmpty() ? null : accepted.get(0).getMin();
-		try {
-			return lowest == null || lowest.compareTo(SemanticVersion.parse("0.12.0-")) < 0;
-		} catch (VersionParsingException e) {
-			throw new IllegalStateException(e);
+		if (lowest == null) return MixinLevel.OLDEST;
+		for (MixinLevel.Since since : MixinLevel.LOADERS) {
+			String loader = FabricMixinVersions.getMinLoaderVersion(since.level());
+			if (loader == null) continue;
+			try {
+				if (lowest.compareTo(SemanticVersion.parse(loader)) >= 0) return since.level();
+			} catch (VersionParsingException e) {
+				throw new IllegalStateException(e);
+			}
 		}
+		return MixinLevel.OLDEST;
 	}
 
 	/** The game's classes as they are before any transformation. They can't be loaded yet. */

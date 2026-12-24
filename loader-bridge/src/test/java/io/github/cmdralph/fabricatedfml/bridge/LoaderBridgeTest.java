@@ -34,12 +34,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassBytesSource;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.impl.ModContainerImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 import net.fabricmc.loader.impl.launch.FabricMixinBootstrap;
+import net.fabricmc.loader.impl.launch.FabricMixinVersions;
 import net.fabricmc.loader.impl.metadata.DependencyOverrides;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
 import net.fabricmc.loader.impl.metadata.ModMetadataParser;
@@ -65,35 +67,53 @@ class LoaderBridgeTest {
 		assertThrows(NoSuchMethodException.class, () -> LoaderBridge.definePackages(getClass().getClassLoader(), List.of("a.b"), "1"));
 	}
 
-	/** Mixin runs a mod by its rules of before 0.10.0 where the mod accepts a Fabric Loader older than 0.12. */
+	/** Mixin runs a mod by the rules of the Mixin that came with the lowest Loader the mod accepts. */
 	@Test
 	void theLoaderAModAcceptsSaysWhichRulesItsMixinsGoBy(@TempDir Path config) throws Exception {
-		for (String old : List.of("{}", "\"depends\": {\"minecraft\": \"*\"}", "\"depends\": {\"fabricloader\": \"*\"}",
+		Map<String, Integer> levels = new LinkedHashMap<>();
+		for (String oldest : List.of("{}", "\"depends\": {\"minecraft\": \"*\"}", "\"depends\": {\"fabricloader\": \"*\"}",
 				"\"depends\": {\"fabricloader\": \">=0.11.7\"}", "\"depends\": {\"fabricloader\": \"<0.19\"}",
 				"\"depends\": {\"fabricloader\": [\">=0.16\", \"0.11.x\"]}", "\"recommends\": {\"fabricloader\": \">=0.19\"}")) {
-			assertTrue(isOldMixin(metadata(old, config)), old);
+			levels.put(oldest, 9002);
 		}
-		for (String current : List.of("\"depends\": {\"fabricloader\": \">=0.12\"}", "\"depends\": {\"fabric-loader\": \">=0.19.5\"}",
-				"\"breaks\": {\"fabricloader\": \"<0.14\"}", "\"depends\": {\"fabricloader\": \">=0.11\"}, \"breaks\": {\"fabricloader\": \"<0.15\"}")) {
-			assertFalse(isOldMixin(metadata(current, config)), current);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.12\"}", 10000);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.11\"}, \"breaks\": {\"fabricloader\": \"<0.15\"}", 10000);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.16\"}", 14000);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.17.2\"}", 14000);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.17.3\"}", 16005);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.18.4\"}", 17000);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.19.0-beta\"}", 17000);
+		levels.put("\"depends\": {\"fabricloader\": \">0.19.0\"}", 17001);
+		levels.put("\"depends\": {\"fabric-loader\": \">=0.19.5\"}", 17004);
+		levels.put("\"depends\": {\"fabricloader\": \">=0.20\"}", 17005);
+		levels.put("\"breaks\": {\"fabricloader\": \"<0.18.4\"}", 17000);
+		for (Map.Entry<String, Integer> expected : levels.entrySet()) {
+			assertEquals(expected.getValue(), mixinLevel(metadata(expected.getKey(), config)), expected.getKey());
 		}
 		Files.writeString(config.resolve("fabric_loader_dependencies.json"),
 				"{\"version\": 1, \"overrides\": {\"mod\": {\"depends\": {\"fabricloader\": \"*\"}}}}");
-		assertTrue(isOldMixin(metadata("\"depends\": {\"fabricloader\": \">=0.19\"}", config)), "as overridden");
+		assertEquals(9002, mixinLevel(metadata("\"depends\": {\"fabricloader\": \">=0.19\"}", config)), "as overridden");
+	}
+
+	/** The build has no Loader to ask, so it goes by these. */
+	@Test
+	void theLevelsAreThoseOfFabricLoader() {
+		for (MixinLevel.Since since : MixinLevel.LOADERS) {
+			assertEquals(since.loader(), FabricMixinVersions.getMinLoaderVersion(since.level()), "level " + since.level());
+		}
 	}
 
 	/** What we say, once Loader's own working out says the same. */
-	private static boolean isOldMixin(LoaderModMetadata metadata) throws Exception {
+	private static int mixinLevel(LoaderModMetadata metadata) throws Exception {
 		Method create = ModCandidateImpl.class.getDeclaredMethod("createPlain", List.class, LoaderModMetadata.class, boolean.class, Collection.class);
 		create.setAccessible(true);
 		ModContainerImpl mod = new ModContainerImpl((ModCandidateImpl) create.invoke(null, List.of(Path.of("m.jar")), metadata, false, List.of()));
 		Method loaders = Class.forName(FabricMixinBootstrap.class.getName() + "$MixinConfigDecorator").getDeclaredMethod("getMixinCompat",
 				ModContainerImpl.class);
 		loaders.setAccessible(true);
-		boolean old = LoaderBridge.isOldMixin(metadata);
-		// FabricUtil.COMPATIBILITY_0_10_0 is where Mixin's rules for variables changed.
-		assertEquals((int) loaders.invoke(null, mod) < 10000, old, "as Fabric Loader works it out");
-		return old;
+		int level = LoaderBridge.mixinLevel(metadata);
+		assertEquals(loaders.invoke(null, mod), level, "as Fabric Loader works it out");
+		return level;
 	}
 
 	private static LoaderModMetadata metadata(String relations, Path config) throws Exception {

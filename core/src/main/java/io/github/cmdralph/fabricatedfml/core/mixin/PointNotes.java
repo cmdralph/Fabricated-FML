@@ -31,7 +31,7 @@ final class PointNotes {
 	private final Budget budget;
 	private final ClassIndex world;
 	private final String target;
-	private final boolean oldMixin;
+	private final int level;
 	private final Map<MethodNode, Map<AbstractInsnNode, Integer>> positions = new IdentityHashMap<>();
 	private final Map<String, MixinLocals> locals = new HashMap<>();
 	/** The class as Mixin reads it to change it, and as it reads it besides: read where a handler takes variables. */
@@ -39,11 +39,11 @@ final class PointNotes {
 	private ClassNode written;
 
 	/**
-	 * @param world    has the class in the form that is looked at
-	 * @param oldMixin whether Mixin runs the mixins by its rules of before 0.10.0
+	 * @param world has the class in the form that is looked at
+	 * @param level the {@link MixinLevel} by whose rules Mixin runs the mixins
 	 */
-	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target, boolean oldMixin) {
-		this.oldMixin = oldMixin;
+	PointNotes(Map<Key, Point> points, Budget budget, ClassIndex world, String target, int level) {
+		this.level = level;
 		this.points = points;
 		this.budget = budget;
 		this.world = world;
@@ -71,7 +71,8 @@ final class PointNotes {
 		Key key = new Key(mixin, handler.name + handler.desc, method.name + method.desc, index);
 		List<LocalWant> wants = LocalWant.of(mixin, target, handler, injector, method);
 		LocalWant changed = LocalWant.changed(mixin, target, handler, injector);
-		if (oldMixin && forgetsSpecifier(at, injector)) {
+		boolean isShiftedAmiss = level < MixinLevel.V0_16_5 && forgetsSpecifier(at, injector);
+		if (isShiftedAmiss || level < MixinLevel.V0_17_1 && method.name.startsWith("<") && countsInitialisers(value, at, injector)) {
 			put(key, Kind.WHOLE, List.of());
 			return;
 		}
@@ -154,7 +155,7 @@ final class PointNotes {
 		}
 		int ordinal = Annotations.number(at, "ordinal", -1);
 		// A slice, which isn't looked for here, bounds what an ordinal counts; the old rules look through the whole method.
-		boolean counted = changed != null && ordinal >= 0 && (oldMixin || Annotations.annotations(injector, "slice").isEmpty());
+		boolean counted = changed != null && ordinal >= 0 && (level < MixinLevel.V0_10_0 || Annotations.annotations(injector, "slice").isEmpty());
 		// The variable it changes is used somewhere in a method it works on: not finding that says it can't be told.
 		if (changed != null && (found.isEmpty() || counted && ordinal >= found.size())) {
 			put(key, Kind.WHOLE, List.of());
@@ -191,8 +192,8 @@ final class PointNotes {
 	}
 
 	/**
-	 * Whether an {@code @At} that picks one of several by a specifier picks another by the old rules: from 0.16.5 on a shifted
-	 * one keeps its specifier, before that it takes all, and as the end of a slice the first.
+	 * Whether an {@code @At} that picks one of several by a specifier picks another below 0.16.5: from there on a shifted one
+	 * keeps its specifier, before that it takes all, and as the end of a slice the first.
 	 */
 	private static boolean forgetsSpecifier(AnnotationNode at, AnnotationNode injector) {
 		if (isShifted(at) && Annotations.string(at, "value", "").matches(".*:(FIRST|LAST|ONE)")) return true;
@@ -203,6 +204,19 @@ final class PointNotes {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether what an {@code @At} counts to in a constructor may lie further along below 0.17.1: there Mixin merges the mixins'
+	 * field initialisers into it before it looks for injection points, so what they call and write counts too, and may end a
+	 * slice. Which mods' mixins bring some isn't known here.
+	 */
+	private static boolean countsInitialisers(String value, AnnotationNode at, AnnotationNode injector) {
+		if (!Annotations.annotations(injector, "slice").isEmpty()) return true;
+		// An initialiser has no return in it.
+		if (value.equals("HEAD") || value.equals("CTOR_HEAD") || value.equals("RETURN") || value.equals("TAIL")) return false;
+		return Annotations.number(at, "ordinal", -1) >= 0 || Annotations.constant(at, "shift", "NONE").equals("BY")
+				|| Annotations.string(at, "value", "").matches(".*:(FIRST|LAST|ONE)");
 	}
 
 	private static boolean isShifted(AnnotationNode at) {
@@ -245,7 +259,7 @@ final class PointNotes {
 		for (AbstractInsnNode insn : compact.instructions) {
 			if (insn instanceof FrameNode frame) frames.add(frame);
 		}
-		found = new MixinLocals(target, full, frames, budget, oldMixin);
+		found = new MixinLocals(target, full, frames, budget, level);
 		locals.put(name, found);
 		return found;
 	}

@@ -12,6 +12,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.translate.InstalledMods.Installed;
 
@@ -86,7 +87,7 @@ class InstalledModsTest {
 	@Test
 	void theMixinsThatJavaGivesAreTheOnesThatAdd() {
 		Installed read = adding("a");
-		Installed mod = new Installed("m", read.mixinConfigs(), null, read.files(), false, adding("b").files());
+		Installed mod = new Installed("m", read.mixinConfigs(), null, read.files(), MixinLevel.LATEST, adding("b").files());
 		ClassIndex game = new ClassIndex(Map.of("game/Level", type("game/Level", false))::get);
 		assertEquals(Map.of("game/Level", List.of("b:I", "shared:I")), InstalledMods.additions(List.of(mod), game, false));
 	}

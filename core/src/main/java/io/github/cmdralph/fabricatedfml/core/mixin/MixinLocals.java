@@ -26,8 +26,8 @@ import io.github.cmdralph.fabricatedfml.core.mixin.MixinProbe.Variable;
 /**
  * What Mixin 0.17.5 takes to be in a method's local variables at each instruction: the newer of its two
  * {@code Locals.getLocalsAt}, which goes through the frames, loads and stores up to there and asks the variable table what a
- * slot holds. Its rules are kept as they are, the odd ones too. A mod that goes by the old rules gets the older walk,
- * {@link OldMixinLocals}.
+ * slot holds. Its rules are kept as they are, the odd ones too. A mod below 0.10.0 gets the older walk,
+ * {@link OldMixinLocals}; what arguments are called depends on the level as well.
  */
 final class MixinLocals {
 	/** An entry of a variable table. Its range is in halves of places, for labels that are put behind an instruction. */
@@ -58,9 +58,9 @@ final class MixinLocals {
 	private final List<AbstractInsnNode> real = new ArrayList<>();
 	private final Map<AbstractInsnNode, Integer> places = new IdentityHashMap<>();
 	private final Variable[] arguments;
-	/** The names Mixin gives arguments where it takes none from a table. */
+	/** The names Mixin gives arguments where it takes none from the variable table. */
 	private final Map<Variable, String> given = new IdentityHashMap<>();
-	private final boolean old;
+	private final int level;
 	/** The first slot after the arguments. */
 	private final int locals;
 	private final Variable[][] at;
@@ -70,10 +70,10 @@ final class MixinLocals {
 	/**
 	 * @param method with its frames expanded, as Mixin reads a class it changes
 	 * @param frames the same method's frames as they are written, which Mixin reads besides
-	 * @param old    whether the mod goes by the old rules
+	 * @param level  the {@link MixinLevel} by whose rules Mixin runs the mod's mixins
 	 */
-	MixinLocals(String owner, MethodNode method, List<FrameNode> frames, Budget budget, boolean old) {
-		this.old = old;
+	MixinLocals(String owner, MethodNode method, List<FrameNode> frames, Budget budget, int level) {
+		this.level = level;
 		this.owner = owner;
 		this.method = method;
 		this.budget = budget;
@@ -90,19 +90,40 @@ final class MixinLocals {
 		}
 		arguments = new Variable[method.maxLocals];
 		locals = initial();
-		at = old ? OldMixinLocals.run(this, code, frames, atStart(), locals) : run(atStart(), frames);
-		// What an annotation that asks for the arguments only is shown is named by slot.
+		at = level < MixinLevel.V0_10_0 ? OldMixinLocals.run(this, code, frames, atStart(), locals) : run(atStart(), frames);
+		// What an annotation that asks for the arguments only is shown, which below 0.17.0 numbers by slot.
+		int number = -firstArgument();
 		for (int slot = 0; slot < arguments.length; slot++) {
-			if (isNamedByNumber(arguments[slot])) given.put(arguments[slot], slot == 0 && firstArgument() == 1 ? "this" : "arg" + slot);
+			if (arguments[slot] == null) continue;
+			name(arguments[slot], number, level < MixinLevel.V0_17_0 ? slot : number);
+			number++;
 		}
 	}
 
-	/** By the old rules no argument starts with the name in its table; by the newer only one without an entry does not. */
-	private boolean isNamedByNumber(Variable argument) {
-		return argument != null && (old || argument.name() == null);
+	/**
+	 * Notes the name Mixin starts an argument with, where that isn't the one in the variable table. From 0.17.0 on it is the
+	 * table's, else the one in the method's list of parameters, else {@code arg} and a number; before, always the latter.
+	 *
+	 * @param number   the argument's among the parameters, below zero for {@code this}
+	 * @param numbered what follows {@code arg}
+	 */
+	private void name(Variable argument, int number, int numbered) {
+		if (number < 0) {
+			given.put(argument, "this");
+			return;
+		}
+		if (level >= MixinLevel.V0_17_0) {
+			if (argument.name() != null) return;
+			String listed = method.parameters != null && number < method.parameters.size() ? method.parameters.get(number).name : null;
+			if (listed != null) {
+				given.put(argument, listed);
+				return;
+			}
+		}
+		given.put(argument, "arg" + numbered);
 	}
 
-	/** The arguments as a walk starts with them: where named by number, by their number among the parameters. */
+	/** The arguments as a walk starts with them: a number for a name is the one among the parameters. */
 	private Variable[] atStart() {
 		Variable[] start = new Variable[arguments.length];
 		int number = -firstArgument();
@@ -110,7 +131,7 @@ final class MixinLocals {
 			Variable argument = arguments[slot];
 			if (argument == null) continue;
 			start[slot] = new Variable(slot, argument.name(), argument.desc());
-			if (isNamedByNumber(argument)) given.put(start[slot], number < 0 ? "this" : "arg" + number);
+			name(start[slot], number, number);
 			number++;
 		}
 		return start;
@@ -130,7 +151,8 @@ final class MixinLocals {
 		if (slot >= arguments.length) return;
 		String name = null;
 		for (Entry entry : table) {
-			if (entry.variable.slot() == slot && entry.variable.desc().equals(desc)) name = entry.variable.name();
+			// Mixin takes the name of a slot whatever type the entry there has.
+			if (entry.variable.slot() == slot) name = entry.variable.name();
 		}
 		arguments[slot] = new Variable(slot, name, desc);
 	}
@@ -179,7 +201,7 @@ final class MixinLocals {
 		for (int i = 0; i < 3 && (asked instanceof LabelNode || asked instanceof LineNumberNode); i++) {
 			AbstractInsnNode next = asked.getNext();
 			// The old walk goes on to a frame.
-			if (next == null || !old && next instanceof FrameNode) break;
+			if (next == null || level >= MixinLevel.V0_10_0 && next instanceof FrameNode) break;
 			asked = next;
 		}
 		return at[places.get(asked)];

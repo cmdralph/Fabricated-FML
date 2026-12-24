@@ -77,7 +77,7 @@ public final class HookCheck {
 		for (Map<String, byte[]> files : mods) {
 			Map<String, Object> metadata = Json.parseObject(new String(files.get(METADATA), StandardCharsets.UTF_8));
 			all.add(new Installed(String.valueOf(metadata.get("id")), configs(metadata.get("mixins")), null, files::get,
-					LoaderRange.takesOld(metadata)));
+					LoaderRange.level(metadata)));
 		}
 		all.add(new Installed("fabricated-fml", library.keySet().stream().filter(file -> file.endsWith(CONFIG) && file.indexOf('/') < 0).toList(), null,
 				library::get));

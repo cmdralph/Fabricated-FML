@@ -47,12 +47,12 @@ class OldMixinLocalsTest {
 		return new FrameNode(Opcodes.F_FULL, locals.length, locals, 0, new Object[0]);
 	}
 
-	private static MixinLocals walk(MethodNode method, boolean old) {
+	private static MixinLocals walk(MethodNode method, int level) {
 		List<FrameNode> frames = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) {
 			if (insn instanceof FrameNode frame) frames.add(frame);
 		}
-		return new MixinLocals("game/World", method, frames, new Budget(), old);
+		return new MixinLocals("game/World", method, frames, new Budget(), level);
 	}
 
 	@Test
@@ -61,8 +61,8 @@ class OldMixinLocalsTest {
 		InsnNode after = new InsnNode(Opcodes.RETURN);
 		MethodNode method = method(0, "()V", new LdcInsnNode("text"), new VarInsnNode(Opcodes.ASTORE, 1), new InsnNode(Opcodes.NOP), frame, after);
 		table(method, "Lgame/World;", "Ljava/lang/String;");
-		assertNull(walk(method, true).at(frame)[1]);
-		assertNotNull(walk(method, false).at(frame)[1], "the newer rules keep it for an instruction");
+		assertNull(walk(method, MixinLevel.OLDEST).at(frame)[1]);
+		assertNotNull(walk(method, MixinLevel.LATEST).at(frame)[1], "the newer rules keep it for an instruction");
 	}
 
 	/** An odd way: an empty frame says that the size is none, and then nothing past it is dropped. */
@@ -72,7 +72,7 @@ class OldMixinLocalsTest {
 		MethodNode method = method(Opcodes.ACC_STATIC, "()V", new LdcInsnNode("text"), new VarInsnNode(Opcodes.ASTORE, 0),
 				new InsnNode(Opcodes.NOP), full(), new InsnNode(Opcodes.NOP), after);
 		table(method, "Ljava/lang/String;");
-		assertNotNull(walk(method, true).at(after)[0]);
+		assertNotNull(walk(method, MixinLevel.OLDEST).at(after)[0]);
 	}
 
 	@Test
@@ -81,8 +81,8 @@ class OldMixinLocalsTest {
 		MethodNode method = method(Opcodes.ACC_STATIC, "()V", new InsnNode(Opcodes.ICONST_0), new VarInsnNode(Opcodes.ISTORE, 1),
 				new InsnNode(Opcodes.LCONST_0), new VarInsnNode(Opcodes.LSTORE, 0), after);
 		table(method, "J", "I");
-		assertEquals("I", walk(method, true).at(after)[1].desc());
-		assertNull(walk(method, false).at(after)[1]);
+		assertEquals("I", walk(method, MixinLevel.OLDEST).at(after)[1].desc());
+		assertNull(walk(method, MixinLevel.LATEST).at(after)[1]);
 	}
 
 	@Test
@@ -91,12 +91,12 @@ class OldMixinLocalsTest {
 		FrameNode frame = full("game/World", Opcodes.INTEGER);
 		MethodNode method = method(0, "(I)V", first, frame, new InsnNode(Opcodes.RETURN));
 		table(method, "Lgame/World;", "I");
-		MixinLocals old = walk(method, true);
+		MixinLocals old = walk(method, MixinLevel.OLDEST);
 		assertEquals("this", old.called(old.at(first)[0]));
 		assertEquals("arg0", old.called(old.at(first)[1]));
 		assertEquals("v1", old.called(old.at(frame)[1]));
 		assertEquals("arg1", old.called(old.arguments()[1]), "asked for the arguments only, it goes by its slot");
-		assertEquals("v1", walk(method, false).called(walk(method, false).at(first)[1]));
+		assertEquals("v1", walk(method, MixinLevel.LATEST).called(walk(method, MixinLevel.LATEST).at(first)[1]));
 
 		AnnotationNode named = new AnnotationNode("Lcom/llamalad7/mixinextras/sugar/Local;");
 		named.values = List.of("name", List.of("arg0"));
@@ -111,7 +111,7 @@ class OldMixinLocalsTest {
 		MethodNode method = method(0, "()V", new LdcInsnNode("text"), new VarInsnNode(Opcodes.ASTORE, 1), new InsnNode(Opcodes.NOP), label,
 				full("game/World"), new InsnNode(Opcodes.RETURN));
 		table(method, "Lgame/World;", "Ljava/lang/String;");
-		assertNull(walk(method, true).at(label)[1]);
-		assertNotNull(walk(method, false).at(label)[1]);
+		assertNull(walk(method, MixinLevel.OLDEST).at(label)[1]);
+		assertNotNull(walk(method, MixinLevel.LATEST).at(label)[1]);
 	}
 }

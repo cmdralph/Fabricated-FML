@@ -133,7 +133,7 @@ class HookCheckTest {
 		assertTrue(found.get(0).startsWith("g/World#tick()V: fabricated-fml, m/WorldMixin"), found.get(0));
 	}
 
-	/** The build judges a mod by the rules a launch would: whether it accepts a Loader below 0.12.0. */
+	/** The build judges a mod by the rules a launch would: those of the lowest Loader it accepts. */
 	@Test
 	void judgesEachModByTheRulesItsLoaderGoesBy() throws Exception {
 		Map<String, byte[]> against = new TreeMap<>(GAME);
@@ -163,9 +163,9 @@ class HookCheckTest {
 				"""), against));
 		files.put("api.mixins.json", "{\"package\": \"m\", \"mixins\": [\"WorldMixin\"]}".getBytes(StandardCharsets.UTF_8));
 		String metadata = "{\"id\": \"api\", \"mixins\": [\"api.mixins.json\"], \"depends\": {\"fabricloader\": \"%s\"}}";
-		files.put("fabric.mod.json", metadata.formatted(">=0.15").getBytes(StandardCharsets.UTF_8));
+		files.put("fabric.mod.json", metadata.formatted(">=0.17.3").getBytes(StandardCharsets.UTF_8));
 		assertEquals(List.of(), HookCheck.find(library(), NO_SHAPES, GAME, List.of(files)));
-		files.put("fabric.mod.json", metadata.formatted(">=0.9").getBytes(StandardCharsets.UTF_8));
+		files.put("fabric.mod.json", metadata.formatted(">=0.15").getBytes(StandardCharsets.UTF_8));
 		List<String> found = HookCheck.find(library(), NO_SHAPES, GAME, List.of(files));
 		assertEquals(1, found.size(), found.toString());
 		assertTrue(found.get(0).startsWith("g/World#tick()V: api, m/WorldMixin"), found.get(0));

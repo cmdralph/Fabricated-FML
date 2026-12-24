@@ -10,6 +10,7 @@ import java.util.function.Function;
 import io.github.cmdralph.fabricatedfml.core.access.ClassTweaks;
 import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 import io.github.cmdralph.fabricatedfml.core.mixin.MixinChecker;
+import io.github.cmdralph.fabricatedfml.core.mixin.MixinLevel;
 
 /**
  * What the installed Fabric mods change in the game's classes. They are not checked, but a mod may use what one of them
@@ -21,20 +22,20 @@ public final class InstalledMods {
 	 * @param mixinConfigs those for this side
 	 * @param tweaker      the path of its class tweaker or access widener, or null
 	 * @param files        a file of the mod by its path as Fabric Loader reads it, or null where it has none
-	 * @param oldMixin     whether Fabric Loader has Mixin run its mixins by the rules of before 0.10.0
+	 * @param mixinLevel   the {@link MixinLevel} by whose rules Fabric Loader has Mixin run its mixins
 	 * @param onClassPath  a file as Java's class loader gives it from the mod, which is how Mixin reads one: a jar may hold
 	 *                     other copies for newer versions of Java; null where it has none
 	 */
-	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin,
+	public record Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, int mixinLevel,
 			Function<String, byte[]> onClassPath) {
 		/** A mod whose files are the same however they are read. */
-		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, boolean oldMixin) {
-			this(name, mixinConfigs, tweaker, files, oldMixin, files);
+		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files, int mixinLevel) {
+			this(name, mixinConfigs, tweaker, files, mixinLevel, files);
 		}
 
-		/** And whose mixins go by the current rules. */
+		/** And whose mixins go by the latest rules. */
 		public Installed(String name, List<String> mixinConfigs, String tweaker, Function<String, byte[]> files) {
-			this(name, mixinConfigs, tweaker, files, false);
+			this(name, mixinConfigs, tweaker, files, MixinLevel.LATEST);
 		}
 	}
 
