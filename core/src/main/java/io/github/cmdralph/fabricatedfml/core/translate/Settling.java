@@ -205,10 +205,14 @@ public final class Settling {
 	 */
 	private Map<Candidate, String> ownReasons(Outcome best) throws IOException, JsonException, ReflectiveOperationException {
 		Map<Candidate, String> reasons = new HashMap<>();
+		Map<String, Integer> looks = new HashMap<>();
 		for (Map.Entry<Candidate, Own> one : own.entrySet()) {
 			Candidate candidate = one.getKey();
 			if (!mods.containsKey(candidate) || best.loaded().contains(candidate)) continue;
-			String reason = one.getValue().beside().containsAll(best.loaded()) ? one.getValue().reason() : lookAgain(candidate, best);
+			boolean holds = one.getValue().beside().containsAll(best.loaded());
+			// Without a look nothing is said of what is wrong with it by itself.
+			String reason = holds ? one.getValue().reason()
+					: looks.merge(candidate.jar(), 1, Integer::sum) <= PATIENCE ? lookAgain(candidate, best) : null;
 			if (reason != null) reasons.put(candidate, reason);
 		}
 		return reasons;
@@ -216,14 +220,22 @@ public final class Settling {
 
 	/**
 	 * What is wrong with a mod by itself where it would load: beside those that are there, but for a copy that it would take
-	 * the place of, with what it bundles and what it needs. Null when nothing is. Changes nothing about which mods load.
+	 * the place of, with what it bundles and what it needs. Null when nothing is, or when what it needs can't be there beside
+	 * them, which is the reason then. Changes nothing about which mods load.
 	 */
 	private String lookAgain(Candidate candidate, Outcome best) throws IOException, JsonException, ReflectiveOperationException {
 		Set<String> taken = candidate.file().mods().stream().map(mod -> mod.id()).collect(Collectors.toSet());
 		// One with a mod that it hasn't stays: the class that is missing may be that one's.
 		Set<Candidate> some = best.loaded().stream().filter(there -> !there.file().mods().stream().allMatch(mod -> taken.contains(mod.id())))
 				.collect(Collectors.toCollection(LinkedHashSet::new));
-		some.addAll(withWhatTheyNeed(Set.of(candidate), best));
+		Map<String, List<Candidate>> offered = byId(mods.keySet());
+		offered.putAll(byId(some));
+		// By themselves: what others say of the mod isn't asked here, only which copies it can be with.
+		Set<Candidate> needed = withWhatTheyNeed(Set.of(candidate), new HashSet<>(), offered);
+		some.stream().filter(offering::contains).forEach(needed::add);
+		Resolution together = resolveBeside(needed);
+		if (!together.loaded().contains(candidate)) return null;
+		some.addAll(together.loaded());
 		Set<String> ids = ids(best.resolution());
 		some.forEach(one -> one.file().mods().forEach(mod -> ids.add(mod.id())));
 		for (Candidate part : mods.keySet()) {
@@ -302,7 +314,7 @@ public final class Settling {
 	/** Tries the mods of a jar beside what is there, with what they need, and notes what is wrong with them. */
 	private Optional<Outcome> with(Outcome kept, Set<Candidate> jar, boolean all) throws IOException, JsonException, ReflectiveOperationException {
 		Map<Candidate, String> found = new HashMap<>();
-		Optional<Outcome> outcome = attempt(kept, withWhatTheyNeed(jar, kept), all, found);
+		Optional<Outcome> outcome = attempt(kept, withWhatTheyNeed(jar, ids(kept.resolution()), byId(mods.keySet())), all, found);
 		faults.keySet().removeAll(jar);
 		found.forEach((candidate, reason) -> {
 			if (jar.contains(candidate)) faults.put(candidate, reason);
@@ -476,24 +488,31 @@ public final class Settling {
 		return out.values();
 	}
 
-	/** These and all that they require and isn't there, as far as it is among the others. */
-	private Set<Candidate> withWhatTheyNeed(Set<Candidate> some, Outcome outcome) {
-		Set<String> there = ids(outcome.resolution());
-		Map<String, List<Candidate>> byId = new HashMap<>();
-		for (Candidate candidate : mods.keySet()) {
-			candidate.file().mods().forEach(mod -> byId.computeIfAbsent(mod.id(), id -> new ArrayList<>()).add(candidate));
-		}
+	/**
+	 * These and all that they require, as far as it is offered.
+	 *
+	 * @param there the ids that nothing is asked for; gets those of all these
+	 */
+	private Set<Candidate> withWhatTheyNeed(Set<Candidate> some, Set<String> there, Map<String, List<Candidate>> offered) {
 		some.forEach(candidate -> candidate.file().mods().forEach(mod -> there.add(mod.id())));
 		Set<Candidate> all = new LinkedHashSet<>(some);
 		Deque<Candidate> open = new ArrayDeque<>(some);
 		while (!open.isEmpty()) {
 			for (String id : Needs.of(open.remove(), environment.client()).filter(there::add).toList()) {
-				for (Candidate needed : byId.getOrDefault(id, List.of())) {
+				for (Candidate needed : offered.getOrDefault(id, List.of())) {
 					if (all.add(needed)) open.add(needed);
 				}
 			}
 		}
 		return all;
+	}
+
+	private static Map<String, List<Candidate>> byId(Collection<Candidate> some) {
+		Map<String, List<Candidate>> byId = new HashMap<>();
+		for (Candidate candidate : some) {
+			candidate.file().mods().forEach(mod -> byId.computeIfAbsent(mod.id(), id -> new ArrayList<>()).add(candidate));
+		}
+		return byId;
 	}
 
 	private Set<String> ids(Resolution resolution) {

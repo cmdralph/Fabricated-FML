@@ -11,9 +11,12 @@ import java.util.List;
 import java.util.Random;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -119,6 +122,49 @@ class SettlingFoldersTest extends SettlingFolders {
 		add("app.jar", mod("app", "1", "").bytes("app/Main.class", type("app/Main", "gone/Type")));
 		assertEquals(List.of("base.jar"), settle());
 		assertEquals("base can't be used with part 1", reason("api.jar > mod0.jar"));
+	}
+
+	/** Such a copy lacks what another one of the mod it needs has. */
+	@ParameterizedTest
+	@ValueSource(strings = { "lib-1.jar", "lib-9.jar" })
+	void norThatWhatACopyItCantUseLacks(String old) throws Exception {
+		add(old, broken(mod("lib", "1", "").bytes("lib/Api.class", type("lib/Api", null)), "lib"));
+		add("lib-2.jar", broken(mod("lib", "2", "").bytes("lib/Api.class",
+				TranslationFixture.type("lib/Api", null, writer -> TranslationFixture.uses(writer, "hello", "game/Level", "open"))), "lib"));
+		add("addon.jar", mod("addon", "1", needs("addon", "lib", "versionRange = \"[2,)\"")).bytes("addon/Main.class",
+				TranslationFixture.type("addon/Main", "base/Api", "Lapi/Mod;", writer -> {
+					SettlingCase.constructor(writer, "base/Api");
+					TranslationFixture.uses(writer, "<clinit>", "lib/Api", "hello()V");
+				})));
+		add("base.jar", mod("base", "1", cantBeUsedWith("base", "map")).bytes("base/Api.class", type("base/Api", null)));
+		add("map.jar", broken(mod("map", "1", ""), "map"));
+		add("rival.jar", mod("rival", "1", cantBeUsedWith("rival", "addon") + cantBeUsedWith("rival", "map")));
+		assertEquals(List.of("base.jar", "rival.jar"), settle());
+		assertEquals("rival can't be used with addon 1", reason("addon.jar"));
+	}
+
+	/** The version it needs is broken as well, and the one that loads has no such class. */
+	@Test
+	void norThatWhatAnUnfitCopyThatLoadsLacks() throws Exception {
+		add("lib-1.jar", mod("lib", "1", "").bytes("lib/Api.class", type("lib/Api", null)));
+		add("lib-2.jar", broken(mod("lib", "2", "").bytes("lib/Base.class", type("lib/Base", null)), "lib"));
+		add("addon.jar", broken(mod("addon", "1", needs("addon", "lib", "versionRange = \"[2,)\"")), "addon").bytes("addon/More.class", type("addon/More", "lib/Base")));
+		assertEquals(List.of("lib-1.jar"), settle());
+		assertFalse(reason("addon.jar").contains("lib/Base"), reason("addon.jar"));
+	}
+
+	/** Each second look is as long as a first one, and may take all the time that a jar is given. */
+	@Test
+	void aJarIsLookedAtAgainAFewTimesOnly() throws Exception {
+		TestJars[] parts = new TestJars[42];
+		for (int i = 2; i < parts.length; i++) parts[i] = broken(mod("part" + i, "1", ""), "part" + i);
+		parts[0] = mod("late", "1", cantBeUsedWith("late", "map") + IntStream.range(2, parts.length).mapToObj(i -> cantBeUsedWith("late", "part" + i))
+				.collect(Collectors.joining()));
+		parts[1] = broken(mod("map", "1", ""), "map");
+		add("many.jar", holding(mod("many", "1", ""), parts));
+		assertEquals(List.of("many.jar", "many.jar > mod0.jar"), settle());
+		assertTrue(looks <= 12, looks + " looks");
+		assertTrue(reason("many.jar > mod30.jar").contains("late can't be used with part30"), reason("many.jar > mod30.jar"));
 	}
 
 	@Test
