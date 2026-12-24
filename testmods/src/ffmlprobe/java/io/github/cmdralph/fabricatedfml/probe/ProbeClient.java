@@ -4,13 +4,20 @@ import java.lang.reflect.Method;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The probe of a client: once, a few seconds into a world, what the mods have added to it, and then the {@link Looks} the
@@ -26,9 +33,11 @@ public final class ProbeClient {
 	private final Set<String> layers = new TreeSet<>();
 	private int ticks;
 	private boolean done;
+	private @Nullable AbstractButton open;
 
 	public ProbeClient() {
 		NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, this::tick);
+		NeoForge.EVENT_BUS.addListener(ScreenEvent.Init.Post.class, this::asked);
 		for (String name : LAYER_EVENTS) {
 			try {
 				watch(Class.forName(name).asSubclass(Event.class));
@@ -55,7 +64,24 @@ public final class ProbeClient {
 		}
 	}
 
+	/** NeoForge's client asks before it opens a world with a mod's dimension, and nobody is there to answer. */
+	private void asked(ScreenEvent.Init.Post event) {
+		if (event.getScreen() instanceof BackupConfirmScreen) {
+			String label = Component.translatable("selectWorld.backupJoinSkipButton").getString();
+			for (GuiEventListener one : event.getListenersList()) {
+				if (one instanceof AbstractButton button && button.getMessage().getString().equals(label)) {
+					open = button;
+				}
+			}
+		}
+	}
+
 	private void tick(ClientTickEvent.Post event) {
+		if (open != null) {
+			AbstractButton button = open;
+			open = null;
+			button.onPress(new MouseButtonInfo(0, 0));
+		}
 		Minecraft minecraft = Minecraft.getInstance();
 		if (done || minecraft.level == null || minecraft.player == null || ++ticks < WORLD_TICKS) {
 			return;
