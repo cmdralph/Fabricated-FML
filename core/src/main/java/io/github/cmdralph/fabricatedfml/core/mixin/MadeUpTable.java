@@ -60,6 +60,14 @@ final class MadeUpTable {
 		before = new String[code.length][];
 	}
 
+	/**
+	 * Whether a variable told to be of this type may be of another one to Mixin: where the instructions don't say what it is,
+	 * it is told as any object, or as any throwable.
+	 */
+	static boolean isVague(String desc) {
+		return ANY.equals(desc) || THROWABLE.equals(desc) || NULL.equals(desc);
+	}
+
 	static List<Entry> of(String owner, MethodNode method, Budget budget) {
 		if (method.instructions.size() == 0) return List.of();
 		MadeUpTable table = new MadeUpTable(method, budget);
