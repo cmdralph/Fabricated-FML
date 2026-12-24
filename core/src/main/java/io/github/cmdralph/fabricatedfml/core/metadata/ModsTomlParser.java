@@ -1,13 +1,21 @@
 package io.github.cmdralph.fabricatedfml.core.metadata;
 
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.constant;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.listed;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.orElse;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.required;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.string;
+import static io.github.cmdralph.fabricatedfml.core.metadata.TomlEntries.tables;
+
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
-import com.electronwill.nightconfig.toml.TomlParser;
 
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Dependency;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.MixinConfig;
@@ -20,34 +28,25 @@ import io.github.cmdralph.fabricatedfml.core.metadata.ModFile.Type;
 public final class ModsTomlParser {
 	public static final String NEOFORGE_PATH = "META-INF/neoforge.mods.toml";
 	public static final String DEFAULT_ACCESS_TRANSFORMER = "META-INF/accesstransformer.cfg";
-	/** No real file comes near this; the parser is recursive and reads untrusted text. */
-	public static final int MAX_LENGTH = 1 << 20;
-	private static final int MAX_NESTING = 64;
-	/** No real mod lists more than a few dozen; each is read and checked. */
-	private static final int MAX_LISTED = 256;
+	public static final int MAX_LENGTH = TomlEntries.MAX_LENGTH;
 	/** Versions are searched and compared part by part; no real one comes near this. */
-	private static final int MAX_VERSION = 256;
+	static final int MAX_VERSION = 256;
 	private static final Pattern MOD_ID = Pattern.compile("^(?=.{2,64}$)[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$");
-	private static final Pattern VERSION = Pattern.compile("^\\d+.*");
-	private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]*)}");
-	private static final String EVERY_VERSION = "";
+	static final Pattern VERSION = Pattern.compile("^\\d+.*");
+	static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^}]*)}");
+	static final String EVERY_VERSION = "";
 
 	private ModsTomlParser() {
 	}
 
+	/** Whether NeoForge takes this for a mod id. It takes every id that Forge takes, and ids with dots. */
 	public static boolean isModId(String id) {
 		return MOD_ID.matcher(id).matches();
 	}
 
 	/** @param jarVersion the manifest's {@code Implementation-Version}, or null */
 	public static ModFile parse(String text, String jarVersion) throws MetadataException {
-		if (text.length() > MAX_LENGTH) throw new MetadataException("its mods.toml is larger than 1 MiB");
-		if (nesting(text) > MAX_NESTING) throw new MetadataException("its mods.toml nests values too deeply");
-		try {
-			return read(new TomlParser().parse(text), jarVersion);
-		} catch (RuntimeException | StackOverflowError e) {
-			throw new MetadataException("its mods.toml can't be read: " + e.getMessage(), e);
-		}
+		return TomlEntries.read(text, file -> read(file, jarVersion));
 	}
 
 	private static ModFile read(UnmodifiableConfig file, String jarVersion) throws MetadataException {
@@ -58,9 +57,14 @@ public final class ModsTomlParser {
 		if (loader == null && loaderVersion != null) throw new MetadataException("its mods.toml has a loaderVersion but no modLoader");
 		UnmodifiableConfig properties = file.get(List.of("properties")) instanceof UnmodifiableConfig c ? c : null;
 		List<Mod> mods = new ArrayList<>();
-		for (UnmodifiableConfig entry : tables(file, "mods")) mods.add(mod(file, entry, properties, jarVersion));
+		Set<String> ids = new HashSet<>();
+		for (UnmodifiableConfig entry : tables(file, "mods")) {
+			Mod mod = mod(file, entry, properties, jarVersion);
+			// At once: two of one id would each take all its dependencies, and there may be thousands of both.
+			if (!ids.add(mod.id())) throw new MetadataException("its mods.toml declares a mod id twice");
+			mods.add(mod);
+		}
 		if (mods.isEmpty()) throw new MetadataException("its mods.toml declares no mod");
-		if (mods.stream().map(Mod::id).distinct().count() != mods.size()) throw new MetadataException("its mods.toml declares a mod id twice");
 		List<String> transformers = new ArrayList<>();
 		for (UnmodifiableConfig entry : listed(file, "accessTransformers")) transformers.add(required(entry, "file", "an access transformer"));
 		return new ModFile(loader == null || loader.equals("lowcodefml") ? "javafml" : loader, loaderVersion, license, mods,
@@ -113,52 +117,15 @@ public final class ModsTomlParser {
 		return configs;
 	}
 
-	private static <E extends Enum<E>> E constant(Class<E> type, String name, String written, String what) throws MetadataException {
-		try {
-			return Enum.valueOf(type, name);
-		} catch (IllegalArgumentException e) {
-			throw new MetadataException("'" + written + "' is no " + what, e);
-		}
-	}
-
-	private static List<UnmodifiableConfig> tables(UnmodifiableConfig config, String key) throws MetadataException {
-		Object value = config.get(List.of(key));
-		if (value == null) return List.of();
-		List<UnmodifiableConfig> tables = new ArrayList<>();
-		for (Object one : value instanceof List<?> list ? list : List.of(value)) {
-			if (!(one instanceof UnmodifiableConfig table)) throw new MetadataException("'" + key + "' in its mods.toml is no table");
-			tables.add(table);
-		}
-		return tables;
-	}
-
-	private static List<UnmodifiableConfig> listed(UnmodifiableConfig file, String key) throws MetadataException {
-		List<UnmodifiableConfig> tables = tables(file, key);
-		if (tables.size() > MAX_LISTED) throw new MetadataException("its mods.toml lists more than " + MAX_LISTED + " " + key);
-		return tables;
-	}
-
-	private static String required(UnmodifiableConfig entry, String key, String what) throws MetadataException {
-		String value = string(entry, key);
-		if (value == null || value.isEmpty()) throw new MetadataException(what + " in its mods.toml has no " + key);
-		return value;
-	}
-
-	private static String string(UnmodifiableConfig config, String key) throws MetadataException {
-		Object value = config.get(List.of(key));
-		if (value == null || value instanceof String) return (String) value;
-		throw new MetadataException("'" + key + "' in its mods.toml is no text");
-	}
-
-	private static String orElse(String value, String other) {
-		return value == null ? other : value;
-	}
-
 	/** The value of a placeholder. A table's text would take the square of its depth to write, and is no version. */
 	private static String value(String key, UnmodifiableConfig properties, String jarVersion, String id) throws MetadataException {
 		if (key.equals("file.jarVersion")) return jarVersion == null ? "0.0NONE" : jarVersion;
 		if (!key.startsWith("file.")) return key;
-		Object value = properties == null ? null : properties.get(List.of(key.substring("file.".length())));
+		return property(properties, key.substring("file.".length()), id);
+	}
+
+	static String property(UnmodifiableConfig properties, String name, String id) throws MetadataException {
+		Object value = properties == null ? null : properties.get(List.of(name));
 		if (value instanceof UnmodifiableConfig || value instanceof List<?>) throw new MetadataException("the version of " + id + " names a property that is no text");
 		return String.valueOf(value);
 	}
@@ -177,37 +144,7 @@ public final class ModsTomlParser {
 		return out.toString();
 	}
 
-	private static void bounded(int length, String id) throws MetadataException {
+	static void bounded(int length, String id) throws MetadataException {
 		if (length > MAX_VERSION) throw new MetadataException("the version of " + id + " is too long");
-	}
-
-	/** How deep arrays and inline tables nest. Brackets in comments and strings are text, as in the range {@code [1,)}. */
-	private static int nesting(String text) {
-		int depth = 0;
-		int deepest = 0;
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (c == '[' || c == '{') deepest = Math.max(deepest, ++depth);
-			else if (c == ']' || c == '}') depth = Math.max(0, depth - 1);
-			else if (c == '"' || c == '\'') i = stringEnd(text, i);
-			else if (c == '#') {
-				while (i + 1 < text.length() && text.charAt(i + 1) != '\n') i++;
-			}
-		}
-		return deepest;
-	}
-
-	/** Where the string that starts at {@code start} ends: at its quote, or for one on a single line at the line's end. */
-	private static int stringEnd(String text, int start) {
-		char quote = text.charAt(start);
-		String triple = String.valueOf(quote).repeat(3);
-		boolean lines = text.startsWith(triple, start);
-		int i = start + (lines ? 3 : 1);
-		for (; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (c == '\\' && quote == '"') i++;
-			else if (lines ? text.startsWith(triple, i) : c == quote || c == '\n') break;
-		}
-		return lines ? i + 2 : i;
 	}
 }
