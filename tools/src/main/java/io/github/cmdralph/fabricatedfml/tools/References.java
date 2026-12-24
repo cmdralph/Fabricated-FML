@@ -54,7 +54,7 @@ public final class References {
 	 * A constructor's own {@code this(...)} or {@code super(...)} call: the first {@code <init>} call that doesn't finish an
 	 * object made with {@code new}. Null for none.
 	 */
-	static MethodInsnNode constructorCall(MethodNode constructor) {
+	public static MethodInsnNode constructorCall(MethodNode constructor) {
 		int unfinished = 0;
 		for (AbstractInsnNode insn : constructor.instructions) {
 			if (insn.getOpcode() == Opcodes.NEW) {

@@ -138,9 +138,8 @@ public final class HookSoundness {
 				ClassBytesSource beside = library.or(own).or(others);
 				List<UnwrittenFields.Mixin> merged = merged(mixins, game.or(beside), isClient, unchecked);
 				for (EmptiedFields.Emptied field : code.emptied()) {
-					if (merged.stream().noneMatch(mixin -> EmptiedFields.isWritten(field, mixin))) {
-						note(cases, new Case(field.place(), field.subject(), field.problem(), ""), side);
-					}
+					String problem = field.problem(merged);
+					if (problem != null) note(cases, new Case(field.place(), field.subject(), problem, ""), side);
 				}
 				for (UnwrittenFields.Read read : UnwrittenFields.find(code, libraryClasses, merged, certain, all, states)) {
 					note(cases, new Case(read.place(), read.subject(), read.problem(), read.states()), side);
@@ -218,7 +217,7 @@ public final class HookSoundness {
 				if (targets.isEmpty()) unchecked.add(mixin.name().replace('/', '.') + ": it names no class that is looked at");
 				ClassNode node = HookedCode.node(mixin.data());
 				for (String target : targets) {
-					merged.add(new UnwrittenFields.Mixin(node, target, config.isAlways() ? null : config.name()));
+					merged.add(new UnwrittenFields.Mixin(node, target, config.isAlways() ? null : config.name(), mixin.priority()));
 				}
 			}
 		}

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * NeoForge's goal keeps any {@code Mob}, in a field beside the game's, which its constructor for monsters leaves empty.
  * Other mods' mixins read the game's.
  */
-@Mixin(RangedCrossbowAttackGoal.class)
+@Mixin(value = RangedCrossbowAttackGoal.class, priority = 500)
 abstract class RangedCrossbowAttackGoalMixin {
 	@Shadow @Final @Mutable private Monster mob;
 

@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Forge has a format for data and one for resources in place of the game's one, which Fabric mods read. */
-@Mixin(Pack.Info.class)
+@Mixin(value = Pack.Info.class, priority = 500)
 abstract class PackInfoMixin {
 	@Shadow
 	@Final

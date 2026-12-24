@@ -34,11 +34,14 @@ import io.github.cmdralph.fabricatedfml.tools.seams.Compiled;
  */
 final class HookSoundnessGame {
 	private static final String MINECRAFT = "net/minecraft/";
-	private static final String IMPORTS = "import net.minecraft.*;\nimport org.spongepowered.asm.mixin.*;\nimport org.spongepowered.asm.mixin.gen.*;\n";
+	private static final String IMPORTS = "import net.minecraft.*;\nimport org.spongepowered.asm.mixin.*;\nimport org.spongepowered.asm.mixin.gen.*;\n"
+			+ "import org.spongepowered.asm.mixin.injection.*;\n";
 	private static final Map<String, byte[]> ANNOTATIONS = Compiled.compile(Map.of(
-			"org/spongepowered/asm/mixin/Mixin", "package org.spongepowered.asm.mixin; public @interface Mixin { Class<?>[] value(); }",
+			"org/spongepowered/asm/mixin/Mixin", "package org.spongepowered.asm.mixin; public @interface Mixin { Class<?>[] value(); int priority() default 1000; }",
 			"org/spongepowered/asm/mixin/Shadow", "package org.spongepowered.asm.mixin; public @interface Shadow { }",
-			"org/spongepowered/asm/mixin/gen/Accessor", "package org.spongepowered.asm.mixin.gen; public @interface Accessor { String value(); }"),
+			"org/spongepowered/asm/mixin/gen/Accessor", "package org.spongepowered.asm.mixin.gen; public @interface Accessor { String value(); }",
+			"org/spongepowered/asm/mixin/injection/Inject",
+			"package org.spongepowered.asm.mixin.injection; public @interface Inject { String[] method(); }"),
 			Map.of());
 
 	private final Path folder;

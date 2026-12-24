@@ -30,7 +30,8 @@ final class ShippedMixins {
 	private static final String SEAMS = "fabricated-fml/seams.json";
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 	private static final String PSEUDO = "Lorg/spongepowered/asm/mixin/Pseudo;";
-	private static final int PRIORITY = 1000;
+	/** What a mixin has that names none, so most mods' have. */
+	static final int PRIORITY = 1000;
 
 	/**
 	 * @param ofMod    of the mod itself, which is there also when no mod of the platform's is and no runtime library with it
@@ -218,6 +219,11 @@ final class ShippedMixins {
 
 	private static int number(Object value, int fallback) {
 		return value instanceof BigDecimal number ? number.intValue() : fallback;
+	}
+
+	/** Whether the class is a mixin that applies to something. */
+	static boolean isMixin(byte[] data) {
+		return annotation(node(data), MIXIN) != null;
 	}
 
 	private static ClassNode node(byte[] data) {

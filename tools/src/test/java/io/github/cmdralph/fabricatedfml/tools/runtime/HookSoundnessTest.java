@@ -221,12 +221,41 @@ class HookSoundnessTest {
 				.certain("World#<init>(Ljava/lang/String;)V").check());
 	}
 
+	/** Whether a mixin with this body fills what the hook leaves empty: it goes from one constructor to another there. */
+	private List<String> emptied(String mixin) throws Exception {
+		return emptied("priority = 500", mixin);
+	}
+
+	private List<String> emptied(String priority, String mixin) throws Exception {
+		String own = NAMED.replace("final ", "");
+		return game().game("World", own + "public World(String name) { this.name = name; }\npublic World(int size) { this.name = \"\"; }")
+				.platform("World", own + "public World(String name) { this((long) name.length()); }\npublic World(int size) { this.name = \"\"; }"
+						+ "\npublic World(long length) { }")
+				.certain("World#<init>(Ljava/lang/String;)V", "World#<init>(J)V")
+				.mixin("WorldMixin", "@Mixin(value = World.class, " + priority + ") abstract class WorldMixin { @Shadow public String name; " + mixin + " }")
+				.check().faults();
+	}
+
 	@Test
 	void takesTheValueThatAMixinOfOursGivesTheField() throws Exception {
-		String own = NAMED.replace("final ", "");
-		assertFaults(game().game("World", own + "public World(String name) { this.name = name; }")
-				.platform("World", own + "public World(String name) { name.length(); }").certain("World#<init>(Ljava/lang/String;)V")
-				.mixin("WorldMixin", "@Mixin(World.class) abstract class WorldMixin { @Shadow public String name; void fill() { name = \"x\"; } }").check());
+		assertEquals(List.of(), emptied("@Inject(method = \"<init>(Ljava/lang/String;)V\") void fill() { name = \"x\"; }"));
+		assertEquals(List.of(), emptied("@Inject(method = \"<init>(J)V\") void fill() { name = \"x\"; }"), "the one it hands over to runs too");
+		assertEquals(List.of(), emptied("@Inject(method = \"<init>\") void fill() { set(); } void set() { name = \"x\"; }"));
+	}
+
+	@Test
+	void aValueThatAMixinGivesElsewhereDoesNotFillTheField() throws Exception {
+		assertEquals(1, emptied("@Inject(method = \"<init>(I)V\") void fill() { name = \"x\"; }").size(), "another constructor");
+		assertEquals(1, emptied("@Inject(method = \"name()Ljava/lang/String;\") void fill() { name = \"x\"; }").size());
+		assertEquals(1, emptied("void fill() { name = \"x\"; }").size());
+	}
+
+	/** As Fabric API's mixin into the game's color tables, which reads one at the end of the constructor. */
+	@Test
+	void aMixinOfOursFillsTheFieldBeforeThoseOfFabricMods() throws Exception {
+		assertEquals(List.of("net/minecraft/World#<init>(Ljava/lang/String;)V, client and server: leaves net/minecraft/World.name empty for the mixins"
+				+ " of Fabric mods at its end: m/WorldMixin fills it, but has no priority below 1000"),
+				emptied("priority = 1000", "@Inject(method = \"<init>\") void fill() { name = \"x\"; }"));
 	}
 
 	@Test

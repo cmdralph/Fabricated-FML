@@ -29,7 +29,7 @@ import java.util.Queue;
  * game's is a view of Forge's, so that Fabric API, which fills it, and Forge's code, which reads by name, have one table.
  * Its constructor also sorts the particles being drawn, which its way of drawing them, that is used, goes through.
  */
-@Mixin(ParticleEngine.class)
+@Mixin(value = ParticleEngine.class, priority = 500)
 abstract class ParticleEngineMixin {
 	@Shadow
 	@Final

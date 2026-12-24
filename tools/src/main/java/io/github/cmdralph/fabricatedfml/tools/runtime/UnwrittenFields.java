@@ -55,9 +55,10 @@ final class UnwrittenFields {
 	/**
 	 * A mixin of ours, as it goes into one class.
 	 *
-	 * @param config its config, where that is not always loaded, else null
+	 * @param config   its config, where that is not always loaded, else null
+	 * @param priority where it goes among those of all mods: one with a smaller number goes in earlier
 	 */
-	record Mixin(ClassNode node, String target, String config) {
+	record Mixin(ClassNode node, String target, String config, int priority) {
 	}
 
 	/** A method with its code, and what it is behind: a hook, {@link #ALWAYS} or a mixin's config. */

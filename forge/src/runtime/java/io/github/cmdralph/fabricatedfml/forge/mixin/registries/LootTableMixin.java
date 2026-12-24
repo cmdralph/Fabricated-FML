@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * Forge's table keeps its pools in a list, and its own constructor sets nothing else. Fabric API's loot events read the
  * game's array, which therefore is kept the same.
  */
-@Mixin(LootTable.class)
+@Mixin(value = LootTable.class, priority = 500)
 abstract class LootTableMixin {
 	@Shadow
 	@Final

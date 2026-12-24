@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Forge's field takes any mob, and is another than the game's, for monsters, which Fabric mods read. */
-@Mixin(RangedBowAttackGoal.class)
+@Mixin(value = RangedBowAttackGoal.class, priority = 500)
 abstract class RangedBowAttackGoalMixin {
 	@Shadow
 	@Final
