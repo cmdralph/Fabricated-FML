@@ -46,3 +46,16 @@ game net/minecraft/class_775#method_3347(Lnet/minecraft/class_1920;Lnet/minecraf
 game net/minecraft/class_761#method_22710(Lnet/minecraft/class_4587;FJZLnet/minecraft/class_4184;Lnet/minecraft/class_757;Lnet/minecraft/class_765;Lorg/joml/Matrix4f;)V
 game net/minecraft/class_757#method_3192(FJZ)V
 game net/minecraft/class_1140#method_4854(Lnet/minecraft/class_1113;)V
+
+# Networking. Forge negotiates at login in a state of its own, which its changes to these four methods enter and leave.
+# Ours is one required mixin instead (LoginNegotiationMixin), so that no half of the negotiation can be there without
+# the other: a state that only half knows makes every player wait until the login times out.
+game net/minecraft/class_3248#method_18784()V
+game net/minecraft/class_3248#method_12641(Lnet/minecraft/class_2915;)V
+game net/minecraft/class_3248#method_12640(Lnet/minecraft/class_2913;)V
+game net/minecraft/class_3248$1#run()V
+
+# Forge's only change here is the thread group of the thread that asks Mojang who the player is, which the mixin gives
+# as well. Its form passes what the thread needs to a constructor of Forge's, into a field that the game's run() does
+# not read: every player of a server in online mode would be turned away.
+game net/minecraft/class_3248#method_12642(Lnet/minecraft/class_2917;)V

@@ -3,6 +3,9 @@
   "minVersion": "0.8.7",
   "package": "io.github.cmdralph.fabricatedfml.forge.mixin.network",
   "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "LoginNegotiationMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
