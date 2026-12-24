@@ -106,6 +106,44 @@ class HooksTest {
 	}
 
 	@Test
+	void aDifferenceThatOnlyTheCompilerMadeIsNoHook() throws Exception {
+		Built built = built().add("net/minecraft/Color", """
+				package net.minecraft;
+				public enum Color { RED, GREEN }
+				""").add("net/minecraft/Compiled", """
+				package net.minecraft;
+				public class Compiled {
+					public static int numbered(Color color) {
+						switch (color) {
+				-			case RED: return 1;
+							case GREEN: return 2;
+				+			case RED: return 1;
+							default: return 3;
+						}
+					}
+					public static int slot(int a) {
+						int first = Math.abs(a);
+				-		a = Math.abs(first - 9);
+				-		return a + first;
+				+		int second = Math.abs(first - 9);
+				+		return second + first;
+					}
+					public static int moved(Color color) {
+						switch (color) {
+				-			case RED: return 1;
+				-			case GREEN: return 2;
+				+			case RED: return 2;
+				+			case GREEN: return 1;
+							default: return 3;
+						}
+					}
+				}
+				""").generate(folder);
+
+		assertEquals(List.of("moved(Lnet/minecraft/Color;)I changed"), built.listed("net/minecraft/Compiled"));
+	}
+
+	@Test
 	void aLambdaBelongsToItsMakerAndKeepsTheGamesName() throws Exception {
 		Built built = built().add("net/minecraft/Lambdas", """
 				package net.minecraft;
@@ -818,7 +856,10 @@ class HooksTest {
 		assertEquals(List.of("[I, I, I]"), frames(built.cooked("net/minecraft/Kept"), "run"));
 	}
 
-	/** The game gives blocks' variables one slot; where the platform has both in scope, one of them needs another. */
+	/**
+	 * The game gives blocks' variables one slot; where the platform has both in scope, one of them needs another.
+	 * The call that only the platform has makes the method a hook: variables in other slots alone are no difference.
+	 */
 	@Test
 	void variablesThatOneFrameHasDoNotShareASlot() throws Exception {
 		Built built = built().add("net/minecraft/Shared", """
@@ -835,6 +876,7 @@ class HooksTest {
 						a += Hook.twice(second);
 				-		}
 						if (a > 0) Hook.seen();
+				+		Hook.seen();
 						return a;
 					}
 				}
@@ -846,7 +888,10 @@ class HooksTest {
 		assertEquals(3, frames.get(0).split("I", -1).length - 1, frames.get(0));
 	}
 
-	/** A long takes the slot after its own too, which the game may give another block's variable. */
+	/**
+	 * A long takes the slot after its own too, which the game may give another block's variable.
+	 * The call that only the platform has makes the method a hook: variables in other slots alone are no difference.
+	 */
 	@Test
 	void aWideVariableDoesNotOverwriteOneThatAFrameHas() throws Exception {
 		Built built = built().add("net/minecraft/Wide", """
@@ -864,6 +909,7 @@ class HooksTest {
 						a += Hook.twice((int) wide);
 				-		}
 						if (a > 0) Hook.seen();
+				+		Hook.seen();
 						return a;
 					}
 				}

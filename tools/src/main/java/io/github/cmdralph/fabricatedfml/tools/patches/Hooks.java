@@ -168,7 +168,7 @@ public final class Hooks {
 			if (!games.platform().shapes.constructors().containsKey(name)) Helpers.gameSuperCalls(after, game.superName);
 			Variables.restore(game, after, games.rules(), games.platform().kind.namedVariables());
 			BothCalls.restore(game, after, games.rules());
-			List<Selection.Picked> picked = new Selection(games, game, after, lines, leftOut).pick();
+			List<Selection.Picked> picked = new Selection(games, game, after, helpers::table, lines, leftOut).pick();
 			if (picked.isEmpty()) continue;
 			if (copied == null) copied = new CopiedCode(games.platform().nest(name));
 			ClassPatch patch = new ClassPatch(game, after, copied, games.rules(), games.platform().kind);

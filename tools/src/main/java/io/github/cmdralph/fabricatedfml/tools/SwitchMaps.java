@@ -1,7 +1,9 @@
 package io.github.cmdralph.fabricatedfml.tools;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -50,6 +52,13 @@ public final class SwitchMaps {
 		Set<String> cases = new TreeSet<>();
 		entries(table, field).forEach(entry -> cases.add(entry.type() + "." + entry.constant() + "=" + entry.number()));
 		return cases;
+	}
+
+	/** The constant each number of one of a table's fields stands for, as {@code TYPE.CONSTANT}. */
+	static Map<Integer, String> constants(ClassNode table, String field) {
+		Map<Integer, String> constants = new HashMap<>();
+		entries(table, field).forEach(entry -> constants.put(entry.number(), entry.type() + "." + entry.constant()));
+		return constants;
 	}
 
 	/** Each {@code map[TYPE.CONSTANT.ordinal()] = number} the table's initialiser makes for one field. */
