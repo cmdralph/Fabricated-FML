@@ -39,3 +39,4 @@ net/minecraft/client/particle/ParticleResources#providers:Ljava/util/Map;
 net/minecraft/client/particle/ParticleResources#getProviders()Ljava/util/Map;
 net/minecraft/client/gui/components/Button#<init>(Lnet/minecraft/client/gui/components/Button$Builder;)V
 net/minecraft/client/gui/render/GuiRenderer#pictureInPictureRendererPools:Ljava/util/Map;
+net/minecraft/client/Minecraft#getBlockModelResolver()Lnet/minecraft/client/renderer/block/BlockModelResolver;
