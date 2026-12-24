@@ -145,7 +145,7 @@ def pick(api, minecraft, loader):
             return picked, looked, page["total_hits"]
 
 
-def unlisted(api, minecraft):
+def unlisted(api, minecraft, loader):
     """What mods need and Modrinth doesn't say, from corpus-needs.tsv: dependencies as Modrinth has them, by project."""
     found = {}
     for row in check_log.table("corpus-needs.tsv"):
@@ -154,7 +154,8 @@ def unlisted(api, minecraft):
         mod, needed = (api.get("/project/" + row[column]) for column in ("mod", "needs"))
         if not mod or not needed:
             raise CorpusError("corpus-needs.tsv: Modrinth doesn't know both mods of %s" % row["id"])
-        builds = [v["id"] for v in project_versions(api, needed["id"], minecraft) if v["version_number"] == row["build"]]
+        builds = [v["id"] for v in project_versions(api, needed["id"], minecraft)
+                  if v["version_number"] == row["build"] and fits(v, minecraft, loader)]
         if row["build"] and not builds:
             raise CorpusError("corpus-needs.tsv: %s has no build %s for %s" % (row["needs"], row["build"], minecraft))
         found.setdefault(mod["id"], []).append({"project_id": needed["id"], "version_id": next(iter(builds), None),
@@ -247,7 +248,7 @@ def incompatibilities(versions, slugs):
 def build(api, minecraft, date):
     loader = game.VERSIONS["versions"][minecraft]["platform"]
     mods, looked, total = pick(api, minecraft, loader)
-    dependencies, requires, missing = resolve(api, mods, minecraft, loader, unlisted(api, minecraft))
+    dependencies, requires, missing = resolve(api, mods, minecraft, loader, unlisted(api, minecraft, loader))
     versions = {version["project_id"]: version for version in mods}
     versions.update(dependencies)
     known = projects(api, set(versions) | {m[1] for m in missing if m[1]})

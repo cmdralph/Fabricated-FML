@@ -132,6 +132,12 @@ class DependencyTest(unittest.TestCase):
             with self.assertRaisesRegex(corpus.CorpusError, message):
                 built(api, [row])
 
+    def test_a_build_that_fabric_has_under_the_same_number_is_not_taken(self):
+        fabrics, ours = (version("lib", "2", kind="beta", loaders=[loader]) for loader in ("fabric", "neoforge"))
+        fabrics["id"] = "libv2fabric"
+        api = FakeModrinth([mod("a")], [mod("lib", version("lib", "1"), fabrics, ours)])
+        self.assertEqual("libv2", built(api, [says("a", "lib", "2")])["dependencies"][0]["version"])
+
     def test_the_pins_have_what_the_table_asks_for(self):
         for row in corpus.check_log.table("corpus-needs.tsv"):
             for minecraft in row["versions"].split(","):
