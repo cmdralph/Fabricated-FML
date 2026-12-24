@@ -1,8 +1,7 @@
-// What NeoForge adds to the game's classes and our own mixins give them, because it can't be generated: one
-// class#member a line. Fields and methods are in our mixins, constructors in neoforge/src/runtime*/.../written. The
-// generator may then take code that needs them. The build fails when one that a version of NeoForge has is missing.
-net/minecraft/world/item/CreativeModeTab#SCROLLER_SPRITE:Lnet/minecraft/resources/Identifier;
-net/minecraft/world/item/CreativeModeTab#SCROLLER_DISABLED_SPRITE:Lnet/minecraft/resources/Identifier;
+// What NeoForge adds to the game's classes and our own code gives them, because it can't be generated or has to go by
+// the game's own code: one class#member a line. Fields and methods are in our mixins, constructors in
+// neoforge/src/runtime*/.../written. The generator leaves them out and may take code that needs them. The build fails when
+// one that a version of NeoForge has is missing.
 net/minecraft/world/item/CreativeModeTab#scrollerSpriteLocation:Lnet/minecraft/resources/Identifier;
 net/minecraft/world/item/CreativeModeTab#hasSearchBar:Z
 net/minecraft/world/item/CreativeModeTab#searchBarWidth:I
@@ -16,25 +15,13 @@ net/minecraft/world/level/saveddata/SavedDataType#factory:Lnet/minecraft/world/l
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory:Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#factory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
 net/minecraft/world/level/saveddata/SavedDataType#codecFactory()Lnet/minecraft/world/level/saveddata/SavedDataType$Factory;
-net/minecraft/util/random/WeightedList$Builder#add(Lnet/minecraft/util/random/Weighted;)Lnet/minecraft/util/random/WeightedList$Builder;
-net/minecraft/util/random/WeightedList$Builder#addAll(Ljava/util/Collection;)Lnet/minecraft/util/random/WeightedList$Builder;
-net/minecraft/util/random/WeightedList$Builder#remove(Lnet/minecraft/util/random/Weighted;)Lnet/minecraft/util/random/WeightedList$Builder;
-net/minecraft/util/random/WeightedList$Builder#remove(Ljava/lang/Object;)Lnet/minecraft/util/random/WeightedList$Builder;
-net/minecraft/util/random/WeightedList$Builder#removeIf(Ljava/util/function/Predicate;)Lnet/minecraft/util/random/WeightedList$Builder;
-net/minecraft/util/random/WeightedList$Builder#getList()Ljava/util/List;
+net/minecraft/util/random/WeightedList$Builder#result:Ljava/util/List;
 net/minecraft/world/flag/FeatureFlag#modded:Z
-net/minecraft/world/flag/FeatureFlag#isModded()Z
 net/minecraft/world/flag/FeatureFlagRegistry$Builder#create(Lnet/minecraft/resources/Identifier;Z)Lnet/minecraft/world/flag/FeatureFlag;
-net/minecraft/core/registries/BuiltinRegistryBuilder#registryOrder:Ljava/util/List;
-net/minecraft/core/registries/BuiltinRegistryBuilder#getRegistryOrder()Ljava/util/List;
-net/minecraft/client/KeyMapping#setKeyModifierAndCode(Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Key;)V
-net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lcom/mojang/blaze3d/platform/InputConstants$Type;ILnet/minecraft/client/KeyMapping$Category;)V
-net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lcom/mojang/blaze3d/platform/InputConstants$Key;Lnet/minecraft/client/KeyMapping$Category;)V
-net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Type;ILnet/minecraft/client/KeyMapping$Category;)V
+net/minecraft/client/KeyMapping#MAP:Lnet/neoforged/neoforge/client/settings/KeyMappingLookup;
 net/minecraft/client/KeyMapping#<init>(Ljava/lang/String;Lnet/neoforged/neoforge/client/settings/IKeyConflictContext;Lnet/neoforged/neoforge/client/settings/KeyModifier;Lcom/mojang/blaze3d/platform/InputConstants$Key;Lnet/minecraft/client/KeyMapping$Category;)V
 net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#<init>(Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier;)V
-net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#combine(Lnet/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder;)V
-net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#hasAttribute(Lnet/minecraft/core/Holder;)Z
+net/minecraft/world/entity/ai/attributes/AttributeSupplier$Builder#builder:Ljava/util/Map;
 net/minecraft/client/particle/ParticleResources#providers:Ljava/util/Map;
 net/minecraft/client/particle/ParticleResources#getProviders()Ljava/util/Map;
 net/minecraft/client/gui/components/Button#<init>(Lnet/minecraft/client/gui/components/Button$Builder;)V

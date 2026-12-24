@@ -1,14 +1,19 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import io.github.cmdralph.fabricatedfml.testmod.mixin.WeightedListBuilderAccess;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.random.Weighted;
+import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
@@ -36,6 +41,10 @@ public final class Builders {
 
 	/** The attributes that were last combined with others, which a mixin of ours tells. */
 	public static AttributeSupplier.@Nullable Builder combined;
+
+	/** What a mixin of ours takes out of {@link #shortened} when that is built. */
+	public static final Holder<Attribute> LEFT_OUT = Attributes.LUCK;
+	public static AttributeSupplier.@Nullable Builder shortened;
 
 	private Builders() {
 	}
@@ -78,7 +87,10 @@ public final class Builders {
 		if (problem == null) {
 			problem = entity();
 		}
-		Checks.report("builders", level, problem == null ? attributes() : problem);
+		if (problem == null) {
+			problem = attributes();
+		}
+		Checks.report("builders", level, problem == null ? weighted() : problem);
 	}
 
 	private static @Nullable String gate() {
@@ -142,8 +154,22 @@ public final class Builders {
 		if (combined != other) {
 			return "the injection into the combining of attributes did not run";
 		}
+		shortened = builder.add(LEFT_OUT);
 		AttributeSupplier built = builder.build();
-		return built.hasAttribute(Attributes.MAX_HEALTH) && built.getValue(Attributes.FLYING_SPEED) == 0.5 ? null
-				: "attributes that were combined are not all there";
+		if (!built.hasAttribute(Attributes.MAX_HEALTH) || built.getValue(Attributes.FLYING_SPEED) != 0.5) {
+			return "attributes that were combined are not all there";
+		}
+		return built.hasAttribute(LEFT_OUT) ? "an attribute is there that a mixin took out" : null;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static @Nullable String weighted() {
+		WeightedList.Builder<String> builder = WeightedList.<String>builder().add("kept", 2).add("removed", 1).add("out", 3);
+		builder.removeIf(entry -> entry.value().equals("removed"));
+		List<Weighted<String>> entries = ((WeightedListBuilderAccess<String>) builder).ffmltest$result();
+		entries.removeIf(entry -> entry.value().equals("out"));
+		entries.add(new Weighted<>("in", 4));
+		List<Weighted<String>> built = builder.build().unwrap();
+		return built.equals(List.of(new Weighted<>("kept", 2), new Weighted<>("in", 4))) ? null : "a weighted list that was changed has " + built;
 	}
 }

@@ -3,8 +3,8 @@
 	"package": "io.github.cmdralph.fabricatedfml.testmod.mixin",
 	"plugin": "io.github.cmdralph.fabricatedfml.testmod.EarlyPlugin",
 	"compatibilityLevel": "JAVA_25",
-	"mixins": ["AttributeSupplierBuilderMixin", "EntityMixin", "MinecraftServerMixin"],
-	"client": ["ClientLevelMixin", "GameModeAccess", "GameRendererAccess", "GuiRendererAccess", "MinecraftMixin", "ParticleEngineAccess", "ParticleEngineMixin",
+	"mixins": ["AttributeSupplierBuilderMixin", "EntityMixin", "MinecraftServerMixin", "WeightedListBuilderAccess"],
+	"client": ["ClientLevelMixin", "GameModeAccess", "GameRendererAccess", "GuiRendererAccess", "KeyMappingAccess", "MinecraftMixin", "ParticleEngineAccess", "ParticleEngineMixin",
 		"ParticleResourcesAccess", "ParticleResourcesMixin"],
 	"injectors": {"defaultRequire": 1}
 }

@@ -1,6 +1,7 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.cmdralph.fabricatedfml.testmod.mixin.KeyMappingAccess;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.KeyMapping;
@@ -76,6 +77,9 @@ public final class KeyCheck {
 			KeyMapping.click(KEY);
 		} finally {
 			control = false;
+		}
+		if (!KeyMappingAccess.ffmltest$lookup().getAll(KEY).contains(PLAIN)) {
+			return "a mapping isn't in the table that a mixin finds";
 		}
 		if (!MODIFIED.consumeClick() || PLAIN.consumeClick()) {
 			return "a key with a modifier didn't reach the mapping that has it, or reached the one without";
