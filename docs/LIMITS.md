@@ -29,7 +29,7 @@ stops a mod from loading is told to the player in the report; the rest of this l
 - A Fabric mod that calls a constructor NeoForge replaced leaves the field unset that NeoForge added.
 - The enums `DamageScaling`, `DeathMessageType` and `DamageEffects` can't be extended through NeoForge's constructors.
 - Stencil formats of `TextureFormat` are missing on 26.1.2.
-- A mod's mixin can't change the methods that our own mixins bring instead of NeoForge's.
+- A mod's mixin that looks for NeoForge's code inside a method of the game doesn't find it where a mixin of ours does the same job.
 
 ## Blocks, items and entities
 - A block is removed before its tool takes damage.
