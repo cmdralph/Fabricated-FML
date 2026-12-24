@@ -9,6 +9,7 @@ import json
 import os
 import platform as host
 import re
+import shutil
 import subprocess
 import time
 import urllib.request
@@ -200,6 +201,17 @@ def fabric_server(minecraft, loader, directory, jvm):
                "-cp", os.pathsep.join(path for _, path in entries), profile["mainClass"], "nogui"])
 
 
+def named_game(minecraft, profile):
+    """The client's jar under the name launchers give it. Forge's loader leaves out the jar of that name, and no other."""
+    path = os.path.join(CACHE, "versions", minecraft, profile + ".jar")
+    original = game_jar(minecraft, "client")
+    if not os.path.isfile(path) or os.path.getsize(path) != os.path.getsize(original):
+        part = path + ".part"
+        shutil.copyfile(original, part)
+        os.replace(part, path)
+    return path
+
+
 def client_command(minecraft, profile, root, directory, jvm, world, server=None):
     """The command of a client whose profile inherits from Mojang's, offline and as a player named Harness.
 
@@ -213,7 +225,7 @@ def client_command(minecraft, profile, root, directory, jvm, world, server=None)
     class_path = merge_class_path(first, second)
     if "neoforge" not in profile["id"]:
         # NeoForge's loader finds the game in the libraries folder; the other loaders take it from the class path.
-        class_path.append(game_jar(minecraft, "client"))
+        class_path.append(named_game(minecraft, profile["id"]))
     values = {
         "auth_player_name": "Harness", "version_name": profile["id"], "game_directory": directory,
         "assets_root": os.path.join(CACHE, "assets"), "assets_index_name": game["assetIndex"]["id"],
