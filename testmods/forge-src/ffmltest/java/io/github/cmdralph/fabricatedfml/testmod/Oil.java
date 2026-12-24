@@ -1,5 +1,6 @@
 package io.github.cmdralph.fabricatedfml.testmod;
 
+import java.util.function.Consumer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BucketItem;
@@ -9,6 +10,7 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraftforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fluids.FluidType;
 import net.minecraftforge.fluids.ForgeFlowingFluid;
@@ -38,6 +40,11 @@ final class Oil {
 				@Override
 				public boolean canDrownIn(LivingEntity entity) {
 					return drowns;
+				}
+
+				@Override
+				public void initializeClient(Consumer<IClientFluidTypeExtensions> consumer) {
+					consumer.accept(OverlayCheck.oil());
 				}
 			});
 	static final RegistryObject<FlowingFluid> STILL =

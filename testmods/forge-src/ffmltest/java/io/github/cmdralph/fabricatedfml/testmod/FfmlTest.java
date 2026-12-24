@@ -8,6 +8,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
@@ -15,6 +16,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegisterEvent;
@@ -63,6 +65,16 @@ public final class FfmlTest {
 		LivingCheck.register();
 		Oil.register(modBus);
 		EventsCheck.register();
+		Content.register(modBus);
+		MarkedBlocks.register(modBus);
+		Porous.register(modBus);
+		TravelCheck.register();
+		Net.register();
+		RawCheck.register();
+		MenuCheck.register(modBus);
+		Carrier.register(modBus);
+		SharedConfigCheck.register(context);
+		if (FMLEnvironment.dist == Dist.CLIENT) ClientChecks.register(modBus);
 	}
 
 	private static void fillTab(BuildCreativeModeTabContentsEvent event) {

@@ -70,18 +70,21 @@ ffml-fluid-server	1.20.1	*	testmod testmod-client every-hook every-hook-client b
 ffml-attributes-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS attributes SERVER\b	attributes Forge adds, and a mod's mob's own, change what an entity does (server)
 ffml-handler-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS handler SERVER\b	hoppers move items into and out of a mod's item handler (server)
 ffml-ticket-server	1.20.1	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client	out	#1 \[ffmltest\] PASS ticket SERVER\b	a mod's chunk ticket keeps a far chunk ticking entities (server)
-ffml-standalone-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
-ffml-model-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS model CLIENT\b	a mod's own kind of block model is read from a block state, alone and in a list (client)
+ffml-travel-server	1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS travel SERVER\b	a mod hears of a player that goes to the nether and comes back (server)
+ffml-login-server	1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS login SERVER\b	the client's answer arrives before the player is let in (server)
+ffml-eventchannel-server	1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS eventchannel SERVER\b	a payload on an event channel arrives as an event, from its sender (server)
+ffml-standalone-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS standalone CLIENT\b	a standalone model that a mod registers is baked, and the model bakery is there (client)
+ffml-model-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS model CLIENT\b	a model of a mod's own kind is read from the files that name it, on its own and among others, and its blocks are drawn with it (client)
 ffml-section-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS section CLIENT\b	a renderer given to AddSectionGeometryEvent ran while a section was built (client)
-ffml-hud-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS hud CLIENT\b	mods hear of every layer of the HUD once a frame, and their own, wrapped and cancelled ones do as they should (client)
-ffml-screen-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS screen CLIENT\b	mods hear of each screen that is drawn and of those layered under it, and one whose drawing they cancel stays undrawn (client)
+ffml-hud-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS hud CLIENT\b	mods hear of every part of the HUD once a frame, and their own, cancelled and, where there is such a thing, wrapped ones do as they should (client)
+ffml-screen-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS screen CLIENT\b	mods hear of each screen that is drawn and of those layered under it, and one whose drawing they cancel stays undrawn (client)
 ffml-pip-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS pip CLIENT\b	a picture-in-picture renderer of a mod draws twice in one frame, is kept while used and closed after (client)
 ffml-pools-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS pools CLIENT\b	the game's GuiRenderer has NeoForge's pools for the game's and mods' pictures, and one a mod makes has those it is given (client)
-ffml-sound-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS sound CLIENT\b	a mod takes a sound away, puts another in its place and gives one its own stream, and hears of their channels (client)
-ffml-input-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS input CLIENT\b	a mod hears of the player's input before the player moves by it (client)
-ffml-digging-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS digging CLIENT\b	an item of a mod goes on breaking a block when the held stack changes (client)
-ffml-search-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS search CLIENT\b	the search bar of a mod's creative tab finds its items (client)
-ffml-tint-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint in its fluid model (client)
+ffml-sound-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS sound CLIENT\b	a mod takes a sound away, puts another in its place and gives one its own stream, and hears of their channels (client)
+ffml-input-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS input CLIENT\b	a mod hears of the player's input before the player moves by it (client)
+ffml-digging-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS digging CLIENT\b	an item of a mod goes on breaking a block when the held stack changes (client)
+ffml-search-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS search CLIENT\b	the search bar of a mod's creative tab finds its items (client)
+ffml-tint-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tint CLIENT\b	the game's water keeps its tint, and where the platform has such a thing a mod's block and item get the tints it registers (client)
 ffml-registry-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS registry CLIENT\b	the block and the items are in the registries under their ids, filled in the game's order (client)
 ffml-mixin-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS mixin CLIENT\b	the mixin ran and read its shadowed field, and its plugin found the config folder (client)
 ffml-access-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS access CLIENT\b	the access transformer opened a private field and method (client)
@@ -96,31 +99,44 @@ ffml-tags-client	*	client	testmod-client every-hook-client testmod-reference-cli
 ffml-lifecycle-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS lifecycle CLIENT\b	a mod's construction, registering, setup, inter-mod messages and load end come in order (client)
 ffml-holder-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS holder CLIENT\b	a field marked @ObjectHolder holds the registered object (client)
 ffml-subscribers-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS subscribers CLIENT\b	annotated classes and registered objects hear events on both buses, by priority and cancelling (client)
-ffml-keys-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS keys CLIENT\b	key mappings of the mod are pressed by context and modifier, and the modifier is saved
-ffml-command-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS command CLIENT\b	a command a mod adds to the client runs there, with its argument
-ffml-tagupdate-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tagupdate CLIENT\b	a mod hears of new tags that reach the client
-ffml-transition-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS transition CLIENT\b	a mod's own screen is shown on the way to the nether, and its players' events come (client)
+ffml-clientticks-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS clientticks CLIENT\b	the client's ticks and render ticks start and end by turns (client)
+ffml-tooltip-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tooltip CLIENT\b	a mod adds a line and a picture to an item's tooltip, drawn by a component it registers (client)
+ffml-renderlevel-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS renderlevel CLIENT\b	the stages of drawing the world come in their order in a frame (client)
+ffml-fog-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS fog CLIENT\b	a mod changes the fog's distances and color, the camera's direction and the field of view (client)
+ffml-picking-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS picking CLIENT\b	a mod's block says what a player picks from it (client)
+ffml-reach-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS reach CLIENT\b	Forge's reach attributes change what the player points at, block or entity (client)
+ffml-itemrenderer-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS itemrenderer CLIENT\b	a mod's item draws itself and changes the arm's pose, and a helmet brings its own model (client)
+ffml-layers-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS layers CLIENT\b	the mod's mob is drawn by the mod's renderer, with its model layers and a layer added later (client)
+ffml-reload-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS reload CLIENT\b	a mod's reload listener hears of the client's resources being loaded (client)
+ffml-login-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS login CLIENT\b	the server's message while the client logs in arrives (client)
+ffml-eventchannel-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS eventchannel CLIENT\b	the answer to a payload on an event channel arrives as an event (client)
+ffml-serverconfig-client	1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS serverconfig CLIENT\b	the client reads the value the server has set in a SERVER config (client)
+ffml-configsync-client	1.20.1	client	joined	out	#1 \[ffmltest\] PASS configsync CLIENT\b	a client that joins over the network is sent the server's SERVER config (client)
+ffml-keys-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS keys CLIENT\b	key mappings of the mod are pressed by context and modifier, and the modifier is saved
+ffml-command-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS command CLIENT\b	a command a mod adds to the client runs there, with its argument
+ffml-tagupdate-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS tagupdate CLIENT\b	a mod hears of new tags that reach the client
+ffml-transition-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS transition CLIENT\b	a mod hears of the players on the way to the nether and back, and where NeoForge has it, shows a screen of its own on the way (client)
 ffml-button-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS button CLIENT\b	a button of a mod's own class is as its builder was told
-ffml-pixel-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method NeoForge adds reads what the game keeps private
-ffml-payload-server	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (server)
-ffml-channel-server	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes
+ffml-pixel-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS pixel CLIENT\b	a method the platform adds reads what the game keeps private
+ffml-payload-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (server)
+ffml-channel-server	*	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes
 ffml-config-server	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (server)
 ffml-large-server	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client	out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (server)
-ffml-payload-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS payload CLIENT\b	the reply to the ping arrives, and its work runs on the client thread (client)
-ffml-channel-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS channel CLIENT\b	the client knows which payloads the server takes
+ffml-payload-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS payload CLIENT\b	the reply to the ping arrives, and its work runs on the client thread (client)
+ffml-channel-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS channel CLIENT\b	the client knows which payloads the server takes
 ffml-config-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS config CLIENT\b	a payload sent in a configuration task arrives (client)
-ffml-large-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS large CLIENT\b	a payload of 10 MB arrives whole (client)
+ffml-large-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS large CLIENT\b	a large payload arrives whole: 10 MB on NeoForge, 900 kB on Forge (client)
 ffml-bundle-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS bundle CLIENT\b	two payloads sent together arrive in order
-ffml-menu-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS menu CLIENT\b	a menu gets the data its mod sends with it, both ways of opening it
-ffml-spawn-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS spawn CLIENT\b	an entity gets the data its mod sends with its spawn
+ffml-menu-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS menu CLIENT\b	a menu gets the data its mod sends with it, both ways of opening it
+ffml-spawn-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS spawn CLIENT\b	an entity gets the data its mod sends with its spawn
 ffml-attachment-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS attachment CLIENT\b	a synced attachment of an entity reaches the client
-ffml-outline-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS outline CLIENT\b	a mod draws the outline of a block itself, or hides it
-ffml-baking-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS baking CLIENT\b	a mod changes the baked models before the game uses them, and is told when they are
-ffml-particle-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS particle CLIENT\b	a particle of a mod is made by what the mod registers, which is in NeoForge's table (client)
+ffml-outline-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS outline CLIENT\b	a mod is asked about the outline of the block looked at, and can hide it (client)
+ffml-baking-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS baking CLIENT\b	a mod changes the baked models before the game uses them, and is told when they are
+ffml-particle-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS particle CLIENT\b	a particle of a mod is made by what the mod registers (client)
 ffml-animation-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS animation CLIENT\b	models being baked can ask for an entity animation from a data file
-ffml-overlay-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS overlay CLIENT\b	a mod is asked about what covers the screen, and a mod's fluid about its overlay
+ffml-overlay-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS overlay CLIENT\b	a mod is asked about what covers the screen, and a mod's fluid about its overlay
 ffml-stencil-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS stencil CLIENT\b	a mod is asked about the main render target, and gets a stencil buffer (26.4.1 beta can't have one)
-ffml-faces-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS faces CLIENT\b	a block beside a fluid hides its face and asks for its overlay
+ffml-faces-client	*	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS faces CLIENT\b	a block says which faces beside it are hidden, and has a fluid beside it draw its overlay (client)
 ffml-cracks-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS cracks CLIENT\b	a mod's model is asked for the parts of the cracks on its block, knowing where it is
 ffml-sprites-client	* !1.20.1	client	testmod-client every-hook-client testmod-reference-client joined	out	#1 \[ffmltest\] PASS sprites CLIENT\b	a mod's sprite source is told what metadata the atlas asks for
 ffml-no-fail	*	*	testmod testmod-client every-hook every-hook-client broken testmod-reference testmod-reference-client joined	out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result
@@ -128,9 +144,9 @@ ffml-reference-done	*	client	testmod-reference-client	out	\[ffmltest\] DONE CLIE
 ffml-again-server	* !1.20.1	*	testmod	out#2	#36 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-forge	1.20.1	*	testmod	out#2	#41 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check
 ffml-again-server-joined	* !1.20.1	client	testmod-client	out#2	#40 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
-ffml-again-server-joined-forge	1.20.1	client	testmod-client	out#2	#41 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
+ffml-again-server-joined-forge	1.20.1	client	testmod-client	out#2	#46 \[ffmltest\] PASS [a-z]+ SERVER\b	the second launch passes every server check, those a client is needed for too
 ffml-again-client	* !1.20.1	client	testmod-client	out#2	#46 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
-ffml-again-client-forge	1.20.1	client	testmod-client	out#2	#13 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
+ffml-again-client-forge	1.20.1	client	testmod-client	out#2	#49 \[ffmltest\] PASS [a-z]+ CLIENT\b	the second launch passes every client check
 ffml-again-no-fail	*	*	testmod testmod-client	out#2	!\[ffmltest\] FAIL	the second launch saw no wrong result
 ffml-again-no-exception	*	*	testmod testmod-client	out#2	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard in the second launch
 ffml-again-stopped	*	*	testmod testmod-client	status#2	^exit 0$	the second launch quit cleanly
@@ -149,7 +165,7 @@ broken-dep	*	server	broken	report	\[DISABLED\] ffmlbroken_dep\b.*\bnotinstalled\
 broken-not-run	*	server	broken	out	!\[ffmlbroken_(link|mixin|dep)\] LOADED	no disabled mod ran
 on-fabric-dependency	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dependency	a mod that requires Fabric API loads and finds it in NeoForge's mod list
 on-fabric-entity	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS entity	an item dropped into the world became the entity its class makes
-on-fabric-fluid	26.1.2,26.2,26.3	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid	a fluid that says no type, as a Fabric mod's, has that of water by the game's tag, or none
+on-fabric-fluid	26.1.2,26.2,26.3,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid	a fluid that says no type, as a Fabric mod's, has that of water by the game's tag, or none
 on-fabric-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS boat	a boat floats in a Fabric mod's fluid that the game's tag makes water, and in one that Fabric API is told carries boats
 on-fabric-falling-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS falling-boat	a boat that falls into a Fabric mod's water comes up again as in the game's
 on-fabric-dispensed-boat	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS dispensed-boat	a dispenser puts a boat on a Fabric mod's water
@@ -158,7 +174,7 @@ on-fabric-current	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS current	
 on-fabric-fluid-paths	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-paths	what a mod's fluid says of paths reaches the game's search for one
 on-fabric-fluid-sound	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fluid-sound	a fluid with only a sound of its own keeps it
 on-fabric-shared-answer	26.4.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS shared-answer	a fluid's answer from an interface of its mod's goes before ours
-on-fabric-fuel	26.1.2,26.2	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
+on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fuel	a fuel added by Fabric API's event burns, beside those of NeoForge's data map
 on-fabric-no-fail	*	server	on-fabric	out	!\[ffmlon_fabric\] FAIL	no check of that mod saw a wrong result
 every-class	*	*	every-class every-class-client	out	#1 \[ffmlevery\] DONE [1-9][0-9]{3,} classes loaded, 0 broken	every class of the game loads and passes Java's verifier with all hooks on
 every-class-kept	*	*	every-class every-class-client	report	!changes are left out	no hook makes way for a mixin of Fabric API
@@ -171,22 +187,22 @@ language-no-fail	*	server	language language-reference	out	!\[ffmlin_lang\] FAIL	
 published-loaded	26.3	server	published	report	\[(LOADED|UNPROVEN)\] simplebackups\b	the published mod is loaded
 published-done	26.3	server	published published-reference	out	Backup completed in	the mod says its backup is complete
 published-backup	26.3	server	published published-reference	zips	holds (.*/)?level\.dat$	its archive is intact and has the world in it
-guard-refused	26.1.2,26.2,26.3,26.4.1	server	guard	out	Not starting: this world was last played with mods that aren't loaded now	a server without a mod of its world doesn't start
-guard-names	26.1.2,26.2,26.3,26.4.1	server	guard	out	  - .*\(ffmltest\).*: not installed	it names the mod
-guard-says-how	26.1.2,26.2,26.3,26.4.1	server	guard	out	add "ffmltest" to the list confirmedMissingMods	it says how to go on
-guard-not-up	26.1.2,26.2,26.3,26.4.1	server	guard	out	!Done \([0-9.,]+s\)! For help|Preparing level	the world was not opened
-guard-confirmed-again	26.1.2,26.2,26.3,26.4.1	server	guard-confirmed	out#2	Done \([0-9.,]+s\)! For help	a confirmed server starts again
-guard-confirmed-said	26.1.2,26.2,26.3,26.4.1	server	guard-confirmed	out	Starting this world without FFML Test \(ffmltest\) 1	it says what it starts without
-guard-confirmed-spent	26.1.2,26.2,26.3,26.4.1	server	guard-confirmed	out#2	Take "ffmltest" out of confirmedMissingMods	later it says that the confirmation is spent
-guard-asked	26.1.2,26.2,26.3,26.4.1	client	guard-client	out	HARNESS screen \S*MissingModsScreen "Open this world without its mods\?"	the client warns before it opens the world
-guard-cancel	26.1.2,26.2,26.3,26.4.1	client	guard-client	out	HARNESS back at the title screen	cancelling leads back
-guard-cancel-closed	26.1.2,26.2,26.3,26.4.1	client	guard-client	out	!HARNESS joined a world	a cancelled world stays closed
-guard-optimize	26.1.2,26.2,26.3,26.4.1	client	guard-client	out	HARNESS screen \S*MissingModsScreen "Optimize this world without its mods\?"	the client also warns before it optimizes the world
-guard-optimize-cancel	26.1.2,26.2,26.3,26.4.1	client	guard-client	out	HARNESS back at the edit screen	cancelling that leads back too
-guard-asked-again	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS presses "Open anyway"	the next launch asks again
-guard-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#2	HARNESS done after \d+ ticks in the world	the world opens when the player says so
-guard-settled	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	!MissingModsScreen	after that nothing is asked
-guard-settled-opened	26.1.2,26.2,26.3,26.4.1	client	guard-client	out#3	HARNESS done after \d+ ticks in the world	and the world opens
+guard-refused	*	server	guard	out	Not starting: this world was last played with mods that aren't loaded now	a server without a mod of its world doesn't start
+guard-names	*	server	guard	out	  - .*\(ffmltest\).*: not installed	it names the mod
+guard-says-how	*	server	guard	out	add "ffmltest" to the list confirmedMissingMods	it says how to go on
+guard-not-up	*	server	guard	out	!Done \([0-9.,]+s\)! For help|Preparing level	the world was not opened
+guard-confirmed-again	*	server	guard-confirmed	out#2	Done \([0-9.,]+s\)! For help	a confirmed server starts again
+guard-confirmed-said	*	server	guard-confirmed	out	Starting this world without FFML Test \(ffmltest\) 1	it says what it starts without
+guard-confirmed-spent	*	server	guard-confirmed	out#2	Take "ffmltest" out of confirmedMissingMods	later it says that the confirmation is spent
+guard-asked	*	client	guard-client	out	HARNESS screen \S*MissingModsScreen "Open this world without its mods\?"	the client warns before it opens the world
+guard-cancel	*	client	guard-client	out	HARNESS back at the title screen	cancelling leads back
+guard-cancel-closed	*	client	guard-client	out	!HARNESS joined a world	a cancelled world stays closed
+guard-optimize	*	client	guard-client	out	HARNESS screen \S*MissingModsScreen "Optimize this world without its mods\?"	the client also warns before it optimizes the world
+guard-optimize-cancel	*	client	guard-client	out	HARNESS back at the edit screen	cancelling that leads back too
+guard-asked-again	*	client	guard-client	out#2	HARNESS presses "Open anyway"	the next launch asks again
+guard-opened	*	client	guard-client	out#2	HARNESS done after \d+ ticks in the world	the world opens when the player says so
+guard-settled	*	client	guard-client	out#3	!MissingModsScreen	after that nothing is asked
+guard-settled-opened	*	client	guard-client	out#3	HARNESS done after \d+ ticks in the world	and the world opens
 host-stopped	*	client	joined joined-plain joined-vanilla refused-plain joined-idle	host:status	^exit 0$	the server stayed up until it was told to stop, then stopped cleanly
 host-no-crash	*	client	joined joined-plain joined-vanilla refused-plain joined-idle	host:crash	!.	the server wrote no crash report
 host-no-exception	*	client	joined joined-plain joined-vanilla refused-plain joined-idle	host:out	!Exception in (server tick loop|thread)|Mixin apply .* failed|Encountered an unexpected exception	nothing failed hard on the server
@@ -195,13 +211,16 @@ net-large-client	*	client	joined joined-plain joined-idle	out	#1 HARNESS large a
 net-large-server	*	client	joined joined-plain joined-idle	host:out	#1 HARNESS large arrived \(server\)	and arrives whole when sent back (server)
 ffml-numbers-client	26.1.2,26.2,26.3,26.4.1	client	joined	out	#1 \[ffmltest\] PASS numbers CLIENT\b	registries and block states take the numbers of a server, and their own again when the client leaves
 ffml-particle-numbers-client	26.1.2,26.2,26.3,26.4.1	client	joined	out	#1 \[ffmltest\] PASS particle-numbers CLIENT\b	what makes each type's particles stays the same on a server that numbers them otherwise and after leaving it, and Fabric's mods are told of the numbers
-ffml-host-payload	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (dedicated server)
-ffml-host-channel	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes (dedicated server)
+ffml-host-payload	*	client	joined	host:out	#1 \[ffmltest\] PASS payload SERVER\b	a ping arrives after a payload nothing receives, and its work runs on the server thread (dedicated server)
+ffml-host-channel	*	client	joined	host:out	#1 \[ffmltest\] PASS channel SERVER\b	the server knows which payloads the client takes (dedicated server)
 ffml-host-config	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS config SERVER\b	the answer to a payload sent in a configuration task finishes the task (dedicated server)
 ffml-host-large	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	#1 \[ffmltest\] PASS large SERVER\b	a payload of 10 MB arrives whole (dedicated server)
-ffml-host-no-fail	26.1.2,26.2,26.3,26.4.1	client	joined	host:out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result on the server
-plain-told	26.1.2,26.2,26.3,26.4.1	client	joined-plain joined-vanilla	host:out	#1 ffmlplain sent a joining player	a mod that adds nothing for clients sent the client without NeoForge what only NeoForge's can read
-plain-read	26.1.2,26.2,26.3,26.4.1	client	joined-plain joined-vanilla	out	\[CHAT\] ffmlplain sent everything	the client without NeoForge read all of it and stayed connected
-refused-missing	26.1.2,26.2,26.3,26.4.1	client	refused-plain	out	Registry entry \(ffmlon_fabric:\S+\) is missing from local registry	a client that lacks a mod's content is turned away and told what it lacks
-refused-not-neoforge	26.1.2,26.2,26.3,26.4.1	client	refused-plain	out	!Registry entry \(neoforge:	NeoForge's own entries are no reason to turn it away
-refused-closed	26.1.2,26.2,26.3,26.4.1	client	refused-plain	out	!HARNESS joined a world	it does not get into the world
+ffml-host-login	1.20.1	client	joined	host:out	#1 \[ffmltest\] PASS login SERVER\b	a message of the login phase is answered before the player exists (dedicated server)
+ffml-host-eventchannel	1.20.1	client	joined	host:out	#1 \[ffmltest\] PASS eventchannel SERVER\b	a number each way over an event channel (dedicated server)
+ffml-host-travel	1.20.1	client	joined	host:out	#1 \[ffmltest\] PASS travel SERVER\b	login, clone and dimension events come for a trip to the nether (dedicated server)
+ffml-host-no-fail	*	client	joined	host:out	!\[ffmltest\] FAIL	no check of the test mod saw a wrong result on the server
+plain-told	*	client	joined-plain joined-vanilla	host:out	#1 ffmlplain sent a joining player	a mod that adds nothing for clients sent the client without NeoForge what only NeoForge's can read
+plain-read	*	client	joined-plain joined-vanilla	out	\[CHAT\] ffmlplain sent everything	the client without NeoForge read all of it and stayed connected
+refused-missing	*	client	refused-plain	out	Registry entry \(ffmlon_fabric:\S+\) is missing from local registry	a client that lacks a mod's content is turned away and told what it lacks
+refused-not-platform	*	client	refused-plain	out	!Registry entry \((neo)?forge:	NeoForge's and Forge's own entries are no reason to turn it away
+refused-closed	*	client	refused-plain	out	!HARNESS joined a world	it does not get into the world

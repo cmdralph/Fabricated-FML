@@ -50,10 +50,16 @@ public final class Checks {
 		try {
 			problem = work.get();
 		} catch (RuntimeException | LinkageError e) {
-			LOGGER.error("[ffmltest] {} ended early", check, e);
-			problem = "it ended with " + e;
+			ended(check, level, e);
+			return;
 		}
 		report(check, level, problem);
+	}
+
+	/** Fails a check that an exception ended, and logs where it came from. */
+	static void ended(String check, Level level, Throwable e) {
+		LOGGER.error("[ffmltest] {} ended early", check, e);
+		report(check, level, "it ended with " + e);
 	}
 
 	/** The line a run goes on to, whatever the checks found. */

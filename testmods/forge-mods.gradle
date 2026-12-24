@@ -1,10 +1,17 @@
-// The test mods of a Minecraft version with Forge, the counterpart of mods.gradle. The ids and the lines they log are those
-// of the NeoForge ones, so that one row of ci/checks.tsv can cover both; no code is, as nothing of Forge's looks the same.
+// The test mods of a Minecraft version with Forge, the counterpart of mods.gradle: ffmltest, one that needs a Fabric mod,
+// three broken ones that the translator has to disable, a mod language of its own with a mod written in it, one that adds
+// nothing a client needs, ffmlprobe, which ci/corpus_run.py puts beside real mods, and ffmlevery, which loads every class
+// of the game. The ids and the lines they log are those of the NeoForge ones, so that one row of ci/checks.tsv can cover
+// both; no code is, as nothing of Forge's looks the same.
 //
 // They are written in Mojang's names and end up in SRG's, as published mods do.
 def minecraft = project.name
 def pin = new groovy.json.JsonSlurper().parse(file("${rootDir}/../ci/versions.json")).versions[minecraft]
 def shared = "${rootDir}/forge-src"
+def otherMods = [onFabric: 'ffmlon_fabric', brokenLink: 'ffmlbroken_link', brokenMixin: 'ffmlbroken_mixin', brokenDep: 'ffmlbroken_dep',
+		language: 'ffmllang', inLanguage: 'ffmlin_lang', probe: 'ffmlprobe', every: 'ffmlevery', plain: 'ffmlplain']
+// Those whose mixin names a method of the game, which SRG has another name for. ffmlbroken_mixin's names none that exists.
+def refmapped = [language: 'ffmllang']
 
 version = "1+${minecraft}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(pin.java as int)
@@ -13,6 +20,10 @@ sourceSets {
 	main {
 		java.srcDirs = ["${shared}/ffmltest/java"]
 		resources.srcDirs = ["${shared}/ffmltest/resources"]
+	}
+	// Declares a method Minecraft lacks, for ffmlbroken_link to compile against. It goes into no jar.
+	linkStub {
+		java.srcDirs = ["${shared}/linkStub/java"]
 	}
 }
 
@@ -38,6 +49,42 @@ tasks.named('jar', Jar) {
 	archiveBaseName = 'ffmltest'
 	manifest { attributes('MixinConfigs': 'ffmltest.mixins.json') }
 }
+
+otherMods.each { setName, id ->
+	def set = sourceSets.create(setName) {
+		java.srcDirs = ["${shared}/${id}/java"]
+		resources.srcDirs = ["${shared}/${id}/resources"]
+	}
+	legacyForge.addModdingDependenciesTo(set)
+	// A feature, so that the set has the variants that the plugin's reobfuscation puts its jar into.
+	java.registerFeature(setName) {
+		usingSourceSet(set)
+	}
+	if (refmapped.containsKey(setName)) {
+		mixin.add set, "${refmapped[setName]}.refmap.json"
+		dependencies.add(set.annotationProcessorConfigurationName, "org.spongepowered:mixin:${mixin_version}:processor")
+	}
+	def jar = tasks.named("${setName}Jar", Jar) {
+		archiveBaseName = id
+		archiveClassifier = ''
+	}
+	// Leaves the jar in SRG's names in build/libs, and the one in Mojang's in build/devlibs.
+	def reobfuscated = obfuscation.reobfuscate(jar, set)
+	tasks.named('assemble') { dependsOn reobfuscated }
+}
+
+// A library and no mod, which is what makes the platform look for a language in it.
+tasks.named('languageJar', Jar) {
+	manifest { attributes('FMLModType': 'LANGPROVIDER', 'Implementation-Version': '1', 'MixinConfigs': 'ffmllang.mixins.json') }
+}
+tasks.named('brokenMixinJar', Jar) {
+	manifest { attributes('MixinConfigs': 'ffmlbroken_mixin.mixins.json') }
+}
+// Only the classes: javac warns of a path element that is not there, as the resources of these sets are.
+sourceSets.inLanguage.compileClasspath = sourceSets.language.output.classesDirs + sourceSets.inLanguage.compileClasspath
+
+// Ahead of the game, so that the stand-in is the class javac sees.
+sourceSets.brokenLink.compileClasspath = sourceSets.linkStub.output.classesDirs + sourceSets.brokenLink.compileClasspath
 
 tasks.withType(ProcessResources).configureEach {
 	def values = [minecraft: minecraft, forge: pin.platform_version]

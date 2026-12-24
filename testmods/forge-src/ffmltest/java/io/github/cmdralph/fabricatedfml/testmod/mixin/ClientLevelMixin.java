@@ -3,6 +3,7 @@ package io.github.cmdralph.fabricatedfml.testmod.mixin;
 import java.util.function.BooleanSupplier;
 
 import io.github.cmdralph.fabricatedfml.testmod.Checks;
+import io.github.cmdralph.fabricatedfml.testmod.ClientChecks;
 import io.github.cmdralph.fabricatedfml.testmod.JoinCheck;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -24,6 +25,8 @@ abstract class ClientLevelMixin {
 	/** In the overworld, which is another level after a trip to the nether. */
 	@Unique
 	private static int ffmltest$ticks;
+	@Unique
+	private static boolean ffmltest$done;
 
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void ffmltest$tick(BooleanSupplier haveTime, CallbackInfo info) {
@@ -35,6 +38,9 @@ abstract class ClientLevelMixin {
 			Checks.all(level);
 		}
 		JoinCheck.clientTick();
-		if (++ffmltest$ticks == Checks.CLIENT_TICKS) Checks.done(level);
+		if (++ffmltest$ticks >= Checks.CLIENT_TICKS && !ffmltest$done && ClientChecks.finish(level, ffmltest$ticks)) {
+			ffmltest$done = true;
+			Checks.done(level);
+		}
 	}
 }

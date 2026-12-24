@@ -33,6 +33,14 @@ FORGE_SERVER_CHECKS = FORGE_SHARED_CHECKS + (
     "slide", "push", "loot", "spawning", "blocks", "drown", "worldgen", "anvil", "enchant", "brewing", "remainder",
     "sleeping", "effects", "swimming", "ticks", "configs", "newregistry", "recipes", "advancement", "commands", "trades",
     "capability", "fuel", "living", "fluid", "attributes", "handler", "ticket")
+FORGE_CLIENT_CHECKS = FORGE_SHARED_CHECKS + ("keys", "command", "tagupdate", "transition", "hud", "clientticks",
+                                             "screen", "sound", "input", "digging", "search", "tooltip", "standalone",
+                                             "model", "baking", "tint", "pixel", "particle", "outline", "overlay",
+                                             "faces", "renderlevel", "fog", "picking", "reach", "itemrenderer",
+                                             "layers", "reload", "payload", "channel", "menu", "spawn", "large",
+                                             "login", "eventchannel", "serverconfig")
+# What the server of the Forge test mod can only check once a client is there.
+FORGE_JOINED_SERVER_CHECKS = ("travel", "payload", "channel", "login", "eventchannel")
 # What a client shows once it has left the server it joined.
 LEFT_CHECKS = ("numbers", "particle-numbers")
 # What a client without NeoForge and the server with the mod that adds nothing for clients show.
@@ -333,8 +341,8 @@ class TestModChecksTest(unittest.TestCase):
     def check(self, name, change=lambda files: None, third=lambda files: None, minecraft="26.3"):
         forge = minecraft == "1.20.1"
         server_checks = FORGE_SERVER_CHECKS if forge else SERVER_CHECKS
-        client_checks = FORGE_SHARED_CHECKS if forge else CLIENT_CHECKS
-        joined_checks = () if forge else JOINED_SERVER_CHECKS
+        client_checks = FORGE_CLIENT_CHECKS if forge else CLIENT_CHECKS
+        joined_checks = FORGE_JOINED_SERVER_CHECKS if forge else JOINED_SERVER_CHECKS
         run = next(r for r in check_log.table("runs.tsv") if r["run"] == name)
         lines = ["[x] (ffmltest) [ffmltest] PASS %s SERVER" % c for c in server_checks]
         host = []
@@ -398,7 +406,7 @@ class TestModChecksTest(unittest.TestCase):
     def test_a_refusal_over_neoforges_own_entries_fails(self):
         def today(files):
             files["out"].append(MISSING % "neoforge:swim_speed")
-        self.assertEqual(["refused-not-neoforge"], self.check("refused-plain", today))
+        self.assertEqual(["refused-not-platform"], self.check("refused-plain", today))
 
     def test_a_client_that_gets_in_without_the_content_fails(self):
         def joined(files):
@@ -444,7 +452,8 @@ class TestModChecksTest(unittest.TestCase):
 
     def test_every_check_of_the_forge_test_mod_counts(self):
         for run, side, checks in (("testmod-reference", "SERVER", FORGE_SERVER_CHECKS),
-                                  ("testmod-reference-client", "CLIENT", FORGE_SHARED_CHECKS)):
+                                  ("testmod-reference-client", "CLIENT", FORGE_CLIENT_CHECKS),
+                                  ("testmod-reference-client", "SERVER", FORGE_JOINED_SERVER_CHECKS)):
             for check in checks:
                 def drop(files):
                     files["out"] = [line for line in files["out"] if not line.endswith("PASS %s %s" % (check, side))]
@@ -458,6 +467,12 @@ class TestModChecksTest(unittest.TestCase):
         self.assertEqual(["ffml-ticket-server", "ffml-again-server-joined-forge"],
                          self.check("testmod-client", short, minecraft="1.20.1"))
         self.assertEqual(["ffml-damage-server-forge"], self.check("testmod", third=short, minecraft="1.20.1"))
+
+    def test_a_missing_client_line_of_the_forge_test_mod_fails_the_later_launch_too(self):
+        def drop(files):
+            files["out"] = [line for line in files["out"] if not line.endswith("PASS hud CLIENT")]
+        self.assertEqual(["ffml-hud-client", "ffml-again-client-forge"],
+                         self.check("testmod-client", drop, minecraft="1.20.1"))
 
     def test_a_missing_client_line_fails(self):
         def drop(files):
