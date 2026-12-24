@@ -26,7 +26,10 @@ final class CacheFiles {
 		}
 	}
 
-	/** Creates {@code p}, whose parent is a real directory, refusing it where it is a link of any kind. */
+	/**
+	 * Creates {@code p}, whose parent is a real directory, refusing it where it is a link of any kind, and gives its owner
+	 * the rights to it that are missing.
+	 */
 	static void createRealDirectory(Path p) throws IOException {
 		if (Files.isSymbolicLink(p)) throw new IOException("Refusing to use a cache path containing a symbolic link: " + p);
 		if (Files.exists(p, LinkOption.NOFOLLOW_LINKS) && !Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
@@ -35,6 +38,7 @@ final class CacheFiles {
 		Files.createDirectories(p);
 		// A Windows junction is no symbolic link to Java, but its real path is elsewhere.
 		if (leavesItsParent(p)) throw new IOException("Refusing to use a cache path containing a link: " + p);
+		giveRights(p);
 	}
 
 	/** Whether {@code path}'s real path isn't its real parent's with its own name: it is a link (or junction). */

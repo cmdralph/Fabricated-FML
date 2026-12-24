@@ -603,8 +603,14 @@ public final class TranslationCache {
 			Map<String, Object> nested = new TreeMap<>();
 			nestedIndex.forEach((k, n) -> nested.put(k, List.of(n.sha256(), n.launch())));
 			index.put("nested", nested);
+			Path saved = root.resolve(INDEX_FILE);
+			// A folder in the way, which a file can't be moved onto.
+			if (Files.isDirectory(saved, LinkOption.NOFOLLOW_LINKS)) {
+				CacheFiles.giveRights(saved);
+				setAside(saved);
+			}
 			// An index that a power cut empties is only reset, so a launch that wrote nothing doesn't wait for the disk.
-			AtomicFiles.writeAtomically(root.resolve(INDEX_FILE), Json.write(index, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"),
+			AtomicFiles.writeAtomically(saved, Json.write(index, true).getBytes(StandardCharsets.UTF_8), root.resolve("tmp"),
 					written.isEmpty() ? file -> {
 					} : written.flusher);
 		} catch (IOException e) {

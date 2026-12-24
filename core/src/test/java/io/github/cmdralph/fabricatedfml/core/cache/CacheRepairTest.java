@@ -219,6 +219,47 @@ class CacheRepairTest {
 		assertFalse(Files.exists(game.resolve("nowhere")));
 	}
 
+	@Test
+	void whereNoTraceCanBeLeftTheLaunchGoesOn() throws IOException {
+		Path root = storeAndLeaveUnused();
+		takeRights(root, "r-x------");
+		try {
+			RunningLaunch running = new RunningLaunch(root);
+			assertEquals(List.of(), traces(root));
+			assertFalse(running.beside());
+			running.end();
+		} finally {
+			Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("rwx------"));
+		}
+	}
+
+	/** Left like that by a copy or a tool, any of them ended every launch. */
+	@Test
+	void theCachesOwnFoldersWithoutRightsAreRepaired() throws IOException {
+		for (String folder : List.of("entries", "nested", "tmp", "", "..")) {
+			TranslationCache first = cache();
+			first.store(NAME, FILES, Map.of());
+			first.finish(5);
+			takeRights(first.root().resolve(folder).normalize(), "---------");
+
+			TranslationCache next = cache();
+			assertTrue(next.lookup(NAME).isPresent(), folder);
+			assertArrayEquals(DATA, Files.readAllBytes(next.storeNested(DATA)));
+			next.finish(5);
+			assertEquals(List.of(), next.notes(), folder);
+		}
+	}
+
+	/** Each launch went on, but none could save what it used: every jar was read again, and nothing was ever cleaned. */
+	@Test
+	void aFolderInThePlaceOfTheIndexIsSetAside() throws IOException {
+		TranslationCache cache = cache();
+		Path index = cache.root().resolve("index.json");
+		Files.write(Files.createDirectory(index).resolve("inside"), DATA);
+		cache.finish(5);
+		assertTrue(Files.isRegularFile(index), cache.notes().toString());
+	}
+
 	private static final String NAME = TranslationCache.entryName("old_mod", "ef".repeat(32));
 
 	/**
@@ -352,11 +393,11 @@ class CacheRepairTest {
 
 	/** A launch that finds everything there goes on where it can't write. */
 	@Test
-	void whereNoTraceCanBeLeftTheCacheStillServes() throws IOException {
+	void whereTheCacheCantBeWrittenItStillServes() throws IOException {
 		Path root = storeAndLeaveUnused();
+		TranslationCache cache = cache();
 		takeRights(root, "r-x------");
 		try {
-			TranslationCache cache = cache();
 			assertTrue(cache.lookup(NAME).isPresent());
 			assertTrue(cache.storedNested(Hashing.sha256(DATA)).isPresent());
 			cache.finish(1);
