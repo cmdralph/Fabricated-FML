@@ -262,15 +262,18 @@ public final class TranslationCache {
 				// of them other than this translation's is written over (an edited entry.json, which reading it rejected:
 				// kept, the mod would be translated again each launch), the files staying.
 				try {
-					// Without the rights to it, it can't be read, written over or moved away.
-					CacheFiles.giveRights(target);
-					if (holdsSameFiles(target, hashes(draft.metadata()))) {
-						if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
-							AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
-							notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+					// An entry that is a link is never used (lookup): it goes, and what it leads to stays.
+					if (!CacheFiles.isLink(target)) {
+						// Without the rights to it, it can't be read, written over or moved away.
+						CacheFiles.giveRights(target);
+						if (holdsSameFiles(target, hashes(draft.metadata()))) {
+							if (!Arrays.equals(Files.readAllBytes(target.resolve(ENTRY_FILE)), draft.record())) {
+								AtomicFiles.writeAtomically(target.resolve(ENTRY_FILE), draft.record(), root.resolve("tmp"));
+								notes.add("Cache entry " + name + " held another record of its files than this translation's (an edited entry.json?): rewritten");
+							}
+							lastUsed.put(name, launch);
+							return new Entry(target, draft.metadata());
 						}
-						lastUsed.put(name, launch);
-						return new Entry(target, draft.metadata());
 					}
 					if (attempt == STORE_ATTEMPTS) throw new IOException("Could not replace the cache entry " + name + ": another launch keeps storing it");
 					setAside(target);
@@ -288,10 +291,13 @@ public final class TranslationCache {
 		return (Map<?, ?>) metadata.get("files");
 	}
 
-	/** Whether the entry at {@code dir} holds exactly the files {@code hashes} lists, each intact. */
+	/** Whether the entry at {@code dir} holds a record of its own and exactly the files {@code hashes} lists, each intact. */
 	private boolean holdsSameFiles(Path dir, Map<?, ?> hashes) {
 		try {
-			Map<String, Object> meta = Json.parseObject(Files.readString(dir.resolve(ENTRY_FILE), StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
+			Path record = dir.resolve(ENTRY_FILE);
+			// A link isn't one: it would never be used, so the entry is replaced.
+			if (!Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) return false;
+			Map<String, Object> meta = Json.parseObject(Files.readString(record, StandardCharsets.UTF_8), MAX_RECORD_LENGTH);
 			if (!hashes.equals(meta.get("files"))) return false;
 			for (Map.Entry<?, ?> h : hashes.entrySet()) {
 				Path file = dir.resolve((String) h.getKey());

@@ -2,6 +2,7 @@ package io.github.cmdralph.fabricatedfml.core.cache;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -119,5 +120,44 @@ class CacheRepairTest {
 	@Test
 	void anEntrysFolderThatCantBeWrittenIsRepaired() throws IOException {
 		storesAgain("r-x------", Map.of("by", "second"));
+	}
+
+	/** Stores the entry, has {@code link} replace a part of it with a link, and stores it again, as a launch would. */
+	private void replacesTheLink(Path elsewhere, String part) throws IOException {
+		String name = TranslationCache.entryName("my_mod", "ab".repeat(32));
+		Path dir = cache().store(name, FILES, Map.of("by", "first")).dir();
+		Path link = dir.resolve(part).normalize();
+		Path target = elsewhere.resolve("target");
+		Files.move(link, target);
+		Files.createSymbolicLink(link, target);
+		byte[] record = Files.readAllBytes(dir.resolve("entry.json"));
+
+		TranslationCache next = cache();
+		assertTrue(next.lookup(name).isEmpty(), "a link is never used");
+		next.store(name, FILES, Map.of("by", "first"));
+		assertTrue(cache().lookup(name).isPresent());
+		assertFalse(Files.isSymbolicLink(link));
+		assertArrayEquals(record, Files.readAllBytes(Files.isDirectory(target) ? target.resolve("entry.json") : target));
+		if (Files.isDirectory(target)) assertArrayEquals(DATA, Files.readAllBytes(target.resolve("overlay.jar")));
+	}
+
+	@Test
+	void anEntrysFolderThatIsALinkIsReplaced(@TempDir Path elsewhere) throws IOException {
+		replacesTheLink(elsewhere, "");
+	}
+
+	@Test
+	void anEntrysRecordThatIsALinkIsReplaced(@TempDir Path elsewhere) throws IOException {
+		replacesTheLink(elsewhere, "entry.json");
+	}
+
+	@Test
+	void aLinkThatLeadsNowhereInThePlaceOfAnEntryIsReplaced() throws IOException {
+		String name = TranslationCache.entryName("my_mod", "cd".repeat(32));
+		TranslationCache cache = cache();
+		Files.createSymbolicLink(cache.root().resolve("entries").resolve(name), game.resolve("nowhere"));
+		cache.store(name, FILES, Map.of());
+		assertTrue(cache().lookup(name).isPresent());
+		assertFalse(Files.exists(game.resolve("nowhere")));
 	}
 }

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -38,6 +39,12 @@ final class CacheFiles {
 	static boolean leavesItsParent(Path path) throws IOException {
 		Path parent = path.toAbsolutePath().getParent();
 		return parent != null && !path.toRealPath().equals(parent.toRealPath().resolve(path.getFileName().toString()));
+	}
+
+	/** Whether {@code path}, which may lead nowhere, is a symbolic link or a Windows junction. */
+	static boolean isLink(Path path) throws IOException {
+		BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+		return attrs.isSymbolicLink() || attrs.isOther() || leavesItsParent(path);
 	}
 
 	/**
