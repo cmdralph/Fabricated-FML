@@ -59,8 +59,8 @@ forge_generate() {
 	java $main members --vanilla "$client,$server" --server "$server" --patched "$patched" --forge "$platform" --names "$out/names.txt" --patches "$patches" --by-hand "$root/forge/by-hand.txt" --minecraft "$version" --rules "$root/forge/hooks.rules" --out "$out/members"
 	java $main hooks --vanilla "$client,$server" --server "$server" --patched "$patched" --forge "$platform" --names "$out/names.txt" --patches "$patches" --members "$out/members/members.json" --minecraft "$version" --rules "$root/forge/hooks.rules" --out "$out/hooks"
 	# The build asks the same of our own mixins.
-	printf '%s\n' --kind forge --vanilla "$client,$server" --patched "$patched" --platform "$platform" > "$out/jars"
-	java $main hookseams --kind forge --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json" --needs "$out/resources/fabricated-fml/needs.json"
+	printf '%s\n' --kind forge --names "$out/names.txt" --vanilla "$client,$server" --patched "$patched" --platform "$platform" > "$out/jars"
+	java $main hookseams --kind forge --names "$out/names.txt" --vanilla "$client,$server" --patched "$patched" --platform "$platform" --listing "$out/hooks/listing.json" --out "$out/hooks/hooks.json" --needs "$out/resources/fabricated-fml/needs.json"
 	java io.github.cmdralph.fabricatedfml.tools.runtime.PlatformTables "$out/tables" "$out/members/members.json" "$patched" "$universal" "$out/members/classes,$out/hooks/classes" "$client" "$server"
 	java io.github.cmdralph.fabricatedfml.tools.runtime.MovedCalls "$out/resources/fabricated-fml/moved.json" "$out/members/recipes" "$out/hooks/recipes" "$universal" "$client" "$server"
 	printf '%s\n' "$stamp" > "$out/.stamp"

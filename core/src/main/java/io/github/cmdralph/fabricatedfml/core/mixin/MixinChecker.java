@@ -295,7 +295,7 @@ public final class MixinChecker {
 	}
 
 	private Refmap refmap(MixinConfig config, Function<String, byte[]> resources, Findings findings) {
-		String name = config.refmap() == null ? "mixin.refmap.json" : config.refmap();
+		String name = config.refmapName();
 		try {
 			byte[] data = resources.apply(name);
 			if (data != null) {

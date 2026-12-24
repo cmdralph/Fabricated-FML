@@ -63,7 +63,7 @@ class MovedPointsTest {
 	}
 
 	private static List<String> targets(Map<String, byte[]> classes, MovedPoints points) {
-		points.move(List.of("mod/M", "mod/N", "mod/Gone"), classes::get, new ClassIndex(classes::get));
+		points.move(List.of("mod/M", "mod/N", "mod/Gone"), classes::get, new ClassIndex(classes::get), References.NONE);
 		assertTrue(Set.of("mod/M.class").containsAll(points.moved().keySet()));
 		List<String> before = targets(classes.get("mod/M"));
 		byte[] moved = points.moved().get("mod/M.class");
@@ -215,7 +215,7 @@ class MovedPointsTest {
 	@Test
 	void aClassThatCantBeReadStaysAsItIs() {
 		MovedPoints points = new MovedPoints(CALLS);
-		points.move(List.of("mod/M", "mod/Gone"), name -> name.equals("mod/M") ? new byte[] {1, 2, 3} : null, new ClassIndex(name -> null));
+		points.move(List.of("mod/M", "mod/Gone"), name -> name.equals("mod/M") ? new byte[] {1, 2, 3} : null, new ClassIndex(name -> null), References.NONE);
 		assertEquals(Map.of(), points.moved());
 	}
 

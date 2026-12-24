@@ -5,8 +5,8 @@
 # mods: what goes into mods/, space-separated: fabric-api, harness, file:<glob in the repository, {mc} is the version>,
 #   pinned:<name in ci/mods.json>.
 # world: the run whose world this one plays.
-# commands: console commands a server gets once it is up, separated by " ; "; "wait <pattern>" waits for a line. Then it
-#   is told to stop.
+# commands: console commands a server gets once it is up, separated by " ; "; "wait <pattern>" waits for a line,
+#   "sleep <seconds>" lets the game run on. Then it is told to stop.
 # default: yes for a run that "ci/smoke.py <version>" makes without naming it.
 # config: what config/fabricated-fml.json holds, if anything.
 # until: a line at which a client is stopped, as passed: for a client without the harness, which would run for ever.

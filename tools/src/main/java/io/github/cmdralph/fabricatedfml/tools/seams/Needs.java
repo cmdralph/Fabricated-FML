@@ -139,8 +139,8 @@ final class Needs {
 
 	/** Into the platform and what the patches add to the game, but not the bus, events or what only holds a value. */
 	private boolean isFollowed(String declarer, Ref ref) {
-		if (!declarer.startsWith(Game.PLATFORM)) return game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()));
-		return !declarer.startsWith("net/neoforged/bus/") && !facts.isEvent(declarer) && !facts.isHolder(declarer);
+		if (!declarer.startsWith(game.vocabulary.platform())) return game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()));
+		return !game.vocabulary.isBus(declarer) && !facts.isEvent(declarer) && !facts.isHolder(declarer);
 	}
 
 	private void touch(Listing.Method part, Ref ref, Body body, boolean changed, Set<String> made) {
@@ -148,7 +148,7 @@ final class Needs {
 		if (declarer == null) return;
 		boolean isStatic = ref.opcode() == Opcodes.GETSTATIC || ref.opcode() == Opcodes.PUTSTATIC;
 		boolean write = ref.opcode() == Opcodes.PUTFIELD || ref.opcode() == Opcodes.PUTSTATIC;
-		if (declarer.startsWith(Game.PLATFORM)) {
+		if (declarer.startsWith(game.vocabulary.platform())) {
 			if (!isShared(declarer, ref, isStatic)) return;
 			// A constructor sets up its own object.
 			if (!isStatic && (made.contains(declarer) || body.method().name.equals("<init>") && declarer.equals(body.owner().name))) return;
@@ -187,10 +187,10 @@ final class Needs {
 
 	/** Whether a field of the platform's holds something that changes as the game runs, and that hooks could pass on. */
 	private boolean isShared(String declarer, Ref ref, boolean isStatic) {
-		if (declarer.startsWith("net/neoforged/bus/") || facts.isEvent(declarer) || facts.isHolder(declarer) || facts.isConfig(declarer)) {
+		if (game.vocabulary.isBus(declarer) || facts.isEvent(declarer) || facts.isHolder(declarer) || facts.isConfig(declarer)) {
 			return false;
 		}
-		if (ref.desc().startsWith("Lnet/neoforged/bus/") || ref.desc().equals("Lorg/slf4j/Logger;")
+		if (ref.desc().startsWith("L" + game.vocabulary.bus()) || ref.desc().equals("Lorg/slf4j/Logger;")
 				|| ref.desc().startsWith("Lorg/apache/logging/")) {
 			return false;
 		}
@@ -390,7 +390,7 @@ final class Needs {
 	Map<Listing.Method, Set<Trigger>> readers(Names names) {
 		Map<Listing.Method, Set<Trigger>> readers = new TreeMap<>();
 		states.forEach((field, state) -> {
-			if (!field.owner().startsWith(Game.PLATFORM) || state.writes.isEmpty()) return;
+			if (!field.owner().startsWith(game.vocabulary.platform()) || state.writes.isEmpty()) return;
 			Set<Trigger> ways = ways(field, names);
 			state.writes.forEach(write -> readers.computeIfAbsent(write.part(), key -> new TreeSet<>()).addAll(ways));
 		});

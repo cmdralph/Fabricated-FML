@@ -23,8 +23,6 @@ import org.objectweb.asm.tree.MethodNode;
  * that reads what a constructor the platform adds to the game stores.
  */
 final class PlatformsOwn {
-	private static final String BUS = "net/neoforged/bus/";
-
 	private final Game game;
 	private final Set<String> seen = new HashSet<>();
 	private final Deque<Runnable> open = new ArrayDeque<>();
@@ -73,7 +71,7 @@ final class PlatformsOwn {
 
 	private void used(Ref ref) {
 		String declarer = game.declarer(ref);
-		if (declarer == null || declarer.startsWith(BUS)) return;
+		if (declarer == null || game.vocabulary.isBus(declarer)) return;
 		begun(declarer);
 		// The game's own code isn't followed: what it does, it does without the platform too.
 		if (!isPlatforms(declarer) && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) return;
@@ -97,7 +95,7 @@ final class PlatformsOwn {
 		}
 	}
 
-	private static boolean isPlatforms(String type) {
-		return type.startsWith(Game.PLATFORM) && !type.startsWith(BUS);
+	private boolean isPlatforms(String type) {
+		return type.startsWith(game.vocabulary.platform()) && !game.vocabulary.isBus(type);
 	}
 }

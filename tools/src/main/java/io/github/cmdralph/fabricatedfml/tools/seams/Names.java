@@ -7,23 +7,24 @@ import java.util.Set;
 
 /** Readable ids for seams that stay the same between versions. */
 final class Names {
-	private static final String API = "net/neoforged/neoforge/";
 	/** Packages that hold unrelated things, so that what lies directly in them is a seam of its own. */
 	private static final Set<String> BROAD = Set.of("common", "client", "server");
 	/** The nested classes of an event that are one thing to implement with it. */
 	private static final Set<String> PHASES = Set.of("Pre", "Post");
 
+	private final Vocabulary vocabulary;
 	private final Map<String, Integer> simpleNames = new HashMap<>();
 
 	/** @param platform the platform's classes, among which a simple name should be one class */
-	Names(Set<String> platform) {
+	Names(Vocabulary vocabulary, Set<String> platform) {
+		this.vocabulary = vocabulary;
 		for (String name : platform) simpleNames.merge(simple(name), 1, Integer::sum);
 	}
 
 	/** {@code Outer.Inner}, or the whole name where two classes would read the same. */
 	String readable(String type) {
 		if (simpleNames.getOrDefault(simple(type), 0) <= 1) return simple(type);
-		return type.startsWith(Game.PLATFORM) ? type.substring(Game.PLATFORM.length()) : type;
+		return type.startsWith(vocabulary.platform()) ? type.substring(vocabulary.platform().length()) : type;
 	}
 
 	private static String simple(String type) {
@@ -41,7 +42,7 @@ final class Names {
 	 * lies directly in a broad one.
 	 */
 	String api(String type, String member) {
-		String path = type.startsWith(API) ? type.substring(API.length()) : type;
+		String path = vocabulary.inApi(type) ? type.substring(vocabulary.api().length()) : type;
 		String[] parts = path.split("/");
 		boolean broad = BROAD.contains(parts[0]);
 		if (parts.length == 1 || broad && parts.length == 2) {

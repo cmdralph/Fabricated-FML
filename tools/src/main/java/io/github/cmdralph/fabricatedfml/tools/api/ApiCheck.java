@@ -29,7 +29,7 @@ import io.github.cmdralph.fabricatedfml.core.link.LinkChecker;
 /**
  * Link-checks the platform's own API jar against the unpatched game. What does not resolve is what still has to be
  * provided on Fabric. The recipes in the jar, the class tweaker, the members mixins add and the changed class shapes close gaps
- * when given.
+ * when given. Where the jar is our own build of the platform, what our classes in it can't resolve is listed apart.
  */
 public final class ApiCheck {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
@@ -65,7 +65,7 @@ public final class ApiCheck {
 		ClassIndex world = new ClassIndex(game.or(inputs.api()::get).or(inputs.platform()::get).or(inputs.libraries()::get),
 				tweaks, shapes.withConstructors(additions));
 		LinkChecker checker = new LinkChecker(world);
-		Findings findings = new Findings(world, inputs, platformName);
+		Findings findings = new Findings(world, inputs, platformName, options.own());
 		int checked = 0;
 		int skipped = 0;
 		for (Map.Entry<String, byte[]> each : inputs.api().entrySet()) {
@@ -84,7 +84,7 @@ public final class ApiCheck {
 		}
 
 		Map<String, Object> header = new LinkedHashMap<>();
-		header.put("platform", options.forge() == null ? "neoforge" : "forge");
+		header.put("platform", options.platformName());
 		header.put("api", options.api().getFileName().toString());
 		header.put("tweaks", options.tweaks() != null);
 		header.put("additions", options.additions() != null);

@@ -35,16 +35,23 @@ import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
+import io.github.cmdralph.fabricatedfml.core.mixin.References;
+import io.github.cmdralph.fabricatedfml.core.names.JarRenamer;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 import io.github.cmdralph.fabricatedfml.core.translate.Discovery;
 import io.github.cmdralph.fabricatedfml.core.translate.FileTriggers;
+import io.github.cmdralph.fabricatedfml.core.translate.MixinConfigs;
 import io.github.cmdralph.fabricatedfml.core.translate.Seams;
 
-/** Reads mod jars, as bytes only. What is damaged is counted and left out. */
+/**
+ * Reads mod jars, as bytes only. What is damaged is counted and left out. A jar with other names than the game's, as Forge's
+ * are, is read from a copy with the game's.
+ */
 final class ModScan {
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 
+	private final Game game;
 	/** The files that make a jar one this build can't translate, with why. */
 	private final Map<String, String> unsupported;
 	/** A jar of which something couldn't be read, as {@code mod > path} for one inside a mod, and why. */
@@ -56,7 +63,8 @@ final class ModScan {
 	final List<String> skippedClasses = new ArrayList<>();
 	final List<String> skippedFiles = new ArrayList<>();
 
-	ModScan(Map<String, String> unsupported) {
+	ModScan(Game game, Map<String, String> unsupported) {
+		this.game = game;
 		this.unsupported = unsupported;
 	}
 
@@ -79,12 +87,14 @@ final class ModScan {
 			unsupported.forEach((file, reason) -> {
 				if (archive.contains(file)) facts.unsupported().add(reason);
 			});
-			metadata(archive, jar, source, facts);
-			for (String entry : archive.classEntryNames()) {
-				try {
-					read(archive.read(entry), facts);
-				} catch (ArchiveException | RuntimeException | StackOverflowError e) {
-					skippedClasses.add(source + ": " + entry);
+			Metadata metadata = metadata(archive, jar, source, facts);
+			if (game.vocabulary.table() == null) {
+				classes(archive, source, metadata, facts);
+			} else {
+				Path renamed = Files.createTempFile(scratch, "renamed", ".jar");
+				rename(archive, renamed, metadata);
+				try (SafeArchive copy = SafeArchive.open(renamed, ArchiveLimits.DEFAULTS)) {
+					classes(copy, source, metadata, facts);
 				}
 			}
 			data(archive, source, facts);
@@ -113,6 +123,31 @@ final class ModScan {
 		}
 	}
 
+	/** Reads the classes of a jar that has the game's names. */
+	private void classes(SafeArchive archive, String source, Metadata metadata, ModFacts facts) {
+		References references = References.of(metadata.configs(), name -> file(archive, name));
+		for (String entry : archive.classEntryNames()) {
+			try {
+				read(archive.read(entry), references, facts);
+			} catch (ArchiveException | RuntimeException | StackOverflowError e) {
+				skippedClasses.add(source + ": " + entry);
+			}
+		}
+	}
+
+	/**
+	 * Writes a jar with the game's names, as a launch does. The names of its members are looked up through the game's
+	 * classes and its own, not through other mods': what tells that a mod needs a hook is named by the platform, which
+	 * leaves it as it is.
+	 */
+	private void rename(SafeArchive archive, Path out, Metadata metadata) throws IOException {
+		io.github.cmdralph.fabricatedfml.core.names.Names table = game.vocabulary.table();
+		JarRenamer.rename(archive, out, table, type -> {
+			List<String> above = game.after.supertypes(table.type(type));
+			return above == null ? List.of() : above.stream().map(table::original).toList();
+		}, metadata.configs(), metadata.accessTransformers());
+	}
+
 	private void skip(String source, Path jar, String reason) {
 		// A message can name where the jar lies on this machine, which the page must not.
 		skippedJars.add(new Skipped(source, Lines.clean(reason.replace(jar.toString(), "the jar"), 300)));
@@ -121,28 +156,51 @@ final class ModScan {
 	/** What the jar's JSON files ask of the platform. */
 	private void data(SafeArchive archive, String source, ModFacts facts) {
 		Set<String> hit = new TreeSet<>();
-		DataFiles.search().collect(archive, hit, entry -> skippedFiles.add(source + ": " + entry));
+		game.vocabulary.search().collect(archive, hit, entry -> skippedFiles.add(source + ": " + entry));
 		hit.forEach(trigger -> facts.data().add(trigger.substring(FileTriggers.PREFIX.length())));
+	}
+
+	/** A file of the jar, or null where it has none that can be read. */
+	private static byte[] file(SafeArchive archive, String name) {
+		try {
+			return archive.read(name);
+		} catch (ArchiveException e) {
+			return null;
+		}
+	}
+
+	/** What a jar's description lists of the entries that its classes are read with. */
+	private record Metadata(List<String> configs, List<String> accessTransformers) {
 	}
 
 	/**
 	 * Reads the jar's mods.toml as core does, to name the jars whose description it won't take, and the constants its mods
 	 * add to enums.
+	 *
+	 * @return the mixin configs that the metadata and the manifest list, and the access transformers
 	 */
-	private void metadata(SafeArchive archive, Path jar, String source, ModFacts facts) throws ArchiveException {
-		byte[] toml = archive.read(ModsTomlParser.NEOFORGE_PATH, ModsTomlParser.MAX_LENGTH);
-		if (toml == null) return;
+	private Metadata metadata(SafeArchive archive, Path jar, String source, ModFacts facts) throws ArchiveException {
+		List<String> configs = new ArrayList<>();
+		MixinConfigs.ofLibrary(archive).forEach(config -> configs.add(config.config()));
+		Metadata alone = new Metadata(configs, List.of());
+		byte[] toml = archive.read(game.vocabulary.modsFile(), ModsTomlParser.MAX_LENGTH);
+		if (toml == null) return alone;
 		try {
-			ModFile file = ModsTomlParser.parse(new String(toml, StandardCharsets.UTF_8), null);
+			// The manifest gives a version that nothing here reads, and its mixin configs are read above.
+			ModFile file = game.vocabulary.dialect().parse(new String(toml, StandardCharsets.UTF_8), null, archive::contains,
+					game.vocabulary.versions());
+			file.mixins().forEach(config -> configs.add(config.config()));
 			Discovery.enumEntries(archive, file, problem -> skippedFiles.add(source + ": " + problem))
 					.forEach(constant -> facts.marks().add(Seams.ENUM + constant.target()));
+			return new Metadata(configs, file.accessTransformers());
 		} catch (MetadataException e) {
 			// The rest of the jar is still read.
 			skip(source, jar, e.getMessage());
+			return alone;
 		}
 	}
 
-	private static void read(byte[] bytes, ModFacts facts) {
+	private void read(byte[] bytes, References references, ModFacts facts) {
 		Set<String> named = new HashSet<>();
 		Remapper recorder = new Remapper(Opcodes.ASM9) {
 			@Override
@@ -158,9 +216,9 @@ final class ModScan {
 		List<String> supertypes = new ArrayList<>(node.interfaces);
 		if (node.superName != null) supertypes.add(0, node.superName);
 		facts.supertypes().putIfAbsent(node.name, supertypes);
-		for (String target : mixinTargets(node)) {
+		for (String target : mixinTargets(node, references)) {
 			facts.mixins().add(target);
-			if (target.startsWith(Game.PLATFORM)) facts.marks().addAll(Seams.marks(target, node));
+			if (target.startsWith(game.vocabulary.platform())) facts.marks().addAll(Seams.marks(target, node, references));
 		}
 		facts.used().addAll(supertypes);
 		for (MethodNode method : node.methods) {
@@ -174,7 +232,7 @@ final class ModScan {
 	}
 
 	/** The classes a mixin names as those it changes, as types or by name. */
-	private static List<String> mixinTargets(ClassNode node) {
+	private static List<String> mixinTargets(ClassNode node, References references) {
 		List<String> targets = new ArrayList<>();
 		if (node.invisibleAnnotations == null) return targets;
 		for (AnnotationNode annotation : node.invisibleAnnotations) {
@@ -183,7 +241,7 @@ final class ModScan {
 				if (!(annotation.values.get(i + 1) instanceof List<?> values)) continue;
 				for (Object value : values) {
 					if (value instanceof Type type) targets.add(type.getInternalName());
-					else if (value instanceof String name) targets.add(name.replace('.', '/'));
+					else if (value instanceof String name) targets.add(references.resolve(node.name, name).replace('.', '/'));
 				}
 			}
 		}

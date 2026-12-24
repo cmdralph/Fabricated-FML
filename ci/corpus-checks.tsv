@@ -1,9 +1,11 @@
 # What has to be seen of each corpus mod's own work, read by ci/corpus_run.py. The run fails when one isn't.
-# With --probe, a mod that adds content is checked by comparing it with real NeoForge; one that adds none needs a line here.
+# With --probe, a mod that adds content is checked by comparing it with real NeoForge or Forge; one that adds none needs a
+# line here. A row of a Forge version runs on real Forge first: one that fails there is wrong.
 #
 # id: <mod>-<what>. mod: its slug on Modrinth. versions: as in ci/runs.tsv. side: server or client.
-# commands: what the server is told once it is up, separated by " ; "; "wait <pattern>" waits for a line. The commands of
-#   all checks of a mod are given in this order.
+# commands: what the server is told once it is up, separated by " ; "; "wait <pattern>" waits for a line and
+#   "sleep <seconds>" that long. The commands of all checks of a mod are given in this order. A server's ~ ~ ~ is the
+#   world's spawn, and monsters stay only on a difficulty other than the runs' peaceful one.
 # file, pattern: as in ci/checks.tsv.
 # needs: what a run needs for that to be seen, words name=value separated by spaces; the other columns may end before it.
 #   look=<what>: the probe mod comes along, with or without --probe, and its client looks at that: it has the game do
@@ -15,43 +17,91 @@
 #   setting=<file>:<key>=<value>: a line of a file in the config folder, as the platform writes its own settings.
 #   language=<loader>: the probe mod comes along, to be loaded by this mod language instead of javafml. Its constructor
 #     logs "PROBE container <class>"; its findings are compared with nothing.
-id	mod	versions	side	commands	file	pattern	description	needs
+# proves: empty when the check shows the mod at work. load: it shows no more than that the mod loads or reads its settings,
+#   so a mod with only such checks stays unchecked until a probe's comparison passes.
+id	mod	versions	side	commands	file	pattern	description	needs	proves
+ageing-spawners-gamerule	ageing-spawners	1.20.1	server	gamerule ageingSpawners	out	ageingSpawners is currently set to	the game has the game rule it registers
+ai-improvements-config	ai-improvements	1.20.1	server		config/aiimprovements-common.toml	=	it wrote its settings		load
+alexs-caves-entity	alexs-caves	1.20.1	server	difficulty easy ; summon alexscaves:trilocaris ~ ~3 ~ ; data get entity @e[type=alexscaves:trilocaris,limit=1] Health	out	has the following entity data: \d	its trilocaris is summoned and alive
+alexs-caves-biome	alexs-caves	1.20.1	server	locate biome alexscaves:magnetic_caves	out	The nearest alexscaves:magnetic_caves is at	its biome is part of the world
+alexs-mobs-entity	alexs-mobs	1.20.1	server	difficulty easy ; summon alexsmobs:grizzly_bear ~ ~3 ~ ; data get entity @e[type=alexsmobs:grizzly_bear,limit=1] Health	out	has the following entity data: \d	its grizzly bear is summoned and alive
 beyond-storage-config	beyond_storage_addon	26.2	server		config/beyondstorage.properties	^targetNetworkId=-1$	it wrote its settings, with no network chosen yet
 better-modlist-title-button	better-modlist	26.3	client		out	PROBE look title widgets: .*com\.terraformersmc\.modmenu\.gui\.widget\.	the title screen has its mods button	look=title
+blueprint-modifiers	blueprint	1.20.1	server		out	Chunk Generator Modification Manager has loaded	its own kind of data file was read for the world
 c2me-neoforge-command	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	server	c2me notick	out	No-tick chunk pending chunk loads: \d+	its own /c2me notick command answers with the no-tick loader's queue length
 c2me-neoforge-storage	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	server		out	Storage thread .*C2ME Storage #\d+.* stopped	its storage threads, which replace the game's chunk IO, ran and shut down
 c2me-neoforge-random	c2me-neoforge	26.1.2,26.2,26.3,26.4.1	client		out	(Not e|E)nforcing safe world random access	the world's random was replaced by its checked one
+caelus-attribute	caelus	1.20.1	server	difficulty easy ; summon minecraft:zombie ~ ~3 ~ ; attribute @e[type=minecraft:zombie,limit=1] caelus:fall_flying get	out	Value of attribute .* for entity Zombie	a mob has the attribute it adds to every living entity
+chloride-start	chloride	1.20.1	client		out	LOADED CHLORIDE	it ran its client setup		load
+citadel-config	citadel	1.20.1	server		config/citadel-common.toml	=	it wrote its settings		load
 coroutil-command	coroutil	26.2	server	coro config common save	out	Saving all coro configs to disk	its /coro command saves its config registry and says so
 coroutil-config	coroutil	26.2	client		config/CoroUtil/General.toml	^\s*\w+ = 	it wrote its settings (client)
+create-motor	create	1.20.1	server	setblock ~ ~5 ~ create:creative_motor[facing=up] ; setblock ~ ~6 ~ create:shaft[axis=y] ; sleep 3 ; data get block ~ ~6 ~	out	block data: .*Speed: -?[1-9]	its motor turns a shaft
+create-connected-gearbox	create-connected	1.20.1	server	setblock ~ ~5 ~ create:creative_motor[facing=up] ; setblock ~ ~6 ~ create_connected:parallel_gearbox[axis=x] ; sleep 3 ; data get block ~ ~6 ~	out	block data: .*Speed: -?[1-9]	a motor turns its gearbox
+create-diesel-generators-tank	create-diesel-generators	1.20.1	server	setblock ~ ~5 ~ createdieselgenerators:distillation_tank ; data get block ~ ~5 ~	out	has the following block data	its tank is placed with its block entity
+curios-slots	curios	1.20.1	server		out	Loaded [1-9]\d* curio slots	it read the slots from its data files
 defaultworldtype-presets	defaultworldtype	26.4.1	client		config/defaultworldtype/world-presets.txt	possible world-presets found:	a world creation screen made it list the world types into its file	look=create-world
 disable-accessibility-screen-join	disable-accessibility-screen	26.4.1	client		out	HARNESS joined a world|PROBE done	a first start, with the accessibility screen still to come, goes straight into the world	option=onboardAccessibility:true
+dynamic-trees-biomes-o-plenty-tree	dynamic-trees-biomes-o-plenty	1.20.1	server	setblock ~ ~40 ~ minecraft:dirt ; dt settree ~ ~40 ~ dtbop:fir JJJJJJ ; execute if block ~ ~41 ~ dtbop:fir_branch	out	Test passed	its command grows its fir
+dynamic-trees-quark-tree	dynamic-trees-quark	1.20.1	server	setblock ~ ~40 ~ minecraft:dirt ; dt settree ~ ~40 ~ dtquark:ancient JJJJJJJJJJ ; execute if block ~ ~41 ~ dtquark:ancient_branch	out	Test passed	its ancient tree grows
+dynamictrees-tree	dynamictrees	1.20.1	server	setblock ~ ~40 ~ minecraft:dirt ; dt settree ~ ~40 ~ dynamictrees:oak JJJJJx+Xz+nv ; execute if block ~ ~41 ~ dynamictrees:oak_branch	out	Test passed	its command grows its oak
+dynamictreesplus-cactus	dynamictreesplus	1.20.1	server	setblock ~ ~39 ~ minecraft:stone ; setblock ~ ~40 ~ minecraft:sand ; dt settree ~ ~40 ~ dynamictreesplus:saguaro_cactus JxP1Ph ; execute if block ~ ~41 ~ dynamictreesplus:cactus_branch	out	Test passed	its saguaro cactus grows
+enchanted-arsenal-enchant	enchanted-arsenal	1.20.1	server	difficulty easy ; summon minecraft:zombie ~ ~3 ~ ; item replace entity @e[type=minecraft:zombie,limit=1] weapon.mainhand with tacz:modern_kinetic_gun ; enchant @e[type=minecraft:zombie,limit=1] enchanted_arsenal:enflamed	out	Applied enchantment	a gun takes its enchantment
 fallingleavesforge-particles	fallingleavesforge	26.1.2,26.2,26.3	client		out	PROBE look leaves particles: .*de\.cheaterpaul\.fallingleaves\.	leaves that tick let its own leaf particles fall	look=leaves
 fantasy-furniture-warning	fantasy-furniture	26.2,26.3	client		out	fantasyfurniture\.loading_issue\.missing_furniture_sets	it warns that no furniture set is installed; the screen that says so waits for a click, so it stays closed	setting=neoforge-client.toml:showLoadWarnings=false
+farmers-delight-cooking	farmers-delight	1.20.1	server	setblock ~ ~5 ~ farmersdelight:stove[lit=true] ; setblock ~ ~6 ~ farmersdelight:cooking_pot ; data merge block ~ ~6 ~ {Inventory:{Items:[{Slot:0b,id:"farmersdelight:rice",Count:1b}]}} ; sleep 3 ; data get block ~ ~6 ~	out	block data: .*CookTime: [1-9]	its pot cooks its rice over its stove
 fastquit-background	fastquit-forge	26.3,26.4.1	client		out	Disconnected ".*" from the client\.	leaving the world hands its saving to the mod, which does it in the background
 flowerymooblooms-variants-server	friends-and-foes-flowery-mooblooms-forge	26.3	server		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (server)
 flowerymooblooms-variants-client	friends-and-foes-flowery-mooblooms-forge	26.3	client		out	Loaded 17 moobloom variants\b	the base mod reads the addon's 16 moobloom variants beside its own one (client)
 foodeffecttooltips-golden-apple	foodeffecttooltips	26.4.1	client		out	PROBE look tooltip minecraft:golden_apple: .*foodeffecttooltips\.food\.whenEaten	a golden apple's tooltip lists what eating it does	look=tooltips
+global-server-config-moved	global-server-config	1.20.1	server		config/forge-server.toml	.	the settings of a server are in the config folder, not in the world's
+gnetum-config	gnetum	1.20.1	client		config/gnetum.json	\{	it wrote its settings		load
+gnetum-overlay	gnetum	1.20.1	client		out	!Error rendering overlay	it draws the game's overlays without an error		load
+goety-entity	goety	1.20.1	server	difficulty easy ; summon goety:zombie_servant ~ ~3 ~ ; data get entity @e[type=goety:zombie_servant,limit=1] Health	out	has the following entity data: \d	its zombie servant is summoned and alive
+gravestone-mod-block	gravestone-mod	1.20.1	server	setblock ~ ~5 ~ gravestone:gravestone ; data get block ~ ~5 ~	out	has the following block data	its gravestone is placed with its block entity
+guard-villagers-entity	guard-villagers	1.20.1	server	difficulty easy ; summon guardvillagers:guard ~ ~3 ~ ; data get entity @e[type=guardvillagers:guard,limit=1] Health	out	has the following entity data: \d	its guard is summoned and alive
 head-in-the-clouds-rain-below	head-in-the-clouds	26.4.1	server	forceload add 0 0 ; fillbiome 0 176 0 15 255 15 minecraft:plains ; setblock 8 179 8 minecraft:stone ; setblock 2 249 2 minecraft:stone ; weather rain 6000 ; summon minecraft:armor_stand 8 180 8 {Tags:["hitc_low"],CustomName:"HitcLow",Invulnerable:1b,Fire:6000s} ; summon minecraft:armor_stand 2 250 2 {Tags:["hitc_high"],CustomName:"HitcHigh",Invulnerable:1b,Fire:6000s} ; data get entity @e[tag=hitc_low,limit=1] Fire ; data get entity @e[tag=hitc_high,limit=1] Fire	out	HitcLow has the following entity data: -?\d{1,2}s\b	control: rain puts out a burning armor stand below the clouds
 head-in-the-clouds-dry-above	head-in-the-clouds	26.4.1	server		out	HitcHigh has the following entity data: [1-9]\d{3}s\b	no rain falls above the clouds: a burning armor stand there stays alight
 head-in-the-clouds-rain-client	head-in-the-clouds	26.4.1	client		out	PROBE look rain at y 64: 1\.0, at y 300: 0\.0$	a client has no rain to draw above the clouds	look=rain
+ice-and-fire-dragons-entity	ice-and-fire-dragons	1.20.1	server	difficulty easy ; summon iceandfire:hippogryph ~ ~3 ~ ; data get entity @e[type=iceandfire:hippogryph,limit=1] Health	out	has the following entity data: \d	its hippogryph is summoned and alive
+iron-furnaces-smelting	iron-furnaces	1.20.1	server	setblock ~ ~5 ~ ironfurnaces:iron_furnace ; data merge block ~ ~5 ~ {Items:[{Slot:0b,id:"minecraft:raw_iron",Count:1b},{Slot:1b,id:"minecraft:coal",Count:1b}]} ; sleep 12 ; data get block ~ ~5 ~	out	block data: .*minecraft:iron_ingot	its furnace smelts iron
+irons-spells-n-spellbooks-entity	irons-spells-n-spellbooks	1.20.1	server	difficulty easy ; summon irons_spellbooks:apothecarist ~ ~3 ~ ; data get entity @e[type=irons_spellbooks:apothecarist,limit=1] Health	out	has the following entity data: \d	its apothecarist is summoned and alive
 jade-addons-plugin-server	jade-addons-forge	26.1.2	server		out	Start loading plugin from Jade Addons: snownee\.jadeaddons\.JadeAddonsBase	Jade found the addon's plugin and loads it (server)
 jade-addons-no-fail-server	jade-addons-forge	26.1.2	server		out	!Failed to load plugin from Jade Addons	the addon's plugin registered without an error (server)
 jade-addons-plugin-client	jade-addons-forge	26.1.2	client		out	Start loading plugin from Jade Addons: snownee\.jadeaddons\.JadeAddonsBase	Jade found the addon's plugin and loads it (client)
 jade-addons-no-fail-client	jade-addons-forge	26.1.2	client		out	!Failed to load plugin from Jade Addons	the addon's plugin registered without an error (client)
 kotlin-for-forge-mod-server	kotlin-for-forge	26.1.2,26.2,26.3	server		out	Kotlin For Forge Enabled!	its language loader constructed its own Kotlin mod, whose code ran (server)
 kotlin-for-forge-mod-client	kotlin-for-forge	26.1.2,26.2,26.3	client		out	Kotlin For Forge Enabled!	its language loader constructed its own Kotlin mod, whose code ran (client)
+kotlin-for-forge-mod	kotlin-for-forge	1.20.1	server		out	Kotlin For Forge Enabled!	its own mod, written in Kotlin, was made
 kotlin-lang-forge-server	kotlin-lang-forge	26.2,26.3,26.4.1	server		out	PROBE container dev\.nyon\.klf\.	a mod written to its language is constructed by it (server)	language=klf
 kotlin-lang-forge-client	kotlin-lang-forge	26.2,26.3,26.4.1	client		out	PROBE container dev\.nyon\.klf\.	a mod written to its language is constructed by it (client)	language=klf
 krypton-fnp-natives-server	krypton-fnp	26.1.2,26.2	server	kreno config reload	out	Compression will use libdeflate .*, encryption will use native	it loaded its bundled native compression and encryption libraries (server)
 krypton-fnp-command	krypton-fnp	26.1.2,26.2	server		out	Config reloaded successfully	its /kreno command reloads its config and says so
 krypton-fnp-natives-client	krypton-fnp	26.1.2,26.2	client		out	Compression will use libdeflate .*, encryption will use native	it loaded its bundled native compression and encryption libraries (client)
+krypton-fnp-config	krypton-fnp	1.20.1	server		out	configuration manager, loaded [1-9]	it read its settings		load
 kubejs-recipes	kubejs	26.1.2	server		out	KubeJS modifications to recipe manager finished in	its scripts' changes to recipes ran as the world's data was loaded
 kubejs-scripts-client	kubejs	26.1.2	client		out	Loaded 1/1 KubeJS client scripts in .* with 0 errors	it wrote its example script for a client and ran it
 l2library-attribute	l2library	26.1.2	server	forceload add 0 0 ; summon minecraft:armor_stand 0 200 0 {Tags:["l2lib"],NoGravity:1b} ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get ; attribute @e[tag=l2lib,limit=1] l2damagetracker:explosion_damage get	out	The value of attribute .* for entity Armor Stand is 1\.0\b	an attribute of its bundled l2damagetracker is on living entities with its default
 l2library-tabs	l2library	26.1.2	client		out	PROBE look inventory widgets: .*dev\.xkmc\.l2tabs\.	its bundled l2tabs put its tabs beside the inventory	look=inventory
+l_enders-cataclysm-entity	l_enders-cataclysm	1.20.1	server	difficulty easy ; summon cataclysm:ender_guardian ~ ~3 ~ ; data get entity @e[type=cataclysm:ender_guardian,limit=1] Health	out	has the following entity data: \d	its ender guardian is summoned and alive
+legendary-monsters-entity	legendary-monsters	1.20.1	server	difficulty easy ; summon legendary_monsters:mossy_golem ~ ~3 ~ ; data get entity @e[type=legendary_monsters:mossy_golem,limit=1] Health	out	has the following entity data: \d	its mossy golem is summoned and alive
 mafglib-language	mafglib	26.2	client		out	i18nLang#load: File: '/assets/malilib/lang/en_us\.json' has been loaded successfully	MaLiLib's own language loader read its bundled file
 modernfix-load-time	modernfix	26.1.2	server		out	Dedicated server took [0-9.,]+ seconds to load	its server-started hook timed the start
 modernfix-start-time	modernfix	26.1.2	client		out	Game took [0-9.,]+ seconds to start	it timed the start up to the title screen; the screen that names missing performance mods waits for a click, so it stays closed	setting=neoforge-client.toml:showLoadWarnings=false
+mowzies-mobs-entity	mowzies-mobs	1.20.1	server	difficulty easy ; summon mowziesmobs:foliaath ~ ~3 ~ ; data get entity @e[type=mowziesmobs:foliaath,limit=1] Health	out	has the following entity data: \d	its foliaath is summoned and alive
+oculus-config	oculus	1.20.1	client		config/oculus.properties	^enableShaders=	it wrote its settings		load
+quark-chest	quark	1.20.1	server	setblock ~ ~5 ~ quark:oak_chest ; data get block ~ ~5 ~	out	has the following block data	its oak chest is placed with its block entity
+radium-config	radium	1.20.1	server		out	Loaded configuration file for Radium: \d+ options available	its mixin plugin read its settings		load
+rubidium-extra-config	rubidium-extra	1.20.1	client		out	Loaded configuration file for Sodium Extra	its mixin plugin read its settings		load
 simple-backups-done	simple-backups	26.3,26.4.1	server	simplebackups backup start ; wait Backup completed in	out	Backup completed in	the mod says its backup is complete
 simple-backups-archive	simple-backups	26.3,26.4.1	server		zips	holds (.*/)?level\.dat$	its archive is intact and has the world in it
+sophisticated-backpacks-block	sophisticated-backpacks	1.20.1	server	setblock ~ ~5 ~ sophisticatedbackpacks:backpack ; data get block ~ ~5 ~	out	block data: .*backpackData	its backpack stands as a block and keeps its contents
+sophisticated-core-config	sophisticated-core	1.20.1	server		config/sophisticatedcore-common.toml	=	it wrote its settings		load
+spartan-shields-enchant	spartan-shields	1.20.1	server	difficulty easy ; summon minecraft:zombie ~ ~3 ~ ; item replace entity @e[type=minecraft:zombie,limit=1] weapon.mainhand with spartanshields:iron_basic_shield ; enchant @e[type=minecraft:zombie,limit=1] spartanshields:payback	out	Applied enchantment	its shield takes its own kind of enchantment
+spartan-weaponry-damage	spartan-weaponry	1.20.1	server	difficulty easy ; summon minecraft:zombie ~ ~3 ~ ; item replace entity @e[type=minecraft:zombie,limit=1] weapon.mainhand with spartanweaponry:iron_dagger ; sleep 1 ; attribute @e[type=minecraft:zombie,limit=1] minecraft:generic.attack_damage get	out	Value of attribute .* for entity Zombie is ([4-9]|[1-9]\d)	its dagger adds to a zombie's attack damage
+starlight-forge-light	starlight-forge	1.20.1	server	time set noon ; setblock ~ ~40 ~ minecraft:daylight_detector ; sleep 2 ; execute if block ~ ~40 ~ minecraft:daylight_detector[power=15]	out	Test passed	a daylight detector sees the full light of noon from its light engine
+taczaddon-config	taczaddon	1.20.1	server		config/taczaddon-common.toml	=	it wrote its settings		load
+the-lost-cities-dimension	the-lost-cities	1.20.1	server	execute in lostcities:lostcity run forceload add 0 0 ; sleep 10 ; execute in lostcities:lostcity run setblock 0 200 0 minecraft:stone	out	Changed the block at 0, 200, 0	a chunk of its city world is generated
+timeless-and-classics-zero-entity	timeless-and-classics-zero	1.20.1	server	summon tacz:target_minecart ~ ~3 ~ ; data get entity @e[type=tacz:target_minecart,limit=1]	out	has the following entity data	its target minecart is summoned
+touhou-little-maid-entity	touhou-little-maid	1.20.1	server	difficulty easy ; summon touhou_little_maid:maid ~ ~3 ~ ; data get entity @e[type=touhou_little_maid:maid,limit=1] Health	out	has the following entity data: \d	its maid is summoned and alive
 visuality-config	visuality-forge	26.1.2,26.2,26.3,26.4.1	client		out	Saved config to .*visuality[/\\]particle_emitters[/\\]block_step\.json	its resource reload listener wrote its default particle emitters

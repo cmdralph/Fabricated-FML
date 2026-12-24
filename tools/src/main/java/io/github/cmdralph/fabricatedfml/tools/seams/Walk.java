@@ -76,10 +76,11 @@ final class Walk {
 	private Collection<Ref> called(Ref ref, Set<String> entered) {
 		if (!ref.isMethod()) return List.of();
 		String declarer = game.declarer(ref);
-		if (declarer == null || declarer.startsWith("net/neoforged/bus/") || facts.isEvent(declarer)) return List.of();
+		if (declarer == null || game.vocabulary.isBus(declarer) || facts.isEvent(declarer)) return List.of();
 		// A holder's methods fetch what it stands for, the same for every one.
-		if (declarer.startsWith(Game.PLATFORM) && facts.isHolder(declarer)) return List.of();
-		if (!declarer.startsWith(Game.PLATFORM) && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) return List.of();
+		boolean platforms = declarer.startsWith(game.vocabulary.platform());
+		if (platforms && facts.isHolder(declarer)) return List.of();
+		if (!platforms && !game.isAdded(new Ref(ref.opcode(), declarer, ref.name(), ref.desc()))) return List.of();
 		String key = declarer + "." + ref.name() + ref.desc();
 		if (!entered.add(key)) return List.of();
 		return bodies.computeIfAbsent(key, ignored -> body(declarer, ref.name(), ref.desc(), new HashSet<>()));

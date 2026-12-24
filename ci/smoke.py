@@ -231,6 +231,9 @@ def launch(argv, run, directory, number, options):
                     if text.startswith("wait "):
                         awaited = re.compile(text[len("wait "):])
                         continue
+                    if text.startswith("sleep "):
+                        time.sleep(float(text[len("sleep "):]))
+                        continue
                     running.say(text)
                     time.sleep(1)
                 if not commands:

@@ -21,8 +21,8 @@ import names_inputs
 
 USERDEV = "https://maven.neoforged.net/releases/net/neoforged/neoforge/{v}/neoforge-{v}-userdev.jar"
 FORGE_USERDEV = "https://maven.minecraftforge.net/net/minecraftforge/forge/{m}-{v}/forge-{m}-{v}-userdev.jar"
-# By Forge version, the SHA-1 of its development kit. To be filled in: nothing is built from a kit that isn't pinned.
-FORGE_USERDEV_SHA1 = {"47.4.32": None}
+# By Forge version, the SHA-1 of its development kit: nothing is built from a kit that isn't pinned.
+FORGE_USERDEV_SHA1 = {"47.4.32": "c489d5bc4101a2c74c1ab555d05371eb57d7c401"}
 # By Loader version, the SHA-1 of its jar, which the profile that lists it doesn't give.
 LOADERS = {"0.20.1": "7c7f9831e9f27b303d5d08decb5f4258a9f03296"}
 # The jars of a Forge installation that run beside the universal jar: those of Forge's own version, and two with theirs.

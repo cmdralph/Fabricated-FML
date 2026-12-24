@@ -43,6 +43,8 @@ public final class MovedPoints {
 	private final Map<String, Map<String, Map<String, String>>> changed = new HashMap<>();
 	private final Map<String, byte[]> moved = new TreeMap<>();
 	private final Budget budget = new Budget();
+	/** What the strings in the jar's annotations stand for. */
+	private References references = References.NONE;
 
 	/** For the mixins of one jar. */
 	public MovedPoints(ChangedCalls calls) {
@@ -60,12 +62,14 @@ public final class MovedPoints {
 	/**
 	 * Moves what can be moved.
 	 *
-	 * @param mixins  all that the mod's configs list: whether one can be moved depends on the others
-	 * @param classes the mod's own
-	 * @param world   what they are mixed into
+	 * @param mixins     all that the mod's configs list: whether one can be moved depends on the others
+	 * @param classes    the mod's own
+	 * @param world      what they are mixed into
+	 * @param references what the strings in their annotations stand for
 	 */
-	public void move(Collection<String> mixins, ClassBytesSource classes, ClassIndex world) {
+	public void move(Collection<String> mixins, ClassBytesSource classes, ClassIndex world, References references) {
 		if (changed.isEmpty()) return;
+		this.references = references;
 		Set<String> known = new HashSet<>();
 		List<String> candidates = new ArrayList<>();
 		int size = 0;
@@ -99,7 +103,7 @@ public final class MovedPoints {
 				any = true;
 				for (MethodNode handler : node.methods) {
 					AnnotationNode injector = InjectorType.annotation(handler);
-					if (injector != null) note(target, methods, injector, known);
+					if (injector != null) note(node.name, target, methods, injector, known);
 				}
 			}
 			return any;
@@ -112,12 +116,12 @@ public final class MovedPoints {
 	}
 
 	/** Notes the game's calls that an injector names and that aren't the platform's too. */
-	private void note(String target, Map<String, Map<String, String>> methods, AnnotationNode injector, Set<String> known) {
+	private void note(String mixin, String target, Map<String, Map<String, String>> methods, AnnotationNode injector, Set<String> known) {
 		List<AnnotationNode> points = new ArrayList<>();
 		points(injector, points);
-		List<Selector> named = points.stream().map(this::named).filter(Objects::nonNull).toList();
+		List<Selector> named = points.stream().map(point -> named(mixin, point)).filter(Objects::nonNull).toList();
 		if (named.isEmpty()) return;
-		List<Selector> selectors = selectors(injector);
+		List<Selector> selectors = selectors(mixin, injector);
 		methods.forEach((method, pairs) -> {
 			if (!isIn(selectors, target, method)) return;
 			pairs.forEach((platforms, games) -> {
@@ -156,14 +160,14 @@ public final class MovedPoints {
 		for (MethodNode handler : mixin.methods) {
 			AnnotationNode injector = InjectorType.annotation(handler);
 			if (injector == null || mayFindNothing(handler, injector)) continue;
-			List<Selector> selectors = selectors(injector);
+			List<Selector> selectors = selectors(mixin.name, injector);
 			if (isPutBetween(injector)) {
 				Handler between = new Handler(mixin.name, handler, injector);
-				for (AnnotationNode point : Annotations.annotations(injector, "at")) place(point, between, selectors, classes, known, places);
+				for (AnnotationNode point : Annotations.annotations(injector, "at")) place(mixin.name, point, between, selectors, classes, known, places);
 			}
 			for (AnnotationNode slice : Annotations.annotations(injector, "slice")) {
-				for (AnnotationNode point : Annotations.annotations(slice, "from")) place(point, null, selectors, classes, known, places);
-				for (AnnotationNode point : Annotations.annotations(slice, "to")) place(point, null, selectors, classes, known, places);
+				for (AnnotationNode point : Annotations.annotations(slice, "from")) place(mixin.name, point, null, selectors, classes, known, places);
+				for (AnnotationNode point : Annotations.annotations(slice, "to")) place(mixin.name, point, null, selectors, classes, known, places);
 			}
 		}
 		places.forEach((point, game) -> Annotations.set(point, "target", game));
@@ -174,13 +178,13 @@ public final class MovedPoints {
 		return Annotations.number(injector, "require", -1) == 0 || Annotations.mixin(handler, "injection/Group") != null;
 	}
 
-	private static Set<String> targets(ClassNode mixin) {
+	private Set<String> targets(ClassNode mixin) {
 		Set<String> targets = new HashSet<>();
 		AnnotationNode annotation = Annotations.mixin(mixin, "Mixin");
 		for (Object value : Annotations.list(annotation, "value")) {
 			if (value instanceof Type type && type.getSort() == Type.OBJECT) targets.add(type.getInternalName());
 		}
-		Annotations.strings(annotation, "targets").forEach(target -> targets.add(MixinClass.className(target)));
+		Annotations.strings(annotation, "targets").forEach(target -> targets.add(MixinClass.className(references.resolve(mixin.name, target))));
 		return targets;
 	}
 
@@ -212,12 +216,12 @@ public final class MovedPoints {
 	}
 
 	/** @param handler whose code goes there; null for the end of a slice */
-	private void place(AnnotationNode point, Handler handler, List<Selector> selectors, List<ClassNode> targets, Set<String> known,
+	private void place(String mixin, AnnotationNode point, Handler handler, List<Selector> selectors, List<ClassNode> targets, Set<String> known,
 			Map<AnnotationNode, String> places) {
 		budget.spend(1);
 		// Counted in instructions, a place is another one where the arguments are others.
 		if (!Annotations.string(point, "value", "").startsWith("INVOKE") || Annotations.constant(point, "shift", "").equals("BY")) return;
-		Selector named = named(point);
+		Selector named = named(mixin, point);
 		String game = named == null ? null : game(named, handler, selectors, targets, known);
 		if (game != null) places.put(point, game);
 	}
@@ -256,9 +260,9 @@ public final class MovedPoints {
 	}
 
 	/** What a point names, or null for one that names nothing. */
-	private Selector named(AnnotationNode point) {
+	private Selector named(String mixin, AnnotationNode point) {
 		String target = Annotations.string(point, "target", "");
-		return target.isEmpty() ? null : Selector.parse(target, true, budget);
+		return target.isEmpty() ? null : Selector.parse(references.resolve(mixin, target), true, budget);
 	}
 
 	private boolean names(Selector point, String call) {
@@ -268,8 +272,9 @@ public final class MovedPoints {
 	}
 
 	/** The methods an injector says it goes into. */
-	private List<Selector> selectors(AnnotationNode injector) {
-		return Annotations.strings(injector, "method").stream().map(selector -> Selector.parse(selector, true, budget)).filter(Objects::nonNull).toList();
+	private List<Selector> selectors(String mixin, AnnotationNode injector) {
+		return Annotations.strings(injector, "method").stream().map(selector -> Selector.parse(references.resolve(mixin, selector), true, budget))
+				.filter(Objects::nonNull).toList();
 	}
 
 	private boolean isIn(List<Selector> selectors, String target, String method) {

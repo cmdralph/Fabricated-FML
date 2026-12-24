@@ -33,11 +33,12 @@ public final class OwnSeamsCommand {
 	 *                resources; {@code seams}, the hand-written file; {@code out}
 	 */
 	public static void run(Options options) throws IOException {
-		OwnMixins.Own own = OwnMixins.read(options.paths("ours"));
+		OwnMixins.Own own = OwnMixins.read(options.paths("ours"), Vocabulary.of(options).platform());
 		Set<Listing.Method> all = new TreeSet<>();
 		own.mixins().values().forEach(all::addAll);
-		HookSeams.Result result = HookSeams.of(HookseamsCommand.game(options, own.classes()), HookseamsCommand.listing(options.path("listing")),
-				HookseamsCommand.files(options.paths("platform")), all);
+		Game game = Game.read(options, own.classes());
+		HookSeams.Result result = HookSeams.of(game, HookseamsCommand.listing(options.path("listing")),
+				HookseamsCommand.files(game.vocabulary, options.paths("platform")), all);
 
 		Map<String, Set<String>> always = always(options.path("hooks"));
 		// Our runtime listens to events and runs the platform's code too, whenever a mod is there.
@@ -77,10 +78,19 @@ public final class OwnSeamsCommand {
 		});
 		remove(kept, always);
 		kept.keySet().removeIf(type -> !type.startsWith("net/minecraft/") && !type.startsWith("com/mojang/"));
-		if (!kept.isEmpty()) written.add(Map.of("id", ALWAYS, "triggers", List.of(), "methods", kept));
+		if (!kept.isEmpty()) written.add(alwaysThere(kept));
 		sizes.put(ALWAYS, "0/" + size(kept));
 		Files.writeString(options.path("out"), Json.write(Map.of("seams", written), false) + "\n");
 		System.out.println("Our own seams, with their triggers and the hooks they need: " + sizes);
+	}
+
+	/** The seam of what is always there, its keys in one order, so that a build writes the same file each time. */
+	private static Map<String, Object> alwaysThere(Map<String, Set<String>> methods) {
+		Map<String, Object> seam = new LinkedHashMap<>();
+		seam.put("id", ALWAYS);
+		seam.put("triggers", List.of());
+		seam.put("methods", methods);
+		return seam;
 	}
 
 	private static Map<String, Set<String>> always(Path hooks) throws IOException {

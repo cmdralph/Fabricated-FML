@@ -40,6 +40,11 @@ record MixinConfig(String mixinPackage, List<String> common, List<String> client
 				minVersion);
 	}
 
+	/** The file that Mixin reads the config's refmap from. */
+	String refmapName() {
+		return refmap == null ? "mixin.refmap.json" : refmap;
+	}
+
 	/** Mixin takes a config as required only where it (or its parent) says so. */
 	boolean isRequired() {
 		return Boolean.TRUE.equals(required);

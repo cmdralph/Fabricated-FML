@@ -150,6 +150,13 @@ class ServerLaunchTest(unittest.TestCase):
     def test_a_server_without_a_line_is_told_to_stop_when_ready(self):
         self.assertEqual("exit 0", self.out("something", "list")[1])
 
+    def test_a_server_runs_on_while_its_commands_sleep(self):
+        began = time.time()
+        lines, status = self.out("all done", "sleep 1.5 ; list")
+        self.assertEqual("exit 0", status)
+        self.assertEqual(["told list", "told stop"], [line for line in lines if line.startswith("told")])
+        self.assertGreater(time.time() - began, 2.5)
+
     def test_a_server_that_never_prints_its_line_fails(self):
         lines, status = self.out("something", "list ; wait all done", timeout=2)
         self.assertEqual("timeout after 2 s", status)

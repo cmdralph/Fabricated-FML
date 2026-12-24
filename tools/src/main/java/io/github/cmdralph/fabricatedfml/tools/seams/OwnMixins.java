@@ -39,7 +39,6 @@ import io.github.cmdralph.fabricatedfml.core.json.JsonException;
  */
 final class OwnMixins {
 	private static final String OURS = "io/github/cmdralph/fabricatedfml/";
-	private static final String AS = Game.PLATFORM + "ours/";
 	private static final String MIXIN = "Lorg/spongepowered/asm/mixin/Mixin;";
 	private static final String SHADOW = "Lorg/spongepowered/asm/mixin/Shadow;";
 	private static final String ACCESSOR = "Lorg/spongepowered/asm/mixin/gen/Accessor;";
@@ -60,12 +59,19 @@ final class OwnMixins {
 	private final Set<String> shadows = new HashSet<>();
 	private final Map<String, Ref> accessors = new HashMap<>();
 
-	private OwnMixins() {
+	/** The package of the platform's that ours go into. */
+	private final String as;
+
+	private OwnMixins(String platform) {
+		this.as = platform + "ours/";
 	}
 
-	/** @param folders of compiled classes and of resources */
-	static Own read(List<Path> folders) throws IOException {
-		OwnMixins own = new OwnMixins();
+	/**
+	 * @param folders  of compiled classes and of resources
+	 * @param platform what the names of the platform's classes start with
+	 */
+	static Own read(List<Path> folders, String platform) throws IOException {
+		OwnMixins own = new OwnMixins(platform);
 		Map<String, byte[]> configs = new TreeMap<>();
 		for (Path folder : folders) {
 			if (!Files.isDirectory(folder)) continue;
@@ -79,7 +85,7 @@ final class OwnMixins {
 		own.nodes.values().forEach(own::mixin);
 		own.nodes.values().forEach(node -> node.methods.forEach(own::name));
 		Map<String, byte[]> classes = new TreeMap<>();
-		own.nodes.values().forEach(node -> classes.put(renamed(node.name) + ".class", own.moved(node)));
+		own.nodes.values().forEach(node -> classes.put(own.renamed(node.name) + ".class", own.moved(node)));
 		Map<String, Set<Listing.Method>> mixins = new TreeMap<>();
 		for (Map.Entry<String, byte[]> config : configs.entrySet()) mixins.put(config.getKey(), own.methods(config.getKey(), config.getValue()));
 		return new Own(classes, mixins);
@@ -159,8 +165,8 @@ final class OwnMixins {
 		return writer.toByteArray();
 	}
 
-	private static String renamed(String name) {
-		return name.startsWith(OURS) ? AS + name.substring(OURS.length()) : name;
+	private String renamed(String name) {
+		return name.startsWith(OURS) ? as + name.substring(OURS.length()) : name;
 	}
 
 	private Set<Listing.Method> methods(String name, byte[] config) throws IOException {
@@ -187,8 +193,8 @@ final class OwnMixins {
 		return methods;
 	}
 
-	private static String moved(String desc) {
-		return desc.replace("L" + OURS, "L" + AS);
+	private String moved(String desc) {
+		return desc.replace("L" + OURS, "L" + as);
 	}
 
 	private static boolean has(List<AnnotationNode> annotations, String desc) {

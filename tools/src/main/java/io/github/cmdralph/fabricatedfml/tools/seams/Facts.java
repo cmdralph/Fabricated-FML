@@ -23,17 +23,10 @@ import io.github.cmdralph.fabricatedfml.core.bytecode.ClassIndex;
 
 /** What a single reference tells about how a mod can get at what it leads to. */
 final class Facts {
-	private static final String API = "net/neoforged/neoforge/";
-	private static final String BUS = "net/neoforged/bus/";
-	private static final String EVENT = BUS + "api/Event";
-	private static final String MOD_BUS_EVENT = "net/neoforged/fml/event/IModBusEvent";
-	/** References to something else, which mods name for whatever they hold. */
-	private static final List<String> HOLDERS = List.of("net/minecraft/core/Holder", "java/util/function/Supplier");
-	/** What the type of a configuration's specification, and of each value in it, starts with. */
-	private static final String CONFIG_SPEC = "Lnet/neoforged/neoforge/common/ModConfigSpec";
 	private static final Pattern CLASS_IN_SIGNATURE = Pattern.compile("L([^;<>:.]+)");
 
 	private final Game game;
+	private final Vocabulary vocabulary;
 	private final Names names;
 	private final Map<Ref, List<Trigger>> known = new HashMap<>();
 	private final Map<String, List<String>> registrations = new HashMap<>();
@@ -43,11 +36,12 @@ final class Facts {
 
 	Facts(Game game, Names names) {
 		this.game = game;
+		this.vocabulary = game.vocabulary;
 		this.names = names;
 	}
 
 	boolean isEvent(String type) {
-		return type.startsWith(Game.PLATFORM) && !type.equals(EVENT) && game.isBelow(type, EVENT);
+		return type.startsWith(vocabulary.platform()) && !type.equals(vocabulary.event()) && game.isBelow(type, vocabulary.event());
 	}
 
 	boolean isBelow(String type, String above) {
@@ -94,7 +88,7 @@ final class Facts {
 			return;
 		}
 		// The type the caller holds; a game class's method may be one it inherits from the platform.
-		String type = ref.owner().startsWith(Game.PLATFORM) ? ref.owner() : declarer;
+		String type = ref.owner().startsWith(vocabulary.platform()) ? ref.owner() : declarer;
 		if (isApi(type)) triggers.add(Trigger.of(Trigger.Type.CLASS, type, names.api(type, null)));
 	}
 
@@ -105,11 +99,14 @@ final class Facts {
 		return new Trigger(type, ref.name() + ref.desc(), on, family);
 	}
 
-	/** The extension interface at or above a class that declares a method; null when none does. */
+	/** The extension type at or above a class that declares a method; null when none does. */
 	private String extensionDeclaring(String type, String method) {
 		ClassIndex.ClassInfo info = game.after.get(type);
 		if (info == null) return null;
-		if (!game.extensionTargets(type).isEmpty()) return info.methods().containsKey(method) ? type : null;
+		if (!game.extensionTargets(type).isEmpty()) {
+			if (info.methods().containsKey(method)) return type;
+			if (!vocabulary.does(Vocabulary.Habit.UNNAMED_EXTENSIONS)) return null;
+		}
 		for (String above : game.after.supertypes(type)) {
 			String found = extensionDeclaring(above, method);
 			if (found != null) return found;
@@ -161,7 +158,7 @@ final class Facts {
 			if (isApi(ref.owner()) && !isHolderDescriptor(ref.desc())) {
 				triggers.add(Trigger.of(Trigger.Type.CLASS, ref.owner(), names.api(ref.owner(), null)));
 			}
-		} else if (declarer.startsWith(API)) {
+		} else if (vocabulary.inApi(declarer)) {
 			registry(declarer, ref, triggers);
 			FieldNode field = game.field(declarer, ref.name(), ref.desc());
 			// The platform's own settings, and the values they hold, are no mod's need.
@@ -173,7 +170,7 @@ final class Facts {
 	boolean isConfig(String declarer) {
 		return configs.computeIfAbsent(declarer, name -> {
 			ClassNode node = game.node(name);
-			return node != null && node.fields.stream().anyMatch(field -> field.desc.startsWith(CONFIG_SPEC));
+			return node != null && node.fields.stream().anyMatch(field -> field.desc.startsWith("L" + vocabulary.configSpec()));
 		});
 	}
 
@@ -182,7 +179,7 @@ final class Facts {
 			return false;
 		}
 		// Not a constant of its own class, such as an enum's, nor the plumbing every mod holds.
-		return !field.desc.equals("L" + declarer + ";") && !field.desc.startsWith("L" + BUS)
+		return !field.desc.equals("L" + declarer + ";") && !field.desc.startsWith("L" + vocabulary.bus())
 				&& !field.desc.equals("Lorg/slf4j/Logger;") && !field.desc.startsWith("Lorg/apache/logging/");
 	}
 
@@ -225,7 +222,7 @@ final class Facts {
 	 * that posts other events as well is only where events are posted, unless it keeps what is registered.
 	 */
 	private void managed(String declarer, List<Trigger> triggers) {
-		if (!declarer.startsWith(API) || isEvent(declarer)) return;
+		if (!vocabulary.inApi(declarer) || isEvent(declarer)) return;
 		List<String> events = registrations.computeIfAbsent(declarer, this::posted);
 		if (events.size() == 1 && (keeps(declarer) || postsOnly(declarer, events.getFirst()))) {
 			triggers.add(Trigger.of(Trigger.Type.REGISTRATION, events.getFirst(), event(events.getFirst()).family()));
@@ -281,8 +278,8 @@ final class Facts {
 			for (MethodNode method : node.methods) {
 				fill(type, type, method);
 				for (Ref call : Refs.of(node, method, game::addedAnonymous)) {
-					String declarer = call.isMethod() && call.owner().startsWith(Game.PLATFORM) ? game.declarer(call) : null;
-					if (declarer == null || declarer.startsWith(BUS) || isEvent(declarer)) continue;
+					String declarer = call.isMethod() && call.owner().startsWith(vocabulary.platform()) ? game.declarer(call) : null;
+					if (declarer == null || vocabulary.isBus(declarer) || isEvent(declarer)) continue;
 					MethodNode called = game.method(declarer, call.name(), call.desc());
 					if (called != null) fill(type, declarer, called);
 				}
@@ -323,7 +320,7 @@ final class Facts {
 		for (MethodNode method : node.methods) {
 			for (AbstractInsnNode insn : method.instructions) {
 				if (insn instanceof TypeInsnNode created && created.getOpcode() == Opcodes.NEW && isEvent(created.desc)
-						&& game.isBelow(created.desc, MOD_BUS_EVENT)) {
+						&& game.isBelow(created.desc, vocabulary.modBusEvent())) {
 					events.add(created.desc);
 				}
 			}
@@ -380,7 +377,7 @@ final class Facts {
 
 	/** Whether a class is a reference to something else, such as a registry entry or a config value. */
 	boolean isHolder(String type) {
-		return HOLDERS.stream().anyMatch(holder -> game.isBelow(type, holder));
+		return vocabulary.holders().stream().anyMatch(holder -> game.isBelow(type, holder));
 	}
 
 	boolean isPublic(String type) {
@@ -390,7 +387,7 @@ final class Facts {
 
 	/** A public class of the platform that a mod would name to make use of what the hook does. */
 	boolean isApi(String type) {
-		return type.startsWith(API) && isPublic(type) && !isEvent(type) && game.extensionTargets(type).isEmpty()
+		return vocabulary.inApi(type) && isPublic(type) && !isEvent(type) && game.extensionTargets(type).isEmpty()
 				&& !isHolder(type);
 	}
 }
