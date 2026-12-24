@@ -8,8 +8,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 /**
- * NeoForge keeps what draws blocks on their own in a field that the game's constructor fills. Many Fabric mods have mixins
- * there, for which the constructor may have to stay the game's, so this doesn't rely on it.
+ * NeoForge keeps what draws blocks on their own in a field, which from 26.2 on is NeoForge's and which the constructor fills.
+ * Many Fabric mods have mixins there, for which the constructor may have to stay the game's, so this doesn't rely on it.
  */
 @Mixin(value = Minecraft.class, priority = 500)
 abstract class MinecraftBlockModelsMixin {
