@@ -6,6 +6,7 @@
   "mixins": [
     "CommandTreeMixin",
     "ConnectionMixin",
+    "FakePlayerNetworkingMixin",
     "ItemAttributeModifiersMixin",
     "MappedRegistryAccess",
     "NetworkFiltersMixin",
