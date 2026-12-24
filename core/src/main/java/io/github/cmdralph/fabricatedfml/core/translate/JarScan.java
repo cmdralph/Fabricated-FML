@@ -10,7 +10,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.jar.Attributes;
 
@@ -24,7 +23,6 @@ import io.github.cmdralph.fabricatedfml.core.enums.EnumEntry;
 import io.github.cmdralph.fabricatedfml.core.enums.EnumFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
-import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJar;
 import io.github.cmdralph.fabricatedfml.core.nested.NestedJars;
 import io.github.cmdralph.fabricatedfml.core.resolve.Candidate;
@@ -35,10 +33,6 @@ import io.github.cmdralph.fabricatedfml.core.resolve.JarTree;
  * whole jar was looked into, so that one that can't be used, or that takes too much, leaves nothing behind but the reason.
  */
 final class JarScan {
-	/** How a manifest calls a jar that the platform takes for a library rather than a mod. */
-	private static final String LIBRARY = "LIBRARY";
-	/** What a jar can call itself in its manifest. */
-	private static final Set<String> KINDS = Set.of("MOD", LIBRARY, "GAMELIBRARY");
 	private static final int MAX_DEPTH = 8;
 	// For all that one jar in the mods folder bundles, at any depth.
 	private static final int MAX_BUNDLED = 1024;
@@ -56,6 +50,8 @@ final class JarScan {
 
 	private final Platform platform;
 	private final TranslationCache cache;
+	/** Whether this launch is a client's. */
+	private final boolean client;
 	/** The name of the jar in the mods folder. */
 	private final String outermost;
 	private final ModLanguages.Allowance allowance = new ModLanguages.Allowance();
@@ -84,11 +80,14 @@ final class JarScan {
 	JarTree library;
 	/** Why the jar can't be used; null when it can. */
 	String problem;
+	/** Whether the jar is left out, as it is for the client only and this is a dedicated server: nothing else is kept. */
+	boolean isLeftOut;
 
-	JarScan(Platform platform, TranslationCache cache, String name) {
+	JarScan(Platform platform, TranslationCache cache, String name, boolean client) {
 		this.platform = platform;
 		this.cache = cache;
 		this.outermost = name;
+		this.client = client;
 	}
 
 	/** @param sha the hash the jar had before */
@@ -96,19 +95,38 @@ final class JarScan {
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			checkUnchanged(jar, sha);
 			countManifest(archive);
-			String kind = modType(archive);
+			if (isForClientOnly(archive)) {
+				isLeftOut = true;
+				return;
+			}
+			Attributes manifest = platform.mainSection(archive);
+			boolean described = archive.contains(platform.metadataPath());
 			boolean brings = archive.contains(Discovery.serviceFile(platform));
+			String type = platform.dialect().type(JarTrees.kind(manifest), described, false, null);
 			// The platform takes a library that brings a language for no mod, even one that describes mods.
-			if (!archive.contains(platform.metadataPath()) || LIBRARY.equals(kind) && brings) {
-				library(archive, jar, sha, outermost, kind, brings);
+			if (!described || !platform.dialect().isMod(type, brings)) {
+				library(archive, jar, sha, outermost, manifest, brings);
 			} else {
-				Candidate candidate = candidate(archive, outermost, false, null);
+				Candidate candidate = candidate(archive, outermost, false, null, manifest);
 				if (candidate == null) return;
 				mods.add(new ModJar(candidate, jar, sha));
-				nested(archive, sha, outermost, candidate, candidate.tree(), 1, true);
+				nested(archive, sha, outermost, candidate, candidate.tree(), 1, true, type);
 			}
 		} catch (IOException | UncheckedIOException e) {
 			problem = e.getMessage();
+		}
+	}
+
+	/**
+	 * Whether this is a dedicated server and the jar in the mods folder is one the platform does without there, with all it
+	 * bundles. One whose description can't be read isn't: it is refused with the reason.
+	 */
+	private boolean isForClientOnly(SafeArchive archive) throws IOException {
+		if (client || !platform.dialect().leavesOutClientOnly() || !archive.contains(platform.metadataPath())) return false;
+		try {
+			return platform.parseMetadata(Discovery.metadata(archive, platform), platform.mainSection(archive), archive::isOnClassPath).clientSideOnly();
+		} catch (MetadataException e) {
+			return false;
 		}
 	}
 
@@ -119,17 +137,18 @@ final class JarScan {
 
 	/**
 	 * What the platform's lists hold of a jar that Fabric Loader loads, and so this doesn't: null when it describes no mods
-	 * of the platform or can't be read.
+	 * of the platform, is left out on a server or can't be read.
 	 *
 	 * @param sha the hash the jar had before
 	 */
 	JarTree alongside(Path jar, String sha) {
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			checkUnchanged(jar, sha);
-			if (!archive.contains(platform.metadataPath())) return null;
-			JarTree tree = tree(archive, outermost);
+			if (!archive.contains(platform.metadataPath()) || isForClientOnly(archive)) return null;
+			JarTree tree = tree(archive, outermost, false, null);
 			if (tree.mods().isEmpty()) return null;
-			nested(archive, sha, outermost, null, tree, 1, false);
+			String type = platform.dialect().type(JarTrees.kind(Discovery.manifest(archive)), true, false, null);
+			nested(archive, sha, outermost, null, tree, 1, false, type);
 			return tree;
 		} catch (IOException | UncheckedIOException e) {
 			return null;
@@ -150,14 +169,15 @@ final class JarScan {
 	}
 
 	/** A jar in the mods folder that is no mod: only one that brings a mod language, itself or in what it bundles, is of use. */
-	private void library(SafeArchive archive, Path jar, String sha, String name, String kind, boolean brings) throws IOException {
-		libraryProblem = unsupportedFile(archive);
+	private void library(SafeArchive archive, Path jar, String sha, String name, Attributes manifest, boolean brings) throws IOException {
+		String kind = JarTrees.kind(manifest);
+		libraryProblem = libraryProblem(archive, manifest);
 		// Thrown once what the jar bundles is known: who needs a mod in it is to be told what became of the jar.
 		String unread = null;
 		List<ModLanguages.Provided> provided = List.of();
 		if (brings && kind == null) {
 			unread = "it brings a mod language, but its manifest doesn't call it a library, so the platform wouldn't read it";
-		} else if (brings && LIBRARY.equals(kind)) {
+		} else if (brings && platform.dialect().isPluginType(kind)) {
 			try {
 				provided = ModLanguages.read(archive, platform, Discovery.jarVersion(archive), allowance);
 			} catch (ArchiveException e) {
@@ -165,10 +185,10 @@ final class JarScan {
 			}
 		}
 		int languagesBefore = languages.size();
-		JarTree tree = tree(archive, name);
-		nested(archive, sha, name, null, tree, 1, true);
+		JarTree tree = tree(archive, name, false, null);
+		nested(archive, sha, name, null, tree, 1, true, platform.dialect().type(kind, archive.contains(platform.metadataPath()), false, null));
 		// The platform reads no jar in the mods folder that doesn't say what it is, in its words, unless it describes mods.
-		if (kind != null && KINDS.contains(kind)) library = tree;
+		if (kind != null && platform.dialect().jarTypes().contains(kind)) library = tree;
 		if (unread != null) throw new ArchiveException(unread);
 		if (libraryProblem != null) throw new ArchiveException(libraryProblem);
 		if (provided.isEmpty() && languages.size() == languagesBefore) throw new ArchiveException("it is a library and no mod, which isn't supported yet");
@@ -190,20 +210,17 @@ final class JarScan {
 		}
 	}
 
-	/** What the jar's manifest says it is to the platform, or null. */
-	private static String modType(SafeArchive archive) throws IOException {
-		Attributes attributes = Discovery.manifest(archive);
-		return attributes == null ? null : attributes.getValue("FMLModType");
-	}
-
 	/** The jar's metadata, or null when it can't be used, which is then in {@link #refused} or {@link #unsupported()}. */
-	private Candidate candidate(SafeArchive archive, String source, boolean nested, Candidate parent) throws IOException {
+	private Candidate candidate(SafeArchive archive, String source, boolean nested, Candidate parent, Attributes manifest) throws IOException {
 		try {
-			ModFile file = ModsTomlParser.parse(description(Discovery.metadata(archive, platform)), Discovery.jarVersion(archive));
+			ModFile file = platform.parseMetadata(description(Discovery.metadata(archive, platform)), manifest, archive::isOnClassPath);
 			declared += file.mods().size();
 			if (declared > MAX_MODS) throw new ArchiveException("it holds more than " + MAX_MODS + " mods");
-			Candidate candidate = new Candidate(file, source, nested, outermost, parent, JarTrees.of(archive, fileName(source), file.mods()));
-			String reason = unsupportedFile(archive);
+			JarTree tree = JarTrees.of(archive, fileName(source), file.mods(), platform.dialect(), nested, null);
+			Candidate candidate = new Candidate(file, source, nested, outermost, parent, tree);
+			String reason = platform.dialect().manifestProblem(manifest);
+			if (reason == null) reason = file.refusal();
+			if (reason == null) reason = unsupportedFile(archive);
 			if (reason == null) reason = enums(archive, file, candidate);
 			if (reason == null) return candidate;
 			unsupported.put(candidate, reason);
@@ -242,6 +259,12 @@ final class JarScan {
 		return platform.unsupported().entrySet().stream().filter(entry -> archive.contains(entry.getKey())).map(Map.Entry::getValue).findFirst().orElse(null);
 	}
 
+	/** Why a jar that is used without being a mod can't be; null when it can. */
+	private String libraryProblem(SafeArchive archive, Attributes manifest) {
+		String reason = platform.dialect().manifestProblem(manifest);
+		return reason != null ? reason : unsupportedFile(archive);
+	}
+
 	/** Counts what is about to be parsed: a jar may list one it bundles again and again. */
 	private String description(String text) throws ArchiveException {
 		descriptions += text.length();
@@ -249,11 +272,11 @@ final class JarScan {
 		return text;
 	}
 
-	/** The tree of a jar of which no candidate is made. */
-	private JarTree tree(SafeArchive archive, String source) throws IOException {
+	/** The tree of a jar of which no candidate is made; see {@link JarTrees#of} for where it is. */
+	private JarTree tree(SafeArchive archive, String source, boolean bundled, String around) throws IOException {
 		List<ModFile.Mod> mods = archive.contains(platform.metadataPath())
-				? JarTrees.mods(description(Discovery.metadata(archive, platform)), Discovery.jarVersion(archive)) : List.of();
-		return JarTrees.of(archive, fileName(source), mods);
+				? JarTrees.mods(platform, archive, description(Discovery.metadata(archive, platform))) : List.of();
+		return JarTrees.of(archive, fileName(source), mods, platform.dialect(), bundled, around);
 	}
 
 	private static String fileName(String source) {
@@ -267,8 +290,9 @@ final class JarScan {
 	 * @param into the jar's tree, which gets one for each of these
 	 * @param used whether what is found here is loaded. Where it isn't, only the tree is built, and nothing is a problem but
 	 *             too much of it
+	 * @param around the jar's type, which tells what the platform takes those for that don't say
 	 */
-	private void nested(SafeArchive archive, String sha, String source, Candidate parent, JarTree into, int depth, boolean used)
+	private void nested(SafeArchive archive, String sha, String source, Candidate parent, JarTree into, int depth, boolean used, String around)
 			throws IOException {
 		if (!archive.contains(NestedJars.METADATA_PATH)) return;
 		List<NestedJar> jars;
@@ -301,14 +325,15 @@ final class JarScan {
 				Candidate self = parent;
 				JarTree tree = null;
 				boolean below = use;
+				Attributes manifest = use ? manifest(inner, name) : Discovery.manifest(inner);
+				boolean described = inner.contains(platform.metadataPath());
+				String type = platform.dialect().type(JarTrees.kind(manifest), described, true, around);
 				if (use) {
-					boolean described = inner.contains(platform.metadataPath());
-					String kind = modType(inner);
 					// What FML puts on its plugin layer, the only place it looks for mod languages.
-					boolean brings = (LIBRARY.equals(kind) || kind == null && !described) && inner.contains(Discovery.serviceFile(platform));
+					boolean brings = platform.dialect().isPluginType(type) && inner.contains(Discovery.serviceFile(platform));
 					// Even with a Fabric side: Fabric Loader doesn't look into a jar that is no Fabric mod.
-					if (described && !brings) {
-						self = candidate(inner, name, true, parent);
+					if (described && platform.dialect().isMod(type, brings)) {
+						self = candidate(inner, name, true, parent, manifest);
 						if (self != null) {
 							tree = self.tree();
 							mods.add(new ModJar(self, stored, TranslationCache.nestedSha(stored)));
@@ -317,13 +342,21 @@ final class JarScan {
 							below = false;
 						}
 					} else {
-						bundledLibrary(inner, jar, stored, name, parent, brings);
+						bundledLibrary(inner, jar, stored, name, parent, manifest, brings);
 					}
 				}
-				if (tree == null) tree = tree(inner, name);
+				if (tree == null) tree = tree(inner, name, true, around);
 				into.bundle(jar, tree);
-				nested(inner, TranslationCache.nestedSha(stored), name, self, tree, depth + 1, below);
+				nested(inner, TranslationCache.nestedSha(stored), name, self, tree, depth + 1, below, type);
 			}
+		}
+	}
+
+	private Attributes manifest(SafeArchive inner, String name) throws IOException {
+		try {
+			return platform.mainSection(inner);
+		} catch (ArchiveException e) {
+			throw new ArchiveException(unusable(name, e.getMessage()), e);
 		}
 	}
 
@@ -339,8 +372,9 @@ final class JarScan {
 		return "its bundled jar " + fileName(name) + " can't be used: " + reason;
 	}
 
-	private void bundledLibrary(SafeArchive inner, NestedJar jar, Path stored, String name, Candidate parent, boolean brings) throws IOException {
-		String reason = unsupportedFile(inner);
+	private void bundledLibrary(SafeArchive inner, NestedJar jar, Path stored, String name, Candidate parent, Attributes manifest, boolean brings)
+			throws IOException {
+		String reason = libraryProblem(inner, manifest);
 		List<ModLanguages.Provided> provided = List.of();
 		if (reason == null && brings) {
 			try {

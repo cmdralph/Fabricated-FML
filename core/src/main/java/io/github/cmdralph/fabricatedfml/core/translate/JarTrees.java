@@ -15,6 +15,7 @@ import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
 import io.github.cmdralph.fabricatedfml.core.archive.SafeArchive;
 import io.github.cmdralph.fabricatedfml.core.json.Json;
 import io.github.cmdralph.fabricatedfml.core.json.JsonException;
+import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
 import io.github.cmdralph.fabricatedfml.core.metadata.MetadataException;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModFile;
 import io.github.cmdralph.fabricatedfml.core.metadata.ModsTomlParser;
@@ -44,17 +45,37 @@ public final class JarTrees {
 	private JarTrees() {
 	}
 
+	/** The tree of a jar that NeoForge's own jar bundles, without what that one bundles. */
+	public static JarTree of(SafeArchive archive, String fileName, List<ModFile.Mod> mods) throws IOException {
+		return of(archive, fileName, mods, Dialect.NEOFORGE, true, null);
+	}
+
 	/**
 	 * The tree of one jar, without what it bundles.
 	 *
 	 * @param fileName the jar's own name, of which a module can be named
 	 * @param mods     those it describes; none where it describes none
+	 * @param bundled  whether another jar bundles it
+	 * @param around   the type of that jar, or null
 	 */
-	public static JarTree of(SafeArchive archive, String fileName, List<ModFile.Mod> mods) throws IOException {
+	static JarTree of(SafeArchive archive, String fileName, List<ModFile.Mod> mods, Dialect dialect, boolean bundled, String around)
+			throws IOException {
 		Attributes attributes = Discovery.manifest(archive);
-		String kind = attributes == null ? null : attributes.getValue("FMLModType");
-		if (mods.isEmpty()) return JarTree.library(fileName, moduleName(archive, fileName, attributes), Discovery.jarVersion(archive), "MOD".equals(kind));
-		return JarTree.of(fileName, mods, kind == null || kind.equals("MOD"));
+		String type = dialect.type(kind(attributes), !mods.isEmpty(), bundled, around);
+		boolean isListed = type != null && dialect.isListed(type);
+		JarTree tree;
+		if (mods.isEmpty()) {
+			tree = JarTree.library(fileName, moduleName(archive, fileName, attributes), Discovery.jarVersion(archive), isListed);
+			if (dialect.tellsLibrariesByFileName()) tree = tree.toldApartByFileName();
+		} else {
+			tree = JarTree.of(fileName, mods, isListed);
+		}
+		return type != null && dialect.isListedLast(type) ? tree.listedLast() : tree;
+	}
+
+	/** What a jar's manifest says the jar is to the platform, or null. */
+	static String kind(Attributes manifest) {
+		return manifest == null ? null : manifest.getValue("FMLModType");
 	}
 
 	/** The name of the Java module that the jar is: its own say, its manifest's, or one made of its file's name. */
@@ -146,7 +167,16 @@ public final class JarTrees {
 		return new ModFile.Mod(id, version, id, "", "", "", null, null, List.of());
 	}
 
-	/** The mods a jar describes; none where it describes none, or not so that they can be read. */
+	/** As {@link #mods(String, String)}, in the platform's dialect. */
+	static List<ModFile.Mod> mods(Platform platform, SafeArchive archive, String description) throws IOException {
+		try {
+			return platform.parseMetadata(description, Discovery.manifest(archive), archive::isOnClassPath).mods();
+		} catch (MetadataException e) {
+			return List.of();
+		}
+	}
+
+	/** The mods a NeoForge jar describes; none where it describes none, or not so that they can be read. */
 	public static List<ModFile.Mod> mods(String description, String jarVersion) {
 		try {
 			return ModsTomlParser.parse(description, jarVersion).mods();

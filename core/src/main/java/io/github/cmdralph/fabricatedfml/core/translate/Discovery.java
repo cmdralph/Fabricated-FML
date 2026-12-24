@@ -98,6 +98,9 @@ public final class Discovery {
 
 	private final Platform platform;
 	private final TranslationCache cache;
+	private final boolean client;
+	/** The names of the jars in the mods folder that a dedicated server does without, as they are for the client only. */
+	private final List<String> leftOut = new ArrayList<>();
 	private final List<ModJar> mods = new ArrayList<>();
 	private final List<Refused> refused = new ArrayList<>();
 	private final Map<Candidate, String> unsupported = new LinkedHashMap<>();
@@ -118,13 +121,24 @@ public final class Discovery {
 	/** The jars that no candidate stands for and that the platform's lists hold all the same. */
 	private final List<JarTree> files = new ArrayList<>();
 
+	/** For a client. */
 	public Discovery(Platform platform, TranslationCache cache) {
-		this(platform, cache, Fence.Limits.DEFAULT);
+		this(platform, cache, true);
+	}
+
+	/** @param client false on a dedicated server, where a platform may leave out what is for the client only */
+	public Discovery(Platform platform, TranslationCache cache, boolean client) {
+		this(platform, cache, client, Fence.Limits.DEFAULT);
 	}
 
 	Discovery(Platform platform, TranslationCache cache, Fence.Limits limits) {
+		this(platform, cache, true, limits);
+	}
+
+	private Discovery(Platform platform, TranslationCache cache, boolean client, Fence.Limits limits) {
 		this.platform = platform;
 		this.cache = cache;
+		this.client = client;
 		this.fence = new Fence(limits);
 	}
 
@@ -172,7 +186,8 @@ public final class Discovery {
 		try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS)) {
 			if (!archive.contains(platform.metadataPath()) || !archive.contains(FABRIC_METADATA)) return Map.of();
 			Map<String, String> versions = new LinkedHashMap<>();
-			for (ModFile.Mod mod : ModsTomlParser.parse(metadata(archive, platform), jarVersion(archive)).mods()) {
+			ModFile file = platform.parseMetadata(metadata(archive, platform), platform.mainSection(archive), archive::isOnClassPath);
+			for (ModFile.Mod mod : file.mods()) {
 				versions.put(mod.id(), mod.version());
 			}
 			return versions;
@@ -282,7 +297,7 @@ public final class Discovery {
 		String name = jar.getFileName().toString();
 		AtomicReference<JarScan> last = new AtomicReference<>();
 		Fence.Outcome<JarScan> outcome = fence.run(List.of(name), () -> null, (nothing, part) -> {
-			JarScan scan = new JarScan(platform, cache, name);
+			JarScan scan = new JarScan(platform, cache, name, client);
 			last.set(scan);
 			scan.look(jar, sha);
 			return scan;
@@ -290,6 +305,10 @@ public final class Discovery {
 		JarScan scan = outcome.value();
 		if (scan == null) {
 			refuse(name, outcome.problem(), last.get());
+			return;
+		}
+		if (scan.isLeftOut) {
+			leftOut.add(name);
 			return;
 		}
 		refused.addAll(scan.refused);
@@ -314,7 +333,7 @@ public final class Discovery {
 		if (alsoFor(jar, platform).isEmpty()) return;
 		String name = jar.getFileName().toString();
 		String sha = cache.sha256(jar);
-		JarTree tree = fence.run(List.of(name), () -> null, (nothing, part) -> new JarScan(platform, cache, name).alongside(jar, sha),
+		JarTree tree = fence.run(List.of(name), () -> null, (nothing, part) -> new JarScan(platform, cache, name, client).alongside(jar, sha),
 				found -> FOUND).get(0).value();
 		if (tree != null) files.add(tree);
 	}
@@ -455,7 +474,7 @@ public final class Discovery {
 		return new Loaders(versions, missing);
 	}
 
-	/** What there is to say about languages and libraries that several jars bring, beside these mods. */
+	/** What there is to say about jars left out, and about languages and libraries that several jars bring, beside these mods. */
 	public List<String> warnings(Collection<Candidate> loaded) {
 		Stream<String> unused = offered(loaded).filter(offer -> unlinkable.containsKey(Part.of(offer)))
 				.map(offer -> "The mod language " + offer.language().name() + " " + offer.language().version() + " from " + offer.language().source()
@@ -463,7 +482,9 @@ public final class Discovery {
 				.sorted();
 		// A copy that doesn't fit takes its mod out, which the mod is told; without one it is all there is to say.
 		Stream<String> unmet = bundled.choose(Set.copyOf(loaded)).unmet().stream().filter(one -> one.request().handle().parent() == null).map(NestedJars.Unmet::reason);
-		return Stream.of(unused, choice(loaded, copies(loaded)).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
+		Stream<String> absent = leftOut.stream().sorted()
+				.map(name -> name + " isn't loaded: it says it is for the client only, and this is a dedicated server");
+		return Stream.of(absent, unused, choice(loaded, copies(loaded)).warnings().stream(), unmet).flatMap(Function.identity()).distinct().toList();
 	}
 
 	/** The languages that are offered beside these mods. */

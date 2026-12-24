@@ -192,12 +192,13 @@ final class Launch {
 	}
 
 	private void discover(List<Path> jars) throws IOException, JsonException {
-		discovery = new Discovery(platform, cache);
+		discovery = new Discovery(platform, cache, loader.isClient());
 		jars.forEach(discovery::add);
 		for (Path jar : loadedByFabric()) discovery.addAlongside(jar);
 		environment = new Environment(loader.isClient(), Map.of(LaunchState.GAME, platform.minecraft(), platform.id(), platform.version()),
 				others(loader.installed()), platform.loaders()).askedBy(discovery.mods().stream().map(ModJar::file).toList())
-				.withFiles(discovery.files(), JarTrees.platform(platform.id(), text("bundled.json")));
+				.withFiles(discovery.files(), JarTrees.platform(platform.id(), text("bundled.json")))
+				.under(platform.rules());
 	}
 
 	private Outcome settle(Workplace place, List<String> disabled) throws IOException, JsonException, ReflectiveOperationException {

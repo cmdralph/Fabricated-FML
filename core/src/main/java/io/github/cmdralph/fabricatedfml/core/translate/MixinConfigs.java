@@ -31,13 +31,17 @@ public final class MixinConfigs {
 		return file.mixins().stream().filter(config -> loaded.containsAll(config.requiredMods()) && names.add(config.config())).toList();
 	}
 
-	/** The configs a library brings, which has no metadata but its manifest to say so. Mixin stops at one that isn't there. */
+	/**
+	 * The configs a library brings, which has no metadata but its manifest to say so. Mixin stops at one that isn't there,
+	 * and takes no name that doesn't end in {@code .json}.
+	 */
 	public static List<MixinConfig> ofLibrary(SafeArchive library) {
 		try {
 			Attributes attributes = Discovery.manifest(library);
 			String names = attributes == null ? null : attributes.getValue("MixinConfigs");
 			if (names == null) return List.of();
-			return Arrays.stream(names.split(",")).map(String::strip).filter(library::isOnClassPath).distinct()
+			return Arrays.stream(names.split(",")).map(String::strip)
+					.filter(name -> name.endsWith(".json") && library.isOnClassPath(name)).distinct()
 					.map(name -> new MixinConfig(name, List.of(), null)).toList();
 		} catch (IOException e) {
 			return List.of(); // the check of the mod that brings it reads it too, and tells of it

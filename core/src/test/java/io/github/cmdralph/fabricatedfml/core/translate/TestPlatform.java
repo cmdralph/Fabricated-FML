@@ -3,6 +3,8 @@ package io.github.cmdralph.fabricatedfml.core.translate;
 import java.util.List;
 import java.util.Map;
 
+import io.github.cmdralph.fabricatedfml.core.metadata.Dialect;
+
 /** A platform named so that nothing in shared code can know it. */
 final class TestPlatform {
 	static final String METADATA = "META-INF/test.mods.toml";
@@ -12,6 +14,12 @@ final class TestPlatform {
 			"api/Jar.version(Ljava/lang/Class;)Ljava/util/Optional;",
 			Map.of("java/lang/ModuleLayer.findModule(Ljava/lang/String;)Ljava/util/Optional;", "ours/Layers.findModule"),
 			Map.of("api/Loader", "ours/Loaders.is"));
+
+	/** The same in Forge's dialect, where a jar's mixins and a language's version come from its manifest. */
+	static final Platform FORGE = new Platform("testforge", "Test Forge", "47.4", "20.1", "intermediary", "META-INF/mods.toml",
+			Map.of("javafml", "47"), Map.of("0.9.2", "0.11.0"), "0.9.2", List.of("Lapi/Mod;"), List.of("Lapi/Hook;"), List.of("game/"),
+			List.of("game/client/"), List.of("lib:supplied"), Map.of("META-INF/coremods.json", "it changes classes itself"), "api.Language", "",
+			"api/Jar.version(Ljava/lang/Class;)Ljava/util/Optional;", Map.of(), Map.of(), Dialect.FORGE, Map.of("mod.testforge", List.of("47.1")));
 
 	private TestPlatform() {
 	}

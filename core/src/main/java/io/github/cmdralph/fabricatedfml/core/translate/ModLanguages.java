@@ -1,5 +1,7 @@
 package io.github.cmdralph.fabricatedfml.core.translate;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -15,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 
 import org.objectweb.asm.ClassReader;
@@ -108,7 +112,7 @@ final class ModLanguages {
 	/**
 	 * The languages a jar brings; none when it lists none.
 	 *
-	 * @param platform   says which interface makes a class a language, and how one takes its version from the manifest
+	 * @param platform   says which interface makes a class a language, and how one's version is told
 	 * @param jarVersion the version its manifest gives, or null
 	 * @throws ArchiveException with the reason, where one can't be told without running it
 	 */
@@ -125,12 +129,23 @@ final class ModLanguages {
 			classes.add(name);
 			if (classes.size() > MAX_PROVIDERS) throw broken("it lists more than " + MAX_PROVIDERS);
 		}
+		Manifest manifest = platform.dialect().languagesSayTheirVersion() ? null : manifest(archive);
 		List<Provided> provided = new ArrayList<>(classes.size());
 		for (String type : classes) {
 			allowance.language();
-			provided.add(provided(new Jar(archive, allowance), platform, type, jarVersion));
+			provided.add(provided(new Jar(archive, allowance), platform, type, jarVersion, manifest));
 		}
 		return provided;
+	}
+
+	/** The whole manifest, whose sections name the versions of packages; opening the jar saw what it costs Java. */
+	private static Manifest manifest(SafeArchive archive) throws ArchiveException {
+		byte[] data = archive.read(JarFile.MANIFEST_NAME);
+		try {
+			return data == null ? new Manifest() : new Manifest(new ByteArrayInputStream(data));
+		} catch (IOException e) {
+			throw broken("its manifest can't be read");
+		}
 	}
 
 	/** The classes of a jar, read for no more than what tells a language apart, each counted as it is read. */
@@ -184,7 +199,8 @@ final class ModLanguages {
 		}
 	}
 
-	private static Provided provided(Jar jar, Platform platform, String type, String jarVersion) throws ArchiveException {
+	/** @param manifest the jar's, where the platform takes a language's version from that and not from the class */
+	private static Provided provided(Jar jar, Platform platform, String type, String jarVersion, Manifest manifest) throws ArchiveException {
 		Outline outline = jar.outline(type.replace('.', '/'), true);
 		if (outline == null) throw broken(type + " isn't in it or can't be read");
 		if (!outline.isConstructible()) throw broken(type + " is no class that can be made");
@@ -194,16 +210,20 @@ final class ModLanguages {
 		if (name == null || name.isBlank() || name.length() > MAX_NAME) {
 			throw broken(type + " doesn't give its name in a way that can be read without running it");
 		}
+		String version = manifest == null ? ownVersion(jar, platform, outline, type, jarVersion) : platform.languageVersion(manifest, type);
+		if (version == null || version.isBlank() || version.length() > MAX_VERSION) throw broken(name + " names no version");
+		return new Provided(name, version, type);
+	}
+
+	/** What the class's {@code version()} gives, as far as that shows without running it. */
+	private static String ownVersion(Jar jar, Platform platform, Outline outline, String type, String jarVersion) throws ArchiveException {
 		Outline versioned = declaring(jar, outline, "version");
 		MethodNode own = versioned.methods.get("version");
 		String version = own == null ? null : text(own);
-		if (version == null) {
-			boolean fromManifest = own == null ? platform.languageBase().equals(versioned.superName) : takesManifest(own, platform.versionLookup());
-			if (!fromManifest) throw broken(type + " doesn't give its version in a way that can be read without running it");
-			version = jarVersion;
-		}
-		if (version == null || version.isBlank() || version.length() > MAX_VERSION) throw broken(name + " names no version");
-		return new Provided(name, version, type);
+		if (version != null) return version;
+		boolean fromManifest = own == null ? platform.languageBase().equals(versioned.superName) : takesManifest(own, platform.versionLookup());
+		if (!fromManifest) throw broken(type + " doesn't give its version in a way that can be read without running it");
+		return jarVersion;
 	}
 
 	private static ArchiveException broken(String problem) {
