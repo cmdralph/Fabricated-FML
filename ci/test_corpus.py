@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import urllib.error
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import corpus  # noqa: E402
@@ -52,6 +53,9 @@ class FakeModrinth:
         if path.startswith("/version/"):
             found = [v for versions in self.versions.values() for v in versions if v["id"] == path.split("/")[2]]
             return found[0] if found else None
+        if path.count("/") == 2:
+            project = path.split("/")[2][:-len("-slug")]
+            return {"id": project} if project in self.versions else None
         wanted = params["game_versions"][0]
         return [v for v in self.versions.get(path.split("/")[2], []) if wanted in v["game_versions"]]
 
@@ -60,8 +64,13 @@ def mod(project, *versions, **fields):
     return project, list(versions) or [version(project, **fields)]
 
 
-def built(api):
-    return corpus.build(api, MC, "2026-01-02")
+def built(api, unlisted=()):
+    with mock.patch.object(corpus.check_log, "table", lambda name: list(unlisted)):
+        return corpus.build(api, MC, "2026-01-02")
+
+
+def says(mod, needs, build="", versions=MC):
+    return {"id": mod + "-" + needs, "mod": mod + "-slug", "versions": versions, "needs": needs + "-slug", "build": build}
 
 
 def slugs(entries):
@@ -109,6 +118,28 @@ class PickTest(unittest.TestCase):
 
 
 class DependencyTest(unittest.TestCase):
+    def test_what_only_a_mods_own_files_ask_for_is_there_too(self):
+        api = FakeModrinth([mod("a"), mod("b")], [mod("lib", version("lib", "old"), version("lib", "new", kind="beta")), mod("far")])
+        data = built(api, [says("a", "lib"), says("a", "b"), says("b", "far", versions="26.2")])
+        self.assertEqual((["b", "lib"], []), (data["mods"][0]["dependencies"], data["mods"][1]["dependencies"]))
+        self.assertEqual(["libvold"], [e["version"] for e in data["dependencies"]])
+        self.assertEqual(["libvnew"], [e["version"] for e in built(api, [says("a", "lib", "new")])["dependencies"]])
+
+    def test_a_need_that_no_mod_or_build_answers_to_is_an_error(self):
+        api = FakeModrinth([mod("a")], [mod("lib")])
+        for row, message in ((says("a", "gone"), "both mods of a-gone"), (says("gone", "lib"), "both mods of gone-lib"),
+                             (says("a", "lib", "2"), "lib-slug has no build 2")):
+            with self.assertRaisesRegex(corpus.CorpusError, message):
+                built(api, [row])
+
+    def test_the_pins_have_what_the_table_asks_for(self):
+        for row in corpus.check_log.table("corpus-needs.tsv"):
+            for minecraft in row["versions"].split(","):
+                pinned = {entry["slug"]: entry for entry in corpus.pins(minecraft)}
+                needed = pinned[row["needs"]]
+                self.assertIn(needed["project"], pinned[row["mod"]]["dependencies"], row["id"])
+                self.assertIn(row["build"], ("", needed["version_number"]))
+
     def test_required_dependencies_are_pinned_transitively(self):
         api = FakeModrinth(
             [mod("a", needs=[need("lib"), need("other", kind="optional"), need("b")]), mod("b", needs=[need("lib")])],

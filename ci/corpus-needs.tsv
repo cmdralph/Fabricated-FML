@@ -1,0 +1,10 @@
+# What a mod of the corpus says in its own files that it needs, and Modrinth does not list as required: ci/corpus.py pin adds it.
+#
+# id: <mod>-<needs>. mod, needs: slugs on Modrinth. versions: as in ci/runs.tsv.
+# build: the version number of the build it takes, where the newest release is too old for it.
+id	mod	versions	needs	build
+fastquit-forge-cloth-config	fastquit-forge	26.3,26.4.1	cloth-config
+forgematica-mafglib	forgematica	26.2	mafglib
+kambrik-kotlin-for-forge	kambrik	26.1.2	kotlin-for-forge
+kubejs-rhino	kubejs	26.1.2	rhino	2101.2.8-build.91+Rhino-1.21
+photon-editor-ldlib	photon-editor	26.2,26.3	ldlib

@@ -2,7 +2,7 @@
 """Picks, pins and downloads the mod corpus: ci/corpus.py pin|fetch|list <minecraft>...
 
 The corpus of a version is the most-downloaded Modrinth mods that have a build of it for its platform and none for
-Fabric or Quilt, with what they require. pin writes ci/corpus/<minecraft>.json, fetch downloads the files it names, and
+Fabric or Quilt, with what they require, on Modrinth or by ci/corpus-needs.tsv. pin writes ci/corpus/<minecraft>.json, fetch downloads the files it names, and
 list prints their paths.
 """
 import argparse
@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_log  # noqa: E402
 import game  # noqa: E402
 
 API = "https://api.modrinth.com/v2"
@@ -144,8 +145,25 @@ def pick(api, minecraft, loader):
             return picked, looked, page["total_hits"]
 
 
-def resolve(api, mods, minecraft, loader, rounds=10):
-    """What the mods require, transitively.
+def unlisted(api, minecraft):
+    """What mods need and Modrinth doesn't say, from corpus-needs.tsv: dependencies as Modrinth has them, by project."""
+    found = {}
+    for row in check_log.table("corpus-needs.tsv"):
+        if not check_log.names(row["versions"], minecraft):
+            continue
+        mod, needed = (api.get("/project/" + row[column]) for column in ("mod", "needs"))
+        if not mod or not needed:
+            raise CorpusError("corpus-needs.tsv: Modrinth doesn't know both mods of %s" % row["id"])
+        builds = [v["id"] for v in project_versions(api, needed["id"], minecraft) if v["version_number"] == row["build"]]
+        if row["build"] and not builds:
+            raise CorpusError("corpus-needs.tsv: %s has no build %s for %s" % (row["needs"], row["build"], minecraft))
+        found.setdefault(mod["id"], []).append({"project_id": needed["id"], "version_id": next(iter(builds), None),
+                                                "dependency_type": "required"})
+    return found
+
+
+def resolve(api, mods, minecraft, loader, unlisted=None, rounds=10):
+    """What the mods require, transitively; unlisted has what isn't in their versions, by project.
 
     Returns (versions of the dependencies by project, projects each version requires by version ID, and what cannot be
     had as (requiring project, dependency project or None, file or version name, reason)).
@@ -158,7 +176,7 @@ def resolve(api, mods, minecraft, loader, rounds=10):
         queue = list(mods)
         for version in queue:
             needs = requires.setdefault(version["id"], set())
-            for dependency in version["dependencies"]:
+            for dependency in version["dependencies"] + (unlisted or {}).get(version["project_id"], []):
                 if dependency["dependency_type"] != "required":
                     continue
                 wanted = dependency.get("version_id")
@@ -229,7 +247,7 @@ def incompatibilities(versions, slugs):
 def build(api, minecraft, date):
     loader = game.VERSIONS["versions"][minecraft]["platform"]
     mods, looked, total = pick(api, minecraft, loader)
-    dependencies, requires, missing = resolve(api, mods, minecraft, loader)
+    dependencies, requires, missing = resolve(api, mods, minecraft, loader, unlisted(api, minecraft))
     versions = {version["project_id"]: version for version in mods}
     versions.update(dependencies)
     known = projects(api, set(versions) | {m[1] for m in missing if m[1]})
