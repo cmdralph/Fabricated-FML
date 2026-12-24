@@ -419,6 +419,15 @@ class SafeArchiveTest {
 		assertFalse(opened.get(), "it went on to the end");
 	}
 
+	/** Java's class loader takes a folder for the file of its name, and so gives an empty class in place of another jar's. */
+	@ParameterizedTest
+	@ValueSource(strings = {"victim/Main.class/", "META-INF/versions/9/victim/Main.class/"})
+	void refusesAFolderNamedLikeAClass(String folder) throws Exception {
+		Path jar = TestJars.create().text(folder, "").text("a.txt", "1").write(tmp.resolve("folder.jar"));
+		ArchiveException e = assertThrows(ArchiveException.class, () -> SafeArchive.open(jar, ArchiveLimits.DEFAULTS).close());
+		assertEquals("Folder named like a class: '" + folder + "'", e.getMessage());
+	}
+
 	@Test
 	void rejectsNonZipFiles() throws Exception {
 		Path notZip = Files.writeString(tmp.resolve("not.jar"), "this is not a zip file");

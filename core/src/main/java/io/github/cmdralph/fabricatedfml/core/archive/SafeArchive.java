@@ -29,7 +29,7 @@ import io.github.cmdralph.fabricatedfml.core.Fence;
  *
  * <p>Checks performed when opening: archive size, entry count, entry names (no absolute paths, empty,
  * {@code ..} or {@code .} segments, backslashes, drive letters, control characters or duplicates, but for a
- * directory's empty entry repeated), declared entry sizes and compression ratios, and that
+ * directory's empty entry repeated; no folder named like a class), declared entry sizes and compression ratios, and that
  * what Java reads whole without a limit, the manifest and the files of a signature, is as long as its header says. Reads
  * additionally count the actual decompressed bytes, so archives that lie about sizes in their headers are still bounded.
  *
@@ -106,6 +106,9 @@ public final class SafeArchive implements Closeable {
 				if (listed > limits.maxListBytes()) throw new ArchiveException("Archive has a list of entries longer than " + limits.maxListBytes() + " bytes");
 				String name = entry.getName();
 				validateName(name);
+				// Java's class loader takes a folder for the file of its name and gives it empty, in place of the class that a
+				// later jar has.
+				if (entry.isDirectory() && name.endsWith(CLASS + "/")) throw new ArchiveException("Folder named like a class: '" + name + "'");
 				ZipEntry first = entries.putIfAbsent(name, entry);
 				if (first != null) {
 					// A directory's empty entry repeated (ReplayMod 1.20.1's assets/) holds nothing two readers could see
