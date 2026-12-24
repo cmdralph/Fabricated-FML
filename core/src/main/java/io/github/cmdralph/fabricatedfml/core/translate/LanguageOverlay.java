@@ -5,12 +5,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.jar.Attributes;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import io.github.cmdralph.fabricatedfml.core.Fence;
 import io.github.cmdralph.fabricatedfml.core.archive.ArchiveException;
@@ -37,8 +33,6 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 	private static final String FILE = "overlay.jar";
 	/** Real ones rewrite a class or two. Past this a jar keeps its calls as they are. */
 	private static final int MAX_REWRITTEN = 16 << 20;
-	/** The first version of Java for which a jar may have classes of its own. */
-	private static final int FIRST_VERSIONED = 9;
 
 	/**
 	 * @param jar   a language's jar, stored in the cache under its hash
@@ -76,26 +70,16 @@ record LanguageOverlay(String name, TranslationCache.Entry known, TranslationCac
 		return Map.of(FILE, out.toByteArray());
 	}
 
-	/** Where Java looks for a class of the jar, first in what is there for newer versions of it. */
-	private static List<String> folders(SafeArchive jar) throws IOException {
-		Attributes manifest = Discovery.manifest(jar);
-		if (manifest == null || !"true".equalsIgnoreCase(manifest.getValue(Attributes.Name.MULTI_RELEASE))) return List.of("");
-		return Stream.concat(IntStream.iterate(Runtime.version().feature(), java -> java >= FIRST_VERSIONED, java -> java - 1)
-				.mapToObj(java -> "META-INF/versions/" + java + "/"), Stream.of("")).toList();
-	}
-
-	/** Those of a jar's classes that change, by their names. Of one with several copies it is the one Java would load here. */
+	/** Those of a jar's classes that change, by their entries. */
 	static Map<String, byte[]> rewritten(SafeArchive jar, Collection<String> classes, Redirects.Targets targets) throws IOException {
 		Map<String, byte[]> changed = new LinkedHashMap<>();
-		List<String> folders = folders(jar);
 		long size = 0;
 		for (String name : classes) {
 			Fence.check();
-			String entry = folders.stream().map(folder -> folder + name).filter(jar::contains).findFirst().orElse(name);
-			if (jar.declaredSize(entry) > ClassBytesSource.MAX_PARSED) continue;
+			if (jar.declaredSize(name) > ClassBytesSource.MAX_PARSED) continue;
 			byte[] data;
 			try {
-				data = jar.read(entry);
+				data = jar.read(name);
 			} catch (ArchiveException e) {
 				continue; // the class loader can't read it either
 			}

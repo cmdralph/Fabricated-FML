@@ -8,13 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
@@ -22,6 +27,8 @@ import java.util.zip.ZipEntry;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.cmdralph.fabricatedfml.core.testutil.TestJars;
 
@@ -36,6 +43,36 @@ class SafeArchiveTest {
 			assertEquals("hello", archive.readText("a/b.txt"));
 			assertNull(archive.read("missing"));
 			assertTrue(archive.contains("a/b.txt"));
+		}
+	}
+
+	/** Whatever a manifest looks like, the classes are those of Java's own class loader. */
+	@ParameterizedTest
+	@ValueSource(strings = {"META-INF/MANIFEST.MF|Multi-Release: true", "META-INF/MANIFEST.MF|multi-release: TRUE", "META-INF/MANIFEST.MF|Multi-Release: tr\n ue",
+			"META-INF/MANIFEST.MF|Multi-Release: false", "META-INF/MANIFEST.MF|Name: x", "META-INF/manifest.mf|Multi-Release: true", "META-INF/other|Multi-Release: true"})
+	void readsTheCopyOfAClassThatJavaLoads(String manifest) throws Exception {
+		String[] parts = manifest.split("\\|");
+		for (String filler : List.of("", ("X-Filler: " + "x".repeat(60) + "\n").repeat(1000))) {
+			Path jar = Files.createTempFile(tmp, "versions", ".jar");
+			TestJars made = TestJars.create().text(parts[0], "Manifest-Version: 1.0\n" + filler + parts[1] + "\n\n").text("a/B.class", "own").text("a/B.txt", "own")
+					.text("META-INF/versions/x/a/B.class", "x");
+			for (int java : List.of(8, 9, 11, 99)) made.text("META-INF/versions/" + java + "/a/B.class", "" + java).text("META-INF/versions/" + java + "/a/B.txt", "" + java);
+			made.text("META-INF/versions/9/a/New.class", "9").text("META-INF/versions/8/a/Old.class", "8").text("META-INF/versions/99/a/Late.class", "99").write(jar);
+			try (SafeArchive archive = SafeArchive.open(jar, ArchiveLimits.DEFAULTS); URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+				List<String> classes = new ArrayList<>();
+				for (String name : List.of("a/B.class", "a/New.class", "a/Old.class", "a/Late.class")) {
+					String loaded = null;
+					try (InputStream in = loader.getResourceAsStream(name)) {
+						if (in != null) loaded = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+					}
+					assertEquals(loaded, archive.readText(name), name);
+					assertEquals(loaded != null, archive.contains(name), name);
+					if (loaded != null) classes.add(name);
+				}
+				assertEquals(classes, archive.classEntryNames());
+				assertEquals("own", archive.readText("a/B.txt"), "files are read from the jar, not by a class loader");
+				assertEquals("99", archive.readText("META-INF/versions/99/a/B.class"));
+			}
 		}
 	}
 

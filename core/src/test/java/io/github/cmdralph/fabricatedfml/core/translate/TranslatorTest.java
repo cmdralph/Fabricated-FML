@@ -179,13 +179,15 @@ class TranslatorTest {
 	}
 
 	/** A static method that asks whether an object is a loader of the platform's, or casts it to one. */
-	private static byte[] asks(String name, int opcode) {
+	private static byte[] asks(String name, int... opcodes) {
 		return type(name, null, writer -> {
 			MethodVisitor code = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "ask", "(Ljava/lang/Object;)V", null, null);
 			code.visitCode();
-			code.visitVarInsn(Opcodes.ALOAD, 0);
-			code.visitTypeInsn(opcode, "api/Loader");
-			code.visitInsn(Opcodes.POP);
+			for (int opcode : opcodes) {
+				code.visitVarInsn(Opcodes.ALOAD, 0);
+				code.visitTypeInsn(opcode, "api/Loader");
+				code.visitInsn(Opcodes.POP);
+			}
 			code.visitInsn(Opcodes.RETURN);
 			code.visitMaxs(0, 0);
 			code.visitEnd();
@@ -239,6 +241,8 @@ class TranslatorTest {
 		assertNull(translate(versioned("quiet", true, asks, other)).get(0).overlay());
 		assertEquals(List.of("ours/Loaders.is(Ljava/lang/Object;)Z"), callsOfCopy(translate(versioned("asking", true, asks, asks)).get(0)));
 		assertEquals(List.of("ours/Loaders.is(Ljava/lang/Object;)Z"), callsOfCopy(translate(versioned("plain", false, asks, other)).get(0)));
+		// Told yes, it would fail where it casts.
+		assertNull(translate(versioned("casting", true, asks, asks("both/Main", Opcodes.INSTANCEOF, Opcodes.CHECKCAST))).get(0).overlay());
 	}
 
 	private static List<String> callsOfCopy(Translator.Translated one) throws IOException {

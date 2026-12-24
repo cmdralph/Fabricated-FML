@@ -11,9 +11,13 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -26,9 +30,15 @@ import java.util.zip.ZipFile;
  * directory's empty entry repeated), declared entry sizes and compression ratios. Reads additionally count the actual decompressed
  * bytes, so archives that lie about sizes in their headers are still bounded.
  *
+ * <p>A jar can hold other copies of its classes for newer versions of Java. A class is the copy that Java would load here,
+ * whichever that is; the entries of the copies have names of their own.
+ *
  * <p>The underlying file is opened read-only and never modified.
  */
 public final class SafeArchive implements Closeable {
+	private static final String CLASS = ".class";
+	/** Where the copies for a version of Java are, each in a folder with its number. */
+	private static final String VERSIONS = "META-INF/versions/";
 	/** What {@link #copy} reads at a time. */
 	private static final int COPY_BUFFER = 64 << 10;
 
@@ -36,17 +46,21 @@ public final class SafeArchive implements Closeable {
 	private final ArchiveLimits limits;
 	private final ZipFile zip;
 	private final Map<String, ZipEntry> entries;
+	/** By a class's own name, where Java takes another copy than the entry of that name. */
+	private final Map<String, ZipEntry> copies;
 	private final long declaredSize;
 	private final int listBytes;
 	/** The entries read so far, each counted once: reading one again holds nothing more of the archive. */
 	private final Set<String> counted = new HashSet<>();
 	private long totalRead;
 
-	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, long declaredSize, int listBytes) {
+	private SafeArchive(Path path, ArchiveLimits limits, ZipFile zip, Map<String, ZipEntry> entries, Map<String, ZipEntry> copies, long declaredSize,
+			int listBytes) {
 		this.path = path;
 		this.limits = limits;
 		this.zip = zip;
 		this.entries = entries;
+		this.copies = copies;
 		this.declaredSize = declaredSize;
 		this.listBytes = listBytes;
 	}
@@ -113,7 +127,7 @@ public final class SafeArchive implements Closeable {
 					throw new ArchiveException("Entry '" + name + "' has a suspicious compression ratio of " + declared / compressed + ":1");
 				}
 			}
-			return new SafeArchive(path, limits, zip, entries, declaredTotal, (int) listed);
+			return new SafeArchive(path, limits, zip, entries, copies(path, entries), declaredTotal, (int) listed);
 		} catch (ArchiveException e) {
 			closeQuietly(zip, e);
 			throw e;
@@ -123,6 +137,33 @@ public final class SafeArchive implements Closeable {
 			closeQuietly(zip, ex);
 			throw ex;
 		}
+	}
+
+	/** Asks Java, whose rules on manifests, versions and settings of its own decide. Few jars have such copies. */
+	private static Map<String, ZipEntry> copies(Path path, Map<String, ZipEntry> entries) throws ArchiveException {
+		Set<String> names = new LinkedHashSet<>();
+		for (String entry : entries.keySet()) {
+			if (!entry.startsWith(VERSIONS) || !entry.endsWith(CLASS)) continue;
+			int end = entry.indexOf('/', VERSIONS.length());
+			if (end > 0) names.add(entry.substring(end + 1));
+		}
+		if (names.isEmpty()) return Map.of();
+		Map<String, ZipEntry> copies = new LinkedHashMap<>();
+		try (JarFile jar = new JarFile(path.toFile(), false, ZipFile.OPEN_READ, JarFile.runtimeVersion())) {
+			for (String name : names) {
+				JarEntry loaded = jar.getJarEntry(name);
+				ZipEntry copy = loaded == null ? null : entries.get(loaded.getRealName());
+				if (copy != null && !copy.getName().equals(name)) copies.put(name, copy);
+			}
+		} catch (IOException e) {
+			throw new ArchiveException("Cannot open archive: " + e.getMessage(), e);
+		}
+		return copies;
+	}
+
+	private ZipEntry entry(String name) {
+		ZipEntry copy = copies.get(name);
+		return copy == null ? entries.get(name) : copy;
 	}
 
 	/** About what an entry takes in the archive's list: a fixed part, its name, and what else is said about it. */
@@ -200,25 +241,28 @@ public final class SafeArchive implements Closeable {
 		return List.copyOf(entries.keySet());
 	}
 
-	/** Names of the {@code .class} entries outside {@code META-INF/}, excluding module descriptors, in archive order. */
+	/**
+	 * Names of the classes Java can load, as {@code .class} entries, excluding module descriptors, in archive order; then
+	 * those that are there only for its version.
+	 */
 	public List<String> classEntryNames() {
-		return entries.keySet().stream()
-				.filter(n -> n.endsWith(".class") && !n.startsWith("META-INF/") && !n.endsWith("module-info.class"))
+		return Stream.concat(entries.keySet().stream(), copies.keySet().stream().filter(name -> !entries.containsKey(name)))
+				.filter(n -> n.endsWith(CLASS) && !n.startsWith("META-INF/") && !n.endsWith("module-info.class"))
 				.toList();
 	}
 
 	public boolean contains(String name) {
-		return entries.containsKey(name);
+		return entry(name) != null;
 	}
 
 	/** The size an entry declares, which is never less than what is read of it; -1 where it is not there. */
 	public long declaredSize(String name) {
-		ZipEntry entry = entries.get(name);
+		ZipEntry entry = entry(name);
 		return entry == null ? -1 : entry.getSize();
 	}
 
 	public boolean isDirectory(String name) {
-		ZipEntry e = entries.get(name);
+		ZipEntry e = entry(name);
 		return e != null && e.isDirectory();
 	}
 
@@ -230,7 +274,7 @@ public final class SafeArchive implements Closeable {
 	 * @return the bytes, or {@code null} if the entry does not exist or is a directory
 	 */
 	public synchronized byte[] read(String name) throws ArchiveException {
-		ZipEntry entry = entries.get(name);
+		ZipEntry entry = entry(name);
 		if (entry == null || entry.isDirectory()) return null;
 		long limit = limit(name);
 		long budget = entry.getSize() >= 0 ? Math.min(entry.getSize(), limit) : limit;
@@ -266,7 +310,7 @@ public final class SafeArchive implements Closeable {
 	 * @throws IOException      where writing to {@code out} fails, as {@code out} threw it
 	 */
 	public synchronized boolean copy(String name, OutputStream out) throws IOException {
-		ZipEntry entry = entries.get(name);
+		ZipEntry entry = entry(name);
 		if (entry == null || entry.isDirectory()) return false;
 		long limit = limit(name);
 		long budget = entry.getSize() >= 0 ? Math.min(entry.getSize(), limit) : limit;
@@ -327,7 +371,7 @@ public final class SafeArchive implements Closeable {
 
 	/** {@link #read} for what is parsed as a whole: a larger entry is refused before it is inflated. */
 	public byte[] read(String name, int maxBytes) throws ArchiveException {
-		ZipEntry entry = entries.get(name);
+		ZipEntry entry = entry(name);
 		// What it holds is checked against what it declares as it is read.
 		if (entry != null && entry.getSize() > maxBytes) {
 			throw new ArchiveException("Entry '" + name + "' is " + entry.getSize() + " bytes; at most " + maxBytes + " are read of its kind");
@@ -337,7 +381,7 @@ public final class SafeArchive implements Closeable {
 
 	/** The first {@code max} bytes of an entry, or all of a shorter one, without inflating the rest; {@code null} as {@link #read}. */
 	public synchronized byte[] readStart(String name, int max) throws ArchiveException {
-		ZipEntry entry = entries.get(name);
+		ZipEntry entry = entry(name);
 		if (entry == null || entry.isDirectory()) return null;
 		try (InputStream in = zip.getInputStream(entry)) {
 			return in.readNBytes(max);
