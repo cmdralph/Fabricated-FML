@@ -46,6 +46,16 @@ TypeTools (Apache-2.0), https://github.com/jhalterman/typetools
   net/neoforged/jarjar/selection/JarSelector, with the hashes of the classes in net/neoforged/jarjar/metadata, as in
   JarJarSelector and JarJarMetadata 0.5.0, 0.5.1 and 0.5.3 (the published jars), which don't differ there.
   Copyright (c) NeoForged and contributors
+Minecraft Forge (LGPL-2.1-only), https://github.com/MinecraftForge/MinecraftForge
+  Copyright (c) Forge Development LLC and contributors
+  core/src/main/java/io/github/cmdralph/fabricatedfml/core/forge/DistCleaner, EnumFactories, CapabilityTokens and
+  ObjectHolders are ported from RuntimeDistCleaner and common/asm/RuntimeEnumExtender, CapabilityTokenSubclass and
+  ObjectHolderDefinalize of net/minecraftforge/fml in fmlloader, at commit
+  ff5a8866aed6d9b9844f6d31eb9763445f9bf1ac (1.20.1), with their messages.
+EventBus (LGPL-2.1-only), https://github.com/MinecraftForge/EventBus
+  Copyright (c) Forge Development LLC and contributors
+  forge/EventClasses and SubscriberAccess of the same package are ported from net/minecraftforge/eventbus/
+  EventSubclassTransformer and EventAccessTransformer of version 6.2.33 (the published jar).
 Night Config (LGPL-3.0), https://github.com/TheElectronWizard/night-config, and Maven Artifact (Apache-2.0),
 https://maven.apache.org
   As published, in META-INF/jars.
