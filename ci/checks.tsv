@@ -181,7 +181,7 @@ on-fabric-fuel	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS
 on-fabric-supplied	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS supplied	a mod's bucket, pot or stairs made with a supplier have their content in the game's own fields, where Fabric mods look
 on-fabric-fake-player	*	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS fake-player	Fabric API keeps no networking for a fake player, and doesn't tell Fabric's mods of it
 on-fabric-status-answer	26.1.2,26.2,1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS status-answer	the server list is answered with the status that is given, which a Fabric mod may change
-on-fabric-placed-player	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS placed-player	a fake player that a Fabric mod puts in the player list, on a connection that never said hello, joins
+on-fabric-placed-player	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS placed-player	a fake player that a Fabric mod puts in the player list, on a connection that never said hello, joins and can be written to
 on-fabric-heard-channels	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS heard-channels	the channels that a Fabric peer names are not named back as heard here
 on-fabric-host-name	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS host-name	what a proxy writes behind the host name stays, and Forge's own mark comes out
 on-fabric-potion-numbers	1.20.1	server	on-fabric	out	#1 \[ffmlon_fabric\] PASS potion-numbers	Fabric API syncs the numbers of potions where a Forge mod adds one

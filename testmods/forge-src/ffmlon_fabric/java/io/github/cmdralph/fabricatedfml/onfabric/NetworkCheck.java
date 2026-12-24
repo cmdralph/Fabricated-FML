@@ -35,6 +35,7 @@ import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
+import net.minecraftforge.server.command.TextComponentHelper;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -117,9 +118,11 @@ final class NetworkCheck {
 			ServerPlayer player = new ServerPlayer(server, server.overworld(), profile(channelled ? "embedded" : "bare"));
 			try {
 				server.getPlayerList().placeNewPlayer(connection, player);
+				// Forge's helper for a mod's message, which asks what kind the other side is.
+				TextComponentHelper.createComponentTranslation(player, "chat.type.announcement", "server", "checked");
 			} catch (RuntimeException e) {
-				LOGGER.error("[{}] placing a player {} failed", OnFabric.ID, how, e);
-				return "placing a player " + how + " ended with " + e;
+				LOGGER.error("[{}] placing or writing to a player {} failed", OnFabric.ID, how, e);
+				return "placing or writing to a player " + how + " ended with " + e;
 			}
 			if (!server.getPlayerList().getPlayers().contains(player)) return "a player " + how + " did not join";
 			player.connection.onDisconnect(Component.literal("checked"));
