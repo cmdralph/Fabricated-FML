@@ -39,7 +39,7 @@ public final class InLanguage {
 		String item = String.valueOf(ForgeRegistries.ITEMS.getKey(TOKEN.get()));
 		report("item", item.equals(ID + ":token") ? null : "its item is registered as " + item);
 		report("library-mixin",
-				System.getProperty("ffmllang.mixin") != null ? null : "the mixin of the library with its language isn't in the game");
+				System.getProperty("ffmllang.mixin") == null ? null : "a mixin of its language's jar is in the game, which Forge doesn't show Mixin");
 		TagKey<Item> replaced = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("ffmlplain", "replaced"));
 		boolean last = new ItemStack(Items.BOWL).is(replaced) && !new ItemStack(Items.STICK).is(replaced);
 		report("resources", last ? null : "a file of the mod it depends on replaced its own");

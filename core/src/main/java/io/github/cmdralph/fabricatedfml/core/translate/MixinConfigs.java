@@ -49,8 +49,13 @@ public final class MixinConfigs {
 	}
 
 	/** Those of a library's configs that are registered, if nothing else speaks against it: not the shadowed ones. */
-	static List<MixinConfig> ofLibrary(SafeArchive library, Set<String> shadowed) {
-		return ofLibrary(library).stream().filter(config -> !shadowed.contains(config.config())).toList();
+	static List<MixinConfig> registered(Discovery.Library library, SafeArchive jar) {
+		return listed(library, jar).stream().filter(config -> !library.shadowed().contains(config.config())).toList();
+	}
+
+	/** Those the platform has Mixin read. */
+	static List<MixinConfig> listed(Discovery.Library library, SafeArchive jar) {
+		return library.mixes() ? ofLibrary(jar) : List.of();
 	}
 
 	/**

@@ -75,7 +75,7 @@ final class JarScan {
 	final List<NestedJars.Found<Discovery.Library>> bundled = new ArrayList<>();
 	final List<ModLanguages.Offer> languages = new ArrayList<>();
 	/** The jar, when it is used without being a mod or a language, as copied into the cache. */
-	final List<Path> carriers = new ArrayList<>();
+	final List<Discovery.Library> carriers = new ArrayList<>();
 	/** The jar, when it is no mod but a library that the platform lists all the same, whether or not it can be used. */
 	JarTree library;
 	/** Why the jar can't be used; null when it can. */
@@ -196,7 +196,7 @@ final class JarScan {
 		Path stored = cache.storedNested(sha).orElse(null);
 		if (stored == null) stored = cache.storeNested(out -> Files.copy(jar, out), sha, "");
 		if (!TranslationCache.nestedSha(stored).equals(sha)) throw new ArchiveException("it changed while the game was starting; start the game again");
-		if (provided.isEmpty()) carriers.add(stored);
+		if (provided.isEmpty()) carriers.add(new Discovery.Library(stored, null, platform.dialect().mixesFrom(kind)));
 		else offer(archive, provided, stored, name, null);
 	}
 
@@ -342,7 +342,7 @@ final class JarScan {
 							below = false;
 						}
 					} else {
-						bundledLibrary(inner, jar, stored, name, parent, manifest, brings);
+						bundledLibrary(inner, jar, new Discovery.Library(stored, parent, platform.dialect().mixesFrom(type)), name, manifest, brings);
 					}
 				}
 				if (tree == null) tree = tree(inner, name, true, around);
@@ -372,7 +372,7 @@ final class JarScan {
 		return "its bundled jar " + fileName(name) + " can't be used: " + reason;
 	}
 
-	private void bundledLibrary(SafeArchive inner, NestedJar jar, Path stored, String name, Candidate parent, Attributes manifest, boolean brings)
+	private void bundledLibrary(SafeArchive inner, NestedJar jar, Discovery.Library library, String name, Attributes manifest, boolean brings)
 			throws IOException {
 		String reason = libraryProblem(inner, manifest);
 		List<ModLanguages.Provided> provided = List.of();
@@ -383,10 +383,11 @@ final class JarScan {
 				reason = e.getMessage();
 			}
 		}
-		NestedJars.Found<Discovery.Library> found = new NestedJars.Found<>(jar, name, outermost, new Discovery.Library(stored, parent));
+		NestedJars.Found<Discovery.Library> found = new NestedJars.Found<>(jar, name, outermost, library);
 		bundled.add(found);
-		if (!provided.isEmpty()) offer(inner, provided, stored, name, found);
+		if (!provided.isEmpty()) offer(inner, provided, library.path(), name, found);
 		if (reason == null) return;
+		Candidate parent = library.parent();
 		reason = unusable(name, reason);
 		if (parent == null) {
 			if (libraryProblem == null) libraryProblem = reason;

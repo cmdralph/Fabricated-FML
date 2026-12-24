@@ -70,16 +70,21 @@ public final class Discovery {
 	 * @param parent   the jar that bundles it; null for one that no mod does
 	 * @param shadowed those of its mixin configs that aren't registered, as another file of their name comes before its own,
 	 *                 as {@link LibraryCheck#shadowing} finds them
+	 * @param mixes    whether the platform has Mixin read its manifest
 	 */
-	public record Library(Path path, Candidate parent, Set<String> shadowed) {
+	public record Library(Path path, Candidate parent, Set<String> shadowed, boolean mixes) {
 		public Library {
 			// In one order, as it goes into the cache's keys.
 			shadowed = Collections.unmodifiableSet(new TreeSet<>(shadowed));
 		}
 
 		/** One of which no config is known to be shadowed. */
-		public Library(Path path, Candidate parent) {
-			this(path, parent, Set.of());
+		public Library(Path path, Candidate parent, boolean mixes) {
+			this(path, parent, Set.of(), mixes);
+		}
+
+		Library at(Path other) {
+			return new Library(other, parent, shadowed, mixes);
 		}
 	}
 
@@ -110,11 +115,13 @@ public final class Discovery {
 	private final VersionMemory versions = new VersionMemory();
 	private final BundledLibraries bundled = new BundledLibraries(versions);
 	private final List<ModLanguages.Offer> languages = new ArrayList<>();
-	/**
-	 * The jars in the mods folder that are used without being a mod or a language, as copied into the cache, each with its
-	 * name in the folder.
-	 */
-	private final Map<Path, String> carriers = new LinkedHashMap<>();
+
+	/** A jar in the mods folder, by its name there, and whether Mixin reads its manifest. */
+	private record Carrier(String name, boolean mixes) {
+	}
+
+	/** The jars in the mods folder that are used without being a mod or a language, as copied into the cache. */
+	private final Map<Path, Carrier> carriers = new LinkedHashMap<>();
 	/** The language jars that can't be used, as a jar in the mods folder brings them, with the reason. */
 	private final Map<Part, String> unlinkable = new HashMap<>();
 	/** By language jar, what goes before it on the class path. */
@@ -327,7 +334,7 @@ public final class Discovery {
 		enums.putAll(scan.enums);
 		bundled.add(scan.bundled);
 		languages.addAll(scan.languages);
-		scan.carriers.forEach(carrier -> carriers.putIfAbsent(carrier, name));
+		scan.carriers.forEach(carrier -> carriers.putIfAbsent(carrier.path(), new Carrier(name, carrier.mixes())));
 	}
 
 	/**
@@ -382,7 +389,7 @@ public final class Discovery {
 		}
 		bundled.all().forEach(found -> sources.putIfAbsent(found.handle().path(), found.source()));
 		languages.forEach(offer -> sources.putIfAbsent(offer.language().jar(), offer.language().source()));
-		carriers.forEach(sources::putIfAbsent);
+		carriers.forEach((path, carrier) -> sources.putIfAbsent(path, carrier.name()));
 		// What is no mod is kept under its hash, which is its name.
 		sources.keySet().forEach(path -> jars.computeIfAbsent(path, jar -> new Renaming.Jar(jar, TranslationCache.nestedSha(jar), Set.of(), Set.of())));
 
@@ -397,16 +404,16 @@ public final class Discovery {
 		Function<Path, Path> copy = path -> outcomes.get(path).copy().path();
 		mods.replaceAll(mod -> new ModJar(mod.candidate(), copy.apply(mod.path()), mod.sha256(), mod.path()));
 		UnaryOperator<NestedJars.Found<Library>> found = one -> new NestedJars.Found<>(one.jar(), one.source(), one.owner(),
-				new Library(copy.apply(one.handle().path()), one.handle().parent(), one.handle().shadowed()));
+				one.handle().at(copy.apply(one.handle().path())));
 		bundled.replace(found);
 		languages.replaceAll(offer -> {
 			Language language = offer.language();
 			return new ModLanguages.Offer(new Language(language.name(), language.version(), language.provider(), copy.apply(language.jar()),
 					language.source(), language.packageVersion(), language.packages()), offer.bundled() == null ? null : found.apply(offer.bundled()));
 		});
-		Map<Path, String> carried = new LinkedHashMap<>(carriers);
+		Map<Path, Carrier> carried = new LinkedHashMap<>(carriers);
 		carriers.clear();
-		carried.forEach((path, name) -> carriers.putIfAbsent(copy.apply(path), name));
+		carried.forEach((path, carrier) -> carriers.putIfAbsent(copy.apply(path), carrier));
 		platform = platform.withAbsent(renaming.clientClasses(), leftOutClasses);
 	}
 
@@ -424,7 +431,7 @@ public final class Discovery {
 		mods.forEach(mod -> note.accept(mod.path(), mod.candidate().jar()));
 		bundled.all().forEach(found -> note.accept(found.handle().path(), found.owner()));
 		languages.forEach(offer -> note.accept(offer.language().jar(), offer.owner()));
-		carriers.forEach(note);
+		carriers.forEach((path, carrier) -> note.accept(path, carrier.name()));
 		broken.forEach((owner, why) -> {
 			List<Candidate> known = mods.stream().map(ModJar::candidate).filter(mod -> mod.jar().equals(owner)).toList();
 			refused.add(new Refused(owner, "the jar can't be used: " + why, known));
@@ -433,7 +440,7 @@ public final class Discovery {
 		enums.keySet().removeIf(mod -> broken.containsKey(mod.jar()));
 		bundled.removeIf(found -> broken.containsKey(found.owner()));
 		languages.removeIf(offer -> broken.containsKey(offer.owner()));
-		carriers.values().removeIf(broken::containsKey);
+		carriers.values().removeIf(carrier -> broken.containsKey(carrier.name()));
 	}
 
 	/** What the player is told of a copy in which not all is as it should be. */
@@ -610,7 +617,7 @@ public final class Discovery {
 	 * there: a mod that isn't loaded brings nothing. One that is there whatever loads goes before a mod's.
 	 */
 	public Origin origin(Path library, Collection<Candidate> loaded) {
-		return Stream.of(Stream.ofNullable(carriers.get(library)).map(name -> new Origin(name, name)),
+		return Stream.of(Stream.ofNullable(carriers.get(library)).map(carrier -> new Origin(carrier.name(), carrier.name())),
 				offered(loaded).filter(offer -> offer.language().jar().equals(library))
 						.map(offer -> new Origin(offer.owner(), offer.language().source())),
 				bundled.all().filter(found -> found.handle().path().equals(library))
@@ -634,7 +641,10 @@ public final class Discovery {
 			if (parent != null) broken.putIfAbsent(parent, one.reason());
 		});
 		Set<Path> seen = new HashSet<>();
-		Stream<Library> own = Stream.concat(languages(loaded).stream().map(Language::jar), carriers.keySet().stream()).map(path -> new Library(path, null));
+		// Only a plugin can be a language.
+		boolean mixes = platform.dialect().mixesFrom("LIBRARY");
+		Stream<Library> own = Stream.concat(languages(loaded).stream().map(language -> new Library(language.jar(), null, mixes)),
+				carriers.entrySet().stream().map(carrier -> new Library(carrier.getKey(), null, carrier.getValue().mixes())));
 		return Stream.concat(own, selection.chosen().stream().map(NestedJars.Found::handle)).filter(library -> seen.add(library.path())).toList();
 	}
 }

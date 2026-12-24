@@ -21,8 +21,8 @@ class LanguageWiringTest {
 		List<String> defined = new ArrayList<>();
 		Map<Path, Path> overlays = Map.of(Path.of("klf.jar"), Path.of("klf-overlay.jar"));
 		List<Discovery.Language> chosen = List.of(language("java", "java.jar", null), language("klf", "klf.jar", "2"));
-		LanguageWiring wiring = LanguageWiring.of(chosen, overlays::get, List.of(new Discovery.Library(Path.of("java.jar"), null),
-				new Discovery.Library(Path.of("klf.jar"), null), new Discovery.Library(Path.of("stdlib.jar"), null)));
+		LanguageWiring wiring = LanguageWiring.of(chosen, overlays::get, List.of(new Discovery.Library(Path.of("java.jar"), null, true),
+				new Discovery.Library(Path.of("klf.jar"), null, true), new Discovery.Library(Path.of("stdlib.jar"), null, true)));
 		LanguageWiring.define(chosen, (packages, version) -> defined.add(packages + " " + version));
 		assertEquals(List.of(Path.of("klf-overlay.jar"), Path.of("java.jar"), Path.of("klf.jar"), Path.of("stdlib.jar")), wiring.classPath());
 		assertEquals(List.of(new LaunchState.Language("java", "2", "java.Loader"), new LaunchState.Language("klf", "2", "klf.Loader")), wiring.languages());

@@ -312,7 +312,7 @@ public final class Translator {
 		for (ModJar mod : all) applied.put(mod, MixinConfigs.applied(mod.file(), loaded));
 		// What each mod bundles, with the mixin configs of it that will be registered: another mod's file may shadow one.
 		Map<Candidate, List<String>> own = libraries.stream().filter(library -> library.parent() != null).collect(Collectors.groupingBy(Library::parent,
-				Collectors.mapping(library -> TranslationCache.nestedSha(library.path()) + library.shadowed(), Collectors.toList())));
+				Collectors.mapping(library -> TranslationCache.nestedSha(library.path()) + library.shadowed() + library.mixes(), Collectors.toList())));
 		List<Effects> others = new ArrayList<>();
 		List<ModJar> mods = new ArrayList<>();
 		for (ModJar mod : all) {
@@ -329,7 +329,7 @@ public final class Translator {
 			files.put(jar, TranslationCache.nestedSha(library.path()));
 			if (library.parent() == null || jar == null) continue;
 			bundled.computeIfAbsent(library.parent(), parent -> new ArrayList<>())
-					.add(new Verifier.Bundled(jar, MixinConfigs.ofLibrary(jar, library.shadowed())));
+					.add(new Verifier.Bundled(jar, MixinConfigs.registered(library, jar)));
 		}
 		bundled.forEach((parent, some) -> some.forEach(library -> owners.putIfAbsent(library.jar(), parent)));
 		for (ModJar mod : all) {

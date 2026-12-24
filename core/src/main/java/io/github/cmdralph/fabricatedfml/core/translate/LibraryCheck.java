@@ -246,7 +246,7 @@ public final class LibraryCheck {
 	/** A library's jar is stored under its hash, and all else that can change what is found of it goes with that. */
 	private String entryName(String kind, Library library, String state, String contested) {
 		return TranslationCache.entryName(kind, Hashing.sha256(String.join("\n", FORMAT, parts.text(), TranslationCache.nestedSha(library.path()),
-				library.shadowed().toString(), state, contested)));
+				library.shadowed().toString() + library.mixes(), state, contested)));
 	}
 
 	/**
@@ -304,7 +304,7 @@ public final class LibraryCheck {
 		SafeArchive library = jars.get(one.path());
 		if (library == null) return new Found<>(new Offers(Map.of(), ""), null, null, 0);
 		String contested = contested(library, jars, world, hashes);
-		List<MixinConfig> configs = MixinConfigs.ofLibrary(library, one.shadowed());
+		List<MixinConfig> configs = MixinConfigs.registered(one, library);
 		if (configs.isEmpty()) return new Found<>(new Offers(Map.of(), contested), null, null, 0);
 		String name = entryName("library-offers", one, state, contested);
 		Optional<TranslationCache.Entry> entry = known(name, round, world, hashes);
@@ -348,7 +348,7 @@ public final class LibraryCheck {
 		Map<String, String> reads = new ConcurrentHashMap<>();
 		AtomicLong length = new AtomicLong();
 		AtomicLong members = new AtomicLong();
-		Verifier.Looked looked = verifier.look(library, MixinConfigs.ofLibrary(library, one.shadowed()),
+		Verifier.Looked looked = verifier.look(library, MixinConfigs.registered(one, library),
 				Translator.noting(world, hashes, reads, length), members::addAndGet);
 		// Kept too, or a jar that is refused for it would be looked into at every launch.
 		Checked checked = length.get() > Translator.MAX_READS ? Checked.failed(path, Translator.TOO_MANY_READS)
@@ -391,14 +391,14 @@ public final class LibraryCheck {
 		for (Library library : libraries) {
 			SafeArchive jar = jars.get(library.path());
 			Set<String> shadowed = new HashSet<>();
-			for (MixinConfig config : jar == null ? List.<MixinConfig>of() : MixinConfigs.ofLibrary(jar)) {
+			for (MixinConfig config : jar == null ? List.<MixinConfig>of() : MixinConfigs.listed(library, jar)) {
 				String name = config.config();
 				byte[] first = mods.apply(name);
 				// A taken name that no mod has a file of is one of the runtime library's.
 				if (first == null && !taken.contains(name)) first = jars.file(name, paths);
 				if (first == null || !Arrays.equals(first, read(jar, name))) shadowed.add(name);
 			}
-			all.add(new Library(library.path(), library.parent(), shadowed));
+			all.add(new Library(library.path(), library.parent(), shadowed, library.mixes()));
 		}
 		return all;
 	}
@@ -421,7 +421,7 @@ public final class LibraryCheck {
 			SafeArchive jar = jars.get(library.path());
 			if (jar == null) continue;
 			Checked one = byPath.get(library.path());
-			for (MixinConfig config : MixinConfigs.ofLibrary(jar)) {
+			for (MixinConfig config : MixinConfigs.listed(library, jar)) {
 				String name = config.config();
 				boolean free = names.add(name);
 				if (one != null && !one.uses(name)) continue; // what is told of the library says so

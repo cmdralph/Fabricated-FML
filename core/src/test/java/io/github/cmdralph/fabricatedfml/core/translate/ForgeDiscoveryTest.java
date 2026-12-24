@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -221,6 +222,19 @@ class ForgeDiscoveryTest {
 		assertEquals(List.of(), discovery.refused());
 		assertEquals(Map.of("own", "4.2", "main", "3.1", "none", "47"),
 				discovery.languages(List.of()).stream().collect(Collectors.toMap(Discovery.Language::name, Discovery.Language::version)));
+	}
+
+	@Test
+	void mixinIsShownAllLibrariesButPluginsAndWhatTheyBundle() throws IOException {
+		add("a.jar", bundling(mod("alpha"), Map.of("plain", TestJars.create().text("plain", "").toBytes(),
+				"plugin", TestJars.create().text(MANIFEST, manifest("FMLModType: LIBRARY")).toBytes())));
+		add("b.jar", bundling(provider("own", manifest("FMLModType: LANGPROVIDER")), Map.of("below", TestJars.create().text("below", "").toBytes(),
+				"game", TestJars.create().text(MANIFEST, manifest("FMLModType: GAMELIBRARY")).toBytes())));
+		Map<String, Boolean> shown = new HashMap<>();
+		List<Candidate> loaded = discovery.mods().stream().map(ModJar::candidate).toList();
+		discovery.libraries(loaded, new HashMap<>())
+				.forEach(library -> shown.put(discovery.origin(library.path(), loaded).source().replaceAll(".* > ", ""), library.mixes()));
+		assertEquals(Map.of("b.jar", false, "plain.jar", true, "plugin.jar", false, "below.jar", false, "game.jar", true), shown);
 	}
 
 	@Test

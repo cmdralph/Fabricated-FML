@@ -185,7 +185,7 @@ every-class-kept	*	*	every-class every-class-client	report	!changes are left out
 language-used	*	server	language	report	Mod language: ffmllang 1 \(ffmllang-	the report names the mod language a jar brings
 language-constructed	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS constructed	the mod written in that language is what its loader made
 language-item	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS item	the item it registered on the bus its language gave it is in the game
-language-library-mixin	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS library-mixin	a mixin that only the manifest of its library names is in the game
+language-library-mixin	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS library-mixin	a mixin that only the manifest of its language names is in the game on NeoForge, and as with Forge itself not on 1.20.1
 language-resources	*	server	language language-reference	out	#1 \[ffmlin_lang\] PASS resources	a file of a mod replaces that of the mod it depends on, whose id comes later
 language-no-fail	*	server	language language-reference	out	!\[ffmlin_lang\] FAIL	no check of that mod saw a wrong result
 published-loaded	26.3	server	published	report	\[(LOADED|UNPROVEN)\] simplebackups\b	the published mod is loaded

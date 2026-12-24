@@ -45,6 +45,14 @@ public enum Dialect {
 	}
 
 	/**
+	 * Whether Mixin is told of the configs that the manifest of a jar of this type names. Forge's launcher shows it the jars
+	 * beside the game, not its own plugins.
+	 */
+	public boolean mixesFrom(String type) {
+		return this == NEOFORGE || !isPluginType(type);
+	}
+
+	/**
 	 * The type the platform gives a jar: what its manifest says, or what the platform takes it for. Null for a jar in the
 	 * mods folder that says nothing and describes no mods, which the platform passes over.
 	 *

@@ -29,6 +29,9 @@ class DialectTest {
 		assertFalse(Dialect.NEOFORGE.isPluginType("LANGPROVIDER"));
 		assertFalse(Dialect.FORGE.isPluginType("GAMELIBRARY"));
 		assertFalse(Dialect.FORGE.isPluginType(null));
+		assertFalse(Dialect.FORGE.mixesFrom("LANGPROVIDER"));
+		assertTrue(Dialect.FORGE.mixesFrom("GAMELIBRARY"));
+		assertTrue(Dialect.NEOFORGE.mixesFrom("LIBRARY"));
 	}
 
 	@Test

@@ -134,7 +134,7 @@ class TranslatorTest {
 		for (Path jar : jars) discovery.add(jar);
 		assertEquals(List.of(), discovery.refused());
 		List<Discovery.Library> libraries = discovery.libraries(discovery.mods().stream().map(ModJar::candidate).toList(), new HashMap<>())
-				.stream().map(library -> new Discovery.Library(library.path(), library.parent(), shadowed)).toList();
+				.stream().map(library -> new Discovery.Library(library.path(), library.parent(), shadowed, library.mixes())).toList();
 		try (JarPool pool = new JarPool()) {
 			OpenJars open = new OpenJars(Stream.of(jars.stream(), Stream.ofNullable(overlay), libraries.stream().map(Discovery.Library::path))
 					.flatMap(Function.identity()).toList(), pool);

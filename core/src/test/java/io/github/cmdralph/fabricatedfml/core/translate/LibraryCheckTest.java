@@ -68,7 +68,7 @@ class LibraryCheckTest {
 	private ClassBytesSource game = fixture.game::get;
 
 	private Library library(TestJars jar) throws IOException {
-		return new Library(new TranslationCache(folder.resolve("game"), true, true).storeNested(jar.toBytes()), null);
+		return new Library(new TranslationCache(folder.resolve("game"), true, true).storeNested(jar.toBytes()), null, true);
 	}
 
 	private static TestJars jar(String configs, byte[]... classes) {
@@ -136,7 +136,7 @@ class LibraryCheckTest {
 	void aDamagedLibraryIsNotLookedInto() throws IOException {
 		byte[] content = mixins().toBytes();
 		TranslationCache first = new TranslationCache(folder.resolve("game"), true, true);
-		Library library = new Library(first.storeNested(content), null);
+		Library library = new Library(first.storeNested(content), null, true);
 		first.finish(3);
 		List<Checked> sound = check(library);
 		CacheDamage.keepingTheStamp(library.path().getParent().getParent(), library.path(), DamagedCopyTest.zeroed(content, "good.json"));
@@ -150,7 +150,7 @@ class LibraryCheckTest {
 	@Test
 	void nothingIsKeptOfALibraryDamagedAfterItWasFound() throws IOException {
 		byte[] content = mixins().toBytes();
-		Library library = new Library(new TranslationCache(folder.resolve("game"), true, true).storeNested(content), null);
+		Library library = new Library(new TranslationCache(folder.resolve("game"), true, true).storeNested(content), null, true);
 		Files.write(library.path(), DamagedCopyTest.zeroed(content, "good.json"));
 		List<Checked> damaged = check(library);
 		assertEquals(library.path(), new TranslationCache(folder.resolve("game"), true, true).storeNested(content));
@@ -268,7 +268,7 @@ class LibraryCheckTest {
 	@Test
 	void aLibraryThatAModBringsIsPassedOver() throws IOException {
 		Path jar = library(mixins()).path();
-		Library bundled = new Library(jar, new Candidate(null, "mod.jar", false, "mod.jar"));
+		Library bundled = new Library(jar, new Candidate(null, "mod.jar", false, "mod.jar"), true);
 		assertEquals(List.of(), check(bundled));
 		assertEquals(List.of("good.json", "bad.json"), registered(List.of(), Set.of(), bundled));
 	}
@@ -419,10 +419,23 @@ class LibraryCheckTest {
 	void aLibraryIsToldWhichOfItsConfigsAreShadowedAlsoWhereAModBringsIt() throws IOException {
 		Library first = library(jar("shared.json,own.json").text("shared.json", config("lib", "A")).text("own.json", config("lib", "B")));
 		Library second = new Library(library(jar("shared.json").text("shared.json", config("other", "A"))).path(),
-				new Candidate(null, "mod.jar", false, "mod.jar"));
+				new Candidate(null, "mod.jar", false, "mod.jar"), true);
 		assertEquals(List.of(Set.of(), Set.of("shared.json")), Stream.of(shadowing(first, second)).map(Library::shadowed).toList());
 		modFiles.put("own.json", "another");
 		assertEquals(List.of(Set.of("own.json"), Set.of("shared.json")), Stream.of(shadowing(first, second)).map(Library::shadowed).toList());
+	}
+
+	/** Forge's launcher doesn't show Mixin its plugins. */
+	@Test
+	void ofALibraryThatMixinIsntShownNoConfigIsRegisteredOrInTheWay() throws IOException {
+		Library shown = library(jar("x.json", mixinAdding("lib/Adds", "game/Level", "added")).text("x.json", config("lib", "Adds")));
+		Library plugin = new Library(shown.path(), null, false);
+		Checked checked = check(shadowing(plugin)).get(0);
+		assertEquals(Map.of(), checked.additions());
+		LibraryCheck.Registration registration = registration(List.of(checked), Set.of(), plugin);
+		assertEquals(List.of(), registration.configs());
+		assertEquals(Map.of(), registration.shadowed());
+		assertEquals(Map.of("game/Level", List.of("added()V")), check(shadowing(shown)).get(0).additions(), "the same jar as another's");
 	}
 
 	/** A config that is never registered runs no mixin, so no mod may be passed for what it would add. */
