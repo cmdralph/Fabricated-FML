@@ -36,6 +36,23 @@ class PackRunTest(unittest.TestCase):
             self.assertEqual(({"two.jar": "two can't be used with one 1.0"}, ["lost.jar"]),
                              pack_run.off(lines, [item("one"), item("two"), item("both"), item("lost")]))
 
+    def test_a_pack_is_compared_with_one_of_the_same_mods_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def run(name, mods, blocks):
+                os.makedirs(os.path.join(folder, name, "mods"))
+                for mod in mods:
+                    open(os.path.join(folder, name, "mods", mod + ".jar"), "w").close()
+                with open(os.path.join(folder, name, "probe.json"), "w") as f:
+                    json.dump({"side": "server", "blocks": blocks}, f)
+                return os.path.join(folder, name)
+
+            theirs = run("theirs", ["one", "two", "ffmlprobe-1"], ["one:stone", "two:dirt"])
+            same = run("same", ["one", "two", "ffmlprobe-1", "fabricated-fml-1", "fabric-api-1"], ["one:stone", "two:dirt"])
+            self.assertEqual([], pack_run.compared(same, theirs, "server"))
+            self.assertEqual(["lacks blocks: two:dirt"], pack_run.compared(run("less", ["one", "two"], ["one:stone"]), theirs, "server"))
+            self.assertIn("no run of the same mods", pack_run.compared(run("other", ["one"], ["one:stone"]), theirs, "server")[0])
+            self.assertEqual(["the probe wrote nothing"], pack_run.compared(same, theirs, "client"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,8 @@ A server first, then a client in the world it left, each several times: the firs
 a launch costs once everything is in the cache. The mods are those that ci/corpus/results/<minecraft>.json has as working
 on both sides, with all they need. Prints how long our part of each launch took and which mods are off beside the others,
 with the reason. Fails when the game does, or when a mod isn't even in the report. With --on platform the same mods run on
-NeoForge, once unless --launches says more: what fails there too isn't ours.
+NeoForge, once unless --launches says more: what fails there too isn't ours. With --probe on both, the platform first, it
+also prints where what the mods add to the game differs, and that is a failure too.
 Folders: run/<minecraft>/pack-server and pack-client, pack-platform-server and pack-platform-client. Use it through
 scripts/heavy.sh.
 """
@@ -62,18 +63,39 @@ def off(lines, items):
     return disabled, unnamed
 
 
+def compared(directory, reference, side):
+    """Where a run's probe found something else than the one in the platform's folder, as lines."""
+    theirs, ours = corpus_run.probe_of(reference, side), corpus_run.probe_of(directory, side)
+    if ours is None:
+        return ["the probe wrote nothing"]
+    if theirs is None or mods_in(reference) != mods_in(directory):
+        return ["no run of the same mods on the platform to compare with: run --on platform --probe first"]
+    return corpus_run.described(corpus_run.differences(theirs, ours), 60)
+
+
+def mods_in(directory):
+    """The corpus mods that a run had: what it takes besides is ours."""
+    own = re.compile(r"(fabricated-fml|fabric-api|harness|ffmlprobe)")
+    return sorted(name for name in os.listdir(os.path.join(directory, "mods")) if name.endswith(".jar") and not own.match(name))
+
+
 def run_side(minecraft, items, side, options):
     """All launches of a side. Returns the ids of the checks that failed, with the jars nobody speaks of."""
     ours = options.on == "fabric"
     name = "pack-" if ours else "pack-platform-"
     # The harness that quits our client is a Fabric mod; on the platform the probe does it.
-    mods = corpus_run.OURS + (" harness" if side == "client" else "") if ours else corpus_run.PROBE_MOD
-    run = {"run": name + side, "side": side, "on": options.on, "config": "", "until": "", "commands": "", "mods": mods,
+    mods = [corpus_run.OURS] + ["harness"] * (side == "client") if ours else []
+    if options.probe or side == "client" and not ours:
+        mods.append(corpus_run.PROBE_MOD)
+    run = {"run": name + side, "side": side, "on": options.on, "config": "", "until": "", "mods": " ".join(mods),
+           "commands": "wait PROBE done" if options.probe and side == "server" else "",
            "world": name + "server" if side == "client" else ""}
     directory = smoke.run_folder(minecraft, run["run"])
     smoke.prepare(directory, minecraft, run, options)
     if side == "client":
         corpus_run.add_settings(directory, [NO_WARNINGS])
+    elif options.probe:
+        corpus_run.keep_awake(directory)
     for item in items:
         shutil.copy2(corpus.mod_path(item, game.CACHE), os.path.join(directory, "mods", item["file"]))
     without = () if ours else corpus_run.HARNESS
@@ -99,7 +121,10 @@ def run_side(minecraft, items, side, options):
         print("  off: %s: %s" % (file, reason[:300]))
     for file in unnamed:
         print("  FAILED the report doesn't name " + file)
-    return failed + unnamed
+    different = compared(directory, os.path.join(os.path.dirname(directory), "pack-platform-" + side), side) if options.probe else []
+    for line in different:
+        print("  DIFFERS " + line)
+    return failed + unnamed + different
 
 
 def main():
@@ -108,6 +133,7 @@ def main():
     parser.add_argument("--side", choices=("server", "client"), action="append", help="only this side; a client needs the server's world")
     parser.add_argument("--on", choices=("fabric", "platform"), default="fabric")
     parser.add_argument("--launches", type=int, help="of each side; 3, and 1 on the platform")
+    parser.add_argument("--probe", action="store_true", help="compare what the mods add to the game with the platform's run")
     parser.add_argument("--without", action="append", default=[], metavar="SLUG", help="leave this mod out")
     parser.add_argument("--jvm", action="append", default=["-Xmx4G"], help="one more option for Java")
     parser.add_argument("--timeout", type=int, default=600, help="seconds one launch may take")
@@ -116,7 +142,8 @@ def main():
         options.launches = 3 if options.on == "fabric" else 1
     if options.on == "platform":
         options.jvm.append("-Dffml.probe.stop=true")
-    options.__dict__.update(loader=game.VERSIONS["loader"], fabric_api=None, settle=1, until=None, ticks=100)
+    options.__dict__.update(loader=game.VERSIONS["loader"], fabric_api=None, settle=1, until=None,
+                            ticks=300 if options.probe else 100)
     items = working(options.minecraft, corpus.pins(options.minecraft), options.without)
     print("%d jars" % len(items), flush=True)
     failed = []

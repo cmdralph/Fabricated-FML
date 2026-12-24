@@ -307,6 +307,12 @@ def add_settings(directory, wanted):
             f.write(line + "\n")
 
 
+def keep_awake(directory):
+    """An empty server stops ticking after a minute, which a large mod's probe may take."""
+    with open(os.path.join(directory, "server.properties"), "a") as f:
+        f.write("pause-when-empty-seconds=0\n")
+
+
 def speak(directory, language):
     """Has the probe in a run's folder loaded by another mod language than javafml, by rewriting its mods.toml."""
     for jar in glob.glob(os.path.join(directory, "mods", "ffmlprobe-*.jar")):
@@ -346,9 +352,7 @@ def run_side(minecraft, item, pinned, side, rows, options):
     for language in asked["language"][:1]:
         speak(directory, language)
     if compared and side == "server":
-        # An empty server stops ticking after a minute, which a large mod's probe may take.
-        with open(os.path.join(directory, "server.properties"), "a") as f:
-            f.write("pause-when-empty-seconds=0\n")
+        keep_awake(directory)
     for entry in needed(item, pinned):
         source = corpus.mod_path(entry, game.CACHE)
         if not os.path.isfile(source):
