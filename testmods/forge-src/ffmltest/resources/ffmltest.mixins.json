@@ -6,6 +6,6 @@
 	"compatibilityLevel": "JAVA_17",
 	"refmap": "ffmltest.refmap.json",
 	"mixins": ["EntityMixin", "MinecraftServerMixin", "RaidAccess"],
-	"client": ["ClientLevelMixin"],
+	"client": ["ClientLevelMixin", "KeyMappingAccess", "ScreenMixin"],
 	"injectors": {"defaultRequire": 1}
 }
