@@ -1,7 +1,7 @@
 # The legacy corpus (Forge 47, Minecraft 1.20.1)
 
 Paths: WT = this repository, FORGE = .refs/forge-1.20.1 (ff5a886),
-JARS = .claude/worktrees/wf_91e47484-d3a-1/.cache/mods. Counting scripts: scratchpad/legacy/corpus-work/. Nothing was run;
+JARS = .cache/mods. Nothing was run;
 everything below is read from jar bytes and source.
 
 ## 1. The pinned list

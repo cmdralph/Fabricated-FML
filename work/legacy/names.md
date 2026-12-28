@@ -12,9 +12,9 @@ Nothing was run in a game or with Gradle. Jars were read as bytes by scripts in 
 4. Core has no renaming step. Loader will not rename our mods. They must be in Intermediary before Loader gets them.
 
 ## Paths
-- `F/` = `.claude/worktrees/agent-a8bad65fdf13fe9be/.cache/platform/forge-47.4.32-client/libraries/`
+- `F/` = `.cache/platform/forge-47.4.32-client/libraries/`
 - `R/` = the main checkout; `FL/` = `R/.refs/fabric-loader/src/main/java/net/fabricmc/loader/impl/`
-- `CORE/` = `core/src/main/java/io/github/cmdralph/fabricatedfml/core/` in the hooks-needs worktree
+- `CORE/` = `core/src/main/java/io/github/cmdralph/fabricatedfml/core/`
 
 ## Corpus basis
 `ci/corpus/1.20.1.json` pins 58 jars; all were found. Three of them are Sinytra projects (`connector`,

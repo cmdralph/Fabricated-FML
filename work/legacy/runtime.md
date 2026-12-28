@@ -7,7 +7,7 @@ Paths used below:
 - `M/` = `F/src/main/java/net/minecraftforge`
 - `FL/` = `F/fmlloader/src/main/java/net/minecraftforge/fml/loading`
 - `FC/` = `F/fmlcore/src/main/java/net/minecraftforge/fml`
-- Jars: `.claude/worktrees/agent-a8bad65fdf13fe9be/.cache/platform/forge-47.4.32-client/libraries` and `.refs/bin/forge-47-universal.jar`
+- Jars: `.cache/platform/forge-47.4.32-client/libraries` and `.refs/bin/forge-47-universal.jar`
 
 "Sample" means 53 jars from the 26.x corpus cache that are built for 1.20.1 (they use SRG names). It is not the pinned legacy corpus.
 

@@ -1,7 +1,7 @@
 # The build-time generators on Forge 1.20.1 (Forge 47.4.32)
 
 Read-only study. Nothing in a worktree was changed. No Gradle, game or network was run.
-Paths are relative to `.claude/worktrees/hooks-needs` unless they are absolute. `tools/` below means
+Paths are relative to the repository unless they are absolute. `tools/` below means
 `tools/src/main/java/io/github/cmdralph/fabricatedfml/tools/`.
 
 ## 1. Short answer

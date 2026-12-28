@@ -1,21 +1,24 @@
 # Progress: main session
 
-**Phases 0 to 3 are finished, phase 4 is under way** (24 December 2026). Everything is local; nothing of the phases is pushed.
-Start in the worktree `legacy-shared`, at "What is left" under phase 4.
+**Phases 0 to 3 are finished, phase 4 is under way** (28 December 2026). Start at "What is left" under phase 4.
 
 ## Where things are
 
-| Branch | Worktree | What it holds |
-|---|---|---|
-| `dev/phase-3` | none | the end of phase 3: the 26.x backend |
-| `p3-hooks` | `wf_91e47484-d3a-1` | the same; builds and game runs of 26.x, and `.cache`, which every run of every worktree uses (`FFML_CACHE` names it) |
-| `legacy-shared` | `legacy-shared` | phase 4 with all that is merged of it: the shared code, `forge/` and the Forge test mods |
+| Branch | What it holds |
+|---|---|
+| `legacy-shared` | **work here.** All of phase 4 so far: the shared code, `forge/` and the Forge test mods. It holds `dev/phase-3` and `main` |
+| `dev/phase-3` | the end of phase 3: the 26.x backend |
+| `main` | the first commits only |
 
-Worktrees of merged branches are removed, the branches stay. `fix-cache`, `hooks-clash`, `hooks-joined` and `hooks-load` have commits
-that were taken over in another form and never merged as they are.
+These three are on GitHub. There are no worktrees: `legacy-shared` is checked out in the main folder, with the downloads in `.cache`
+(games, platforms, corpus mods) and the reference sources in `.refs`. What was generated and built is deleted and comes back with the
+first build.
 
-The main checkout has the old code of phase 2. Don't edit or judge anything there. `main` has only the first commits. The way in:
-`main` takes `dev/phase-3`, then the shared code of phase 4; `forge/` goes to `legacy`.
+The way in: `main` takes `dev/phase-3`, then the shared code of phase 4; `forge/` goes to `legacy`. No pull request is open yet.
+
+Only on the Mac: about 70 branches of finished tasks, whose commits are all in `legacy-shared`, and five with commits that aren't.
+`fix-cache`, `hooks-clash`, `hooks-joined` and `hooks-load` were taken over in another form, and `dev/review-fixes` is an unbuilt draft of
+fixes made since. None of them is needed.
 
 ## State of the game runs on 26.x
 All 19 runs of `scripts/boot.sh` pass on 26.1.2, 26.2, 26.3 and 26.4.1 with one and the same build, those of NeoForge itself included.
@@ -58,8 +61,8 @@ own rules count on 1.20.1" and the test mods with it. No mod of the corpus has r
 `host-plain+joined-plain` and `host-testmod+joined` pass. `on-fabric-fluid-travel` fails without its fixes, as it should (tried
 on 26.1.2 and 26.4.1). The other runs of 26.x haven't been repeated since phase 3, but for `server` on 26.1.2.
 
-**Tests.** The last full pass had 1,386 core, 48 loader-bridge, 486 tools and 214 `ci/` tests, all green. After the last changes only the
-parts they touch ran: 240 of core (mixins and clashes), 109 of tools (seams) and `ci/test_smoke.py`.
+**Tests.** All 216 tests of `ci/` pass on the newest commit. The last full pass of the shared code had 1,386 core, 48 loader-bridge and
+486 tools tests, all green. After the last changes only the parts they touch ran: 240 of core (mixins and clashes) and 109 of tools (seams).
 
 **Review.** The commits from "let a handler that finds nothing change nothing" on have fixes for what the last review found, and no one
 else has looked at them yet. A review of them was started and stopped before it reported anything.
@@ -68,7 +71,7 @@ What is left, in this order:
 1. Build 1.20.1 and its test mods, and repeat the runs above. Repeat `testmod-reference` too: the test mod asks Forge about a tag of its
    own fluid now.
 2. Have the unreviewed commits reviewed in three parts: the clash check and the generator, the fluids on 26.x, the fixes for 1.20.1.
-3. All shared tests and all of `ci/`.
+3. All shared tests: `scripts/gradle.sh -Pffml.mc=none :core:check :loader-bridge:check :tools:check`.
 4. On 1.20.1 for the first time: `client`, `self-test` (has to fail), `every-class`, `every-class-client`, `language`,
    `language-reference`, `guard`, `guard-confirmed`, `guard-client`, `host-vanilla+joined-vanilla`, `host-content+refused-plain`, `idle`,
    `host-idle+joined-idle`, `reference`, `reference-client`.
@@ -87,6 +90,18 @@ What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
 - A sleep that the game refused and a mod allows runs `startSleepInBed` twice.
 - The cost of the hooks that always load, and of the clash and library checks with many mods, isn't measured.
 
+Smaller things nobody has settled:
+- `LoaderRange` differs from Fabric Loader in rare cases with three or more alternatives.
+- Enum extensions below Mixin's level 17001, and its rule for missing targets from 17004 on, aren't modelled in the checker.
+- `needs.json` doesn't tie together anonymous classes whose maker's hook is left out. The list of methods that hooks no longer call hasn't
+  been checked against other Fabric mods than Fabric API.
+- The generator should refuse a hook that calls a left-out method which is static on one side only.
+- 1.20.1: Forge's server passes the world's dimensions through their codec once more, sorts the creative tabs before the search trees and
+  calls `TierSortingRegistry.init()`; ours doesn't. `CreativeModeTab$Builder.backgroundSuffix` is no longer set. `LevelDatMods` has no test.
+- Suspected, not shown: `GameRendererMixin` may clash with Reach Entity Attributes, and Fabric mixins into the game's own body of
+  `changeDimension` may miss. One client crashed natively (SIGSEGV) while quitting, once.
+- The test mods' `sound` check needs an audio device, `configsync` only runs in `joined`, and `login` can hang a join it isn't answered in.
+
 ## Unverified
 - `.github/workflows/check.yml` has never run on GitHub.
 - Windows, a disk that is really full, and a launcher that swaps a library.
@@ -104,6 +119,7 @@ What a player meets is in [`docs/LIMITS.md`](../../docs/LIMITS.md). Besides:
 - `HostileModTest manyConfigsOfTheSameMixinsEnd` can time out when the Mac is overloaded.
 - "Method overwrite conflict" warnings in the log are expected.
 - A client stuck while joining means that the task `fabricated-fml:neoforge_channels` never completed.
-- `ci/corpus.py pin` answers from its own cache; `--fresh` asks Modrinth again. The jars are in `.cache/mods` of the
-  worktree `wf_91e47484-d3a-1`.
+- `ci/corpus.py pin` answers from its own cache; `--fresh` asks Modrinth again. The jars are in `.cache/mods`. A new worktree has no
+  `.cache` of its own: set `FFML_CACHE` to this one.
+- `ci/corpus_run.py` wants the mods before the options: `ci/corpus_run.py 1.20.1 quark create --on platform --probe`.
 - Corpus runs write into `ci/corpus/results/`: take the files over and commit them before the next merge.

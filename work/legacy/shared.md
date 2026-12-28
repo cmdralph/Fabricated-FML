@@ -2,7 +2,7 @@
 
 Read-only study. Nothing was built or run except small scripts in the scratchpad.
 
-Paths: `W` = .claude/worktrees/hooks-needs. `C` = W/core/src/main/java/io/github/cmdralph/fabricatedfml/core.
+Paths: `W` = this repository. `C` = W/core/src/main/java/io/github/cmdralph/fabricatedfml/core.
 `F` = .refs/forge-1.20.1/fmlloader/src/main/java/net/minecraftforge/fml/loading. "Corpus" = the 56 jars in the
 downloaded corpus that have mods.toml and no neoforge.mods.toml (not all are 1.20.1 builds).
 
